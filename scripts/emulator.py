@@ -8,7 +8,8 @@ installed into it the usual way. Instead this builds a copy of its native-profil
     (installer/payload/plugin/), the real plugin, its XML and its texts and images (installer/payload/slot/);
   - the startup script copies them as the installer does on the car, right before HmiMain3D starts (its RAM disk):
     the loader and the manifest to /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto, the others to slot a
-    (NbtAndroidAutoRT/slot-a, with a version file; the slot file says a), and creates /fs/ram3;
+    (NbtAndroidAutoRT/slot-a, with the payload's version in its version file; the slot file says a), and creates
+    /fs/ram3;
   - NBT_EMULATOR_SETUP (environment): shell commands run right after that, to test the slots (a second slot, a mark,
     the slot file) and the stick (/fs/usb0/disable_aacp.txt), e.g.
       /boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b;
@@ -41,6 +42,7 @@ Standalone, with the plugin files already in installer/payload (plugin/ and slot
   python scripts/emulator.py <emulator folder> [--phone carplay|android|none]
 (--phone: the session it plays, CarPlay by default; none = native_service running without a phone)
 """
+import json
 import os
 import struct
 import subprocess
@@ -81,7 +83,7 @@ def check(emulator):
         raise SystemExit("emulator: %s is only a Git LFS pointer: git lfs pull in %s" % (image, emulator))
 
 
-def install_commands(services=False, hmi_start=False):
+def install_commands(services=False, hmi_start=False, version="emulator build"):
     slot = RT_DIR + "/slot-a"
     extra = ""
     if services:
@@ -111,20 +113,21 @@ def install_commands(services=False, hmi_start=False):
             # the plugin's log straight to the serial log, line by line
             "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/ln -sP /dev/ser1 /fs/ram3/nbt-aa-plugin.log; "
             "/boot/bin/cp %s %s/; "
-            "echo 'emulator build' > %s/version; echo a > %s/slot; /boot/bin/cp %s %s/; %s"
+            "echo '%s' > %s/version; echo a > %s/slot; /boot/bin/cp %s %s/; %s"
             "/boot/bin/ls -l %s %s; "
             # the HMI's warnings only reach BMWOTFagent's trace file: into the serial log once the HMI is up
             "/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 45; echo NBT_AA_PLUGIN_LOG_BEGIN; "
             "/boot/bin/ls -l /fs/ram3; "
             "/boot/bin/cat /fs/ram3/nbt-aa-slot-info; echo NBT_AA_PLUGIN_LOG_END; "
             "echo NBT_OTF_DUMP_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP_END' & %s"
-            % (PLUGIN_DIR, slot, " ".join("%s/%s" % (IMAGE_DIR, n) for n in SLOT_FILES), slot, slot, RT_DIR,
+            % (PLUGIN_DIR, slot, " ".join("%s/%s" % (IMAGE_DIR, n) for n in SLOT_FILES), slot,
+               version.replace("'", ""), slot, RT_DIR,
                " ".join("%s/%s" % (IMAGE_DIR, n) for n in PLUGIN_FILES), PLUGIN_DIR,
                os.environ.get("NBT_EMULATOR_SETUP", "").strip() + " " if os.environ.get("NBT_EMULATOR_SETUP") else "",
                PLUGIN_DIR, slot, extra)).encode("ascii")
 
 
-def patch_startup(data, services=False, hmi_start=False):
+def patch_startup(data, services=False, hmi_start=False, version="emulator build"):
     """Insert the plugin copy into the single startup-script record that starts HmiMain3D."""
     result, offset, patched = bytearray(), 0, 0
     while offset + 4 <= len(data):
@@ -138,7 +141,7 @@ def patch_startup(data, services=False, hmi_start=False):
         if ANCHOR in record:
             if record.count(ANCHOR) != 1 or b"NBT_AA_PLUGIN_INSTALL" in record:
                 raise SystemExit("emulator: unexpected HMI start record (image already has the plugin?)")
-            record = record.replace(ANCHOR, install_commands(services, hmi_start) + ANCHOR)
+            record = record.replace(ANCHOR, install_commands(services, hmi_start, version) + ANCHOR)
             if services:
                 if record.count(HMI_TRACE[0]) != 1:
                     raise SystemExit("emulator: HmiMain3D's preload list not as expected (%s)" % HMI_TRACE[0])
@@ -183,6 +186,14 @@ def build_hmi_start(folder):
     return program
 
 
+def payload_version(payload):
+    """The payload's version (its manifest), for the slot's version file as the installer writes it."""
+    try:
+        return str(json.loads((payload / "manifest.json").read_text(encoding="utf-8"))["version"])
+    except (OSError, ValueError, KeyError):
+        return "emulator build"
+
+
 def build_image(emulator, payload, folder, knob=None, extra=None, hmi_start=None):
     """A copy of the emulator's native image with the plugin (and nbt_knob, nbt_hmi_start and the extra files,
     {image path: file}), in folder/; returns its path."""
@@ -198,7 +209,7 @@ def build_image(emulator, payload, folder, knob=None, extra=None, hmi_start=None
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "startupscript.bin"
     script.write_bytes(patch_startup(data[entry["absolute_offset"]:entry["absolute_offset"] + entry["size"]],
-                                     knob is not None, hmi_start is not None))
+                                     knob is not None, hmi_start is not None, payload_version(payload)))
     output = folder / "native_aa.ifs"
     output.unlink(missing_ok=True)
     add = {"%s/%s" % (IMAGE_DIR.lstrip("/"), name): payload / where / name for where, name in FILES}
