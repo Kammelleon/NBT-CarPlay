@@ -204,7 +204,7 @@ python scripts\build_all.py --emulator D:\BMW-NBT-Emulator
 ```
 
 Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emulator` alone. It works together with
-`--install`.
+`--install`. With the payload already built, `scripts\emulator.py <emulator folder>` deploys without a full build.
 
 - The emulator has to be cloned with Git LFS (its image is otherwise a 134-byte pointer) and to have run once from
   its own `RUN_NBT.cmd` (which installs its Python requirements). Close it before building: a running emulator stops

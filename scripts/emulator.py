@@ -13,6 +13,8 @@ installed into it the usual way. Instead this builds a copy of its native-profil
 Only the plugin: no service programs, so the page shows no phone session. Nothing in the emulator's folder is
 changed: its own tools (tools/inspect_nbt_ifs.py, tools/repack_nbt_ifs.py) build the copy into local/emulator/ of this
 repository, and its viewer is started with that image in place of its native one.
+
+Standalone, with the plugin files already in installer/payload/plugin:  python scripts/emulator.py <emulator folder>
 """
 import os
 import struct
@@ -29,6 +31,7 @@ IMAGE_DIR = "/boot/aa/NbtAndroidAuto"
 PLUGIN_DIR = "/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto"
 RT_DIR = "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 ANCHOR = b"echo HMI_ORIGINAL_RUN_TEST;"   # in the startup-script record that starts HmiMain3D
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def check(emulator):
@@ -146,3 +149,10 @@ def deploy(emulator, plugin, folder):
     image = build_image(emulator, plugin, folder)
     print("emulator image with the plugin: %s (%d s)" % (image, time.monotonic() - started))
     start(emulator, image)
+
+
+if __name__ == "__main__":
+    arguments = sys.argv[1:]
+    if len(arguments) != 1:
+        raise SystemExit("usage: python scripts/emulator.py <emulator folder>")
+    deploy(arguments[0], ROOT / "installer/payload/plugin", ROOT / "local/emulator")
