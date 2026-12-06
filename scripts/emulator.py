@@ -91,16 +91,19 @@ def install_commands(services=False, hmi_start=False):
         # (emulator 2026-12-06)
         # native_service rewrites it every 2 s while it runs; the plugin takes an older one (8 s) as "service down"
         # and then ignores show requests ("Android Auto not running", emulator 2026-12-06): rewritten as often here,
-        # at priority 13 too (at 10 the loop stopped once HmiMain3D was busy, emulator 2026-12-06)
+        # at priority 13 too (at 10 the loop stopped once HmiMain3D was busy, emulator 2026-12-06). The shells that
+        # wait to start them too: at 10 they woke only after about 94 s (emulator 2026-12-07)
         state = ("/boot/bin/on -p 13 /boot/bin/sh -c 'while :; do { %s} > /fs/ram3/nbt-aa-state.tmp; "
                  "/boot/bin/mv -f /fs/ram3/nbt-aa-state.tmp /fs/ram3/nbt-aa-state; /boot/bin/sleep 2; done' & " %
                  "".join("echo %s; " % line for line in
                          (("state=running", "phone=1", "session=1") if EMULATED_PHONE != "none" else
                           ("state=waiting_for_phone", "phone=0", "session=0")) + ("reboot=0", "kind=%s" % EMULATED_PHONE)))
         extra = ("/boot/bin/rm -f /fs/ram3/nbt-aa-state; %s"
-                 "(/boot/bin/sleep 30; cd %s; NBT_DSI_LIB=%s NBT_PTT_ASSISTANT=1 /boot/bin/on -p 13 %s) & "
-                 "(/boot/bin/sleep 260; echo NBT_OTF_DUMP3_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; "
-                 "echo; echo NBT_OTF_DUMP3_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
+                 "/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 30; cd %s; "
+                 "NBT_DSI_LIB=%s NBT_PTT_ASSISTANT=1 %s' & "
+                 "/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 260; echo NBT_OTF_DUMP3_BEGIN; "
+                 "/boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP3_END' & "
+                 % (state, RT_DIR, DSI_LIB, KNOB))
     if hmi_start:
         # above HmiMain3D's threads, so that it sees the thread in time; it sleeps between its looks
         extra = "/boot/bin/on -p 30 %s & %s" % (HMI_START, extra)
@@ -111,9 +114,10 @@ def install_commands(services=False, hmi_start=False):
             "echo 'emulator build' > %s/version; echo a > %s/slot; /boot/bin/cp %s %s/; %s"
             "/boot/bin/ls -l %s %s; "
             # the HMI's warnings only reach BMWOTFagent's trace file: into the serial log once the HMI is up
-            "(/boot/bin/sleep 45; echo NBT_AA_PLUGIN_LOG_BEGIN; /boot/bin/ls -l /fs/ram3; "
+            "/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 45; echo NBT_AA_PLUGIN_LOG_BEGIN; "
+            "/boot/bin/ls -l /fs/ram3; "
             "/boot/bin/cat /fs/ram3/nbt-aa-slot-info; echo NBT_AA_PLUGIN_LOG_END; "
-            "echo NBT_OTF_DUMP_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP_END) & %s"
+            "echo NBT_OTF_DUMP_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP_END' & %s"
             % (PLUGIN_DIR, slot, " ".join("%s/%s" % (IMAGE_DIR, n) for n in SLOT_FILES), slot, slot, RT_DIR,
                " ".join("%s/%s" % (IMAGE_DIR, n) for n in PLUGIN_FILES), PLUGIN_DIR,
                os.environ.get("NBT_EMULATOR_SETUP", "").strip() + " " if os.environ.get("NBT_EMULATOR_SETUP") else "",

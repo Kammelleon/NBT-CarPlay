@@ -246,7 +246,8 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   `{"action": "press:back"}`, `"release:back"`, `"tilt_left"`, `"menu"`, ... lines to the run's
   `controller-actions.jsonl`. `"stop"` ends the run (the viewer's window stays: close it).
 - In the emulator, HmiMain3D's threads run at priority 12 and keep the CPU busy: a program started at the default 10
-  gets no CPU after a moment. nbt_knob and the session loop are started with `on -p 13`.
+  gets no CPU after a moment. nbt_knob, the session loop and the shells that wait to start them or to copy the logs
+  are started with `on -p 13` (at 10 those shells woke only after about 94 s).
 - The plugin goes in as the installer puts it (2026-12-06): the loader and the manifest in `Plugins/NbtAndroidAuto`,
   the real plugin, its XML and texts in `NbtAndroidAutoRT/slot-a`, the slot file `a`. `NBT_EMULATOR_SETUP` (shell
   commands, run right after that) sets up other cases. Emulator 2026-12-06: the loader loaded slot A; About showed the
