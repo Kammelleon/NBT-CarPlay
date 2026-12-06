@@ -226,9 +226,11 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   the plugin takes an older file as "service down" and ignores show requests). HmiMain3D's trace goes unfiltered, and
   the plugin's log is copied again at 150 s and 260 s. nbt_knob is built with the QNX
   toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
-  nbt_knob does not build, only the plugin goes in. To drive the controller from a script, append
+  nbt_knob does not build, only the plugin goes in. The viewer's buttons and keys hold as the car's controller does:
+  the press when the mouse button or key goes down, the release when it comes up, so a long BACK can be held from the
+  window. RADIO does nothing there (it is not on the controller). To drive it from a script, append
   `{"action": "press:back"}`, `"release:back"`, `"tilt_left"`, `"menu"`, ... lines to the run's
-  `controller-actions.jsonl`. `"stop"` ends the run.
+  `controller-actions.jsonl`. `"stop"` ends the run (the viewer's window stays: close it).
 - In the emulator, HmiMain3D's threads run at priority 12 and keep the CPU busy: a program started at the default 10
   gets no CPU after a moment. nbt_knob and the session loop are started with `on -p 13`.
 
