@@ -410,8 +410,8 @@ def install(nbt, log, root='', force=False, gateway='', slot=None):
         if name not in keep:
             log('  remove %s (not in this package)' % name)
             nbt.run("rm -rf '%s/%s'" % (slot_dir, name), check=False)
-    nbt.put(('%s (installed %s)\n' % (manifest.get('version', '?'), time.strftime('%Y-%m-%d %H:%M'))).encode('ascii'),
-            slot_dir + '/version', '644')
+    # the package version alone (user 2026-12-07: the commit says more than the install date); About shows it
+    nbt.put(('%s\n' % manifest.get('version', '?')).encode('ascii'), slot_dir + '/version', '644')
     # 2. complete: the mark goes, then the slot file names the slot (the last step of the slot)
     nbt.run("rm -f '%s/%s'" % (slot_dir, SLOT_MARK))
     nbt.put((target + '\n').encode('ascii'), root + SLOT_FILE, '644')

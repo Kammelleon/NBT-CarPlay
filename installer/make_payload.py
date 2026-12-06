@@ -1,6 +1,7 @@
 """Collect the car-tested build outputs into installer/payload (+ manifest.json with SHA-256 per file).
 Usage: python installer/make_payload.py [version]
        python installer/make_payload.py [version] --built build/qnx-build-<time> [--pem-dir <folder>]
+version: as given; without it build_version() (user 2026-12-07): <date>-<commit>+CLEAN or +DIRTY.
 The payload contains binaries and the head-unit TLS identity; it is not committed (see .gitignore) but bundled into the
 release builds. Slots (user 2026-12-06): the files of one version (the real plugin libNbtAndroidAutoMain.so, its XML and
 texts, boot.sh and the programs) are in slot/ and have the target {slot}/<name>, which the installer puts into
@@ -15,6 +16,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -80,9 +82,30 @@ def built_files(built, pem_dir):
     return result
 
 
+def git(*args):
+    """git's output in the repository, stripped; None when git fails or is missing."""
+    try:
+        r = subprocess.run(['git', *args], cwd=str(REPO), capture_output=True, text=True)
+    except OSError:
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def build_version(base=None):
+    """The package's version (user 2026-12-07), shown in iDrive's Settings > About: the release builds' name,
+    <UTC date>.<run number>-<8 characters of the commit> (the workflow passes it as base), or here
+    <UTC date>-<commit>; then +CLEAN when the working tree has no change (no modified or new file git sees) and the
+    commit is on the remote (a remote branch contains it), else +DIRTY (also without git)."""
+    commit = git('rev-parse', '--short=8', 'HEAD')
+    if not base:
+        base = time.strftime('%Y.%m.%d', time.gmtime()) + ('-' + commit if commit else '')
+    clean = bool(commit) and git('status', '--porcelain') == '' and bool(git('branch', '-r', '--contains', 'HEAD'))
+    return base + ('+CLEAN' if clean else '+DIRTY')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('version', nargs='?', default=time.strftime('%Y.%m.%d'))
+    parser.add_argument('version', nargs='?', help='the package version (default: build_version())')
     parser.add_argument('--built', type=Path, help='output folder of scripts/build_all.py')
     parser.add_argument('--pem-dir', type=Path, default=OUT / 'slot' if (OUT / 'slot' / 'cert.pem').is_file() else OUT / 'rt',
                         help='folder with cert.pem, key.pem, ca.pem')
@@ -90,7 +113,7 @@ def main():
                         help='nbt_decoder to include (decoder mode). Default: the one --built has '
                              '(src/android_auto/decoder/nbt_decoder.c)')
     args = parser.parse_args()
-    version = args.version
+    version = args.version or build_version()
     if args.built:
         files = built_files(args.built.resolve(), args.pem_dir.resolve())
         pems = {}

@@ -184,7 +184,8 @@ python scripts\build_all.py
 ```
 
 `--compare installer\payload` compares the result with an installer payload (for example unpacked from a release
-ZIP); `--version` sets the payload's version (default: today's date); `-j N` runs N compilers at once (default: one per
+ZIP); `--version` sets the start of the package version, `+CLEAN` or `+DIRTY` follows (default:
+`<UTC date>-<commit>`, see [installer/README.md](../installer/README.md#for-developers)); `-j N` runs N compilers at once (default: one per
 CPU). It prints how long each part took and leaves:
 
 - `build/qnx-build-<time>/programs/` - all programs for the head unit, plus `boot.sh` / `restart.sh`

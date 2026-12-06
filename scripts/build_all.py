@@ -178,7 +178,8 @@ def add_expected(archive, payload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--compare", type=Path, help="installer payload folder to compare with (e.g. installer/payload)")
-    parser.add_argument("--version", help="version of the installer payload (default: today's date)")
+    parser.add_argument("--version", help="the start of the package version, +CLEAN or +DIRTY follows (default: "
+                                          "<UTC date>-<commit>; installer/make_payload.py build_version())")
     parser.add_argument("-j", "--jobs", type=int, help="compiler runs at once (default: one per CPU)")
     parser.add_argument("--install", action="store_true",
                         help="then install the payload on the car and reboot the head unit")
@@ -202,10 +203,14 @@ def main():
         emulator.check(args.emulator.resolve())
     car = car_login(args.car) if args.install else None
     local_setup.use_mingit()
+    # before the build: +CLEAN / +DIRTY describe the sources it starts from
+    sys.path.insert(0, str(ROOT / "installer"))
+    from make_payload import build_version
+    version = build_version(args.version)
+    print("package version", version)
     fetch_nbt_aad(NBT_AAD)
     out = build(args.compare, args.jobs)
-    version = [args.version] if args.version else []
-    subprocess.run([sys.executable, str(ROOT / "installer/make_payload.py"), *version, "--built", str(out),
+    subprocess.run([sys.executable, str(ROOT / "installer/make_payload.py"), version, "--built", str(out),
                     "--pem-dir", str(local_setup.AA_PEM)], check=True)
     if car:
         install_on_car(*car, force=args.force)

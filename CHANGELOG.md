@@ -1,6 +1,8 @@
 # Changelog
 
-Versions are named after the build date of the installer payload.
+Versions are named after the build date of the installer payload. Since 2026-12-07 the package version is the
+GitHub build's name (`2026.12.07.17-b345a1ff`: UTC date, run number, commit) with `+CLEAN` or `+DIRTY`; iDrive's
+Settings > About shows it for each slot.
 
 ## Unreleased (fork valinet/nbt-android-auto)
 
