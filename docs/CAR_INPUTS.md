@@ -419,12 +419,11 @@ to 120 x 120 at each start), a plain round icon.
 ## usb-stick
 
 **Unknown:** where the NBT mounts a USB stick and whether it is mounted by the time iDrive creates our plugin. The
-loader (`src/idrive/aa_loader.c`) reads `nbt-aa.txt` from `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a stick's
-video file was played from, 2026-11-06) when iDrive creates the plugin, and only then. A stick mounted later counts at
-the next start.
+loader (`src/idrive/aa_loader.c`) looks for `disable_aacp.txt` in `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a
+stick's video file was played from, 2026-11-06) when iDrive creates the plugin, and only then.
 
-**In the car,** with a FAT32 stick that has a file `nbt-aa.txt` containing the word `normal` (it changes nothing that
-is not already so), plugged in:
+**In the car,** with a FAT32 stick that has a file `disable_aacp.txt` at its root, plugged in, and iDrive restarted
+(the page's Reboot):
 
 1. Where the stick is:
 ```
@@ -434,16 +433,18 @@ is not already so), plugged in:
 ```
 %CAR% "ls -l /fs/usb0"
 ```
-3. Restart iDrive (the page's Reboot), then whether the loader applied it:
-```
-%CAR% "cat /var/opt/hmi/data/rw/NbtAndroidAutoRT/stick-applied"
-```
-4. What the loader decided:
+3. What the loader decided (`running=disabled`: it saw the stick):
 ```
 %CAR% "cat /fs/ram3/nbt-aa-slot-info"
 ```
+4. Take the stick out, then restart the head unit from the laptop (it starts as before):
+```
+python scripts
+bt_reset.py
+```
 
-**Send back:** the four outputs. Step 3 empty or missing: the stick was not mounted yet when iDrive loaded the plugin.
+**Send back:** the outputs of steps 1 to 3, and whether CarPlay / Android Auto was missing from iDrive's menu with the
+stick in. Step 3 with a slot after `running=`: the stick was not mounted yet when iDrive loaded the plugin.
 
 ## How the answers come back
 

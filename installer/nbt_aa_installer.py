@@ -475,7 +475,7 @@ def save_logs(nbt, log, target_zip, root=''):
             sources += [directory + '/' + name for name in out.decode('utf-8', 'replace').split()]
     sources += ['/fs/ram3/nbt-aa-plugin.log', '/fs/ram3/nbt-aa-boot.log', '/fs/ram3/nbt-aa-state', '/fs/ram3/nbt-cluster.log',
                 '/fs/ram3/nbt-aa-native/native.log', SLOT_INFO, root + SLOT_FILE, root + RT_DIR + '/slot-a/version',
-                root + RT_DIR + '/slot-b/version', root + RT_DIR + '/stick-applied', root + RT_DIR + '/vid.dpi']
+                root + RT_DIR + '/slot-b/version', root + RT_DIR + '/vid.dpi']
     count = 0
     with zipfile.ZipFile(target_zip, 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in sources:

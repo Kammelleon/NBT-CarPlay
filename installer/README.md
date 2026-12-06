@@ -44,21 +44,15 @@ A / B**.
 
 A slot whose start did not run 2 minutes (iDrive or the head unit went down) is taken for broken and not started
 again: the other slot is started instead, or nothing when that one is empty or broken too. About shows it. Choosing a
-slot again (About, the stick, installing into it) gives it another try. Reboots through the page, the installer and
+slot again (About, installing into it) gives it another try. Reboots through the page, the installer and
 `nbt_reset` do not count; resetting the head unit by hand within 2 minutes of iDrive's start does.
 
-If iDrive does not come up properly, a **USB stick** (FAT32) switches things without a laptop: a text file
-`nbt-aa.txt` at its root, whose first word is
-
-| Word | Effect |
-|---|---|
-| `disable` | nothing of this project is loaded (no page, no service), until `normal` or an install |
-| `slot-a` / `slot-b` | that slot from now on, its broken mark cleared |
-| `normal` | switched on again, both broken marks cleared, the slot kept |
-
-Plug it into the car's USB port and restart iDrive. Each version of the file is applied once (a stick left in the car
-does not undo a later choice in About), and the stick is only read. Not tried in the car yet: whether the NBT has
-mounted the stick (`/fs/usb0`) by the time iDrive loads the plugin; if not, it applies at the restart after.
+If iDrive does not come up properly, a **USB stick** (FAT32) switches this project off without a laptop: put a file
+named `disable_aacp.txt` at its root (its content does not matter; Windows Explorer, when it hides extensions, shows it
+as `disable_aacp`), plug the stick into the car's USB port and restart iDrive. While the stick is in, nothing of this
+project is loaded (no page, no service), whatever else is set. The stick is only looked at, never written to. Take it
+out and restart: everything is as before. Not tried in the car yet: whether the NBT has mounted the stick
+(`/fs/usb0`) by the time iDrive loads the plugin.
 
 ## What is written to the NBT
 
