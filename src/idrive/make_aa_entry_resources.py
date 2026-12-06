@@ -116,6 +116,9 @@ GERMAN = {
     # the main page, under the OPTION hint (user 2026-12-06): what a long BACK does there
     109: 'BACK halten: zurueck zum',
     110: 'vorherigen iDrive-Bildschirm.',
+    # Advanced (2026-12-06): the row of the redirected buttons and its page's title
+    111: 'Diese Tasten zu CarPlay / Android Auto umleiten',
+    112: 'Tasten umleiten',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -217,6 +220,8 @@ ENGLISH = {
     108: 'Color scheme',
     109: 'Hold BACK to go to',
     110: 'previous screen in iDrive.',
+    111: 'Redirect these buttons to CarPlay / Android Auto',
+    112: 'Redirect buttons',
 }
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the

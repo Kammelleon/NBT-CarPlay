@@ -141,11 +141,10 @@ unsigned holdText(unsigned text) {
 //       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
 //       (decoder.showfps), [ ] Prefer rounded corners in CarPlay (carplay.rounded, from the next connection; CarPlay
 //       only), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
-//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), [ ] Open telephone
-//       in ... with TEL (tel-to-carplay: the controller's TEL opens the phone's own phone app, with any session
-//       since 2026-12-06; nbt_knob at each press; its text by the phone), [ ] Open navigation in ... with NAV
-//       (nav-to-phone: the picture to the front and the phone's navigation, nbt_knob at each press; its text by the
-//       phone, model 760), [ ] Steering wheel button shows Favourites first (favourites-first:
+//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Redirect these
+//       buttons to CarPlay / Android Auto (page 50, 2026-12-06: [ ] MEDIA media-to-phone, [ ] TEL tel-to-carplay,
+//       [ ] NAV nav-to-phone: the key opens the phone's own app, nbt_knob at each press; see redirectJump),
+//       [ ] Steering wheel button shows Favourites first (favourites-first:
 //       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
 //       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
 //       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
@@ -165,12 +164,12 @@ const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telep
 // was ignored, iDrive's OPTION took the focus.
 enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
-            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlags };
+            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
                                      "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
-                                     "voice-off"};
+                                     "voice-off","media-to-phone"};
 // the files "Reset values" removes besides kFlagFile (older settings; maintain-bt-off: Maintain Bluetooth until
 // 2026-12-03, when it was on by default; call-to-carplay: "CALL to CarPlay when BT off" until 2026-12-03;
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob)
@@ -202,7 +201,7 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},{735,787,kFlagAltOverlay,true},
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
-                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false}};
+                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
 // page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
@@ -247,16 +246,15 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
        kTxtTitleAny=1, kTxtTitleCarPlay=57, kTxtTitleAndroid=58,
        kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61,
        kTxtSettings=50, kTxtSettingsCarPlay=62, kTxtSettingsAndroid=63,
-       kTxtNavAny=64, kTxtNavCarPlay=65, kTxtNavAndroid=66, kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79,
-       kTxtTelAny=99, kTxtTelCarPlay=100, kTxtTelAndroid=101, kTxtVoiceAny=102, kTxtVoiceCarPlay=103,
-       kTxtVoiceAndroid=104 };
+       kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79,
+       kTxtVoiceAny=102, kTxtVoiceCarPlay=103, kTxtVoiceAndroid=104 };
 // By the phone that is connected (user 2026-11-28): the page titles (model 759, TargetPoll) and the "Listen to ..."
 // checkbox (model 757, showModels). Not the entry button (model 3, stays "CarPlay / Android Auto"): with the entry
 // button's model changed at run time, iDrive ignored every focus event of ours after a boot until the app had been
 // entered by hand (car 2026-11-28: start at boot, long BACK).
 const unsigned kTitleModel=759, kListenTextModel=757;
-const unsigned kNavTextModel=760;   // "NAV to CarPlay" / "NAV to Android Auto" / both (Advanced, user 2026-12-03)
-const unsigned kTelTextModel=909, kVoiceTextModel=908;   // the TEL and voice rows, by the phone (Advanced, 2026-12-06)
+const unsigned kVoiceTextModel=908;   // the voice row, by the phone (Advanced, 2026-12-06; the TEL and NAV rows had
+                                      // such models until they moved to the redirect page, page 50)
 const unsigned kOptionSettingsModel=758;   // the OPTION panel's button: "CarPlay Settings" / "Android Auto Settings"
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
@@ -356,6 +354,14 @@ public:
     Verifier():e(0),pending(false) {}
     void run();
 };
+// 1 s after redirectJump's BACK: our page back, or the action event
+class RedirectCheck : public bmw::Runnable {
+public:
+    Entry* e; bool pending;
+    RedirectCheck():e(0),pending(false) {}
+    void go(unsigned delay);
+    void run();
+};
 struct HoldSlot { Entry* e; unsigned idx; };
 class KeyWatch : public bmw::Runnable {
 public:
@@ -384,6 +390,7 @@ public:
 // user 2026-12-06). "back" opens the page also without a session: it then shows its status (connect a phone); every
 // other request (start at boot, calls, NAV, the parking return) is still ignored without a session.
 const char* const kShowRequest="/fs/ram3/nbt-aa-show";
+const char* const kRedirect="/fs/ram3/nbt-aa-redirect";   // nbt_knob: a redirected key, "<key> front|hidden" (redirectJump)
 // Early start (2026-11-17): car log of 2026-11-17 - nothing post()ed ran before the page was first opened (the HMI calls
 // PluginApp::start() only then), so the show request did nothing at boot. create() now calls start() itself (a later
 // start() from the HMI finds state 1 and just returns true; init()/onInit still come from the HMI as before).
@@ -623,27 +630,28 @@ public:
     BoxSlot boxSlots[kBoxCount];
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
-    unsigned shownTelText, shownVoiceText; int shownFavEnabled;
+    unsigned shownVoiceText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
-    unsigned shownText, shownListenText, shownTitle, shownNavText; int shownBox[kBoxCount], shownListen, shownListenEnabled;
+    unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
     Checker checker;
     Verifier verifier;
+    RedirectCheck redirectCheck;
     BackTo back, backAdvanced;   // to page 40 (after Reset), to page 42 (after Reboot: No)
     TargetPoll target;
     KeyWatch keyWatch;
     HoldSlot slots[kHoldCount];
     Entry():back(2,"back to the settings page (BACK), there"),
             backAdvanced(4,"back to the advanced page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownNavText(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
-        checker.e=this; verifier.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this;
+            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
+        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownTelText=shownVoiceText=0;shownFavEnabled=-1;
+        shownVoiceText=0;shownFavEnabled=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -682,16 +690,12 @@ public:
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
         if(force){
-            shownListenText=shownNavText=shownTelText=shownVoiceText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
+            shownListenText=shownVoiceText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
         }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
-        const unsigned nt=g_phoneKind==2?kTxtNavCarPlay:g_phoneKind==1?kTxtNavAndroid:kTxtNavAny;
-        if(nt!=shownNavText){bmw::TextID tn(nt);app->updateModel(kNavTextModel,tn);shownNavText=nt;}
-        const unsigned tt=g_phoneKind==2?kTxtTelCarPlay:g_phoneKind==1?kTxtTelAndroid:kTxtTelAny;
-        if(tt!=shownTelText){bmw::TextID tx(tt);app->updateModel(kTelTextModel,tx);shownTelText=tt;}
         const unsigned vt=g_phoneKind==2?kTxtVoiceCarPlay:g_phoneKind==1?kTxtVoiceAndroid:kTxtVoiceAny;
         if(vt!=shownVoiceText){bmw::TextID tv(vt);app->updateModel(kVoiceTextModel,tv);shownVoiceText=vt;}
         for(int c=0;c<kChoiceCount;++c){
@@ -878,8 +882,27 @@ public:
         }
         else {
             if(access(kHidden,F_OK)!=0)g_aaLeftMs=now_ms();   // lost the focus with the picture on screen
+            if(redirectJump(e))return true;   // iDrive's jump after a redirected key: BACK at once (see kRedirect)
             e->check(150);             // decide after the HMI has finished its transition (see Checker)
         }
+        return true;
+    }
+    // "Redirect these buttons to CarPlay / Android Auto" (nbt_knob, 2026-12-06): a redirected MEDIA / TEL / NAV made
+    // iDrive jump to its own screen. Our page losing the focus within 3 s of the key (kRedirect's age) is that jump:
+    // BACK at once (nbt_knob sends it within 20 ms; iDrive's history goes straight back to our page and keeps no trace of
+    // its own screen), checked 1 s later (RedirectCheck: the action event if our page is still not back).
+    static bool redirectJump(Entry* e) {
+        struct stat st;
+        if(g_pdcActive||stat(kRedirect,&st)!=0)return false;
+        const long age=(long)time(0)-(long)st.st_mtime;
+        if(age<0||age>3){unlink(kRedirect);return false;}
+        unlink(kRedirect);
+        const int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+        if(fd>=0){if(write(fd,"02\n",3)!=3){}close(fd);}
+        g_ownBackMs=now_ms();
+        e->showUntilMs=0;
+        e->redirectCheck.go(1000);
+        plog("redirect: iDrive jumped to its own screen -> BACK at once",0);
         return true;
     }
     static bool holdVisibility(void* self,const bmw::Parcel& p) {
@@ -1148,7 +1171,7 @@ void TargetPoll::run() {
         // brought Android Auto back, and so took the screen again; with Android Auto already on screen (NAV pressed in
         // Android Auto) it always did. For 4 s the Checker takes the focus back once more. Not during an iPhone call
         // in the CarPlay-only call mode: the call screen's state does that (CallScreen).
-        if(running)e->showUntilMs=g_cs.on?0:now_ms()+4000;
+        if(running)e->showUntilMs=g_cs.on||!strncmp(showWhy,"redirect",8)?0:now_ms()+4000;   // redirect: see redirectJump
         unlink(kLeave);                    // an iDrive key from before this request (written also while hidden)
         const bool backAsk=!strncmp(showWhy,"back",4);   // the driver's own way in
         if(!running&&!backAsk)plog("show request ignored: Android Auto not running",0);
@@ -1201,6 +1224,14 @@ void Checker::run() {
     }
     plog("check: page left");
     touch(kHidden);                                        // the page was left: hide the picture
+}
+void RedirectCheck::go(unsigned delay) { if(!pending&&e&&e->app&&!e->stopping){pending=true;e->app->post(this,delay);} }
+void RedirectCheck::run() {
+    pending=false;
+    if(!e||e->stopping||!e->app)return;
+    if(e->holdFocused()){plog("redirect: our page back after BACK",0);return;}
+    if(access(kLeave,F_OK)==0){plog("redirect: the driver chose iDrive meanwhile",0);return;}
+    e->showHold("redirect: our page not back 1 s after BACK -> action event",false);
 }
 void Verifier::run() {
     pending=false;

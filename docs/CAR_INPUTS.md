@@ -364,6 +364,23 @@ Automatic, from the headlights (as Android Auto's).
 
 **Send back:** the output of step 1 and whether CarPlay changed each time.
 
+## media-key-url
+
+**Unknown:** which URL opens CarPlay's audio app. "Redirect these buttons" > MEDIA sends `requestUI` (or `showUI`, see
+tel-key-url) with `music:` (the iPhone's Music app URL, `music://`, as a developer forum names it; no public source gives
+CarPlay's Now Playing URL). The package file `carplay.media-url` (one line) replaces it without a new build.
+
+1. Tick MEDIA on the redirect page, play music in CarPlay, open another CarPlay app, go to iDrive's radio, press MEDIA.
+2. If the Music app did not open, try another URL and press MEDIA again:
+```
+%CAR% "echo nowplaying: > /var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.media-url"
+```
+
+**Send back:** what CarPlay showed each time, and:
+```
+%CAR% "grep -e MEDIA -e Redirect /fs/ram3/nbt-aa-native/carplay-1.log /fs/ram3/nbt-aa-native/knob.log"
+```
+
 ## display-on-values
 
 **Unknown:** the values of CDS `driving.keyPosition` and `hmi.display` (the key / terminal state and the display's).

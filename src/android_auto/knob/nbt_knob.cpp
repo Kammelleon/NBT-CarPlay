@@ -1137,25 +1137,130 @@ bool telModeOn() { return g_telMode; }
 // soon as our page loses the focus (iDrive's history goes straight back to CarPlay); hidden "3", MENU, then the show
 // request. Not car-tested.
 const char* const kTelToCp = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/tel-to-carplay";
-// "Open telephone in CarPlay / Android Auto when pressing TEL" (Advanced, tel-to-carplay; user 2026-12-06: with any
-// session, Bluetooth kept or not, Android Auto too): CarPlay asks the iPhone for its Phone app (nbt_carplay,
-// /fs/ram3/nbt-cp-ui); Android Auto gets the TEL key 65540 (its dialer, as OrpheeGT's build does; the DHU template
-// declares 65536..65543 on the input channel, aa_video_capture lets it through). iDrive still jumps to its Telephone menu: the plugin takes it
-// off again as for telPhoneApp (nbt-aa-phone-back "5" / "3"). Not car-tested.
-bool telOpenPhone(const char* key) {
+// "Redirect these buttons to CarPlay / Android Auto" (Advanced > its page: MEDIA, TEL, NAV; media-to-phone,
+// tel-to-carplay, nav-to-phone; user 2026-12-06; TEL and NAV were Advanced rows of their own before). With a session,
+// the key opens the phone's own app at once, as OrpheeGT's build does:
+//   - Android Auto: its keys MEDIA 65537, TEL 65540, NAV 65538 (declared in the DHU template's keycodes_supported,
+//     aa_video_capture lets them through): its media app, dialer, navigation;
+//   - CarPlay: TEL the Phone app (/fs/ram3/nbt-cp-ui, cp_tel.c), NAV and MEDIA by the same keys, which nbt_carplay
+//     turns into requestUI maps: / music: (cp_input.c; carplay.nav-url / carplay.media-url replace them).
+// iDrive gets its own copy of the key and jumps to its own screen (emulator 2026-12-06: 0.06 .. 0.21 s for all three;
+// NAV in the car ~1.3 s, 2026-11-18). That jump is undone with BACK, so it does not stay in iDrive's history:
+//   - our page on screen: the plugin sends BACK as soon as our page loses the focus (kRedirect, at most 3 s old);
+//   - our page not on screen: redirectIfNeeded (main thread) waits up to 0.4 s for iDrive's screen to change (its
+//     HMIControl GraphicalContext, see g_scr), then BACK (back to where the driver was) and the show request; no change
+//     by then (a slow jump, or no screen information): the show request at once, and a later jump is the first case.
+// Replaces the 1.2 s wait (TEL with our page hidden) and the 4 s re-take of the focus (NAV). Not car-tested.
+const char* const kRedirect = "/fs/ram3/nbt-aa-redirect";   // "<key> front|hidden": for the plugin
+struct RedirectState { bool active; const char* key; long long t0, backAt; unsigned changes0, s0; bool backSent; };
+RedirectState g_rd = {false, "", 0, 0, 0, 0, false};   // under g_scrMx
+pthread_mutex_t g_scrMx = PTHREAD_MUTEX_INITIALIZER;
+// iDrive's current screen: HmiMain3D's HMIControl (FBlock CF) GraphicalContext (200) status {u8 0, u8, u16 state, ...}
+// (emulator: main menu 858, our page 65535). One notification registration
+// and one Get once the link is up and HMIControl's address is known (the MOST server's registry: the entry for FBlock CF
+// on our device, else the first). Under g_scrMx.
+unsigned g_scrAddr = 0, g_scrInst = 0, g_scr = 0, g_scrChanges = 0;
+bool g_scrAsk = true, g_scrKnown = false;
+void onScrInfo(uint32_t id, const uint8_t* p, uint32_t len, void*) {
+    if (id != 0xC0000001u || len < 4) return;
+    const uint32_t n = nbt::most::rdLe32(p);
+    const unsigned me = g_selfDev;
+    unsigned addr = 0, inst = 0;
+    for (uint32_t i = 0; i < n && 4 + i * 4 + 4 <= len; ++i) {
+        const unsigned a = nbt::most::rdLe16(p + 4 + i * 4), key = nbt::most::rdLe16(p + 6 + i * 4);
+        if ((key >> 8) != 0xCF) continue;
+        if (!addr || a == me) { addr = a; inst = key & 0xff; }
+    }
+    if (!addr) return;
+    pthread_mutex_lock(&g_scrMx);
+    if (addr != g_scrAddr || inst != g_scrInst) { g_scrAddr = addr; g_scrInst = inst; g_scrAsk = true; }
+    pthread_mutex_unlock(&g_scrMx);
+}
+void onScrStatus(const nbt::most::View& m, void*) {
+    if (g_selfDev && m.dst != g_selfDev) return;
+    if (m.op != 0xC || m.fkt != 0x200 || m.len < 4) return;
+    const unsigned state = (unsigned)(m.data[2] << 8 | m.data[3]);
+    pthread_mutex_lock(&g_scrMx);
+    if (!g_scrKnown || state != g_scr) ++g_scrChanges;
+    g_scrKnown = true;
+    g_scr = state;
+    pthread_mutex_unlock(&g_scrMx);
+}
+// main thread: the notification registration and the Get, when the link (again) is up
+void screenIfNeeded(nbt::most::Client& most) {
+    if (most.state() != nbt::most::kUp) { pthread_mutex_lock(&g_scrMx); g_scrAsk = true; pthread_mutex_unlock(&g_scrMx); return; }
+    pthread_mutex_lock(&g_scrMx);
+    const bool ask = g_scrAsk && g_scrAddr && g_selfDev;
+    const unsigned addr = g_scrAddr, inst = g_scrInst;
+    if (ask) g_scrAsk = false;
+    pthread_mutex_unlock(&g_scrMx);
+    if (!ask) return;
+    nbt::most::Msg m;
+    m.txType = 0; m.varTag = 1; m.varVal = 0;
+    m.dst = (uint16_t)addr; m.src = g_selfDev; m.fblock = 0xCF; m.inst = (uint8_t)inst; m.hdrTag = 0xFFFFu;
+    m.fkt = 0x001; m.opType = 0x0;
+    const uint8_t reg[5] = { 0x01, (uint8_t)(g_selfDev >> 8), (uint8_t)g_selfDev, 0x02, 0x00 };
+    m.data.assign(reg, reg + 5);
+    bool ok = most.send(m);
+    m.fkt = 0x200; m.opType = 0x1;
+    const uint8_t sel = 0;
+    m.data.assign(&sel, &sel + 1);
+    ok = most.send(m) && ok;
+    printf("[Redirect] iDrive's screen: GraphicalContext notification + Get to CF/%02X at %04X: %s\n", inst, addr,
+           ok ? "sent" : "FAILED");
+}
+// callback thread: a redirected key (see above); false = not redirected (no session)
+bool redirectKey(const char* key, unsigned aaKey) {
     if (!sessionRunning()) return false;
     const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
     const bool cp = carPlaySession();
-    if (cp) {
+    if (cp && aaKey == nbt::AAK_TEL) {
         if (FILE* f = fopen("/fs/ram3/nbt-cp-ui", "w")) { fputs("phone\n", f); fclose(f); }
     } else {
-        wheelKeyLine(nbt::AAK_TEL, 1, "TEL_TO_PHONE");
-        wheelKeyLine(nbt::AAK_TEL, 0, "TEL_TO_PHONE");
+        wheelKeyLine(aaKey, 1, "REDIRECT");
+        wheelKeyLine(aaKey, 0, "REDIRECT");
     }
-    if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
-    printf("[Tel] %s: %s's phone app (not iDrive's Telephone menu), %s\n", key, cp ? "CarPlay" : "Android Auto",
-           hidden ? "to the front" : "BACK after iDrive's jump");
+    if (FILE* f = fopen(kRedirect, "w")) { fprintf(f, "%s %s\n", key, hidden ? "hidden" : "front"); fclose(f); }
+    pthread_mutex_lock(&g_scrMx);
+    if (hidden) {
+        g_rd.active = true; g_rd.key = key; g_rd.t0 = nowMs(); g_rd.backSent = false;
+        g_rd.changes0 = g_scrChanges; g_rd.s0 = g_scr;
+    }
+    const bool known = g_scrKnown;
+    const unsigned s0 = g_scr;
+    pthread_mutex_unlock(&g_scrMx);
+    printf("[Redirect] %s: %s's own app; %s\n", key, cp ? "CarPlay" : "Android Auto",
+           hidden ? (known ? "our page not on screen: BACK after iDrive's jump, then to the front" :
+                             "our page not on screen, iDrive's screen not known: to the front") :
+                    "our page on screen: the plugin sends BACK after iDrive's jump");
+    if (hidden && known) printf("[Redirect]   iDrive's screen now %u\n", s0);
     return true;
+}
+// main thread, every 20 ms: our page not on screen after a redirected key (see above)
+void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what);
+void redirectIfNeeded(nbt::most::Client& most) {
+    pthread_mutex_lock(&g_scrMx);
+    if (!g_rd.active) { pthread_mutex_unlock(&g_scrMx); return; }
+    const long long now = nowMs();
+    const bool jumped = g_scrKnown && g_scrChanges != g_rd.changes0, back = g_rd.backSent;
+    const bool returned = g_scrKnown && g_scr == g_rd.s0;
+    const unsigned scr = g_scr;
+    bool show = false, sendBack = false;
+    if (!back) {
+        if (jumped && g_scr != g_rd.s0) { sendBack = true; g_rd.backSent = true; g_rd.backAt = now; }
+        else if (now - g_rd.t0 >= 400 || !g_scrKnown) { show = true; g_rd.active = false; }
+    } else if (returned || now - g_rd.backAt >= 600) { show = true; g_rd.active = false; }
+    const long long age = now - g_rd.t0;
+    pthread_mutex_unlock(&g_scrMx);
+    if (sendBack) {
+        printf("[Redirect] iDrive jumped to screen %u after %lld ms: BACK\n", scr, age);
+        sendHmiKey(most, 0x02, "BACK");
+    }
+    if (show) {
+        if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) { fputs("redirect", s); fclose(s); }
+        printf("[Redirect] to the front (show request) after %lld ms%s\n", age,
+               back ? (returned ? ", iDrive back on its screen" : ", 0.6 s after BACK") : (jumped ? "" : ", no jump seen"));
+    }
 }
 bool telPhoneApp(const char* key) {
     if (!g_telMode || !sessionRunning() || !carPlaySession()) return false;
@@ -2550,23 +2655,15 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         printf("[Knob] %s %s: our own (HMI plugin), not the driver's\n", ev.what, ev.down ? "down" : "up");
         return;
     }
-    // the controller's TEL key: bit 40, "MAP" in ccs_decoder's names (car 2026-12-03: on this controller the key after
-    // NAV is TEL; the one called COM is RADIO, the source went to the radio). With "Open telephone in CarPlay / Android
-    // Auto when pressing TEL" ticked: the phone's own phone app (telOpenPhone), not the driver leaving for iDrive.
-    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0 &&
-        telOpenPhone("TEL")) return;
-    // "NAV to CarPlay / Android Auto" (Advanced, nav-to-phone, off by default; user 2026-12-03): the controller's NAV
-    // brings the picture to the front (the show request: the plugin keeps the focus 4 s, over iDrive's own navigation,
-    // which it opens ~1.3 s after the key) and opens the phone's navigation: the NAVIGATION key 65538, which Android
-    // Auto takes as "open the navigation app" (declared on its input channel) and nbt_carplay turns into requestUI
-    // maps: (cp_input.c). Not car-tested.
-    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "NAV") &&
-        access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/nav-to-phone", F_OK) == 0 && sessionRunning()) {
-        if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) fclose(s);
-        wheelKeyLine(nbt::AAK_NAVIGATION, 1, "NAV_TO_PHONE");
-        wheelKeyLine(nbt::AAK_NAVIGATION, 0, "NAV_TO_PHONE");
-        printf("[Knob] NAV: the phone's navigation (NAV to CarPlay / Android Auto)\n");
-        return;
+    // "Redirect these buttons to CarPlay / Android Auto" (see redirectKey): the controller's MEDIA, TEL (bit 40, "MAP"
+    // in ccs_decoder's names; car 2026-12-03: on this controller the key after NAV is TEL, the one called COM is RADIO)
+    // and NAV open the phone's own app instead of the driver leaving for iDrive
+    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel) {
+        if (!strcmp(ev.what, "MEDIA") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/media-to-phone", F_OK) == 0 &&
+            redirectKey("MEDIA", nbt::AAK_MEDIA)) return;
+        if (!strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0 && redirectKey("TEL", nbt::AAK_TEL)) return;
+        if (!strcmp(ev.what, "NAV") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/nav-to-phone", F_OK) == 0 &&
+            redirectKey("NAV", nbt::AAK_NAVIGATION)) return;
     }
     // a hard key that stays with iDrive (MENU, OPTION, COM, MEDIA, NAV, MAP: keycode 0) while Android Auto is on
     // screen: tell the HMI page (aa_entry_plugin) that the driver wants iDrive, so it does not pull the page back
@@ -3359,6 +3456,10 @@ int main(int argc, char** argv) {
     if (!trace) if (FILE* f = fopen(kAuxSourceFile, "w")) { fprintf(f, "%04x\n", g_auxSource); fclose(f); }
     if (!trace) unlink("/fs/ram3/nbt-aa-call");
     if (trace && !most.setTap(&onTap, NULL)) return 3;
+    // iDrive's current screen, for the redirected keys (see g_scr)
+    if (!trace && (!most.addRoute(0xCF, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onScrStatus, NULL) ||
+                   !most.setInfoTap(&onScrInfo, NULL)))
+        printf("[Redirect] no room for iDrive's screen (HMIControl): the redirect goes without it\n");
     if (!most.start("NBTPROJ_KNOB")) return 3;
     printf("nbt_knob: observing the iDrive controller, forwarding to %s%s\n", g_fifo, seconds ? "" : " until SIGTERM");
     struct timespec t0, t;
@@ -3415,6 +3516,7 @@ int main(int argc, char** argv) {
         }
         favouritesIfNeeded(most);
         auxPendingIfNeeded(most);
+        if (!trace) { screenIfNeeded(most); redirectIfNeeded(most); }
         if (!trace) restoreSourceIfNeeded(most);       // before the play switch: sees the session start first
         playSwitchIfNeeded(most);
         if (!trace) listenIfNeeded(most);
