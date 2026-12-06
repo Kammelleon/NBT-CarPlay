@@ -12,7 +12,7 @@
  *      removed by it after 2 minutes of running (and by nbt_reset before a reboot of ours), so a slot whose start
  *      crashed iDrive or the head unit once is not started again (user 2026-12-06: "if it crashes, it is broken"). The
  *      installer sets it while it writes a slot, so a slot left half written is not started either. A fallback does
- *      not change the slot file, and choosing a slot (the stick, the installer) clears its mark;
+ *      not change the slot file: About shows it, and choosing a slot (About, the stick, the installer) clears its mark;
  *   4. links /fs/ram3/nbt-aa-slot to the slot (a process manager link, in RAM, as boot.sh's link for natp), which the
  *      manifest's XML, texts and images paths go through: BMW's PluginApp reads them in the real plugin's create();
  *   5. writes /fs/ram3/nbt-aa-slot-info (running=, selected=) for the installer and nbt_reset;

@@ -240,8 +240,9 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   gets no CPU after a moment. nbt_knob and the session loop are started with `on -p 13`.
 - The plugin goes in as the installer puts it (2026-12-06): the loader and the manifest in `Plugins/NbtAndroidAuto`,
   the real plugin, its XML and texts in `NbtAndroidAutoRT/slot-a`, the slot file `a`. `NBT_EMULATOR_SETUP` (shell
-  commands, run right after that) sets up other cases. Emulator 2026-12-06: the loader loaded slot A; with slot B selected
-  and marked, A started; a stick file (`/fs/usb0` linked to a folder) with `  SLOT-B` cleared B's
+  commands, run right after that) sets up other cases. Emulator 2026-12-06: the loader loaded slot A; About showed the
+  slots; "Reboot and use slot A" wrote the slot file (nbt_reset is not in the emulator's slot); with slot B selected
+  and marked, A started and About said so; a stick file (`/fs/usb0` linked to a folder) with `  SLOT-B` cleared B's
   mark and B started; with `disable` no plugin was loaded and iDrive ran on normally (its menus, Telephone):
 ```
 set NBT_EMULATOR_SETUP=/boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b; echo x > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b/unproven; echo b > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot;

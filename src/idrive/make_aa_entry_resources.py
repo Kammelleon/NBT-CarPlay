@@ -115,6 +115,17 @@ GERMAN = {
     141: 'Position des Trip / Fahrzeug-Overlays: Links',
     142: 'Overlay-Position',
     143: 'Position des Trip / Fahrzeug-Overlays',
+    # About (Settings, user 2026-12-06)
+    144: 'Info',
+    145: 'NBT AACP',
+    146: 'CarPlay und Android Auto fuer BMW NBT',
+    147: 'Copyright 2026 Valentin Radu',
+    148: 'https://github.com/valinet/nbt-android-auto',
+    149: 'Freie Software, nur nicht-kommerzielle Nutzung.',
+    150: 'Neu starten und Slot A verwenden',
+    151: 'Neu starten und Slot B verwenden',
+    152: 'Head Unit neu starten und Slot A verwenden?',
+    153: 'Head Unit neu starten und Slot B verwenden?',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -213,6 +224,17 @@ ENGLISH = {
     141: 'Trip / Vehicle overlay position: Left',
     142: 'Overlay position',
     143: 'Trip / Vehicle overlay position',
+    # About (Settings, user 2026-12-06; 145..149 the user's words)
+    144: 'About',
+    145: 'NBT AACP',
+    146: 'CarPlay and Android Auto for BMW NBT',
+    147: 'Copyright 2026 Valentin Radu',
+    148: 'https://github.com/valinet/nbt-android-auto',
+    149: 'This is free software. Non-commercial use only.',
+    150: 'Reboot and use slot A',
+    151: 'Reboot and use slot B',
+    152: 'Reboot head unit and use slot A?',
+    153: 'Reboot head unit and use slot B?',
 }
 # The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
 # (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122

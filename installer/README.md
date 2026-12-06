@@ -39,10 +39,12 @@ two installed folders. **Save diagnostic logs** downloads the logs as a zip, e.g
 The NBT keeps two complete versions, **slot A** and **slot B**. An install goes into the slot that is not running, so
 the version you had stays next to it; the **Slot** field (`--slot a` / `--slot b` on the command line) chooses one,
 e.g. to keep a version you trust in A and try new ones in B. The new slot is used from the next start of iDrive.
+iDrive's **Settings > About** shows which slot runs and the version in each, and switches with **Reboot and use slot
+A / B**.
 
 A slot whose start did not run 2 minutes (iDrive or the head unit went down) is taken for broken and not started
-again: the other slot is started instead, or nothing when that one is empty or broken too. Choosing a
-slot again (the stick, installing into it) gives it another try. Reboots through the page, the installer and
+again: the other slot is started instead, or nothing when that one is empty or broken too. About shows it. Choosing a
+slot again (About, the stick, installing into it) gives it another try. Reboots through the page, the installer and
 `nbt_reset` do not count; resetting the head unit by hand within 2 minutes of iDrive's start does.
 
 If iDrive does not come up properly, a **USB stick** (FAT32) switches things without a laptop: a text file
@@ -55,7 +57,7 @@ If iDrive does not come up properly, a **USB stick** (FAT32) switches things wit
 | `normal` | switched on again, both broken marks cleared, the slot kept |
 
 Plug it into the car's USB port and restart iDrive. Each version of the file is applied once (a stick left in the car
-does not undo a later choice), and the stick is only read. Not tried in the car yet: whether the NBT has
+does not undo a later choice in About), and the stick is only read. Not tried in the car yet: whether the NBT has
 mounted the stick (`/fs/usb0`) by the time iDrive loads the plugin; if not, it applies at the restart after.
 
 ## What is written to the NBT

@@ -66,6 +66,9 @@ public:
     // PluginApp::invokeCommand(action id, parcel) calls, libAppFramework.A.so 2026-11-27)
     void addHandler(unsigned,const ActionDelegate&);
     void updateModel(unsigned,bool);  // raBoolModel (checkbox)
+    // _ZN3bmw9PluginApp11updateModelEjPKc (this car's libAppFramework.A.so): an raDataModel's text, as BMW's own pages
+    // fill labels such as "BT Name:" (About, 2026-12-06)
+    void updateModel(unsigned,const char*);
     // this car's libAppFramework.A.so (2026-11-17): start() = state 0/4 -> 1 + PluginAppHandler::start() (the queue of
     // post()ed runnables is served from then on); the HMI calls it only when the page is first opened.
     bool start();
@@ -154,6 +157,10 @@ unsigned holdText(unsigned text) {
 //       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
 //       (pages 33 / 34)
 //     Reset values -> page 44: Yes / No; Yes removes every flag and selection file below, then both go back to page 40
+//     About -> page 52 (user 2026-12-06): in grey the name, the copyright, the link and the licence, then which slot
+//       runs and each slot's version (raDataModels, aboutModels), then Reboot and use slot A / B (pages 53 / 54 ask,
+//       Yes leads to page 34 as Reboot does; the slot file is written and that slot's mark cleared only when the reboot
+//       starts, sysGoFocus). The button of an empty slot is greyed out.
 // Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
 // raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
 // nbt_decoder every second); those marked * (in the text) only apply after a reboot.
@@ -177,6 +184,44 @@ void slotFind() {
     else snprintf(g_slotDir,sizeof(g_slotDir),"%s",kPkgDir);
 }
 void slotPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",g_slotDir,name); }
+bool slotHas(char slot,const char* name) {
+    char p[160];snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,name);
+    return access(p,F_OK)==0;
+}
+// the slot file: the one the loader starts ("a" / "b", a when missing or unreadable, as aa_loader.c reads it)
+char slotSelected() {
+    char p[160];snprintf(p,sizeof(p),"%sslot",kPkgDir);
+    char b[16]={0};
+    const int fd=open(p,O_RDONLY);
+    if(fd<0)return 'a';
+    const int n=read(fd,b,sizeof(b)-1);close(fd);
+    for(int i=0;i<n;++i){if(b[i]=='b'||b[i]=='B')return 'b';if(b[i]=='a'||b[i]=='A')return 'a';}
+    return 'a';
+}
+// "Reboot and use slot A / B": the slot file (replaced in one step) and that slot's mark cleared (another try)
+void slotChoose(char slot) {
+    char p[160],t[168];
+    snprintf(p,sizeof(p),"%sslot",kPkgDir);snprintf(t,sizeof(t),"%s.tmp",p);
+    const int fd=open(t,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd>=0){
+        const char b[2]={slot,'\n'};
+        const bool ok=write(fd,b,2)==2;
+        close(fd);
+        if(ok)rename(t,p); else unlink(t);
+    }
+    snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,kSlotMark);
+    unlink(p);
+}
+// the slot's version file (the installer: "<package version> (installed <date> <time>)"), its first line
+void slotVersion(char slot,char* out,size_t size) {
+    out[0]=0;
+    char p[160];snprintf(p,sizeof(p),"%sslot-%c/version",kPkgDir,slot);
+    const int fd=open(p,O_RDONLY);
+    if(fd<0)return;
+    const int n=read(fd,out,size-1);close(fd);
+    out[n>0?n:0]=0;
+    for(char* c=out;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
+}
 const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
 const unsigned kListenButton=828, kPropEnabled=1;
 const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telephone connection over Bluetooth" is ticked
@@ -262,6 +307,12 @@ void choiceSet(const Choice& c,int i) {
     close(fd);
 }
 const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
+// About (Settings > About, user 2026-12-06): its focus, its raDataModels (which slot runs, each slot's version), the
+// buttons of the two slots (greyed out when the slot is empty) and the No of pages 53 / 54
+const unsigned kAboutState=52, kSlotAskState[2]={53,54};
+const unsigned kAboutRunModel=1039, kAboutSlotModel[2]={1041,1043}, kAboutSlotButton[2]={1044,1047};
+const unsigned kSlotNo[2]={1055,1061};
+char g_pendingSlot=0;   // "Reboot and use slot A / B": set by page 53 / 54's focus, cleared by page 33's (plain Reboot)
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
        kTxtServiceDown=8, kTxtSeveral=9, kTxt169=11, kTxtWide=12, kTxt169On=16, kTxtWideOn=17,
@@ -404,7 +455,8 @@ public:
     void start();
     void run();
 };
-// Back to the page before after a question page: to 40 after "Reset" (Yes or No), to 42 after "Reboot" (No). The
+// Back to the page before after a question page: to 40 after "Reset" (Yes or No), to 42 after "Reboot" (No), to 52
+// after "Reboot and use slot A / B" (No). The
 // BACK key, as the driver would press it (nbt_knob sends it: /fs/ram3/nbt-aa-hmi-key 02). Focus events to the page
 // before were not taken from the question page (car 2026-12-01: ten in a row, none took). 1.2 s later it is logged
 // whether that page has the focus (menuMask).
@@ -673,14 +725,14 @@ public:
     Checker checker;
     Verifier verifier;
     RedirectCheck redirectCheck;
-    BackTo back, backAdvanced;   // to page 40 (after Reset), to page 42 (after Reboot: No)
+    BackTo back, backAdvanced, backAbout;   // to page 40 (after Reset), 42 (after Reboot: No), 52 (after a slot's No)
     TargetPoll target;
     KeyWatch keyWatch;
     HoldSlot slots[kHoldCount];
     Entry():back(2,"back to the settings page (BACK), there"),
-            backAdvanced(4,"back to the advanced page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
+            backAdvanced(4,"back to the advanced page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
             shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
-        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this;
+        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this; backAbout.e=this;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
@@ -803,6 +855,37 @@ public:
     static bool settingsFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,2,"settings focus"); }
     static bool advancedFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,4,"advanced focus"); }
     static bool resetFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,8,"reset page focus"); }
+    // About: its texts at each focus (the slots only change with an install or a reboot)
+    static bool aboutFocus(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        menuFocusBit(e,p,16,"about focus");
+        if((e->menuMask&16)&&!e->stopping&&e->app)e->aboutModels();
+        return true;
+    }
+    // "Running: slot A", "Slot A: <version>" / "empty" / " - broken" (a mark on the slot not running: its last start
+    // did not run 2 minutes), "Slot B: ..."; English only (free text, not from the text database)
+    void aboutModels() {
+        const char sel=slotSelected();
+        char line[96];
+        if(!g_slot)snprintf(line,sizeof(line),"Running: not from a slot");
+        else if(sel==g_slot)snprintf(line,sizeof(line),"Running: slot %c",g_slot-'a'+'A');
+        else snprintf(line,sizeof(line),"Running: slot %c (slot %c %s)",g_slot-'a'+'A',sel-'a'+'A',
+                      !slotHas(sel,kSlotMain)?"is empty":slotHas(sel,kSlotMark)?"marked broken":"from the next start");
+        app->updateModel(kAboutRunModel,line);
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        for(int i=0;i<2;++i){
+            const char s=(char)('a'+i);
+            const bool has=slotHas(s,kSlotMain);
+            char v[64];slotVersion(s,v,sizeof(v));
+            if(!has)snprintf(line,sizeof(line),"Slot %c: empty",'A'+i);
+            else snprintf(line,sizeof(line),"Slot %c: %s%s",'A'+i,v[0]?v:"no version file",
+                          s!=g_slot&&slotHas(s,kSlotMark)?" - broken":"");
+            app->updateModel(kAboutSlotModel[i],line);
+            app->setProperty(kAboutSlotButton[i],kPropEnabled,has?*yes:*no);
+        }
+        plog("about: shown, slot selected",sel);
+    }
     // a checkbox (raAction): flip its flag, tick it as the flag now says (one press per 300 ms)
     static bool boxAction(void* self,const bmw::Parcel&) {
         BoxSlot* slot=static_cast<BoxSlot*>(self);
@@ -881,6 +964,14 @@ public:
         Entry* e=static_cast<Entry*>(self);
         plog("reboot: no",0);
         e->backAdvanced.go(300);
+        return true;
+    }
+    // "Reboot and use slot A / B" (pages 53 / 54): No = back to About
+    static bool slotNo(void* self,const bmw::Parcel&) {
+        Entry* e=static_cast<Entry*>(self);
+        plog("reboot and use a slot: no",g_pendingSlot);
+        g_pendingSlot=0;
+        e->backAbout.go(300);
         return true;
     }
     long long showUntilMs;   // a show request was handled: until then, a lost focus is taken back once (Checker)
@@ -1380,9 +1471,16 @@ SysPoll g_sysPoll;
 int g_sysHandlerObject=0;   // a null delegate object makes the HMI skip the handler (car 2026-11-12)
 bool sysAskFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
-    if(focused){g_sysAsk=mono_s();plog("system restart page focus",1);}
+    if(focused){g_sysAsk=mono_s();g_pendingSlot=0;plog("system restart page focus",1);}
     return true;
 }
+bool slotAskFocus(char slot,const bmw::Parcel& p) {
+    bool focused=false;p.readBool(focused);
+    if(focused){g_sysAsk=mono_s();g_pendingSlot=slot;plog("reboot and use a slot: page focus, slot",slot);}
+    return true;
+}
+bool slotAskFocusA(void*,const bmw::Parcel& p) { return slotAskFocus('a',p); }
+bool slotAskFocusB(void*,const bmw::Parcel& p) { return slotAskFocus('b',p); }
 bool sysGoFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
     if(!focused)return true;
@@ -1391,6 +1489,11 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
     if(t-g_sysAsk>kSysAskWindow){plog("system restart ignored: page 33 not opened just before",0);sysShow(kTxtSysOpenAgain);return true;}
     if(t-g_sysLastRun<kSysRepeatGuard){plog("system restart ignored: already started",0);sysShow(kTxtSysRunning);return true;}
     g_sysLastRun=t;
+    if(g_pendingSlot){   // "Reboot and use slot A / B": from this reboot on (2026-12-06)
+        slotChoose(g_pendingSlot);
+        plog("reboot: slot chosen, its mark cleared",g_pendingSlot);
+        g_pendingSlot=0;
+    }
     plog("system restart requested, running nbt_reset",0);
     sysShow(kTxtSysRestarting);
     unlink(kSysRc);
@@ -1408,7 +1511,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
-    entry.back.app=app;entry.backAdvanced.app=app;
+    entry.back.app=app;entry.backAdvanced.app=app;entry.backAbout.app=app;
     entry.target.app=app;entry.target.e=&entry;entry.target.active=false;
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
     bmw::ActionDelegate onAdvanced={&entry,&Entry::advancedFocus};
@@ -1440,6 +1543,10 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     }
     bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
     app->addHandler(kRebootNo,onRebootNo);
+    bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
+    app->addHandler(kAboutState,kFocus,onAbout);
+    bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
+    for(int i=0;i<2;++i)app->addHandler(kSlotNo[i],onSlotNo);
     for(unsigned i=0;i<kHoldCount;++i){
         bmw::ActionDelegate onHold={&entry.slots[i],&Entry::holdFocus};
         bmw::ActionDelegate onHoldVisible={&entry.slots[i],&Entry::holdVisibility};
@@ -1451,6 +1558,10 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::ActionDelegate onSysGo={&g_sysHandlerObject,&sysGoFocus};
     app->addHandler(kSysAskState,kFocus,onSysAsk);
     app->addHandler(kSysGoState,kFocus,onSysGo);
+    bmw::ActionDelegate onSlotAskA={&g_sysHandlerObject,&slotAskFocusA};
+    bmw::ActionDelegate onSlotAskB={&g_sysHandlerObject,&slotAskFocusB};
+    app->addHandler(kSlotAskState[0],kFocus,onSlotAskA);
+    app->addHandler(kSlotAskState[1],kFocus,onSlotAskB);
     created=true;
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start
@@ -1471,7 +1582,7 @@ void destroy(bmw::IPluginApp* p) {
     if(!created)return;
     entry.stopping=true;
     touch(kHidden);
-    entry.checker.e=0;entry.verifier.e=0;entry.back.app=0;entry.backAdvanced.app=0;entry.target.app=0;g_sysApp=0;
+    entry.checker.e=0;entry.verifier.e=0;entry.back.app=0;entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.app=0;g_sysApp=0;
     delete reinterpret_cast<bmw::PluginApp*>(p);   // native handler drops the queued runnable (entry is static)
     entry.app=0;
     created=false;

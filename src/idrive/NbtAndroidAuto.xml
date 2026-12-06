@@ -115,6 +115,15 @@
       <hmiAction id="80" target="33"/>
       <hmiAction id="81" target="34"/>
       <raAction id="734"/>
+      <!-- About (Settings, page 52, user 2026-12-06): "Reboot and use slot A / B" ask on pages 53 / 54 (their focus tells
+           the plugin which slot), Yes leads to page 34 as Reboot's does, No: the plugin has nbt_knob press BACK -->
+      <hmiAction id="1026" target="52"/>
+      <hmiAction id="1045" target="53"/>
+      <hmiAction id="1048" target="54"/>
+      <hmiAction id="1053" target="34"/>
+      <raAction id="1055"/>
+      <hmiAction id="1059" target="34"/>
+      <raAction id="1061"/>
     </actions>
     <models>
       <textIdModel id="3" textId="1" preinst="false"/>
@@ -167,6 +176,21 @@
       <textIdModel id="964" textId="107" preinst="false"/>
       <textIdModel id="976" textId="96" preinst="false"/>
       <textIdModel id="977" textId="108" preinst="false"/>
+      <!-- About (2026-12-06): title, the grey header, the slot lines (raDataModel: free text from the plugin, as BMW's own
+           pages fill "BT Name:"), the two buttons, the questions of pages 53 / 54 -->
+      <textIdModel id="1027" textId="144" preinst="false"/>
+      <textIdModel id="1029" textId="145" preinst="false"/>
+      <textIdModel id="1031" textId="146" preinst="false"/>
+      <textIdModel id="1033" textId="147" preinst="false"/>
+      <textIdModel id="1035" textId="148" preinst="false"/>
+      <textIdModel id="1037" textId="149" preinst="false"/>
+      <raDataModel id="1039"/>
+      <raDataModel id="1041"/>
+      <raDataModel id="1043"/>
+      <textIdModel id="1046" textId="150" preinst="false"/>
+      <textIdModel id="1049" textId="151" preinst="false"/>
+      <textIdModel id="1051" textId="152" preinst="false"/>
+      <textIdModel id="1057" textId="153" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="786"/>
       <raBoolModel id="1020"/>
@@ -247,6 +271,8 @@
           <checkbox id="823" action="713" model="794" text="Display Trip / Vehicle overlay"/>
           <button id="826" action="716" model="753" text="Reset"/>
           <button id="825" action="715" model="752" text="Advanced"/>
+          <!-- page 52 (user 2026-12-06) -->
+          <button id="1025" action="1026" model="1027" text="About"/>
         </components>
       </hmiState>
       <hmiState id="42" parentId="40" textModel="752" text="Advanced">
@@ -360,6 +386,38 @@
           <label id="841" model="754" text="Reset all values?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <button id="842" action="731" model="755" text="Yes"/>
           <button id="843" action="732" model="756" text="No"/>
+        </components>
+      </hmiState>
+      <!-- About (user 2026-12-06): the header in grey; which slot runs and each slot's version (the plugin, at the page's
+           focus); a slot's button is greyed out while the slot is empty -->
+      <hmiState id="52" parentId="40" textModel="1027" text="About">
+        <components>
+          <label id="1028" model="1029" text="NBT AACP"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1030" model="1031" text="CarPlay and Android Auto for BMW NBT"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1032" model="1033" text="Copyright 2026 Valentin Radu"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1034" model="1035" text="https://github.com/valinet/nbt-android-auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1036" model="1037" text="This is free software. Non-commercial use only."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1038" model="1039" text="Running: slot A"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1040" model="1041" text="Slot A:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1042" model="1043" text="Slot B:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="1044" action="1045" model="1046" text="Reboot and use slot A"/>
+          <button id="1047" action="1048" model="1049" text="Reboot and use slot B"/>
+        </components>
+      </hmiState>
+      <!-- "Reboot and use slot A / B?": as page 33 (Yes: page 34 starts the reboot; the plugin writes the slot file
+           then), No back to About -->
+      <hmiState id="53" parentId="52" textModel="82" text="Reboot">
+        <components>
+          <label id="1050" model="1051" text="Reboot head unit and use slot A?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="1052" action="1053" model="755" text="Yes"/>
+          <button id="1054" action="1055" model="756" text="No"/>
+        </components>
+      </hmiState>
+      <hmiState id="54" parentId="52" textModel="82" text="Reboot">
+        <components>
+          <label id="1056" model="1057" text="Reboot head unit and use slot B?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="1058" action="1059" model="755" text="Yes"/>
+          <button id="1060" action="1061" model="756" text="No"/>
         </components>
       </hmiState>
       <hmiState id="33" parentId="42" textModel="82" text="Reboot">
