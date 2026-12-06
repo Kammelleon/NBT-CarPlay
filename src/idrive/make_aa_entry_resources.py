@@ -113,6 +113,9 @@ GERMAN = {
     106: 'Lautstaerke',
     107: 'Fahrerseite',
     108: 'Farbschema',
+    # the main page, under the OPTION hint (user 2026-12-06): what a long BACK does there
+    109: 'BACK halten: zurueck zum',
+    110: 'vorherigen iDrive-Bildschirm.',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -212,6 +215,8 @@ ENGLISH = {
     106: 'Audio level',
     107: 'Driver side',
     108: 'Color scheme',
+    109: 'Hold BACK to go to',
+    110: 'previous screen in iDrive.',
 }
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
@@ -223,8 +228,9 @@ for texts in (GERMAN, ENGLISH):
     for i, base in enumerate(HOLD_STATUS):
         texts[HOLD_FIRST + i] = ' ' * HOLD_PAD + texts[base].strip() if texts[base].strip() else texts[base]
     # the two lines under the status, where the settings are (user 2026-12-04; aa_entry_plugin.cpp kTxtHint*): "Press
-    # OPTION for" (67), then "CarPlay Settings." / Android Auto / both (68 / 69 / 79, by the phone); padded alike
-    for i in (67, 68, 69, 79):
+    # OPTION for" (67), then "CarPlay Settings." / Android Auto / both (68 / 69 / 79, by the phone); under them what a
+    # long BACK does (109 / 110, user 2026-12-06); padded alike
+    for i in (67, 68, 69, 79, 109, 110):
         texts[i] = ' ' * HOLD_PAD + texts[i]
 languages = ['de', 'en-UK', 'en-US', 'es-US', 'es-ES', 'fr-FR', 'fr-CA', 'it', 'pt', 'ru']
 with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Texts.zip', 'w', zipfile.ZIP_DEFLATED) as archive:

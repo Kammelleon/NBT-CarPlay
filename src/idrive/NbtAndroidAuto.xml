@@ -128,6 +128,9 @@
            by the phone (763, plugin; texts 68 / 69 / 79), with the same leading spaces -->
       <textIdModel id="762" textId="67" preinst="false"/>
       <textIdModel id="763" textId="79" preinst="false"/>
+      <!-- and under those (user 2026-12-06): "Hold BACK to go to" / "previous screen in iDrive.", padded alike -->
+      <textIdModel id="988" textId="109" preinst="false"/>
+      <textIdModel id="990" textId="110" preinst="false"/>
       <!-- the page titles: "CarPlay / Android Auto" / "CarPlay" / "Android Auto" by the phone (plugin). Not the entry
            button's model 3, which stays as it is: start at boot broke with model 3 changed at run time (car 2026-11-28) -->
       <textIdModel id="759" textId="1" preinst="false"/>
@@ -205,6 +208,8 @@
           <label id="41" model="761" text="                              Connect phone via USB"/>
           <label id="848" model="762" text="                              Press OPTION for"/>
           <label id="849" model="763" text="                              CarPlay / Android Auto Settings."/>
+          <label id="987" model="988" text="                              Hold BACK to go to"/>
+          <label id="989" model="990" text="                              previous screen in iDrive."/>
         </components>
         <!-- OPTION in Android Auto / CarPlay (user 2026-11-28): iDrive's option panel of this state (as hmiStates'
              optionComponents in BMW's RHMI layouts), only Settings: page 40, BACK there goes back to this page -->
