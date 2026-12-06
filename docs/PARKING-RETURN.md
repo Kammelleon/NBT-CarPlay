@@ -70,6 +70,12 @@ directly; the plugin logs whether it came within 6 s of the off. When iDrive giv
 itself before the off, the plugin shows the picture again at the off. The MENU workaround is
 gone, and so is the phone button's MENU before the show request (the show request alone, as from anywhere in our app).
 
+Since 2026-12-06 (user: no menu entry, ConnectedDrive left alone) the plugin is `applicationType="CarSharing"`,
+application 16: its main-menu row only exists with car sharing coded, so no row of iDrive's leads to our page (with
+TerminalUI or OnlineServices, application 7, iDrive's ConnectedDrive row reopened our page). Whether the parking screen
+saves 16 and iDrive comes back into our page is still to be tried in the car (`nbt_hmi_peek`, below). If not, the
+fallback is TerminalUI (application 7, car-tested above) and its ConnectedDrive side effect.
+
 ## Checking it in the car
 
 `nbt_hmi_peek` (in the package) reads the saved application from the running HmiMain3D through `/proc/<pid>/as`,

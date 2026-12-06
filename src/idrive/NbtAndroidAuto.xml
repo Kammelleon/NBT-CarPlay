@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- "CarPlay / Android Auto": applicationType "TerminalUI" (user 2026-12-06: no menu entry anywhere; the page is
-     opened by a long BACK and "Open when connected"). Application 7 in HmiMain3D's
-     hmigen_generationrules.pbg, as OnlineServices (the ConnectedDrive menu, 2026-12-04 to 12-06): car 2026-12-04, with
-     TerminalUI no entry is shown and after the parking screen iDrive comes back into our app by itself
-     (docs/PARKING-RETURN.md). Under Multimedia (application 1) until 2026-12-04: there, after the parking screen, iDrive
+<!-- "CarPlay / Android Auto": applicationType "CarSharing" (user 2026-12-06: no menu entry anywhere, and ConnectedDrive
+     left alone; the page is opened by a long BACK and "Open when connected"). Application 16 in
+     HmiMain3D's hmigen_generationrules.pbg, whose main-menu row only exists with car sharing coded, so no row of iDrive's
+     leads to our page. Earlier the same day "TerminalUI" (application 7, as OnlineServices, the ConnectedDrive menu,
+     2026-12-04 to 12-06): no entry either, but iDrive's ConnectedDrive row reopened our page (it reopens application 7's
+     last screen). Emulator 2026-12-06 with CarSharing: start at boot and a long BACK open the page, ConnectedDrive opens
+     its own screen, the main menu is unchanged. Car 2026-12-04 (application 7): after the parking screen iDrive came back
+     into our app by itself (docs/PARKING-RETURN.md); for application 16 that is still to be tried in the car. Under Multimedia (application 1) until 2026-12-04: there, after the parking screen, iDrive
      returned to the screen of the current audio source, which ours does not have, and stayed on the parking screen. Every id in this file
      is unique across actions, models, components, states and events (car 2026-11-12: a model with an action's id broke
      that action). Checkboxes are raActions with an raBoolModel, as in the NBT-AAD reference's NbtAad.xml; the plugin
@@ -12,7 +15,7 @@
      2026-12-06: no focus events any more) (user 2026-12-04: the menu page 10 and the status page 14 are gone; Connect
      automatically and Listen to ... are on page 40, reached with OPTION). -->
 <pluginApps>
-  <pluginApp applicationType="TerminalUI" applicationWeight="200" text="CarPlay / Android Auto">
+  <pluginApp applicationType="CarSharing" applicationWeight="200" text="CarPlay / Android Auto">
     <entryButton id="1" action="2" model="3"/>
     <actions>
       <hmiAction id="2" target="13"/>

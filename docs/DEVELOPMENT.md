@@ -217,7 +217,7 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   into the run's `serial_com1.log` (newest `work\graphics-port\hmi-runner\runs\run-*` folder of the emulator),
   between `NBT_AA_PLUGIN_LOG_BEGIN` / `NBT_AA_PLUGIN_LOG_END` and `NBT_OTF_DUMP_BEGIN` / `NBT_OTF_DUMP_END`.
 - The HMI loads the plugin late, about 2 minutes after the start (about 90 s of the emulator's guest time, whose clock
-  runs slower than real time). There is no menu entry since 2026-12-06 (applicationType TerminalUI): with the emulated
+  runs slower than real time). There is no menu entry since 2026-12-06 (applicationType CarSharing): with the emulated
   phone the page opens by itself then; else hold BACK (the viewer's Back button held, or Esc / Backspace held).
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
 - The emulator plays the car's parts our programs talk to (`scripts\emulator.py`): nbt_knob runs there as

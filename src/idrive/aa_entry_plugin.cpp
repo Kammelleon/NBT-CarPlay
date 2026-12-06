@@ -118,7 +118,7 @@ unsigned holdText(unsigned text) {
     return text;
 }
 // --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
-//   2026-12-06, applicationType TerminalUI): a long BACK and "Open when connected" open the hold
+//   2026-12-06, applicationType CarSharing, application 16: ConnectedDrive left alone): a long BACK and "Open when connected" open the hold
 //   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40 (the texts are the user's, 2026-12-06):
 //     [x] Connect automatically when a device is plugged in (827 / model 790): no gate-on in the package; unticked = the
 //       phone waits until our page is opened (kRequest)
@@ -424,7 +424,8 @@ bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("contr
 //   2026-12-04: the parking screen saves 7 and iDrive comes back into our app by itself). It opened our page 10 then
 //   (the entry's page) and the plugin held from there; since 2026-12-04 (later) the entry's page is the hold state 13
 //   itself, so iDrive's return is the picture (holdFocus). Already back on the hold page (its focus before the parking
-//   assistant's off): the picture again.
+//   assistant's off): the picture again. Since 2026-12-06 applicationType "CarSharing" (application 16; no menu entry,
+//   ConnectedDrive left alone): whether iDrive returns into application 16 the same way is to be tried in the car.
 bool g_pdcFromAa=false;       // the parking assistant came up over the Android Auto picture
 volatile bool g_pdcBack=false; // the parking assistant went off over Android Auto (TargetPoll: see above)
 long long g_pdcReturnUntil=0;  // after the parking assistant's off: iDrive's return expected until then (logged)

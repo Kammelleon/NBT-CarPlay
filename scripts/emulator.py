@@ -210,7 +210,7 @@ def start(emulator, image):
                      cwd=str(emulator), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, creationflags=flags)
     print("emulator started with", image)
-    print("  no menu entry (TerminalUI): our page opens by itself with the emulated phone about 100 s after the start, or "
+    print("  no menu entry (CarSharing): our page opens by itself with the emulated phone about 100 s after the start, or "
           "with a long BACK (the HMI loads the plugin late)")
     print("  its log: %s (newest run-*), NBT_AA_PLUGIN_LOG_BEGIN after about 45 s"
           % (runner / "runs" / "run-*" / "serial_com1.log"))
