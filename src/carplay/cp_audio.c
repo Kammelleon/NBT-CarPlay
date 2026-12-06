@@ -684,9 +684,60 @@ static void clamp(int* v)
         *v = -32768;
 }
 
+/* "Audio level" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
+ * the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
+ * calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
+ * clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
+ * with slope 1 and never reaches full scale (T = 0.7 FS, R = FS - T). Not car-tested. */
+#define GAIN_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain"
+static const int k_gain_q12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   /* 10^(dB/20) x 4096 */
+static volatile int g_gain_q12 = 4096;
+
+static int gain_apply(int v, int g)
+{
+    const long long x = (long long)v * g / 4096;
+    const long long t = 22937, r = 32767 - t;
+    long long a, y;
+    if (g <= 4096)
+        return (int)x;   /* cut or unity: no limiter (clamp follows) */
+    a = x < 0 ? -x : x;
+    if (a <= t)
+        return (int)x;
+    y = t + r * (a - t) / (r + (a - t));
+    return (int)(x < 0 ? -y : y);
+}
+
+/* once a second, from nbt_carplay's watch thread (not the audio threads: the file is on flash) */
+void audio_gain_poll(void)
+{
+    static long long next;
+    static int last = 4096;
+    char b[16];
+    int n, g = 4096, db;
+    if (ms_now() < next)
+        return;
+    next = ms_now() + 1000;
+    n = file_read(GAIN_FILE, b, sizeof(b) - 1);
+    if (n > 0) {
+        b[n] = 0;
+        db = atoi(b);
+        if (db < -12)
+            db = -12;
+        if (db > 12)
+            db = 12;
+        g = k_gain_q12[(db + 13) / 3];
+    }
+    if (g != last) {
+        say("audio: level x%.2f (%d dB in the settings)", g / 4096.0, n > 0 ? atoi(b) : 0);
+        last = g;
+    }
+    g_gain_q12 = g;
+}
+
 static void mix_main(short* o, unsigned frames)
 {
     unsigned i;
+    const int gain = g_gain_q12;
     pthread_mutex_lock(&g_m);
     for (i = 0; i < frames; ++i) {
         int ml = 0, mr = 0, pl = 0, pr = 0, l, r;
@@ -696,8 +747,8 @@ static void mix_main(short* o, unsigned frames)
             g_duck -= 1.0 / 2400;
         else if (!p && g_duck < 1.0)
             g_duck += 1.0 / 24000;
-        l = (m && !g_calls ? (int)(ml * g_duck) : 0) + pl;
-        r = (m && !g_calls ? (int)(mr * g_duck) : 0) + pr;
+        l = gain_apply((m && !g_calls ? (int)(ml * g_duck) : 0) + pl, gain);
+        r = gain_apply((m && !g_calls ? (int)(mr * g_duck) : 0) + pr, gain);
         clamp(&l);
         clamp(&r);
         o[2 * i] = (short)l;
@@ -709,11 +760,16 @@ static void mix_main(short* o, unsigned frames)
 static void mix_prompt(short* o, unsigned frames)
 {
     unsigned i;
+    const int gain = g_gain_q12;
     pthread_mutex_lock(&g_m);
     for (i = 0; i < frames; ++i) {
         int l = 0, r = 0;
         if (g_elsewhere && g_ready)
             q_take(&g_q[Q_PROMPT], &l, &r);
+        l = gain_apply(l, gain);
+        r = gain_apply(r, gain);
+        clamp(&l);
+        clamp(&r);
         o[2 * i] = (short)l;
         o[2 * i + 1] = (short)r;
     }

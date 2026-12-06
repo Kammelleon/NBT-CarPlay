@@ -160,8 +160,45 @@ int streamFor(uint8_t ch) { return ch == 9 ? S_MEDIA : ch == 8 ? S_GUIDE : ch ==
 
 void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; }
 
+// "Audio level" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
+// the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
+// calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
+// clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
+// with slope 1 and never reaches full scale (T = 0.7 FS, R = FS - T). Not car-tested.
+const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
+const int kGainQ12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   // 10^(dB/20) x 4096, -12 .. +12
+volatile int g_gainQ12 = 4096;
+pthread_t g_gainThread;
+bool g_gainThreadOn = false;
+int gainOfDb(int db) { if (db < -12) db = -12; if (db > 12) db = 12; return kGainQ12[(db + 13) / 3]; }
+int gainApply(int v, int g) {
+    const long long x = (long long)v * g / 4096;
+    if (g <= 4096) return (int)x;   // cut or unity: no limiter (clamp follows)
+    const long long T = 22937, R = 32767 - T;
+    const long long a = x < 0 ? -x : x;
+    if (a <= T) return (int)x;
+    const long long y = T + R * (a - T) / (R + (a - T));
+    return (int)(x < 0 ? -y : y);
+}
+void* gainPoll(void*) {
+    int last = 4096;
+    while (!g_stop) {
+        char b[16] = {0};
+        int g = 4096;
+        if (FILE* f = fopen(kGainFile, "r")) {
+            if (fgets(b, sizeof(b), f)) g = gainOfDb(atoi(b));
+            fclose(f);
+        }
+        if (g != last) { printf("AA_MEDIA_OUT audio level: x%.2f (%s)\n", g / 4096.0, b[0] ? b : "0 dB"); last = g; }
+        g_gainQ12 = g;
+        for (int i = 0; i < 10 && !g_stop; ++i) usleep(100000);
+    }
+    return 0;
+}
+
 // main output: media, plus guidance / system unless they go elsewhere
 void mixMain(int16_t* o, size_t frames) {
+    const int gain = g_gainQ12;
     pthread_mutex_lock(&g_mx);
     for (size_t i = 0; i < frames; ++i) {
         int ml = 0, mr = 0, gl = 0, gr = 0, sl = 0, sr = 0;
@@ -171,8 +208,8 @@ void mixMain(int16_t* o, size_t frames) {
         const bool prompt = !g_elsewhere && (g || s || !g_s[S_GUIDE].waiting || !g_s[S_SYSTEM].waiting);
         if (prompt && g_duck > kDuck) g_duck -= kDuckStep;
         else if (!prompt && g_duck < 1.0) g_duck += kDuckStep / 10;   // slower back up (0.5 s)
-        int l = (m ? (int)(ml * g_duck) : 0) + gl + sl;
-        int r = (m ? (int)(mr * g_duck) : 0) + gr + sr;
+        int l = gainApply((m ? (int)(ml * g_duck) : 0) + gl + sl, gain);
+        int r = gainApply((m ? (int)(mr * g_duck) : 0) + gr + sr, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -183,13 +220,14 @@ void mixMain(int16_t* o, size_t frames) {
 void mixPrompt(int16_t* o, size_t frames) {
     pthread_mutex_lock(&g_mx);
     const bool go = g_elsewhere && g_ready;
+    const int gain = g_gainQ12;
     for (size_t i = 0; i < frames; ++i) {
         int gl = 0, gr = 0, sl = 0, sr = 0, ml = 0, mr = 0;
         if (go) {
             g_s[S_GUIDE].take(gl, gr); g_s[S_SYSTEM].take(sl, sr);
             if (g_voiceMedia) g_s[S_MEDIA].take(ml, mr);
         }
-        int l = gl + sl + ml, r = gr + sr + mr;
+        int l = gainApply(gl + sl + ml, gain), r = gainApply(gr + sr + mr, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -456,6 +494,7 @@ bool start(const char* endpoint) {
         g_promptThreadOn = pthread_create(&g_promptThread, 0, promptWriter, 0) == 0;
         printf("AA_MEDIA_OUT prompts while another source plays -> %s over b8: %s\n", p, g_promptThreadOn ? "on" : "FAILED");
     }
+    g_gainThreadOn = pthread_create(&g_gainThread, 0, gainPoll, 0) == 0;   // "Audio level"
     g_running = true;
     return true;
 }
@@ -466,6 +505,8 @@ void stop() {
     pthread_join(g_mainThread, 0);
     if (g_promptThreadOn) pthread_join(g_promptThread, 0);
     g_promptThreadOn = false;
+    if (g_gainThreadOn) pthread_join(g_gainThread, 0);
+    g_gainThreadOn = false;
     closeOut(g_main);
     g_running = false;
     printf("AA_MEDIA_OUT closed\n");
