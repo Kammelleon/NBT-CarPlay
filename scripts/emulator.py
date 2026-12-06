@@ -10,9 +10,18 @@ installed into it the usual way. Instead this builds a copy of its native-profil
   - 45 s after the HMI start it copies the plugin's log (/fs/ram3/nbt-aa-plugin.log) and the HMI's trace file into
     the run's serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN).
 
-Only the plugin: no service programs, so the page shows no phone session. Nothing in the emulator's folder is
-changed: its own tools (tools/inspect_nbt_ifs.py, tools/repack_nbt_ifs.py) build the copy into local/emulator/ of this
-repository, and its viewer is started with that image in place of its native one.
+No service programs (no phone): the emulator plays the parts below in their place; if nbt_knob does not build, only
+the plugin, and the page shows no phone session. Nothing in the emulator's folder is changed: its own tools
+(tools/inspect_nbt_ifs.py, tools/repack_nbt_ifs.py) build the copy into local/emulator/ of this repository, and its
+viewer is started with that image in place of its native one.
+
+The emulator plays the car's parts our programs talk to (user 2026-12-06: emulate what our programs expect):
+  - nbt_knob runs there too (from the package's folder, as native_service starts it), with its MOST client on the
+    emulator's MOST server;
+  - a CarPlay session: /fs/ram3/nbt-aa-state as native_service writes it when a phone is connected (EMULATED_PHONE),
+    every 2 s as native_service does (the plugin takes the file only while it is fresh).
+Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
+get to the main menu.
 
 Standalone, with the plugin files already in installer/payload/plugin:  python scripts/emulator.py <emulator folder>
 """
@@ -32,6 +41,12 @@ PLUGIN_DIR = "/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto"
 RT_DIR = "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 ANCHOR = b"echo HMI_ORIGINAL_RUN_TEST;"   # in the startup-script record that starts HmiMain3D
 ROOT = Path(__file__).resolve().parent.parent
+KNOB = "/boot/aa/nbt_knob"
+EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: carplay, android or none
+DSI_LIB = "/boot/lib/libsys_dsi_colibry.so.3"   # the emulator's DSI library (the car's is in /opt/sys/lib)
+# the C++ runtime nbt_knob's MOST client needs: the car has it, the emulator's image only libcpp-ne.so.4 (emulator
+# 2026-12-06: "ldd:FATAL: Could not load library libcpp.so.4"), so the QNX 6.5 SDK's copy goes in
+CPP_RUNTIME = ("boot/lib/libcpp.so.4", "target/qnx6/x86/lib/libcpp.so.4")
 
 
 def check(emulator):
@@ -44,19 +59,36 @@ def check(emulator):
         raise SystemExit("emulator: %s is only a Git LFS pointer: git lfs pull in %s" % (image, emulator))
 
 
-def install_commands():
+def install_commands(services=False):
     sources = " ".join("%s/%s" % (IMAGE_DIR, name) for name in FILES)
+    extra = ""
+    if services:
+        # the phone session, as native_service writes it, and nbt_knob from the package's folder on the emulator's DSI
+        # library, its output into the serial log. At priority 13, as the emulator starts mtp2most: HmiMain3D runs at
+        # 12 (-p1=12) and keeps the CPU busy, so at the default 10 a program got no CPU after its first 0.2 s
+        # (emulator 2026-12-06)
+        # native_service rewrites it every 2 s while it runs; the plugin takes an older one (8 s) as "service down"
+        # and then ignores show requests ("Android Auto not running", emulator 2026-12-06): rewritten as often here,
+        # at priority 13 too (at 10 the loop stopped once HmiMain3D was busy, emulator 2026-12-06)
+        state = ("/boot/bin/on -p 13 /boot/bin/sh -c 'while :; do { %s} > /fs/ram3/nbt-aa-state.tmp; "
+                 "/boot/bin/mv -f /fs/ram3/nbt-aa-state.tmp /fs/ram3/nbt-aa-state; /boot/bin/sleep 2; done' & " %
+                 "".join("echo %s; " % line for line in
+                         ("state=running" if EMULATED_PHONE != "none" else "state=idle", "phone=1", "session=1",
+                          "reboot=0", "kind=%s" % EMULATED_PHONE)))
+        extra = ("/boot/bin/rm -f /fs/ram3/nbt-aa-state; %s"
+                 "(/boot/bin/sleep 30; cd %s; NBT_DSI_LIB=%s NBT_PTT_ASSISTANT=1 /boot/bin/on -p 13 %s) & "
+                 % (state, RT_DIR, DSI_LIB, KNOB))
     return ("echo NBT_AA_PLUGIN_INSTALL; /boot/bin/mkdir -p %s %s /fs/sda1/ram3; "
             "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/cp %s %s/; /boot/bin/ls -l %s; "
             # the plugin logs to /fs/ram3, the HMI's warnings only reach BMWOTFagent's trace file: both into the
             # serial log once the HMI is up
             "(/boot/bin/sleep 45; echo NBT_AA_PLUGIN_LOG_BEGIN; /boot/bin/ls -l /fs/ram3; "
             "/boot/bin/cat /fs/ram3/nbt-aa-plugin.log; echo NBT_AA_PLUGIN_LOG_END; "
-            "echo NBT_OTF_DUMP_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP_END) & "
-            % (PLUGIN_DIR, RT_DIR, sources, PLUGIN_DIR, PLUGIN_DIR)).encode("ascii")
+            "echo NBT_OTF_DUMP_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP_END) & %s"
+            % (PLUGIN_DIR, RT_DIR, sources, PLUGIN_DIR, PLUGIN_DIR, extra)).encode("ascii")
 
 
-def patch_startup(data):
+def patch_startup(data, services=False):
     """Insert the plugin copy into the single startup-script record that starts HmiMain3D."""
     result, offset, patched = bytearray(), 0, 0
     while offset + 4 <= len(data):
@@ -70,7 +102,7 @@ def patch_startup(data):
         if ANCHOR in record:
             if record.count(ANCHOR) != 1 or b"NBT_AA_PLUGIN_INSTALL" in record:
                 raise SystemExit("emulator: unexpected HMI start record (image already has the plugin?)")
-            record = bytearray(record.replace(ANCHOR, install_commands() + ANCHOR))
+            record = bytearray(record.replace(ANCHOR, install_commands(services) + ANCHOR))
             record.extend(b"\0" * (-len(record) % 4))
             if len(record) > 0xffff:
                 raise SystemExit("emulator: startup record too long")
@@ -83,8 +115,24 @@ def patch_startup(data):
     return bytes(result)
 
 
-def build_image(emulator, plugin, folder):
-    """A copy of the emulator's native image with the plugin, in folder/; returns its path."""
+def build_knob(folder):
+    """nbt_knob for the car's QNX (the project's toolchain, as scripts/build_qnx.py builds it, with the MOST client
+    nbt_key and nbt_hwvideo use); returns its path."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_qnx
+    build_qnx.use_toolchain()
+    folder.mkdir(parents=True, exist_ok=True)
+    knob_dir = ROOT / "src/android_auto/knob"
+    ref = [str(knob_dir / "ref/dsi_client.cpp"), str(knob_dir / "ref/most/client.cpp")]
+    knob = folder / "nbt_knob"
+    subprocess.run([build_qnx.tool("qcc"), *build_qnx.CXX, "-Iref", "nbt_knob.cpp", *ref, "ref/car/ccs_input.cpp",
+                    "-o", str(knob)], check=True, cwd=str(knob_dir))
+    return knob
+
+
+def build_image(emulator, plugin, folder, knob=None, extra=None):
+    """A copy of the emulator's native image with the plugin (and nbt_knob and the extra files, {image path: file}), in
+    folder/; returns its path."""
     missing = [name for name in FILES if not (plugin / name).is_file()]
     if missing:
         raise SystemExit("emulator: missing in %s: %s" % (plugin, ", ".join(missing)))
@@ -96,11 +144,15 @@ def build_image(emulator, plugin, folder):
     entry = next(e for e in find_imagefs(data)["entries"] if e["path"] == "proc/boot/.startupscript")
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "startupscript.bin"
-    script.write_bytes(patch_startup(data[entry["absolute_offset"]:entry["absolute_offset"] + entry["size"]]))
+    script.write_bytes(patch_startup(data[entry["absolute_offset"]:entry["absolute_offset"] + entry["size"]],
+                                     knob is not None))
     output = folder / "native_aa.ifs"
     output.unlink(missing_ok=True)
-    repack(source, output, {"proc/boot/.startupscript": script},
-           {"%s/%s" % (IMAGE_DIR.lstrip("/"), name): plugin / name for name in FILES}, add_mode=0o755)
+    add = {"%s/%s" % (IMAGE_DIR.lstrip("/"), name): plugin / name for name in FILES}
+    if knob:
+        add[KNOB.lstrip("/")] = knob
+    add.update(extra or {})
+    repack(source, output, {"proc/boot/.startupscript": script}, add, add_mode=0o755)
     return output
 
 
@@ -140,13 +192,26 @@ def start(emulator, image):
 
 
 def deploy(emulator, plugin, folder):
-    """Build the image with the plugin from plugin/ into folder/ and start the emulator on it."""
+    """Build the image with the plugin from plugin/ into folder/ and start the emulator on it; with nbt_knob and the
+    emulated session when nbt_knob builds."""
     emulator = Path(emulator).resolve()
     check(emulator)
     if running(emulator):
         raise SystemExit("emulator: it is running, close its window first (then run again)")
     started = time.monotonic()
-    image = build_image(emulator, plugin, folder)
+    knob, extra = None, {}
+    try:
+        knob = build_knob(folder / "out")
+        import build_qnx   # on the path since build_knob
+        runtime = build_qnx.find_sdp() / CPP_RUNTIME[1]
+        if not runtime.is_file():
+            raise OSError("%s not found (the QNX 6.5 SDK)" % runtime)
+        extra[CPP_RUNTIME[0]] = runtime
+        print("emulator: nbt_knob: %s" % knob)
+    except (OSError, subprocess.CalledProcessError, SystemExit) as error:
+        knob, extra = None, {}
+        print("emulator: no nbt_knob (it did not build: %s); the plugin only" % error)
+    image = build_image(emulator, plugin, folder, knob, extra)
     print("emulator image with the plugin: %s (%d s)" % (image, time.monotonic() - started))
     start(emulator, image)
 

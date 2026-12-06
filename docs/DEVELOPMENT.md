@@ -219,6 +219,13 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
 - The HMI loads the plugin late: the entry shows up under ConnectedDrive only about 2 minutes after the start (about 90 s
   of the emulator's guest time, whose clock runs slower than real time). Wait before browsing for it.
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
+- The emulator plays the car's parts our programs talk to (`scripts\emulator.py`): nbt_knob runs there as
+  native_service starts it; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
+  the plugin takes an older file as "service down" and ignores show requests). nbt_knob is built with the QNX
+  toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
+  nbt_knob does not build, only the plugin goes in.
+- In the emulator, HmiMain3D's threads run at priority 12 and keep the CPU busy: a program started at the default 10
+  gets no CPU after a moment. nbt_knob and the session loop are started with `on -p 13`.
 
 What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 
