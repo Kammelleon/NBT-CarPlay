@@ -82,8 +82,8 @@ GERMAN = {
     68: 'CarPlay Einstellungen.',
     69: 'Android Auto Einstellungen.',
     79: 'CarPlay / Android Auto Einstellungen.',
-    # Advanced (2026-12-06): the note, the selection rows (by the choice), the
-    # selection pages' titles (aa_entry_plugin.cpp kChoices)
+    # Advanced (2026-12-06): the note, the selection rows (by the choice), the voice rows (by the phone), the
+    # selection pages' titles (aa_entry_plugin.cpp kChoices, kTxtVoice*)
     80: 'Optionen mit * gelten nach Neustart (unten)',
     81: 'Bei Verbindung oeffnen: Nie',
     82: 'Bei Verbindung oeffnen: Beim Start',
@@ -103,6 +103,9 @@ GERMAN = {
     96: 'Farbschema: Automatisch',
     97: 'Farbschema: Tag',
     98: 'Farbschema: Nacht',
+    102: 'Sprachtaste halten fuer Siri / Google Assistant',
+    103: 'Sprachtaste halten fuer Siri',
+    104: 'Sprachtaste halten fuer Google Assistant',
     105: 'Bei Verbindung oeffnen',
     106: 'Lautstaerke',
     107: 'Fahrerseite',
@@ -196,6 +199,9 @@ ENGLISH = {
     96: 'Color scheme: Automatic',
     97: 'Color scheme: Day',
     98: 'Color scheme: Night',
+    102: 'Hold voice button for Siri / Google Assistant',
+    103: 'Hold voice button for Siri',
+    104: 'Hold voice button for Google Assistant',
     105: 'Open when connected',
     106: 'Audio level',
     107: 'Driver side',

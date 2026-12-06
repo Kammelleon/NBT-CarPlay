@@ -57,6 +57,9 @@
       <!-- "Resume playback when connected" (Advanced, 2026-12-06): on by default, flag resume-off when unticked, used by
            nbt_knob at each session start (the phone plays when the car's source is already its own) -->
       <raAction id="903"/>
+      <!-- "Hold voice button for Siri / Google Assistant" (Advanced, 2026-12-06): on by default, flag voice-off when
+           unticked, used by nbt_knob at each long press; its text by the phone (model 908) -->
+      <raAction id="906"/>
       <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46 .. 49); a page's radiobuttons are raActions,
            the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
       <hmiAction id="911" target="46"/>
@@ -130,9 +133,10 @@
       <textIdModel id="82" textId="56" preinst="false"/>
       <textIdModel id="83" textId="22" preinst="false"/>
       <textIdModel id="85" textId="24" preinst="false"/>
-      <!-- Advanced (2026-12-06): the note at the top; the selection rows'
+      <!-- Advanced (2026-12-06): the note at the top; the voice row by the phone (plugin); the selection rows'
            texts ("Driver side: Automatic", plugin) and the selection pages' titles -->
       <textIdModel id="901" textId="80" preinst="false"/>
+      <textIdModel id="908" textId="102" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
       <textIdModel id="932" textId="88" preinst="false"/>
@@ -161,6 +165,7 @@
       <raBoolModel id="798"/>
       <raBoolModel id="799"/>
       <raBoolModel id="904"/>
+      <raBoolModel id="907"/>
       <raBoolModel id="920"/>
       <raBoolModel id="921"/>
       <raBoolModel id="922"/>
@@ -224,6 +229,7 @@
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
           <button id="910" action="911" model="912" text="Open when connected: At startup"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
+          <checkbox id="905" action="906" model="907" textModel="908" text="Hold voice button for Siri / Google Assistant"/>
           <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
           <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>

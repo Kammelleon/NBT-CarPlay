@@ -2443,6 +2443,14 @@ bool ownKey(const nbt::car::CcsEvent& ev) {
 void onKnob(const nbt::car::CcsEvent& ev, void*) {
     char line[48];
     int n;
+    // the steering wheel's voice button held (CcsInput sends SEARCH 84, "PTT"): Siri / the Google Assistant, unless
+    // "Hold voice button for Siri / Google Assistant" is unticked (Advanced, voice-off; user 2026-12-06): then the long
+    // press stays with iDrive's voice control, which sees the button anyway
+    if (ev.keycode == nbt::AAK_SEARCH && !strcmp(ev.what, "PTT") &&
+        access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/voice-off", F_OK) == 0) {
+        if (ev.down) printf("[Knob] voice button held: for iDrive's voice control (Siri / Assistant unticked)\n");
+        return;
+    }
     // a key, push or tilt: from the controller only (see g_e5); a hard key's message to the log
     if (ev.kind == 1 && !ev.cancel && strcmp(ev.what, "PTT") && g_e5.valid) {
         if (nbt::car::CcsDecoder::slotByName(ev.what) >= 0) {
