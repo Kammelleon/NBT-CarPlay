@@ -13,7 +13,10 @@ installed into it the usual way. Instead this builds a copy of its native-profil
     the slot file) and the stick (/fs/usb0/disable_aacp.txt), e.g.
       /boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b;
   - 45 s after the HMI start it copies the plugin's log (/fs/ram3/nbt-aa-plugin.log) and the HMI's trace file into
-    the run's serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN).
+    the run's serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN);
+  - nbt_hmi_start (scripts/emulator/hmi_start.c) gives iDrive's start the CPU the emulator takes from it: a thread
+    of HmiMain3D spins there (a data item it waits with is missing) and kept the start from running, so the plugin
+    was created about 94 s after HmiMain3D started; with it about 10 s (emulator 2026-12-07).
 
 No service programs (no phone): the emulator plays the parts below in their place; if nbt_knob does not build, only
 the plugin, and the page shows no phone session. Nothing in the emulator's folder is changed: its own tools
@@ -57,6 +60,7 @@ PLUGIN_DIR = "/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto"
 RT_DIR = "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 ANCHOR = b"echo HMI_ORIGINAL_RUN_TEST;"   # in the startup-script record that starts HmiMain3D
 ROOT = Path(__file__).resolve().parent.parent
+HMI_START = "/boot/aa/nbt_hmi_start"
 KNOB = "/boot/aa/nbt_knob"
 EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: carplay, android or none
 HMI_TRACE = (b"/boot/lib/libnbt_otf_quiet.so", b"/boot/lib/libnbt_otf_platform_debug.so")   # preload swapped
@@ -76,7 +80,7 @@ def check(emulator):
         raise SystemExit("emulator: %s is only a Git LFS pointer: git lfs pull in %s" % (image, emulator))
 
 
-def install_commands(services=False):
+def install_commands(services=False, hmi_start=False):
     slot = RT_DIR + "/slot-a"
     extra = ""
     if services:
@@ -101,6 +105,9 @@ def install_commands(services=False):
                  "echo; echo NBT_OTF_DUMP3_END) & "
                  "(/boot/bin/sleep 480; echo NBT_AA_PLUGIN_LOG4_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
                  "echo NBT_AA_PLUGIN_LOG4_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
+    if hmi_start:
+        # above HmiMain3D's threads, so that it sees the thread in time; it sleeps between its looks
+        extra = "/boot/bin/on -p 30 %s & %s" % (HMI_START, extra)
     return ("echo NBT_AA_PLUGIN_INSTALL; /boot/bin/mkdir -p %s %s /fs/sda1/ram3; "
             "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/cp %s %s/; "
             "echo 'emulator build' > %s/version; echo a > %s/slot; /boot/bin/cp %s %s/; %s"
@@ -117,7 +124,7 @@ def install_commands(services=False):
                PLUGIN_DIR, slot, extra)).encode("ascii")
 
 
-def patch_startup(data, services=False):
+def patch_startup(data, services=False, hmi_start=False):
     """Insert the plugin copy into the single startup-script record that starts HmiMain3D."""
     result, offset, patched = bytearray(), 0, 0
     while offset + 4 <= len(data):
@@ -131,7 +138,7 @@ def patch_startup(data, services=False):
         if ANCHOR in record:
             if record.count(ANCHOR) != 1 or b"NBT_AA_PLUGIN_INSTALL" in record:
                 raise SystemExit("emulator: unexpected HMI start record (image already has the plugin?)")
-            record = record.replace(ANCHOR, install_commands(services) + ANCHOR)
+            record = record.replace(ANCHOR, install_commands(services, hmi_start) + ANCHOR)
             if services:
                 if record.count(HMI_TRACE[0]) != 1:
                     raise SystemExit("emulator: HmiMain3D's preload list not as expected (%s)" % HMI_TRACE[0])
@@ -164,9 +171,21 @@ def build_knob(folder):
     return knob
 
 
-def build_image(emulator, payload, folder, knob=None, extra=None):
-    """A copy of the emulator's native image with the plugin (and nbt_knob and the extra files, {image path: file}), in
-    folder/; returns its path."""
+def build_hmi_start(folder):
+    """nbt_hmi_start (scripts/emulator/hmi_start.c) for the emulator's QNX; returns its path."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_qnx
+    build_qnx.use_toolchain()
+    folder.mkdir(parents=True, exist_ok=True)
+    program = folder / "nbt_hmi_start"
+    subprocess.run([build_qnx.tool("qcc"), *build_qnx.CC, "-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99",
+                    str(ROOT / "scripts/emulator/hmi_start.c"), "-o", str(program)], check=True)
+    return program
+
+
+def build_image(emulator, payload, folder, knob=None, extra=None, hmi_start=None):
+    """A copy of the emulator's native image with the plugin (and nbt_knob, nbt_hmi_start and the extra files,
+    {image path: file}), in folder/; returns its path."""
     missing = ["%s/%s" % f for f in FILES if not (payload / f[0] / f[1]).is_file()]
     if missing:
         raise SystemExit("emulator: missing in %s: %s" % (payload, ", ".join(missing)))
@@ -179,12 +198,14 @@ def build_image(emulator, payload, folder, knob=None, extra=None):
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "startupscript.bin"
     script.write_bytes(patch_startup(data[entry["absolute_offset"]:entry["absolute_offset"] + entry["size"]],
-                                     knob is not None))
+                                     knob is not None, hmi_start is not None))
     output = folder / "native_aa.ifs"
     output.unlink(missing_ok=True)
     add = {"%s/%s" % (IMAGE_DIR.lstrip("/"), name): payload / where / name for where, name in FILES}
     if knob:
         add[KNOB.lstrip("/")] = knob
+    if hmi_start:
+        add[HMI_START.lstrip("/")] = hmi_start
     add.update(extra or {})
     repack(source, output, {"proc/boot/.startupscript": script}, add, add_mode=0o755)
     return output
@@ -225,8 +246,7 @@ def start(emulator, image):
                      cwd=str(emulator), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, creationflags=flags)
     print("emulator started with", image)
-    print("  no menu entry (CarSharing): our page opens by itself with the emulated phone about 100 s after the start, or "
-          "with a long BACK (the HMI loads the plugin late)")
+    print("  no menu entry (CarSharing): our page opens by itself with the emulated phone, or with a long BACK")
     print("  its log: %s (newest run-*), NBT_AA_PLUGIN_LOG_BEGIN after about 45 s"
           % (runner / "runs" / "run-*" / "serial_com1.log"))
 
@@ -258,7 +278,12 @@ def deploy(emulator, payload, folder, phone=None):
     except (OSError, subprocess.CalledProcessError, SystemExit) as error:
         knob, extra = None, {}
         print("emulator: no nbt_knob (it did not build: %s); the plugin only" % error)
-    image = build_image(emulator, payload, folder, knob, extra)
+    try:
+        hmi_start = build_hmi_start(folder / "out")
+    except (OSError, subprocess.CalledProcessError, SystemExit) as error:
+        hmi_start = None
+        print("emulator: nbt_hmi_start did not build (%s): the plugin comes about 2 minutes after the start" % error)
+    image = build_image(emulator, payload, folder, knob, extra, hmi_start)
     print("emulator image with the plugin: %s (%d s)" % (image, time.monotonic() - started))
     start(emulator, image)
 

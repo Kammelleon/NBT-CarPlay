@@ -216,11 +216,18 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
 - 45 s after the HMI starts, the plugin's log (`/fs/ram3/nbt-aa-plugin.log`) and the HMI's trace file are copied
   into the run's `serial_com1.log` (newest `work\graphics-port\hmi-runner\runs\run-*` folder of the emulator),
   between `NBT_AA_PLUGIN_LOG_BEGIN` / `NBT_AA_PLUGIN_LOG_END` and `NBT_OTF_DUMP_BEGIN` / `NBT_OTF_DUMP_END`.
-- The HMI loads the plugin late, about 2 minutes after the start (about 90 s of the emulator's guest time, whose clock
-  runs slower than real time). Not the plugin's doing (emulator 2026-12-06): HmiMain3D starts at about 8 s, and its
-  whole start up to the main menu takes until about 95 s; the plugin is created near the end of it, the main menu
-  right after. Nothing it waits on was found (the coding arrives at once, the MOST input is up after 5 s). There is no menu entry since 2026-12-06 (applicationType CarSharing): with the emulated
-  phone the page opens by itself then; else hold BACK (the viewer's Back button held, or Esc / Backspace held).
+- Without help the HMI creates the plugin about 2 minutes after the start (about 94 s after HmiMain3D starts). The
+  cause is in the emulator (2026-12-07): HmiMain3D's thread `tHMI_Platform` (priority 11) waits on its queue with a
+  timeout taken from a data item (0x1000006) that nothing provides there, so the timeout is 0 and the thread spins;
+  the start thread (priority 10) got 4 ms of CPU in the first 90 s. `nbt_hmi_start` (`scripts/emulator/hmi_start.c`,
+  built and started by `scripts/emulator.py` at priority 30) lowers that thread to 9 until the loader has run
+  (`/fs/ram3/nbt-aa-slot-info`), then puts its priority back (left at 9 it starved later: grey main-menu entries, no
+  controller). Emulator 2026-12-07: the plugin created about 10 s after HmiMain3D started (about 27 s after the
+  deploy began), our page up by itself at 51 s; the main menu all white, the controller worked. Other HmiMain3D
+  threads at priority 10 still keep the CPU until about 94 s, so what we start there runs at 13 (below). Supplying
+  the data item as the car does would be the real fix; where it comes from is not known yet.
+  There is no menu entry since 2026-12-06 (applicationType CarSharing): with the emulated phone the page opens by
+  itself; else hold BACK (the viewer's Back button held, or Esc / Backspace held).
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
 - The emulator plays the car's parts our programs talk to (`scripts\emulator.py`): nbt_knob runs there as
   native_service starts it; the iDrive controller sends its keys on MOST as the car's does
