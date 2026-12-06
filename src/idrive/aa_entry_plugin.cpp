@@ -1229,8 +1229,9 @@ void BackTo::run() {
 //   - at most one start per 30 s (lifted again when the attempt failed)
 // Page 34 says why nothing happens: a guard's reason, or nbt_reset's result. nbt_reset runs through /bin/sh, which
 // writes its exit code to /fs/ram3/nbt-reboot.rc; a Runnable on the HMI thread polls that file every 500 ms for 20 s.
-// The gateway address comes from the file "gateway" in the package (one line, e.g. 169.254.102.32); without it
-// nbt_reset tries the HSFZ broadcast. nbt_reset's output: /fs/ram3/nbt-reboot.log.
+// The gateway address comes from the file "gateway" in the package (one line, e.g. 169.254.102.32); nbt_reset tries it
+// first and, when it does not answer or is missing, searches (HSFZ broadcasts, the ARP table; 2026-12-06) and stores the
+// address it found there. nbt_reset's output: /fs/ram3/nbt-reboot.log.
 const unsigned kSysAskState=33, kSysGoState=34, kSysModel=85;
 enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenAgain=27, kTxtSysNoGateway=28,
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
@@ -1290,8 +1291,9 @@ public:
         if(!g_sysApp)return;
         int fd=open(kSysRc,O_RDONLY);
         if(fd<0){
-            if(mono_s()-started<20){active=true;g_sysApp->post(this,500);return;}
-            plog("system restart: no result from nbt_reset within 20 s",0);
+            // 60 s (20 until 2026-12-06): nbt_reset may search for the gateway (broadcasts, the ARP table) first
+            if(mono_s()-started<60){active=true;g_sysApp->post(this,500);return;}
+            plog("system restart: no result from nbt_reset within 60 s",0);
             sysShow(kTxtSysNoAnswer);g_sysLastRun=-100000;
             return;
         }
