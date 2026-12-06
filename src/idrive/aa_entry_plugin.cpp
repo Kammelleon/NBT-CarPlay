@@ -144,7 +144,8 @@ unsigned holdText(unsigned text) {
 //       (tel-to-carplay: in that mode the controller's TEL key opens CarPlay's Phone app; nbt_knob at each press), [ ] Open navigation in ... with NAV
 //       (nav-to-phone: the picture to the front and the phone's navigation, nbt_knob at each press; its text by the
 //       phone, model 760), [ ] Steering wheel button shows Favourites first (favourites-first:
-//       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
+//       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
+//       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
 //       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
 //       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
 //       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
@@ -156,6 +157,7 @@ unsigned holdText(unsigned text) {
 const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
 const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
 const unsigned kListenButton=828, kPropEnabled=1;
+const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telephone connection over Bluetooth" is ticked
 // OPTION in Android Auto / CarPlay (user 2026-11-28): the hold state's optionComponents (XML), iDrive's own option
 // panel, titled by model 759, with only Settings (829 -> page 40). Car 2026-11-28: a focus event to page 40 on OPTION
 // was ignored, iDrive's OPTION took the focus.
@@ -618,7 +620,7 @@ public:
     BoxSlot boxSlots[kBoxCount];
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
-    unsigned shownVoiceText;
+    unsigned shownVoiceText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
@@ -638,7 +640,7 @@ public:
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownVoiceText=0;
+        shownVoiceText=0;shownFavEnabled=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -677,7 +679,7 @@ public:
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
         if(force){
-            shownListenText=shownNavText=shownVoiceText=0;shownListen=shownListenEnabled=-1;
+            shownListenText=shownNavText=shownVoiceText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
         }
@@ -694,6 +696,13 @@ public:
             for(int i=0;i<ch.n;++i)app->updateModel(ch.firstModel+i,i==v);
             bmw::TextID tr(ch.firstText+v);app->updateModel(ch.rowModel,tr);
             shownChoice[c]=v;
+        }
+        const int favEn=flagSet(kFlagBtOn)?0:1;   // "Show Favourites before Recents": the CarPlay-only call mode only
+        if(favEn!=shownFavEnabled){
+            static bmw::Parcel* yes=new bmw::Parcel(true);
+            static bmw::Parcel* no=new bmw::Parcel(false);
+            app->setProperty(kFavFirstButton,kPropEnabled,favEn?*yes:*no);
+            shownFavEnabled=favEn;
         }
         for(int i=0;i<kBoxCount;++i){
             const int v=flagSet(kBoxes[i].flag)==kBoxes[i].tickedWhenSet?1:0;
