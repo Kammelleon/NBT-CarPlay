@@ -18,6 +18,8 @@ viewer is started with that image in place of its native one.
 The emulator plays the car's parts our programs talk to (user 2026-12-06: emulate what our programs expect):
   - nbt_knob runs there too (from the package's folder, as native_service starts it), with its MOST client on the
     emulator's MOST server;
+  - the iDrive controller sends its keys on MOST as the car's does (scripts/emulator/ccs_controller.py), so iDrive
+    and nbt_knob both get them; the viewer's actions also take "press:back" / "release:back" (a held key);
   - a CarPlay session: /fs/ram3/nbt-aa-state as native_service writes it when a phone is connected (EMULATED_PHONE),
     every 2 s as native_service does (the plugin takes the file only while it is fresh).
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
@@ -157,12 +159,16 @@ def build_image(emulator, plugin, folder, knob=None, extra=None):
 
 
 # the emulator's viewer with our image as its native one (its module constant), as its launcher starts it
+# and the iDrive controller on MOST as the car's (scripts/emulator/ccs_controller.py)
 VIEWER = """
 import sys
 from pathlib import Path
-sys.path.insert(0, sys.argv[1])
+runner, image, ours = sys.argv[1:4]
+sys.path[0:0] = [runner, str(Path(runner).parent / "native-controls"), ours]
 import viewer
-viewer.NATIVE_IFS = Path(sys.argv[2])
+import ccs_controller
+ccs_controller.install()
+viewer.NATIVE_IFS = Path(image)
 sys.argv = [viewer.__file__, "--native"]
 viewer.main()
 """
@@ -182,7 +188,8 @@ def start(emulator, image):
     python = viewer_python()
     pythonw = python.with_name("pythonw.exe")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    subprocess.Popen([str(pythonw if pythonw.is_file() else python), "-c", VIEWER, str(runner), str(image)],
+    subprocess.Popen([str(pythonw if pythonw.is_file() else python), "-c", VIEWER, str(runner), str(image),
+                      str(ROOT / "scripts/emulator")],
                      cwd=str(emulator), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, creationflags=flags)
     print("emulator started with", image)

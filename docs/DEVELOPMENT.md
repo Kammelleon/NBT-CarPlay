@@ -220,10 +220,14 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   of the emulator's guest time, whose clock runs slower than real time). Wait before browsing for it.
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
 - The emulator plays the car's parts our programs talk to (`scripts\emulator.py`): nbt_knob runs there as
-  native_service starts it; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
+  native_service starts it; the iDrive controller sends its keys on MOST as the car's does
+  (`scripts/emulator/ccs_controller.py`, which replaces the emulator's keyboard path), so iDrive and nbt_knob both
+  get them; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
   the plugin takes an older file as "service down" and ignores show requests). nbt_knob is built with the QNX
   toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
-  nbt_knob does not build, only the plugin goes in.
+  nbt_knob does not build, only the plugin goes in. To drive the controller from a script, append
+  `{"action": "press:back"}`, `"release:back"`, `"tilt_left"`, `"menu"`, ... lines to the run's
+  `controller-actions.jsonl`. `"stop"` ends the run.
 - In the emulator, HmiMain3D's threads run at priority 12 and keep the CPU busy: a program started at the default 10
   gets no CPU after a moment. nbt_knob and the session loop are started with `on -p 13`.
 
