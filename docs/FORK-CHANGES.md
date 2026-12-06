@@ -190,6 +190,7 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 | Advanced > Open when connected: Never / At startup / Always | `open-on-connect` = `never` / `always` (none: At startup) | At startup | nbt_knob, at each session start (native_service's `session=` number, taken once, kept in `/fs/ram3/nbt-aa-session-done`): the show request at every session (Always) or at the first one of a boot (At startup, as "start at boot" did) |
 | Advanced > Audio level: -12 .. +12 dB | `audio-gain` = the dB (none: 0 dB) | 0 dB | the sound paths (patch 58) |
 | Advanced > Driver side: Automatic / Left / Right | `drive-side` = `left` / `right` (none: Automatic) | Automatic | native_service before every session (CarPlay's dock, Android Auto's rail, the overlays); Automatic = left until the car's driving side is known (CAR-INPUT drive-side-source) |
+| Advanced > Color scheme: Automatic / Day / Night | `color-scheme` = `day` / `night` (none: Automatic, by the headlights) | Automatic | night mode of both (patch 57) |
 | Settings > Display Trip / Vehicle overlay | `panel-at-start` | unticked | nbt_decoder, every session start; the plugin also shows / hides it at once (`/fs/ram3/nbt-aa-panel-off`) |
 | Advanced > Use entire display width for CarPlay / Android Auto * | `split800` when unticked | ticked | boot.sh |
 | Advanced > Decode picture from device in software * | `decoder.sw` | unticked | boot.sh |

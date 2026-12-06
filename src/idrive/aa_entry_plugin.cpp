@@ -132,8 +132,8 @@ unsigned holdText(unsigned text) {
 //       startup = no file, nbt_knob),
 //       Audio level: -12 .. +12 dB (page 47,
 //       audio-gain in dB; 0 = no file), [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
-//       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service),
-//       [ ] Use large Trip / Vehicle overlay
+//       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
+//       Automatic / Day / Night (page 49, color-scheme "day" / "night"), [ ] Use large Trip / Vehicle overlay
 //       (decoder.panelsize "full"), [ ] Show Trip / Vehicle overlay on the driver's side
 //       (decoder.altoverlay: nbt_decoder's trip box next to the phone's navigation bar, lower; 2026-12-03),
 //       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
@@ -208,11 +208,13 @@ struct Choice { const char* file; const char* name; int n, def; unsigned firstAc
 const char* const kOpenValues[]={"never","startup","always"};                       // nbt_knob (openMode)
 const char* const kGainValues[]={"-12","-9","-6","-3","0","3","6","9","12"};        // dB (patch 58: the sound)
 const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
+const char* const kSchemeValues[]={"auto","day","night"};                           // patch 57: night mode
 const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
                          {"audio-gain","Audio level",9,4,943,952,932,84,kGainValues},
-                         {"drive-side","Driver side",3,0,968,971,963,93,kSideValues}};
+                         {"drive-side","Driver side",3,0,968,971,963,93,kSideValues},
+                         {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3+9+3;
+const int kChoiceSlots=3+9+3+3;
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);

@@ -54,7 +54,7 @@
       <!-- "BMW to favourite 8" (Advanced, 2026-12-03): off by default, flag bmw-to-fav8, read by nbt_knob at each press
            of the car's icon in CarPlay / Android Auto (favourite button 8 instead of MENU) -->
       <raAction id="741"/>
-      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46 .. 48); a page's radiobuttons are raActions,
+      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46 .. 49); a page's radiobuttons are raActions,
            the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
       <hmiAction id="911" target="46"/>
       <raAction id="917"/>
@@ -74,6 +74,10 @@
       <raAction id="968"/>
       <raAction id="969"/>
       <raAction id="970"/>
+      <hmiAction id="975" target="49"/>
+      <raAction id="981"/>
+      <raAction id="982"/>
+      <raAction id="983"/>
       <!-- the TerminalUI hold state's action (controller events it takes) -->
       <raAction id="726"/>
       <!-- every show request (start at boot, long BACK, NAV, calls, the parking return; user 2026-12-06):
@@ -132,6 +136,8 @@
       <textIdModel id="933" textId="106" preinst="false"/>
       <textIdModel id="963" textId="93" preinst="false"/>
       <textIdModel id="964" textId="107" preinst="false"/>
+      <textIdModel id="976" textId="96" preinst="false"/>
+      <textIdModel id="977" textId="108" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="786"/>
       <raBoolModel id="787"/>
@@ -166,6 +172,9 @@
       <raBoolModel id="971"/>
       <raBoolModel id="972"/>
       <raBoolModel id="973"/>
+      <raBoolModel id="984"/>
+      <raBoolModel id="985"/>
+      <raBoolModel id="986"/>
     </models>
     <events>
       <actionEvent id="785" action="727"/>
@@ -213,6 +222,7 @@
           <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
           <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
+          <button id="974" action="975" model="976" text="Color scheme: Automatic"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
           <!-- nbt_decoder's trip box next to the phone's navigation bar (on the driver's side), lower (the other overlays stay) -->
           <checkbox id="837" action="735" model="787" text="Show Trip / Vehicle overlay on the driver's side"/>
@@ -267,6 +277,13 @@
           <radiobutton id="965" action="968" model="971" text="Automatic"/>
           <radiobutton id="966" action="969" model="972" text="Left"/>
           <radiobutton id="967" action="970" model="973" text="Right"/>
+        </components>
+      </hmiState>
+      <hmiState id="49" parentId="42" textModel="977" text="Color scheme">
+        <components>
+          <radiobutton id="978" action="981" model="984" text="Automatic"/>
+          <radiobutton id="979" action="982" model="985" text="Day"/>
+          <radiobutton id="980" action="983" model="986" text="Night"/>
         </components>
       </hmiState>
       <hmiState id="44" parentId="40" textModel="753" text="Reset">

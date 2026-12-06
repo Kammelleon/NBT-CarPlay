@@ -100,9 +100,13 @@ GERMAN = {
     93: 'Fahrerseite: Automatisch',
     94: 'Fahrerseite: Links',
     95: 'Fahrerseite: Rechts',
+    96: 'Farbschema: Automatisch',
+    97: 'Farbschema: Tag',
+    98: 'Farbschema: Nacht',
     105: 'Bei Verbindung oeffnen',
     106: 'Lautstaerke',
     107: 'Fahrerseite',
+    108: 'Farbschema',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -189,9 +193,13 @@ ENGLISH = {
     93: 'Driver side: Automatic',
     94: 'Driver side: Left',
     95: 'Driver side: Right',
+    96: 'Color scheme: Automatic',
+    97: 'Color scheme: Day',
+    98: 'Color scheme: Night',
     105: 'Open when connected',
     106: 'Audio level',
     107: 'Driver side',
+    108: 'Color scheme',
 }
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
