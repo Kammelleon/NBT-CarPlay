@@ -187,6 +187,7 @@ A long BACK or the start at boot (ConnectedDrive -> **CarPlay / Android Auto** 2
 | Settings > Play audio from the connected device (from CarPlay / Android Auto with such a phone) | - (`/fs/ram3/nbt-aa-listen`) | - | nbt_knob: the source to Android Auto's / CarPlay's and play; ticked while that is the source, greyed out without a session |
 | Settings > Hold BACK button to open CarPlay / Android Auto | `hold-back-off` when unticked | ticked | nbt_knob, every BACK press: a long BACK on an iDrive screen opens the page, also without a session (2026-12-06; the request says `back`, which the plugin opens without a session) |
 | Advanced > (grey note) Options marked * apply after a reboot (last entry) | - | - | - |
+| Advanced > Driver side: Automatic / Left / Right | `drive-side` = `left` / `right` (none: Automatic) | Automatic | native_service before every session (CarPlay's dock, Android Auto's rail, the overlays); Automatic = left until the car's driving side is known (CAR-INPUT drive-side-source) |
 | Settings > Display Trip / Vehicle overlay | `panel-at-start` | unticked | nbt_decoder, every session start; the plugin also shows / hides it at once (`/fs/ram3/nbt-aa-panel-off`) |
 | Advanced > Use entire display width for CarPlay / Android Auto * | `split800` when unticked | ticked | boot.sh |
 | Advanced > Decode picture from device in software * | `decoder.sw` | unticked | boot.sh |
@@ -204,7 +205,7 @@ A long BACK or the start at boot (ConnectedDrive -> **CarPlay / Android Auto** 2
 | Advanced > Restore audio source when disconnected | `restore-source-off` when unticked | ticked | nbt_knob: when a session ends while Android Auto's / CarPlay's source still plays, the source the session started on comes back (radio, Bluetooth, AUX, ...; none: Android Auto's source is removed). A drop of less than 5 s is the same session |
 | Advanced > Hide CarPlay / Android Auto picture (debug) | `decoder.debuginteraction` | unticked | nbt_decoder (every second): the picture stays hidden (session, sound, input go on), to watch what iDrive does on our pages |
 | Advanced > Reboot | - | - | nbt_reset |
-| Settings > Reset | removes all of the above (and the older `anamorph`, `center800`, `classic`, `decoder.hw`, `start-at-boot.off`) | - | - |
+| Settings > Reset | removes all of the above, the selection files included (and the older `anamorph`, `center800`, `classic`, `decoder.hw`, `start-at-boot.off`) | - | - |
 
 Checkboxes are raActions with raBoolModels (`PluginApp::addHandler(action, delegate)`, libAppFramework); not yet tried
 in the car as of this commit.

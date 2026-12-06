@@ -54,6 +54,12 @@
       <!-- "BMW to favourite 8" (Advanced, 2026-12-03): off by default, flag bmw-to-fav8, read by nbt_knob at each press
            of the car's icon in CarPlay / Android Auto (favourite button 8 instead of MENU) -->
       <raAction id="741"/>
+      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (48); a page's radiobuttons are raActions,
+           the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
+      <hmiAction id="962" target="48"/>
+      <raAction id="968"/>
+      <raAction id="969"/>
+      <raAction id="970"/>
       <!-- the TerminalUI hold state's action (controller events it takes) -->
       <raAction id="726"/>
       <!-- every show request (start at boot, long BACK, NAV, calls, the parking return; user 2026-12-06):
@@ -103,8 +109,11 @@
       <textIdModel id="82" textId="56" preinst="false"/>
       <textIdModel id="83" textId="22" preinst="false"/>
       <textIdModel id="85" textId="24" preinst="false"/>
-      <!-- Advanced (2026-12-06): the note at the top -->
+      <!-- Advanced (2026-12-06): the note at the top; the selection rows'
+           texts ("Driver side: Automatic", plugin) and the selection pages' titles -->
       <textIdModel id="901" textId="80" preinst="false"/>
+      <textIdModel id="963" textId="93" preinst="false"/>
+      <textIdModel id="964" textId="107" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="786"/>
       <raBoolModel id="787"/>
@@ -124,6 +133,9 @@
       <raBoolModel id="797"/>
       <raBoolModel id="798"/>
       <raBoolModel id="799"/>
+      <raBoolModel id="971"/>
+      <raBoolModel id="972"/>
+      <raBoolModel id="973"/>
     </models>
     <events>
       <actionEvent id="785" action="727"/>
@@ -167,6 +179,8 @@
           <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
+          <!-- the selection rows: their text by the choice (plugin), each opens its page -->
+          <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
           <!-- nbt_decoder's trip box next to the phone's navigation bar (on the driver's side), lower (the other overlays stay) -->
           <checkbox id="837" action="735" model="787" text="Show Trip / Vehicle overlay on the driver's side"/>
@@ -192,6 +206,15 @@
           <!-- the picture stays hidden (nbt_decoder), to watch what iDrive does on our pages -->
           <checkbox id="835" action="725" model="789" text="Hide CarPlay / Android Auto picture (debug)"/>
           <button id="86" action="80" model="82" text="Reboot"/>
+        </components>
+      </hmiState>
+      <!-- the selection pages (2026-12-06): radiobuttons, iDrive's one-of-many look (a checkmark, no box; the checkbox
+           class underneath: the plugin keeps exactly one ticked); a pick goes back to Advanced -->
+      <hmiState id="48" parentId="42" textModel="964" text="Driver side">
+        <components>
+          <radiobutton id="965" action="968" model="971" text="Automatic"/>
+          <radiobutton id="966" action="969" model="972" text="Left"/>
+          <radiobutton id="967" action="970" model="973" text="Right"/>
         </components>
       </hmiState>
       <hmiState id="44" parentId="40" textModel="753" text="Reset">

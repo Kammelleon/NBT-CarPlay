@@ -129,6 +129,7 @@ unsigned holdText(unsigned text) {
 //     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
 //     Advanced -> page 42: a grey note (* = after a reboot, with the last entry), then
 //       [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
+//       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service),
 //       [ ] Use large Trip / Vehicle overlay
 //       (decoder.panelsize "full"), [ ] Show Trip / Vehicle overlay on the driver's side
 //       (decoder.altoverlay: nbt_decoder's trip box next to the phone's navigation bar, lower; 2026-12-03),
@@ -145,7 +146,7 @@ unsigned holdText(unsigned text) {
 //       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
 //       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
 //       (pages 33 / 34)
-//     Reset values -> page 44: Yes / No; Yes removes every flag below, then both go back to page 40 (BACK)
+//     Reset values -> page 44: Yes / No; Yes removes every flag and selection file below, then both go back to page 40
 // Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
 // raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
 // nbt_decoder every second); those marked * (in the text) only apply after a reboot.
@@ -194,6 +195,35 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
+// The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
+// page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
+// keeps exactly one ticked and ticks the chosen one again if a click unticked it). A pick writes the package file (none
+// for the default), sets the row's text and goes back to Advanced (BACK, as after Reset). Option i: action
+// firstAction+i, its raBoolModel firstModel+i, the row's text firstText+i.
+struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
+                const char* const* values; };
+const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
+const Choice kChoices[]={{"drive-side","Driver side",3,0,968,971,963,93,kSideValues}};
+const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
+const int kChoiceSlots=3;
+int choiceGet(const Choice& c) {
+    char path[128];pkgPath(c.file,path,sizeof(path));
+    char b[16]={0};const int fd=open(path,O_RDONLY);
+    if(fd<0)return c.def;
+    const int n=read(fd,b,sizeof(b)-1);close(fd);
+    if(n<=0)return c.def;
+    for(int i=0;i<c.n;++i){const size_t l=strlen(c.values[i]);if(!strncmp(b,c.values[i],l)&&(b[l]=='\n'||b[l]==0||b[l]=='\r'))return i;}
+    return c.def;
+}
+void choiceSet(const Choice& c,int i) {
+    char path[128];pkgPath(c.file,path,sizeof(path));
+    if(i==c.def){unlink(path);return;}
+    const int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd<0)return;
+    char b[16];const int n=snprintf(b,sizeof(b),"%s\n",c.values[i]);
+    if(write(fd,b,(size_t)n)!=n){}
+    close(fd);
+}
 const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
@@ -568,9 +598,12 @@ public:
     void run();
 };
 struct BoxSlot { Entry* e; int i; };
+struct ChoiceSlot { Entry* e; int c, i; };
 class Entry : public bmw::Runnable {
 public:
     BoxSlot boxSlots[kBoxCount];
+    ChoiceSlot choiceSlots[kChoiceSlots];
+    int shownChoice[kChoiceCount];
     bmw::PluginApp* app;
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
@@ -588,6 +621,8 @@ public:
         checker.e=this; verifier.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
+        int k=0;
+        for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -625,11 +660,23 @@ public:
     }
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
-        if(force){shownListenText=shownNavText=0;shownListen=shownListenEnabled=-1;for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;}
+        if(force){
+            shownListenText=shownNavText=0;shownListen=shownListenEnabled=-1;
+            for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
+            for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
+        }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
         const unsigned nt=g_phoneKind==2?kTxtNavCarPlay:g_phoneKind==1?kTxtNavAndroid:kTxtNavAny;
         if(nt!=shownNavText){bmw::TextID tn(nt);app->updateModel(kNavTextModel,tn);shownNavText=nt;}
+        for(int c=0;c<kChoiceCount;++c){
+            const Choice& ch=kChoices[c];
+            const int v=choiceGet(ch);
+            if(v==shownChoice[c])continue;
+            for(int i=0;i<ch.n;++i)app->updateModel(ch.firstModel+i,i==v);
+            bmw::TextID tr(ch.firstText+v);app->updateModel(ch.rowModel,tr);
+            shownChoice[c]=v;
+        }
         for(int i=0;i<kBoxCount;++i){
             const int v=flagSet(kBoxes[i].flag)==kBoxes[i].tickedWhenSet?1:0;
             if(v!=shownBox[i]){app->updateModel(kBoxes[i].model,v!=0);shownBox[i]=v;}
@@ -701,6 +748,21 @@ public:
         e->showModels(false);
         return true;
     }
+    // a radiobutton of a selection page: that option (see kChoices), then back to Advanced
+    static bool choiceAction(void* self,const bmw::Parcel&) {
+        ChoiceSlot* slot=static_cast<ChoiceSlot*>(self);
+        Entry* e=slot->e;
+        const Choice& ch=kChoices[slot->c];
+        const long long tm=now_ms();
+        if(tm-e->lastBoxMs<300){plog("selection ignored: pressed just before",(int)(ch.firstAction+slot->i));return true;}
+        e->lastBoxMs=tm;
+        choiceSet(ch,slot->i);
+        plog(ch.name,slot->i);
+        e->shownChoice[slot->c]=-1;   // every option's model again: a click on the ticked one may have unticked it
+        e->showModels(false);
+        e->backAdvanced.go(300);
+        return true;
+    }
     // "Listen to audio": nbt_knob switches the source and starts the music
     static bool listenAction(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
@@ -729,6 +791,7 @@ public:
         char path[128];
         for(int i=0;i<kFlags;++i){pkgPath(kFlagFile[i],path,sizeof(path));unlink(path);}
         for(size_t i=0;i<sizeof(kOldFlags)/sizeof(kOldFlags[0]);++i){pkgPath(kOldFlags[i],path,sizeof(path));unlink(path);}
+        for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
         plog("settings reset to their defaults",0);
         e->showModels(true);
         e->back.go(300);
@@ -1263,6 +1326,14 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kTuiAction,onTui);
     app->addHandler(kResetYes,onYes);
     app->addHandler(kResetNo,onNo);
+    {
+        int k=0;
+        for(int c=0;c<kChoiceCount;++c)
+            for(int i=0;i<kChoices[c].n;++i,++k){
+                bmw::ActionDelegate onChoice={&entry.choiceSlots[k],&Entry::choiceAction};
+                app->addHandler(kChoices[c].firstAction+i,onChoice);
+            }
+    }
     bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
     app->addHandler(kRebootNo,onRebootNo);
     for(unsigned i=0;i<kHoldCount;++i){
