@@ -28,8 +28,9 @@
  *   --stop-after   end N seconds (default 15) after that step worked: usb = configuration and pipes, iap2 =
  *                  CarPlayStartSession sent, net = the iPhone connected to us over NCM, airplay = pairing and the
  *                  screen stream set up, video = 60 frames written
- * Environment (native_service): NBT_AA_MEDIA_OUT (default input_stereo_1), NBT_AA_PROMPT_OUT (prompts while another
- * source plays, e.g. input_stereo_3), NBT_AUX_SOURCE (our main source, default f6), NBT_KNOB_INVERT=1,
+ * Environment (native_service): NBT_AA_MEDIA_OUT (default input_multich_0, f3's input; input_stereo_1 for f6 until
+ * 2026-12-06), NBT_AA_PROMPT_OUT (prompts while another source plays, e.g. input_stereo_3), NBT_AUX_SOURCE (our main
+ * source, default f3), NBT_KNOB_INVERT=1,
  * NBT_AA_BG_FOCUS=1 (no frames to nbt_decoder while the page is not on screen, cp_screen.c), NBT_DRIVE_SIDE=right
  * (right-hand drive: the dock on the right, /info rightHandDrive; native_service decides it).
  * Exit status: 0 after a session, 1 when it could not start, 2 wrong arguments.
@@ -389,9 +390,9 @@ int main(int argc, char** argv)
     g_opt.fifo = "/fs/ram3/nbt-aa-native/annexb.fifo";
     g_opt.input = "/fs/ram3/nbt-aa-native/input.fifo";
     g_opt.audio = g_opt.mic = 1;
-    g_opt.media_out = getenv("NBT_AA_MEDIA_OUT") ? getenv("NBT_AA_MEDIA_OUT") : "input_stereo_1";
+    g_opt.media_out = getenv("NBT_AA_MEDIA_OUT") ? getenv("NBT_AA_MEDIA_OUT") : "input_multich_0";
     g_opt.prompt_out = getenv("NBT_AA_PROMPT_OUT");
-    g_opt.aux_source = getenv("NBT_AUX_SOURCE") ? (unsigned)strtoul(getenv("NBT_AUX_SOURCE"), 0, 16) : 0xf6;
+    g_opt.aux_source = getenv("NBT_AUX_SOURCE") ? (unsigned)strtoul(getenv("NBT_AUX_SOURCE"), 0, 16) : 0xf3;
     g_opt.knob_invert = getenv("NBT_KNOB_INVERT") && !strcmp(getenv("NBT_KNOB_INVERT"), "1");
     g_opt.right_hand_drive = getenv("NBT_DRIVE_SIDE") && !strcmp(getenv("NBT_DRIVE_SIDE"), "right");
     /* "Prefer rounded corners" (iDrive's Advanced page, 2026-12-03): read once per run, so it applies at the next

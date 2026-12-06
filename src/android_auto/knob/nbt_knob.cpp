@@ -86,7 +86,8 @@
 // NBT_PLAY_AUX=0 off.
 // NBT_AUX_SOURCE = source byte of AUX (hex, default BB), NBT_AUX_PAUSE=0 off, NBT_AUX_RESUME=0 pause only.
 // 2026-11-18: with Android Auto sound in the car (aa_media_out) native_service sets NBT_AUX_SOURCE=f6 (main source
-// f6, io-amp input input_stereo_1) and NBT_AUX_OPENS_AA=0: everything above that says AUX then means f6, and iDrive's
+// f6, io-amp input input_stereo_1; since 2026-12-06 f3, input_multich_0, and NBT_AUX_OPENS_AA=1) and NBT_AUX_OPENS_AA=0:
+// everything above that says AUX then means f6 (now f3), and iDrive's
 // own AUX stays factory. Without it (file media-jack) the Android Auto source is AUX, as before.
 // NAV (user 2026-11-28): iDrive's alone, like MENU (it acts on the press, so a long press cannot be ours). The play /
 // pause on NAV in Android Auto (2026-11-18), NAV bringing Android Auto to the front (2026-11-17) and long NAV cycling
@@ -462,8 +463,31 @@ unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
     return most.send(m) ? handle : 0;
 }
 
-// asks the source master 100E to switch to `source` (ConnectionMaster 053, see the header)
+// asks the source master 100E to switch to `source` (ConnectionMaster 053, see the header). Our own source f3 (since
+// 2026-12-06) only once the sound writer's output is open (kOutOpen: only the first program to open input_multich_0 is
+// heard), else the request waits for it (auxPendingIfNeeded, at most 3 s).
+const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";
+long long g_auxPendingSince = 0;
+bool requestSourceNow(nbt::most::Client& most, unsigned source);
 bool requestSource(nbt::most::Client& most, unsigned source) {
+    if (source == g_auxSource && g_auxSource == 0xF3 && access(kOutOpen, F_OK) != 0) {
+        if (!g_auxPendingSince) {
+            g_auxPendingSince = nowMs();
+            printf("[Source] switch to %02X waits for the sound output to open\n", source);
+        }
+        return true;
+    }
+    return requestSourceNow(most, source);
+}
+void auxPendingIfNeeded(nbt::most::Client& most) {
+    if (!g_auxPendingSince) return;
+    const bool open = access(kOutOpen, F_OK) == 0;
+    if (!open && nowMs() - g_auxPendingSince < 3000) return;
+    g_auxPendingSince = 0;
+    if (!open) printf("[Source] the sound output did not open within 3 s: asking for %02X anyway\n", g_auxSource);
+    requestSourceNow(most, g_auxSource);
+}
+bool requestSourceNow(nbt::most::Client& most, unsigned source) {
     g_ourSourceRequestMs = nowMs();
     if (source == g_auxSource && g_lastSource != (int)g_auxSource) g_sourceBeforeOurSwitch = g_lastSource;
     const unsigned handle = connectionCmd(most, 0x053, source);
@@ -3407,6 +3431,7 @@ int main(int argc, char** argv) {
             }
         }
         favouritesIfNeeded(most);
+        auxPendingIfNeeded(most);
         if (!trace) restoreSourceIfNeeded(most);       // before the play switch: sees the session start first
         playSwitchIfNeeded(most);
         if (!trace) listenIfNeeded(most);

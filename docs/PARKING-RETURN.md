@@ -24,9 +24,9 @@ build in the car, addresses of that build), and how it was resolved.
    - any other application: that application is activated again, on its last page.
 4. **Our plugin was `applicationType="Multimedia"`** (`src/idrive/NbtAndroidAuto.xml`), so while our page was up,
    iDrive counted the multimedia application as active, and the return after the parking screen was the screen of
-   the **current audio source**. Ours is **f6** (Android Auto / CarPlay sound into io-amp `input_stereo_1`, since
-   2026-11-18), a source without a screen of its own in the front HMI (as far as known a rear-seat source). There was
-   nothing to return to: the parking screen stayed.
+   the **current audio source**. Ours was **f6** (Android Auto / CarPlay sound into io-amp `input_stereo_1`, from
+   2026-11-18 to 12-06; since then `f3`, Online Entertainment 1), a source without a screen of its own in the front HMI
+   (as far as known a rear-seat source). There was nothing to return to: the parking screen stayed.
 
 The project's history agrees: on 2026-11-17, with AUX (`bb`) as our source, iDrive "returned to its last screen"
 after the parking screen; from 2026-11-18 on (f6) it stayed on its inactive parking screen.

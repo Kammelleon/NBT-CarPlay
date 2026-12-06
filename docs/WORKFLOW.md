@@ -88,7 +88,7 @@ Off by default (software decoding). Applies from the next session: replug the ph
 
 ## Android Auto sound: USB or cable
 
-By default the phone's sound comes over USB into the car (source `f6`). To use the 3.5 mm cable on AUX instead:
+By default the phone's sound comes over USB into the car (source `f3`, `f6` until 2026-12-06). To use the 3.5 mm cable on AUX instead:
 
 | What | Command |
 | --- | --- |

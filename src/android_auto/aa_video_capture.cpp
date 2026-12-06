@@ -549,7 +549,8 @@ void video(uint32_t, const uint8_t* p, size_t n, uint64_t pts, void* v)
 }
 
 // Android Auto sound into the car (2026-11-18, aa_media_out.hpp): the service sets NBT_AA_MEDIA_OUT to the io-amp input
-// of the Android Auto audio source (input_stereo_1 = connection f6) and offers the media channel to the phone.
+// of the Android Auto audio source (input_multich_0 = connection f3 since 2026-12-06; input_stereo_1 = f6 before) and
+// offers the media channel to the phone.
 void media_audio(uint8_t channel, const uint8_t* pcm, size_t len, uint64_t, void*)
 {
     nbt::mediaout::onAudio(channel, pcm, len);

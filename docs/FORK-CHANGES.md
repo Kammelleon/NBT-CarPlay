@@ -5,7 +5,8 @@ This fork ([valinet/nbt-android-auto](https://github.com/valinet/nbt-android-aut
 developed and tested on a BMW F30 with NBT. Reverted experiments are not listed; only what the code does now.
 
 **Setup:** a dedicated phone that always stays in the car, connected via USB. Its sound comes over USB into the car
-(source `f6`, see Audio below); the 3.5 mm cable to AUX is optional (flag file `media-jack` = the old cable setup).
+(source `f3`, `f6` until 2026-12-06, see Audio below); the 3.5 mm cable to AUX is optional (flag file `media-jack` =
+the old cable setup).
 
 **Split screen:** I primarily develop and test this with iDrive's split screen on, showing the trip computer. Other
 split screen contents, or split screen off, get less testing.
@@ -58,12 +59,22 @@ screen.
 `nbt_knob` reads and switches the car's audio source directly, through the source master at MOST address 100E
 (FBlock 03, the ConnectionMaster).
 
-**Android Auto sound over USB (car-tested 2026-11-18):** the phone's media, navigation prompts and system sounds come
-over the Android Auto connection and are written into io-amp input `input_stereo_1` (`aa_media_out`, A2I client,
-48 kHz stereo, media turned down under prompts, acks once played). That input plays as main source **`f6`**, which the
-amplifier builds without a medium; iDrive keeps it, shows a globe with a music note as the source and leaves the steering wheel to us. `f6` is the
-Android Auto source: play or "Listen to ..." switches to it, leaving it pauses the phone, the rocker goes to the
-phone only on `f6`. iDrive's AUX stays factory. The file `media-jack` in `/var/opt/hmi/data/rw/NbtAndroidAutoRT` brings
+**Android Auto sound over USB (car-tested 2026-11-18 on `f6`):** the phone's media, navigation prompts and system
+sounds come over the Android Auto connection (CarPlay's the same way, `cp_audio`) and are mixed at 48 kHz stereo (media
+turned down under prompts, acks once played). Since 2026-12-06 (user; OrpheeGT's finding) the mix goes into io-amp input
+`input_multich_0`, which plays as main source **`f3`**, iDrive's Online Entertainment 1: 8 channels, 16-bit, 44.1 kHz
+(left on channel 0, right on 1, zeros on 2..7; one linear 48 -> 44.1 kHz step at the output), 4096-byte buffers, 11 in
+flight (about 64 ms, as before; 3 if the input refuses 11). Only the first program to open that input is heard, so it
+is opened at the session start and kept open, and `nbt_knob` asks for `f3` only once `/fs/ram3/nbt-aa-out-open` exists
+(at most 3 s). Why: cars with rear-seat screens refuse `f6` (it belongs to the rear there; GitHub issue #73: no music).
+This car accepted `f3` on 2026-11-18 without Online Entertainment coded; whether the 8-channel sound plays smoothly, and
+what iDrive shows as the source, is still to be tried in the car. Until 2026-12-06: `input_stereo_1`, 48 kHz stereo,
+main source **`f6`**, which the amplifier builds without a medium; iDrive kept it, showed a globe with a music note as
+the source and left the steering wheel to us. `f3` is the Android Auto source: play or "Play audio from ..." switches
+to it, leaving it pauses the phone, the rocker goes to the phone only on `f3`; choosing it in iDrive (cars with Online
+Entertainment coded have its row in Multimedia) brings the picture up (`NBT_AUX_OPENS_AA`). Android Auto's prompts and
+the Assistant always go over `b8` (the user's choice, 2026-11-20; written cleanly 2026-12-06), so the music is muted
+during a prompt. iDrive's AUX stays factory. The file `media-jack` in `/var/opt/hmi/data/rw/NbtAndroidAutoRT` brings
 back the cable setup (no media channel, the Android Auto source is AUX, choosing AUX opens Android Auto). Prompts
 while another source plays (radio, Bluetooth, AUX, none) go into `input_stereo_3` instead, and `nbt_knob` builds
 connection **`b8`** (the browser, interrupting) for them: the main source is muted while the prompt plays, then `b8` is
@@ -107,9 +118,9 @@ page losing the focus for 1 s is one of iDrive's call screens; iDrive ignores ou
 | Leaving Android Auto's source | Sends PLAY_PAUSE (85) to the phone if it is playing (`NBT_AUX_PAUSE`); keys 126 / 127 are not used, they dropped the session |
 | Back on it | Sends PLAY_PAUSE again if the pause was ours (`NBT_AUX_RESUME`) |
 | Phone starts playing | Switches to Android Auto's source if it is not active (`NBT_PLAY_AUX`) |
-| AUX chosen in iDrive | Cable setup only (`media-jack`): brings Android Auto to the front (`NBT_AUX_OPENS_AA`) |
+| Our source chosen in iDrive | Brings Android Auto / CarPlay to the front (`NBT_AUX_OPENS_AA`, on since 2026-12-06): `f3`'s Online Entertainment row (cars with it coded), or AUX with `media-jack` |
 
-`NBT_AUX_SOURCE` is Android Auto's source: `f6` by default, `bb` (AUX) with `media-jack`.
+`NBT_AUX_SOURCE` is Android Auto's source: `f3` by default (`f6` until 2026-12-06), `bb` (AUX) with `media-jack`.
 
 The phone's playing / paused state comes from the session: a small NBT-AAD core patch
 (`patches/nbt-aad-aa_session-media-state.patch`) writes it to `/fs/ram3/nbt-aa-media` (2 = playing, 3 = paused).
