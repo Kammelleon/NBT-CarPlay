@@ -223,6 +223,19 @@ ENGLISH = {
     111: 'Redirect these buttons to CarPlay / Android Auto',
     112: 'Redirect buttons',
 }
+# The redirected buttons' row in Advanced (user 2026-12-06): 113 + kind * 8 + mask, kind 0 no phone, 1 Android Auto,
+# 2 CarPlay; mask 1 MEDIA, 2 TEL, 4 NAV (aa_entry_plugin.cpp kTxtRedirectFirst); its page's grey question 137 + kind
+REDIRECT_FIRST, REDIRECT_QUESTION = 113, 137
+for texts, phones, none, row, question in (
+        (ENGLISH, ('CarPlay / Android Auto', 'Android Auto', 'CarPlay'), 'None', 'Buttons redirected to %s: %s',
+         'Buttons redirected to %s'),
+        (GERMAN, ('CarPlay / Android Auto', 'Android Auto', 'CarPlay'), 'Keine', 'Zu %s umgeleitet: %s',
+         'Zu %s umgeleitete Tasten')):
+    for kind, phone in enumerate(phones):
+        texts[REDIRECT_QUESTION + kind] = question % phone
+        for mask in range(8):
+            keys = [name for bit, name in ((1, 'MEDIA'), (2, 'TEL'), (4, 'NAV')) if mask & bit]
+            texts[REDIRECT_FIRST + kind * 8 + mask] = row % (phone, ', '.join(keys) if keys else none)
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
 # order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).

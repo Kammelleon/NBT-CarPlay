@@ -146,14 +146,14 @@
            texts ("Driver side: Automatic", plugin) and the selection pages' titles -->
       <textIdModel id="901" textId="80" preinst="false"/>
       <textIdModel id="908" textId="102" preinst="false"/>
-      <textIdModel id="993" textId="111" preinst="false"/>
+      <textIdModel id="993" textId="113" preinst="false"/>
       <textIdModel id="994" textId="112" preinst="false"/>
       <!-- the pages opened from Advanced: their grey question (user 2026-12-06) -->
       <textIdModel id="1002" textId="105" preinst="false"/>
       <textIdModel id="1004" textId="106" preinst="false"/>
       <textIdModel id="1006" textId="107" preinst="false"/>
       <textIdModel id="1008" textId="108" preinst="false"/>
-      <textIdModel id="1010" textId="111" preinst="false"/>
+      <textIdModel id="1010" textId="137" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
       <textIdModel id="932" textId="88" preinst="false"/>
@@ -253,8 +253,8 @@
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <button id="974" action="975" model="976" text="Color scheme: Automatic"/>
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
-               2026-12-06) -->
-          <button id="991" action="992" model="993" text="Redirect these buttons to CarPlay / Android Auto"/>
+               2026-12-06); its text says which, by the phone (plugin: texts 113..136) -->
+          <button id="991" action="992" model="993" text="Buttons redirected to CarPlay / Android Auto: None"/>
           <button id="86" action="80" model="82" text="Reboot"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
           <checkbox id="905" action="906" model="907" textModel="908" text="Hold voice button for Siri / Google Assistant"/>
@@ -330,7 +330,7 @@
       <hmiState id="50" parentId="42" textModel="994" text="Redirect buttons">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1009" model="1010" text="Redirect these buttons to CarPlay / Android Auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1009" model="1010" text="Buttons redirected to CarPlay / Android Auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <checkbox id="995" action="996" model="997" text="MEDIA"/>
           <checkbox id="840" action="738" model="781" text="TEL"/>
           <checkbox id="846" action="740" model="783" text="NAV"/>
