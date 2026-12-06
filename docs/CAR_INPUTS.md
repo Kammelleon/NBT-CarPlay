@@ -295,8 +295,11 @@ the radio back after the call?).
 ## tel-key-url
 
 **Unknown:** how the car asks the iPhone to open one of its CarPlay apps. nbt_carplay sends the command `requestUI`
-with the parameter `url` = `mobilephone:` (Apple's CarPlay accessory interface as remembered; not in this repository or
-the knowledge base, which only has the iPhone's `requestUI` to the car when the driver chooses the car's icon). Used for
+with the parameter `url` = `mobilephone:`. Known (2026-12-06): `requestUI` is one of the commands the iPhone accepts from
+the head unit (iOS 27, [mib2q-carplay-rgi THIRD_PARTY_NAV_APPS.md](https://github.com/luka-dev/mib2q-carplay-rgi/blob/main/docs/cluster-and-rgi/THIRD_PARTY_NAV_APPS.md)),
+but nothing public gives its parameters. `showUI` `{uuid, url}` is documented there and in ChairPlay
+(`AirPlaySession.showClusterUrl`), though only seen for the instrument cluster's display. The package file
+`carplay.ui-command` containing `showUI` makes nbt_carplay send `showUI` with the main display's uuid instead. Used for
 the controller's TEL key, with "Maintain Bluetooth" unticked and "TEL to CarPlay when BT off" ticked (`cp_tel.c`,
 `ui_if_asked`). The package file `carplay.tel-url` (one line) replaces the URL without a new build (an empty file:
 `mobilephone:` as without it).
@@ -314,6 +317,10 @@ the controller's TEL key, with "Maintain Bluetooth" unticked and "TEL to CarPlay
 3. Afterwards, remove the file again:
 ```
 %CAR% "rm /var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.tel-url"
+```
+4. If nothing opened with `requestUI`, try `showUI` (then step 1 again):
+```
+%CAR% "echo showUI > /var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.ui-command"
 ```
 
 **Send back:** the output of step 1 and what CarPlay showed (Phone app? home screen? nothing?).

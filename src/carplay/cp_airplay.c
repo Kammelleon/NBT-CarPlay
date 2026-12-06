@@ -1299,16 +1299,25 @@ void airplay_key_frame(void)
     send_simple("forceKeyFrame", 0);
 }
 
-/* the iPhone is asked to show one of its CarPlay apps: requestUI with the app's URL ("mobilephone:" for Phone; none:
- * CarPlay's home). The name and its "url" parameter are those of Apple's CarPlay accessory interface as remembered,
- * not in this repository or the knowledge base shared with us (there only the iPhone's requestUI to the car, when the
- * driver chooses the car's icon): CAR-INPUT(tel-key-url). 2026-12-03, not car-tested. */
+/* the iPhone is asked to show one of its CarPlay apps by its URL ("mobilephone:" for Phone, "maps:" for Maps; none:
+ * CarPlay's home). What is known (2026-12-06): requestUI is one of the commands the iPhone accepts from the head unit
+ * (iOS 27's carEndpoint_processEventCreatingResponse, github.com/luka-dev/mib2q-carplay-rgi, docs/cluster-and-rgi/
+ * THIRD_PARTY_NAV_APPS.md), but nothing public gives its parameters; showUI {uuid, url} is documented there and in
+ * ChairPlay (GPL-3.0, upstream AirPlaySession.showClusterUrl), though only seen for the cluster display. So: requestUI
+ * {url} (as since 2026-12-03), or, with the package file carplay.ui-command saying showUI, showUI {uuid: the main
+ * display's, url}: one car test decides (CAR-INPUT(tel-key-url)). Not car-tested. */
 void airplay_request_ui(const char* url)
 {
     struct bp* p = bp_dict();
+    char how[16] = {0};
+    const int show = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.ui-command", how, sizeof(how) - 1) > 0 &&
+                     !strncmp(how, "showUI", 6);
+    if (show)
+        bp_set(p, "uuid", bp_str(MAIN_UUID));
     if (url && *url)
         bp_set(p, "url", bp_str(url));
-    send_simple("requestUI", p);
+    send_simple(show ? "showUI" : "requestUI", p);
+    say("airplay: %s %s", show ? "showUI" : "requestUI", url && *url ? url : "(CarPlay's home)");
 }
 
 /* Night mode (user 2026-12-06: "Color scheme" in Advanced, color-scheme in the package: "day" / "night"; none =
