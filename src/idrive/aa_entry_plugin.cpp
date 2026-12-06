@@ -127,7 +127,7 @@ unsigned holdText(unsigned text) {
 //       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
 //     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
 //     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
-//     Advanced -> page 42:
+//     Advanced -> page 42: a grey note (* = after a reboot, with the last entry), then
 //       [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
 //       [ ] Use large Trip / Vehicle overlay
 //       (decoder.panelsize "full"), [ ] Show Trip / Vehicle overlay on the driver's side

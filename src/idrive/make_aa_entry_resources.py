@@ -82,6 +82,8 @@ GERMAN = {
     68: 'CarPlay Einstellungen.',
     69: 'Android Auto Einstellungen.',
     79: 'CarPlay / Android Auto Einstellungen.',
+    # Advanced (2026-12-06): the note
+    80: 'Optionen mit * gelten nach Neustart (unten)',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -151,6 +153,8 @@ ENGLISH = {
     68: 'CarPlay Settings.',
     69: 'Android Auto Settings.',
     79: 'CarPlay / Android Auto Settings.',
+    # Advanced (2026-12-06): see the German texts above
+    80: 'Options marked * apply after a reboot (last entry)',
 }
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the

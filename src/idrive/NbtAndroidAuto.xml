@@ -103,6 +103,8 @@
       <textIdModel id="82" textId="56" preinst="false"/>
       <textIdModel id="83" textId="22" preinst="false"/>
       <textIdModel id="85" textId="24" preinst="false"/>
+      <!-- Advanced (2026-12-06): the note at the top -->
+      <textIdModel id="901" textId="80" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="786"/>
       <raBoolModel id="787"/>
@@ -162,6 +164,8 @@
       </hmiState>
       <hmiState id="42" parentId="40" textModel="752" text="Advanced">
         <components>
+          <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
+          <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
           <!-- nbt_decoder's trip box next to the phone's navigation bar (on the driver's side), lower (the other overlays stay) -->

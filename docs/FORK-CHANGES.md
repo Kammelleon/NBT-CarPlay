@@ -186,6 +186,7 @@ A long BACK or the start at boot (ConnectedDrive -> **CarPlay / Android Auto** 2
 | Settings > Connect automatically when a device is plugged in | `gate-on` when unticked | ticked | native_service before every connection; nbt_knob (bring the first session of a boot to the front) |
 | Settings > Play audio from the connected device (from CarPlay / Android Auto with such a phone) | - (`/fs/ram3/nbt-aa-listen`) | - | nbt_knob: the source to Android Auto's / CarPlay's and play; ticked while that is the source, greyed out without a session |
 | Settings > Hold BACK button to open CarPlay / Android Auto | `hold-back-off` when unticked | ticked | nbt_knob, every BACK press: a long BACK on an iDrive screen opens the page, also without a session (2026-12-06; the request says `back`, which the plugin opens without a session) |
+| Advanced > (grey note) Options marked * apply after a reboot (last entry) | - | - | - |
 | Settings > Display Trip / Vehicle overlay | `panel-at-start` | unticked | nbt_decoder, every session start; the plugin also shows / hides it at once (`/fs/ram3/nbt-aa-panel-off`) |
 | Advanced > Use entire display width for CarPlay / Android Auto * | `split800` when unticked | ticked | boot.sh |
 | Advanced > Decode picture from device in software * | `decoder.sw` | unticked | boot.sh |
