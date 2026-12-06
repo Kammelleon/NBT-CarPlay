@@ -26,7 +26,7 @@ A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-androi
 | **Steering wheel** | Roller = next / previous track, push = play / pause on the phone's source. Long press on the voice button = Google Assistant / Siri, short press = BMW voice control |
 | **Car microphone** | The voice assistant hears the car's microphones |
 | **Calls** | A call in iDrive pauses the phone's music and resumes it afterwards |
-| **Night mode** | Android Auto: maps go dark with the headlights on |
+| **Night mode** | Maps go dark with the headlights on, or always day / night ("Color scheme" in the settings; CarPlay's not car-tested yet) |
 | **Trip computer widget** | A small box over the picture with trip and car data; long NAV switches pages or hides it |
 | **Parking assistant** | The phone's screen steps aside for park distance control and comes back when it closes |
 | **iDrive page** | No menu entry: **hold BACK** on any iDrive screen opens the picture, or the connection status without a phone; it can also open by itself when a phone connects. OPTION there: the settings, **Reboot** |

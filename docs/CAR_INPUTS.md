@@ -337,6 +337,23 @@ line) replaces the URL without a new build, e.g. `waze://`.
 %CAR% "grep NAV /fs/ram3/nbt-aa-native/carplay-*.log"
 ```
 
+## cp-night-mode
+
+**Unknown:** how the car tells the iPhone day or night. nbt_carplay sends the command `setNightMode` with the
+parameter `nightMode` (true / false) on the event connection, when it is up and whenever the value changes (Apple's
+CarPlay accessory interface as remembered; not in this repository: `cp_airplay.c`, `airplay_night_poll`). The value
+comes from "Color scheme" in Advanced (Day / Night), or, with Automatic, from the headlights (as Android Auto's).
+
+**In the car** (CarPlay connected, Apple Maps open in CarPlay):
+
+1. Advanced > Color scheme > Night. Within a second CarPlay should turn dark. Then:
+```
+%CAR% "grep 'night mode' /fs/ram3/nbt-aa-native/carplay-*.log"
+```
+2. Color scheme > Day: CarPlay should turn light again. Then Automatic, and switch the headlights on and off.
+
+**Send back:** the output of step 1 and whether CarPlay changed each time.
+
 ## display-on-values
 
 **Unknown:** the values of CDS `driving.keyPosition` and `hmi.display` (the key / terminal state and the display's).

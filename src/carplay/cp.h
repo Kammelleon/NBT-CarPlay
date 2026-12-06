@@ -141,6 +141,7 @@ const char* airplay_public_hex(void);
 int airplay_start(unsigned short port);
 void airplay_hid(unsigned uid, const unsigned char* report, unsigned n);
 void airplay_siri(void);
+void airplay_night_poll(void);                       /* the iPhone's night mode, once a second (cp_airplay.c) */
 void airplay_key_frame(void);
 int airplay_connected(void);            /* the event channel is up */
 int airplay_sessions(void);             /* sessions (control connections) so far */

@@ -74,6 +74,7 @@ static void* watch(void* arg)
         }
         if (usb_gone())
             g_stop = 1;
+        airplay_night_poll();
         if (g_opt.wireless && g_relay_up && airplay_active() && screen_last_message() &&
             ms_now() - screen_last_message() > 10000) {   /* over Wi-Fi a vanished iPhone closes nothing */
             say("nbt_carplay: nothing from the iPhone for 10 s (out of range?): session over");

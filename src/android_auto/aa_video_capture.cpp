@@ -693,13 +693,28 @@ void stop_live(int)
 // PREVIOUS 88 (steering wheel, 2026-11-12; all in the DHU template's keycodes_supported, which lists 65536..65543).
 const char* const kInputFifo = "/fs/ram3/nbt-aa-native/input.fifo";
 
-// Car day/night for Android Auto's night mode (dark maps at night). This NBT has no day/night car data property, so the
-// headlights stand in: the HMI plugin writes CDS controls.headlights to this file as '{"headlights":N}'; 0 = day,
-// anything else = night. Returns 1 night, 0 day, -1 unknown (no file, or an error answer: keep what the phone has).
+// Car day/night for Android Auto's night mode (dark maps at night). "Color scheme" in Advanced (user 2026-12-06:
+// color-scheme in the package, "day" / "night") forces it; Automatic (no file) follows the headlights, as before: this
+// NBT has no day/night car data property, so the HMI plugin writes CDS controls.headlights to kHeadlightsFile as
+// '{"headlights":N}'; 0 = day, anything else = night. Returns 1 night, 0 day, -1 unknown (Automatic without the
+// headlights' value, or an error answer: keep what the phone has). Checked once a second, so a change applies at once.
 const char* const kHeadlightsFile = "/fs/ram3/nbt-aa-headlights";
+const char* const kColorSchemeFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/color-scheme";
 int car_night()
 {
     char b[96];
+    {
+        const int cfd = open(kColorSchemeFile, O_RDONLY);
+        if (cfd >= 0) {
+            const ssize_t cn = read(cfd, b, sizeof(b) - 1);
+            close(cfd);
+            if (cn > 0) {
+                b[cn] = 0;
+                if (!strncmp(b, "night", 5)) return 1;
+                if (!strncmp(b, "day", 3)) return 0;
+            }
+        }
+    }
     const int fd = open(kHeadlightsFile, O_RDONLY);
     if (fd < 0)
         return -1;

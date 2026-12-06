@@ -33,7 +33,7 @@ The plugin starts with iDrive, can bring Android Auto to the front from anywhere
 | BACK fallback | If iDrive's BACK still leaves the page, one show event brings Android Auto back (1 per s, 10 per minute) |
 | Hold screen | One inert hold screen instead of 8 nested ones |
 | Focus event limit (until 2026-12-06) | iDrive performs each focus event of an app at most 11 times per HMI start (HmiMain3D `CFocusEvent::perform`, "FocusEvent counter > 10"), which made it ignore the hold events until a reboot; it also logs that focus events are only for restoring the HMI, not for changing screens. The page XML had a pool of 500 focus events (200–699, all to the hold screen) and the plugin used each 10 times, then the next. Replaced by actionEvent 785 (above) |
-| Night mode | This NBT has no day/night car data, so the headlights stand in: iDrive car data `controls.headlights` goes to `/fs/ram3/nbt-aa-headlights`; the session sends headlights on = night to the phone as Android Auto's night mode, so maps go dark at night |
+| Night mode | "Color scheme" in Advanced (2026-12-06): Day / Night force it; Automatic follows the headlights (this NBT has no day/night car data): iDrive car data `controls.headlights` goes to `/fs/ram3/nbt-aa-headlights`, headlights on = night. Android Auto: its night mode (checked every second). CarPlay (new 2026-12-06): `setNightMode` on the event connection, when it is up and on every change (CAR-INPUT cp-night-mode, not car-tested) |
 
 ## Controller and steering wheel (nbt_knob)
 
@@ -192,7 +192,7 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 | Advanced > Hold voice button for Siri / Google Assistant (text by the phone) | `voice-off` when unticked | ticked | nbt_knob, each long press of the steering wheel's voice button: unticked, the long press stays with iDrive's voice control |
 | Advanced > Audio level: -12 .. +12 dB | `audio-gain` = the dB (none: 0 dB) | 0 dB | the sound paths (patch 58) |
 | Advanced > Driver side: Automatic / Left / Right | `drive-side` = `left` / `right` (none: Automatic) | Automatic | native_service before every session (CarPlay's dock, Android Auto's rail, the overlays); Automatic = left until the car's driving side is known (CAR-INPUT drive-side-source) |
-| Advanced > Color scheme: Automatic / Day / Night | `color-scheme` = `day` / `night` (none: Automatic, by the headlights) | Automatic | night mode of both (patch 57) |
+| Advanced > Color scheme: Automatic / Day / Night | `color-scheme` = `day` / `night` (none: Automatic, by the headlights) | Automatic | Android Auto's session (night mode, every second); nbt_carplay (`setNightMode`, every second) |
 | Settings > Display Trip / Vehicle overlay | `panel-at-start` | unticked | nbt_decoder, every session start; the plugin also shows / hides it at once (`/fs/ram3/nbt-aa-panel-off`) |
 | Advanced > Use entire display width for CarPlay / Android Auto * | `split800` when unticked | ticked | boot.sh |
 | Advanced > Decode picture from device in software * | `decoder.sw` | unticked | boot.sh |
