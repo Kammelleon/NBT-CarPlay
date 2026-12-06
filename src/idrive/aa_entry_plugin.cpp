@@ -212,7 +212,7 @@ void slotChoose(char slot) {
     snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,kSlotMark);
     unlink(p);
 }
-// the slot's version file (the installer: "<package version> (installed <date> <time>)"), its first line
+// the slot's version file (the installer: the package version, e.g. "2026.12.07.17-b345a1ff+CLEAN"), its first line
 void slotVersion(char slot,char* out,size_t size) {
     out[0]=0;
     char p[160];snprintf(p,sizeof(p),"%sslot-%c/version",kPkgDir,slot);
@@ -864,8 +864,9 @@ public:
         if((e->menuMask&16)&&!e->stopping&&e->app)e->aboutModels();
         return true;
     }
-    // "Slot A (in use): <version>", "Slot B: <version>" / "Slot B: empty" / "Slot B (broken): <version>" (a mark on the
-    // slot not in use: its last start did not run 2 minutes); English only (free text, not from the text database).
+    // "Slot A: <version> (in use)", "Slot B: <version>" / "Slot B: empty" / "Slot B: <version> (broken)" (a mark on the
+    // slot not in use: its last start did not run 2 minutes; user 2026-12-07: the version first, the state at the
+    // end); English only (free text, not from the text database).
     // The button and page 53's question for the slot not in use (the selected one when not loaded from a slot).
     void aboutModels() {
         char line[96];
@@ -873,8 +874,8 @@ public:
             const char s=(char)('a'+i);
             char v[64];slotVersion(s,v,sizeof(v));
             if(!slotHas(s,kSlotMain))snprintf(line,sizeof(line),"Slot %c: empty",'A'+i);
-            else snprintf(line,sizeof(line),"Slot %c%s: %s",'A'+i,s==g_slot?" (in use)":slotHas(s,kSlotMark)?" (broken)":"",
-                          v[0]?v:"no version file");
+            else snprintf(line,sizeof(line),"Slot %c: %s%s",'A'+i,v[0]?v:"no version file",
+                          s==g_slot?" (in use)":slotHas(s,kSlotMark)?" (broken)":"");
             app->updateModel(kAboutSlotModel[i],line);
         }
         g_aboutSlot=g_slot=='a'?'b':g_slot=='b'?'a':slotSelected();
