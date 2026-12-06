@@ -132,8 +132,8 @@ unsigned holdText(unsigned text) {
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
 //       each session start), [x] Hold voice button
-//       for Siri / Android's personal assistant (no voice-off, nbt_knob), Audio level: -12 .. +12 dB (page 47,
-//       audio-gain in dB; 0 = no file), [x] Show volume changes when in CarPlay / Android Auto (no decoder.novolume),
+//       for Siri / Android assistant (no voice-off, nbt_knob), Audio level: -12 .. +12 dB (page 47,
+//       audio-gain in dB; 0 = no file), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
 //       Automatic / Day / Night (page 49, color-scheme "day" / "night"), Trip / Vehicle overlay position: Right / Left (page 51,
 //       decoder.altoverlay "left": nbt_decoder's trip box on that side, clear of the phone's navigation bar; a checkbox

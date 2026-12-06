@@ -201,7 +201,7 @@ ENGLISH = {
     96: 'Color scheme: Automatic',
     97: 'Color scheme: Day',
     98: 'Color scheme: Night',
-    102: "Hold voice button for Siri / Android's personal assistant",
+    102: 'Hold voice button for Siri / Android assistant',
     105: 'Open when connected',
     106: 'Audio level',
     107: 'Driver side',

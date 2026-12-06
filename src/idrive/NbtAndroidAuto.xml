@@ -266,8 +266,8 @@
                2026-12-06); its text says which (plugin: texts 113..120) -->
           <button id="991" action="992" model="993" text="Redirect to CarPlay / Android Auto: None"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
-          <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android's personal assistant"/>
-          <checkbox id="834" action="724" model="799" text="Show volume changes when in CarPlay / Android Auto"/>
+          <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android assistant"/>
+          <checkbox id="834" action="724" model="799" text="Show volume changes in CarPlay / Android Auto"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
           <checkbox id="821" action="711" model="792" text="Use entire display width for CarPlay / Android Auto *"/>
           <checkbox id="831" action="721" model="796" text="Decode picture from device in software *"/>
