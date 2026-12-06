@@ -54,6 +54,9 @@
       <!-- "BMW to favourite 8" (Advanced, 2026-12-03): off by default, flag bmw-to-fav8, read by nbt_knob at each press
            of the car's icon in CarPlay / Android Auto (favourite button 8 instead of MENU) -->
       <raAction id="741"/>
+      <!-- "Resume playback when connected" (Advanced, 2026-12-06): on by default, flag resume-off when unticked, used by
+           nbt_knob at each session start (the phone plays when the car's source is already its own) -->
+      <raAction id="903"/>
       <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46 .. 49); a page's radiobuttons are raActions,
            the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
       <hmiAction id="911" target="46"/>
@@ -157,6 +160,7 @@
       <raBoolModel id="797"/>
       <raBoolModel id="798"/>
       <raBoolModel id="799"/>
+      <raBoolModel id="904"/>
       <raBoolModel id="920"/>
       <raBoolModel id="921"/>
       <raBoolModel id="922"/>
@@ -219,6 +223,7 @@
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
           <button id="910" action="911" model="912" text="Open when connected: At startup"/>
+          <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
           <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
           <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>

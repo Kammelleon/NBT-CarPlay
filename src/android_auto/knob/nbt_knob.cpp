@@ -1976,9 +1976,15 @@ const char* const kFavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on";
 //   - "Open when connected" (Advanced, open-on-connect in the package: "never", "always"; none = "At startup", the
 //     first session of this boot, as start at boot did): the show request. Not with "Connect automatically" unticked
 //     (gate-on): that session only started because the driver opened our page.
+//   - "Resume playback when connected" (Advanced, ticked unless resume-off): when the car's source is already
+//     CarPlay's / Android Auto's, the phone is told to play (as "Play audio from ..." does: never a pause, not during
+//     a call). On any other source nothing: the phone would play where nobody hears it. The car's source may only be
+//     known a moment later (the HMI's connection table): waited for up to 10 s.
 //   - NBT_AUX_FAVORITE (by hand, off by default): favourite button N, as before.
 const char* const kSessionDone = "/fs/ram3/nbt-aa-session-done";
 const char* const kOpenOnConnect = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/open-on-connect";
+const char* const kResumeOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/resume-off";
+long long g_resumeUntil = 0;     // a resume waits for the car's source until then (0: none)
 
 void pressFavourite(nbt::most::Client& most, uint16_t src, uint16_t dst, unsigned button) {
     most.send(favMsg(src, dst, button, 2));
@@ -2203,8 +2209,30 @@ int openMode() {
     return 1;
 }
 
+// main thread: "Resume playback when connected", once the car's source is known (see kSessionDone)
+void resumeIfNeeded() {
+    if (!g_resumeUntil) return;
+    if (g_lastSource == -1) {   // not known yet
+        if (nowMs() > g_resumeUntil) { g_resumeUntil = 0; printf("[Knob] resume playback: the car's source not known, no play\n"); }
+        return;
+    }
+    g_resumeUntil = 0;
+    if (g_lastSource != (int)g_auxSource) {
+        printf("[Knob] resume playback: the car's source is %02X, not the phone's: no play\n",
+               g_lastSource < 0 ? 0xFF : g_lastSource);
+        return;
+    }
+    if (mediaState() == 2) { printf("[Knob] resume playback: the phone plays already\n"); return; }
+    const unsigned key = carPlaySession() ? 126 : 85;   // as listenIfNeeded: CarPlay PLAY, Android Auto PLAY_PAUSE
+    if (noPlayInCall("RESUME_PLAY")) return;
+    printf("[Knob] resume playback: the car's source is the phone's: play\n");
+    wheelKeyLine(key, 1, "RESUME_PLAY");
+    wheelKeyLine(key, 0, "RESUME_PLAY");
+}
+
 // main thread, every 200 ms: a session that starts (see kSessionDone)
 void favouritesIfNeeded(nbt::most::Client& most) {
+    resumeIfNeeded();
     const long long now = nowMs();
     if (now < g_favNextCheck) return;
     g_favNextCheck = now + 200;                     // native_service writes "running" as soon as a session starts
@@ -2266,6 +2294,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         pressFavourite(most, src, dst, g_auxButton);
         if (g_aaButton) usleep(1500000);                          // let iDrive switch the source first
     }
+    if (access(kResumeOff, F_OK) != 0) g_resumeUntil = nowMs() + 10000;   // resumeIfNeeded, once the source is known
     if (access(kFavOff, F_OK) == 0) { printf("[Knob] session start: manual connection, our page is open already\n"); return; }
     if (g_aaButton && (mode == 2 || (mode == 1 && firstThisBoot))) {
         if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) fclose(s);   // the HMI plugin shows the picture (see the header)
