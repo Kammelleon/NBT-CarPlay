@@ -127,7 +127,8 @@ unsigned holdText(unsigned text) {
 //       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
 //     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
 //     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
-//     Advanced -> page 42: a grey note (* = after a reboot, with the last entry), then
+//     Advanced -> page 42 (user 2026-12-06: the rows that open something first, then the checkboxes): a grey note
+//       (* = after a reboot, with Reboot), then
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
 //       each session start), [x] Hold voice button
