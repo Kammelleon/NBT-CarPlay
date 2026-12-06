@@ -387,8 +387,11 @@ void* promptWriter(void*) {
         if (now >= nextCheck) {
             nextCheck = now + 50;
             const int src = carSource();
-            const bool onAa = src == -1 || src == (int)g_aaSource;   // unknown: keep everything on the main output
-            bool* bbbb = (bool*)&onAa; *bbbb = false; const bool voice = access(kVoice, F_OK) == 0;
+            // the user's choice (2026-11-20; written cleanly 2026-12-06): Android Auto's prompts and the Assistant
+            // always go over b8 to the prompt output, also while its own source plays, so the music is muted during a
+            // prompt rather than turned down. The source is only logged.
+            const bool onAa = false;
+            const bool voice = access(kVoice, F_OK) == 0;
             pthread_mutex_lock(&g_mx);
             const Stream& g = g_s[S_GUIDE];
             const Stream& s = g_s[S_SYSTEM];
