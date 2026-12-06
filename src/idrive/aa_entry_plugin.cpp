@@ -129,7 +129,8 @@ unsigned holdText(unsigned text) {
 //     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
 //     Advanced -> page 42: a grey note (* = after a reboot, with the last entry), then
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
-//       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob), [x] Hold voice button
+//       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
+//       each session start), [x] Hold voice button
 //       for Siri / Google Assistant (no voice-off, nbt_knob; its text by the phone), Audio level: -12 .. +12 dB (page 47,
 //       audio-gain in dB; 0 = no file), [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
