@@ -223,7 +223,8 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   native_service starts it; the iDrive controller sends its keys on MOST as the car's does
   (`scripts/emulator/ccs_controller.py`, which replaces the emulator's keyboard path), so iDrive and nbt_knob both
   get them; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
-  the plugin takes an older file as "service down" and ignores show requests). nbt_knob is built with the QNX
+  the plugin takes an older file as "service down" and ignores show requests). HmiMain3D's trace goes unfiltered, and
+  the plugin's log is copied again at 150 s and 260 s. nbt_knob is built with the QNX
   toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
   nbt_knob does not build, only the plugin goes in. To drive the controller from a script, append
   `{"action": "press:back"}`, `"release:back"`, `"tilt_left"`, `"menu"`, ... lines to the run's

@@ -21,7 +21,10 @@ The emulator plays the car's parts our programs talk to (user 2026-12-06: emulat
   - the iDrive controller sends its keys on MOST as the car's does (scripts/emulator/ccs_controller.py), so iDrive
     and nbt_knob both get them; the viewer's actions also take "press:back" / "release:back" (a held key);
   - a CarPlay session: /fs/ram3/nbt-aa-state as native_service writes it when a phone is connected (EMULATED_PHONE),
-    every 2 s as native_service does (the plugin takes the file only while it is fresh).
+    every 2 s as native_service does (the plugin takes the file only while it is fresh);
+  - iDrive's own trace (HmiMain3D's OTF output, filtered by the emulator's libnbt_otf_quiet.so) unfiltered
+    (libnbt_otf_platform_debug.so, also in its image), copied into serial_com1.log with the plugin's log at 150 s
+    and 260 s after the HMI start.
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
 get to the main menu.
 
@@ -45,6 +48,7 @@ ANCHOR = b"echo HMI_ORIGINAL_RUN_TEST;"   # in the startup-script record that st
 ROOT = Path(__file__).resolve().parent.parent
 KNOB = "/boot/aa/nbt_knob"
 EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: carplay, android or none
+HMI_TRACE = (b"/boot/lib/libnbt_otf_quiet.so", b"/boot/lib/libnbt_otf_platform_debug.so")   # preload swapped
 DSI_LIB = "/boot/lib/libsys_dsi_colibry.so.3"   # the emulator's DSI library (the car's is in /opt/sys/lib)
 # the C++ runtime nbt_knob's MOST client needs: the car has it, the emulator's image only libcpp-ne.so.4 (emulator
 # 2026-12-06: "ldd:FATAL: Could not load library libcpp.so.4"), so the QNX 6.5 SDK's copy goes in
@@ -79,7 +83,11 @@ def install_commands(services=False):
                           "reboot=0", "kind=%s" % EMULATED_PHONE)))
         extra = ("/boot/bin/rm -f /fs/ram3/nbt-aa-state; %s"
                  "(/boot/bin/sleep 30; cd %s; NBT_DSI_LIB=%s NBT_PTT_ASSISTANT=1 /boot/bin/on -p 13 %s) & "
-                 % (state, RT_DIR, DSI_LIB, KNOB))
+                 "(/boot/bin/sleep 150; echo NBT_AA_PLUGIN_LOG2_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
+                 "echo NBT_AA_PLUGIN_LOG2_END) & "
+                 "(/boot/bin/sleep 260; echo NBT_AA_PLUGIN_LOG3_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
+                 "echo NBT_AA_PLUGIN_LOG3_END; echo NBT_OTF_DUMP3_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; "
+                 "echo; echo NBT_OTF_DUMP3_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
     return ("echo NBT_AA_PLUGIN_INSTALL; /boot/bin/mkdir -p %s %s /fs/sda1/ram3; "
             "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/cp %s %s/; /boot/bin/ls -l %s; "
             # the plugin logs to /fs/ram3, the HMI's warnings only reach BMWOTFagent's trace file: both into the
@@ -104,7 +112,12 @@ def patch_startup(data, services=False):
         if ANCHOR in record:
             if record.count(ANCHOR) != 1 or b"NBT_AA_PLUGIN_INSTALL" in record:
                 raise SystemExit("emulator: unexpected HMI start record (image already has the plugin?)")
-            record = bytearray(record.replace(ANCHOR, install_commands(services) + ANCHOR))
+            record = record.replace(ANCHOR, install_commands(services) + ANCHOR)
+            if services:
+                if record.count(HMI_TRACE[0]) != 1:
+                    raise SystemExit("emulator: HmiMain3D's preload list not as expected (%s)" % HMI_TRACE[0])
+                record = record.replace(*HMI_TRACE)
+            record = bytearray(record)
             record.extend(b"\0" * (-len(record) % 4))
             if len(record) > 0xffff:
                 raise SystemExit("emulator: startup record too long")
