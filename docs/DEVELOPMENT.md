@@ -226,7 +226,9 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   the plugin takes an older file as "service down" and ignores show requests). HmiMain3D's trace goes unfiltered, and
   the plugin's log is copied again at 150 s and 260 s. nbt_knob is built with the QNX
   toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
-  nbt_knob does not build, only the plugin goes in. The viewer's buttons and keys hold as the car's controller does:
+  nbt_knob does not build, only the plugin goes in. `--phone none` (on `build_all.py --emulator` or
+  `scripts\emulator.py`) plays native_service without a phone instead (`--phone android` an Android Auto session).
+  The viewer's buttons and keys hold as the car's controller does:
   the press when the mouse button or key goes down, the release when it comes up, so a long BACK can be held from the
   window. RADIO does nothing there (it is not on the controller). To drive it from a script, append
   `{"action": "press:back"}`, `"release:back"`, `"tilt_left"`, `"menu"`, ... lines to the run's

@@ -187,6 +187,8 @@ def main():
     parser.add_argument("--emulator", type=Path, nargs="?", const=os.environ.get("NBT_EMULATOR"),
                         help="then start the BMW NBT Emulator in this folder (default: NBT_EMULATOR) with the plugin, "
                              "to test the menus (scripts/emulator.py)")
+    parser.add_argument("--phone", choices=emulator.PHONES,
+                        help="--emulator: the phone session it plays (default carplay; none = no phone connected)")
     args = parser.parse_args()
     started = time.monotonic()
 
@@ -208,7 +210,8 @@ def main():
     if car:
         install_on_car(*car, force=args.force)
     if args.emulator:
-        emulator.deploy(args.emulator, ROOT / "installer/payload/plugin", local_setup.LOCAL / "emulator")
+        emulator.deploy(args.emulator, ROOT / "installer/payload/plugin", local_setup.LOCAL / "emulator",
+                        phone=args.phone)
     print("done in", build_qnx.duration(time.monotonic() - started))
     return 0
 

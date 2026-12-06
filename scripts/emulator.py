@@ -28,7 +28,9 @@ The emulator plays the car's parts our programs talk to (user 2026-12-06: emulat
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
 get to the main menu.
 
-Standalone, with the plugin files already in installer/payload/plugin:  python scripts/emulator.py <emulator folder>
+Standalone, with the plugin files already in installer/payload/plugin:
+  python scripts/emulator.py <emulator folder> [--phone carplay|android|none]
+(--phone: the session it plays, CarPlay by default; none = native_service running without a phone)
 """
 import os
 import struct
@@ -79,8 +81,8 @@ def install_commands(services=False):
         state = ("/boot/bin/on -p 13 /boot/bin/sh -c 'while :; do { %s} > /fs/ram3/nbt-aa-state.tmp; "
                  "/boot/bin/mv -f /fs/ram3/nbt-aa-state.tmp /fs/ram3/nbt-aa-state; /boot/bin/sleep 2; done' & " %
                  "".join("echo %s; " % line for line in
-                         ("state=running" if EMULATED_PHONE != "none" else "state=idle", "phone=1", "session=1",
-                          "reboot=0", "kind=%s" % EMULATED_PHONE)))
+                         (("state=running", "phone=1", "session=1") if EMULATED_PHONE != "none" else
+                          ("state=waiting_for_phone", "phone=0", "session=0")) + ("reboot=0", "kind=%s" % EMULATED_PHONE)))
         extra = ("/boot/bin/rm -f /fs/ram3/nbt-aa-state; %s"
                  "(/boot/bin/sleep 30; cd %s; NBT_DSI_LIB=%s NBT_PTT_ASSISTANT=1 /boot/bin/on -p 13 %s) & "
                  "(/boot/bin/sleep 150; echo NBT_AA_PLUGIN_LOG2_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
@@ -211,9 +213,15 @@ def start(emulator, image):
           % (runner / "runs" / "run-*" / "serial_com1.log"))
 
 
-def deploy(emulator, plugin, folder):
+PHONES = ("carplay", "android", "none")
+
+
+def deploy(emulator, plugin, folder, phone=None):
     """Build the image with the plugin from plugin/ into folder/ and start the emulator on it; with nbt_knob and the
-    emulated session when nbt_knob builds."""
+    emulated session when nbt_knob builds; phone: the session it plays (PHONES, default EMULATED_PHONE)."""
+    global EMULATED_PHONE
+    if phone:
+        EMULATED_PHONE = phone
     emulator = Path(emulator).resolve()
     check(emulator)
     if running(emulator):
@@ -238,6 +246,10 @@ def deploy(emulator, plugin, folder):
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
+    phone = None
+    if len(arguments) == 3 and arguments[1] == "--phone" and arguments[2] in PHONES:
+        phone = arguments[2]   # the session the emulator plays (none: no phone connected)
+        del arguments[1:]
     if len(arguments) != 1:
-        raise SystemExit("usage: python scripts/emulator.py <emulator folder>")
-    deploy(arguments[0], ROOT / "installer/payload/plugin", ROOT / "local/emulator")
+        raise SystemExit("usage: python scripts/emulator.py <emulator folder> [--phone carplay|android|none]")
+    deploy(arguments[0], ROOT / "installer/payload/plugin", ROOT / "local/emulator", phone)
