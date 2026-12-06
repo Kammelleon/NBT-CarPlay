@@ -188,6 +188,7 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 | Settings > Hold BACK button to open CarPlay / Android Auto | `hold-back-off` when unticked | ticked | nbt_knob, every BACK press: a long BACK on an iDrive screen opens the page, also without a session (2026-12-06; the request says `back`, which the plugin opens without a session) |
 | Advanced > (grey note) Options marked * apply after a reboot (last entry) | - | - | - |
 | Advanced > Open when connected: Never / At startup / Always | `open-on-connect` = `never` / `always` (none: At startup) | At startup | nbt_knob, at each session start (native_service's `session=` number, taken once, kept in `/fs/ram3/nbt-aa-session-done`): the show request at every session (Always) or at the first one of a boot (At startup, as "start at boot" did) |
+| Advanced > Audio level: -12 .. +12 dB | `audio-gain` = the dB (none: 0 dB) | 0 dB | the sound paths (patch 58) |
 | Advanced > Driver side: Automatic / Left / Right | `drive-side` = `left` / `right` (none: Automatic) | Automatic | native_service before every session (CarPlay's dock, Android Auto's rail, the overlays); Automatic = left until the car's driving side is known (CAR-INPUT drive-side-source) |
 | Settings > Display Trip / Vehicle overlay | `panel-at-start` | unticked | nbt_decoder, every session start; the plugin also shows / hides it at once (`/fs/ram3/nbt-aa-panel-off`) |
 | Advanced > Use entire display width for CarPlay / Android Auto * | `split800` when unticked | ticked | boot.sh |

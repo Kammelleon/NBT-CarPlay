@@ -54,12 +54,22 @@
       <!-- "BMW to favourite 8" (Advanced, 2026-12-03): off by default, flag bmw-to-fav8, read by nbt_knob at each press
            of the car's icon in CarPlay / Android Auto (favourite button 8 instead of MENU) -->
       <raAction id="741"/>
-      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46, 48); a page's radiobuttons are raActions,
+      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46 .. 48); a page's radiobuttons are raActions,
            the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
       <hmiAction id="911" target="46"/>
       <raAction id="917"/>
       <raAction id="918"/>
       <raAction id="919"/>
+      <hmiAction id="931" target="47"/>
+      <raAction id="943"/>
+      <raAction id="944"/>
+      <raAction id="945"/>
+      <raAction id="946"/>
+      <raAction id="947"/>
+      <raAction id="948"/>
+      <raAction id="949"/>
+      <raAction id="950"/>
+      <raAction id="951"/>
       <hmiAction id="962" target="48"/>
       <raAction id="968"/>
       <raAction id="969"/>
@@ -118,6 +128,8 @@
       <textIdModel id="901" textId="80" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
+      <textIdModel id="932" textId="88" preinst="false"/>
+      <textIdModel id="933" textId="106" preinst="false"/>
       <textIdModel id="963" textId="93" preinst="false"/>
       <textIdModel id="964" textId="107" preinst="false"/>
       <raBoolModel id="789"/>
@@ -142,6 +154,15 @@
       <raBoolModel id="920"/>
       <raBoolModel id="921"/>
       <raBoolModel id="922"/>
+      <raBoolModel id="952"/>
+      <raBoolModel id="953"/>
+      <raBoolModel id="954"/>
+      <raBoolModel id="955"/>
+      <raBoolModel id="956"/>
+      <raBoolModel id="957"/>
+      <raBoolModel id="958"/>
+      <raBoolModel id="959"/>
+      <raBoolModel id="960"/>
       <raBoolModel id="971"/>
       <raBoolModel id="972"/>
       <raBoolModel id="973"/>
@@ -189,6 +210,7 @@
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
           <button id="910" action="911" model="912" text="Open when connected: At startup"/>
+          <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
           <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
@@ -225,6 +247,19 @@
           <radiobutton id="914" action="917" model="920" text="Never"/>
           <radiobutton id="915" action="918" model="921" text="At startup"/>
           <radiobutton id="916" action="919" model="922" text="Always"/>
+        </components>
+      </hmiState>
+      <hmiState id="47" parentId="42" textModel="933" text="Audio level">
+        <components>
+          <radiobutton id="934" action="943" model="952" text="-12 dB"/>
+          <radiobutton id="935" action="944" model="953" text="-9 dB"/>
+          <radiobutton id="936" action="945" model="954" text="-6 dB"/>
+          <radiobutton id="937" action="946" model="955" text="-3 dB"/>
+          <radiobutton id="938" action="947" model="956" text="0 dB"/>
+          <radiobutton id="939" action="948" model="957" text="+3 dB"/>
+          <radiobutton id="940" action="949" model="958" text="+6 dB"/>
+          <radiobutton id="941" action="950" model="959" text="+9 dB"/>
+          <radiobutton id="942" action="951" model="960" text="+12 dB"/>
         </components>
       </hmiState>
       <hmiState id="48" parentId="42" textModel="964" text="Driver side">

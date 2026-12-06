@@ -130,7 +130,8 @@ unsigned holdText(unsigned text) {
 //     Advanced -> page 42: a grey note (* = after a reboot, with the last entry), then
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob),
-//       [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
+//       Audio level: -12 .. +12 dB (page 47,
+//       audio-gain in dB; 0 = no file), [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service),
 //       [ ] Use large Trip / Vehicle overlay
 //       (decoder.panelsize "full"), [ ] Show Trip / Vehicle overlay on the driver's side
@@ -205,11 +206,13 @@ const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
                 const char* const* values; };
 const char* const kOpenValues[]={"never","startup","always"};                       // nbt_knob (openMode)
+const char* const kGainValues[]={"-12","-9","-6","-3","0","3","6","9","12"};        // dB (patch 58: the sound)
 const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
 const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
+                         {"audio-gain","Audio level",9,4,943,952,932,84,kGainValues},
                          {"drive-side","Driver side",3,0,968,971,963,93,kSideValues}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3+3;
+const int kChoiceSlots=3+9+3;
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);
