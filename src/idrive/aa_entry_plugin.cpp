@@ -140,8 +140,9 @@ unsigned holdText(unsigned text) {
 //       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
 //       (decoder.showfps), [ ] Prefer rounded corners in CarPlay (carplay.rounded, from the next connection; CarPlay
 //       only), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
-//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), [ ] TEL to CarPlay when BT off
-//       (tel-to-carplay: in that mode the controller's TEL key opens CarPlay's Phone app; nbt_knob at each press), [ ] Open navigation in ... with NAV
+//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), [ ] Open telephone
+//       in ... with TEL (tel-to-carplay: the controller's TEL opens the phone's own phone app, with any session
+//       since 2026-12-06; nbt_knob at each press; its text by the phone), [ ] Open navigation in ... with NAV
 //       (nav-to-phone: the picture to the front and the phone's navigation, nbt_knob at each press; its text by the
 //       phone, model 760), [ ] Steering wheel button shows Favourites first (favourites-first:
 //       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
@@ -246,7 +247,7 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
        kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61,
        kTxtSettings=50, kTxtSettingsCarPlay=62, kTxtSettingsAndroid=63,
        kTxtNavAny=64, kTxtNavCarPlay=65, kTxtNavAndroid=66, kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79,
-       kTxtVoiceAny=102, kTxtVoiceCarPlay=103,
+       kTxtTelAny=99, kTxtTelCarPlay=100, kTxtTelAndroid=101, kTxtVoiceAny=102, kTxtVoiceCarPlay=103,
        kTxtVoiceAndroid=104 };
 // By the phone that is connected (user 2026-11-28): the page titles (model 759, TargetPoll) and the "Listen to ..."
 // checkbox (model 757, showModels). Not the entry button (model 3, stays "CarPlay / Android Auto"): with the entry
@@ -254,7 +255,7 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
 // entered by hand (car 2026-11-28: start at boot, long BACK).
 const unsigned kTitleModel=759, kListenTextModel=757;
 const unsigned kNavTextModel=760;   // "NAV to CarPlay" / "NAV to Android Auto" / both (Advanced, user 2026-12-03)
-const unsigned kVoiceTextModel=908;   // the voice row, by the phone (Advanced, 2026-12-06)
+const unsigned kTelTextModel=909, kVoiceTextModel=908;   // the TEL and voice rows, by the phone (Advanced, 2026-12-06)
 const unsigned kOptionSettingsModel=758;   // the OPTION panel's button: "CarPlay Settings" / "Android Auto Settings"
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
@@ -620,7 +621,7 @@ public:
     BoxSlot boxSlots[kBoxCount];
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
-    unsigned shownVoiceText; int shownFavEnabled;
+    unsigned shownTelText, shownVoiceText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
@@ -640,7 +641,7 @@ public:
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownVoiceText=0;shownFavEnabled=-1;
+        shownTelText=shownVoiceText=0;shownFavEnabled=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -679,7 +680,7 @@ public:
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
         if(force){
-            shownListenText=shownNavText=shownVoiceText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
+            shownListenText=shownNavText=shownTelText=shownVoiceText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
         }
@@ -687,6 +688,8 @@ public:
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
         const unsigned nt=g_phoneKind==2?kTxtNavCarPlay:g_phoneKind==1?kTxtNavAndroid:kTxtNavAny;
         if(nt!=shownNavText){bmw::TextID tn(nt);app->updateModel(kNavTextModel,tn);shownNavText=nt;}
+        const unsigned tt=g_phoneKind==2?kTxtTelCarPlay:g_phoneKind==1?kTxtTelAndroid:kTxtTelAny;
+        if(tt!=shownTelText){bmw::TextID tx(tt);app->updateModel(kTelTextModel,tx);shownTelText=tt;}
         const unsigned vt=g_phoneKind==2?kTxtVoiceCarPlay:g_phoneKind==1?kTxtVoiceAndroid:kTxtVoiceAny;
         if(vt!=shownVoiceText){bmw::TextID tv(vt);app->updateModel(kVoiceTextModel,tv);shownVoiceText=vt;}
         for(int c=0;c<kChoiceCount;++c){

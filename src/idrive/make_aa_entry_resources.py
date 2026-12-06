@@ -82,8 +82,8 @@ GERMAN = {
     68: 'CarPlay Einstellungen.',
     69: 'Android Auto Einstellungen.',
     79: 'CarPlay / Android Auto Einstellungen.',
-    # Advanced (2026-12-06): the note, the selection rows (by the choice), the voice rows (by the phone), the
-    # selection pages' titles (aa_entry_plugin.cpp kChoices, kTxtVoice*)
+    # Advanced (2026-12-06): the note, the selection rows (by the choice), the TEL and voice rows (by the phone), the
+    # selection pages' titles (aa_entry_plugin.cpp kChoices, kTxtTel*, kTxtVoice*)
     80: 'Optionen mit * gelten nach Neustart (unten)',
     81: 'Bei Verbindung oeffnen: Nie',
     82: 'Bei Verbindung oeffnen: Beim Start',
@@ -103,6 +103,9 @@ GERMAN = {
     96: 'Farbschema: Automatisch',
     97: 'Farbschema: Tag',
     98: 'Farbschema: Nacht',
+    99: 'TEL oeffnet das Telefon in CarPlay / Android Auto',
+    100: 'TEL oeffnet das Telefon in CarPlay',
+    101: 'TEL oeffnet das Telefon in Android Auto',
     102: 'Sprachtaste halten fuer Siri / Google Assistant',
     103: 'Sprachtaste halten fuer Siri',
     104: 'Sprachtaste halten fuer Google Assistant',
@@ -199,6 +202,9 @@ ENGLISH = {
     96: 'Color scheme: Automatic',
     97: 'Color scheme: Day',
     98: 'Color scheme: Night',
+    99: 'Open telephone in CarPlay / Android Auto with TEL',
+    100: 'Open telephone in CarPlay when pressing TEL',
+    101: 'Open telephone in Android Auto when pressing TEL',
     102: 'Hold voice button for Siri / Google Assistant',
     103: 'Hold voice button for Siri',
     104: 'Hold voice button for Google Assistant',

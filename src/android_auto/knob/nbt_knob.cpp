@@ -1113,6 +1113,26 @@ bool telModeOn() { return g_telMode; }
 // soon as our page loses the focus (iDrive's history goes straight back to CarPlay); hidden "3", MENU, then the show
 // request. Not car-tested.
 const char* const kTelToCp = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/tel-to-carplay";
+// "Open telephone in CarPlay / Android Auto when pressing TEL" (Advanced, tel-to-carplay; user 2026-12-06: with any
+// session, Bluetooth kept or not, Android Auto too): CarPlay asks the iPhone for its Phone app (nbt_carplay,
+// /fs/ram3/nbt-cp-ui); Android Auto gets the TEL key 65540 (its dialer, as OrpheeGT's build does; the DHU template
+// declares 65536..65543 on the input channel, aa_video_capture lets it through). iDrive still jumps to its Telephone menu: the plugin takes it
+// off again as for telPhoneApp (nbt-aa-phone-back "5" / "3"). Not car-tested.
+bool telOpenPhone(const char* key) {
+    if (!sessionRunning()) return false;
+    const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
+    const bool cp = carPlaySession();
+    if (cp) {
+        if (FILE* f = fopen("/fs/ram3/nbt-cp-ui", "w")) { fputs("phone\n", f); fclose(f); }
+    } else {
+        wheelKeyLine(nbt::AAK_TEL, 1, "TEL_TO_PHONE");
+        wheelKeyLine(nbt::AAK_TEL, 0, "TEL_TO_PHONE");
+    }
+    if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
+    printf("[Tel] %s: %s's phone app (not iDrive's Telephone menu), %s\n", key, cp ? "CarPlay" : "Android Auto",
+           hidden ? "to the front" : "BACK after iDrive's jump");
+    return true;
+}
 bool telPhoneApp(const char* key) {
     if (!g_telMode || !sessionRunning() || !carPlaySession()) return false;
     const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
@@ -2524,10 +2544,10 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         return;
     }
     // the controller's TEL key: bit 40, "MAP" in ccs_decoder's names (car 2026-12-03: on this controller the key after
-    // NAV is TEL; the one called COM is RADIO, the source went to the radio). In the CarPlay-only call mode with "TEL to
-    // CarPlay when BT off" ticked: CarPlay's Phone app (telPhoneApp), not the driver leaving for iDrive.
+    // NAV is TEL; the one called COM is RADIO, the source went to the radio). With "Open telephone in CarPlay / Android
+    // Auto when pressing TEL" ticked: the phone's own phone app (telOpenPhone), not the driver leaving for iDrive.
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0 &&
-        telPhoneApp("TEL")) return;
+        telOpenPhone("TEL")) return;
     // "NAV to CarPlay / Android Auto" (Advanced, nav-to-phone, off by default; user 2026-12-03): the controller's NAV
     // brings the picture to the front (the show request: the plugin keeps the focus 4 s, over iDrive's own navigation,
     // which it opens ~1.3 s after the key) and opens the phone's navigation: the NAVIGATION key 65538, which Android
