@@ -135,9 +135,9 @@ unsigned holdText(unsigned text) {
 //       for Siri / Android's personal assistant (no voice-off, nbt_knob), Audio level: -12 .. +12 dB (page 47,
 //       audio-gain in dB; 0 = no file), [x] Show volume changes when in CarPlay / Android Auto (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
-//       Automatic / Day / Night (page 49, color-scheme "day" / "night"), [ ] Use large Trip / Vehicle overlay
-//       (decoder.panelsize "full"), [ ] Show Trip / Vehicle overlay on the driver's side
-//       (decoder.altoverlay: nbt_decoder's trip box next to the phone's navigation bar, lower; 2026-12-03),
+//       Automatic / Day / Night (page 49, color-scheme "day" / "night"), Trip / Vehicle overlay position: Right / Left (page 51,
+//       decoder.altoverlay "left": nbt_decoder's trip box on that side, clear of the phone's navigation bar; a checkbox
+//       until 2026-12-06), [ ] Use large Trip / Vehicle overlay (decoder.panelsize "full"),
 //       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
 //       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
 //       (decoder.showfps), [ ] Prefer rounded corners in CarPlay / Android Auto (carplay.rounded, from the next
@@ -199,7 +199,7 @@ struct Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
 const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,793,kFlagBackOff,false},
                     {713,794,kFlagPanelAuto,true},{714,795,kFlagLarge,true},{721,796,kFlagSw,true},
                     {722,797,kFlag30,true},{723,798,kFlagFps,true},{724,799,kFlagNoVolume,false},
-                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},{735,787,kFlagAltOverlay,true},
+                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
                     {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true}};
@@ -215,12 +215,14 @@ const char* const kOpenValues[]={"never","startup","always"};                   
 const char* const kGainValues[]={"-12","-9","-6","-3","0","3","6","9","12"};        // dB (patch 58: the sound)
 const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
 const char* const kSchemeValues[]={"auto","day","night"};                           // patch 57: night mode
+const char* const kOverlayValues[]={"right","left"};                                // nbt_decoder: the trip box
 const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
                          {"audio-gain","Audio level",9,4,943,952,932,84,kGainValues},
                          {"drive-side","Driver side",3,0,968,971,963,93,kSideValues},
-                         {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues}};
+                         {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues},
+                         {"decoder.altoverlay","Trip / Vehicle overlay",2,0,1018,1020,1013,140,kOverlayValues}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3+9+3+3;
+const int kChoiceSlots=3+9+3+3+2;
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);

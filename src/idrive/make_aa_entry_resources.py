@@ -110,6 +110,11 @@ GERMAN = {
     110: 'vorherigen iDrive-Bildschirm.',
     # Advanced (2026-12-06): the row of the redirected buttons and its page's title
     112: 'Tasten umleiten',
+    # the trip box's side (2026-12-06): Advanced's row by the choice, its page's title and grey question
+    140: 'Position des Trip / Fahrzeug-Overlays: Rechts',
+    141: 'Position des Trip / Fahrzeug-Overlays: Links',
+    142: 'Overlay-Position',
+    143: 'Position des Trip / Fahrzeug-Overlays',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -204,6 +209,10 @@ ENGLISH = {
     109: 'Hold BACK to go to',
     110: 'previous screen in iDrive.',
     112: 'Redirect buttons',
+    140: 'Trip / Vehicle overlay position: Right',
+    141: 'Trip / Vehicle overlay position: Left',
+    142: 'Overlay position',
+    143: 'Trip / Vehicle overlay position',
 }
 # The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
 # (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122

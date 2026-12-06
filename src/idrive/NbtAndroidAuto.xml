@@ -35,9 +35,11 @@
       <raAction id="725"/>
       <!-- "Restore audio source" (Advanced, 2026-11-29): on by default, flag restore-source-off when unticked, used by nbt_knob -->
       <raAction id="733"/>
-      <!-- "Alternative overlay position" (Advanced, 2026-12-03): off by default, flag decoder.altoverlay, used by
-           nbt_decoder (its trip box next to the phone's navigation bar, lower; the other overlays stay) -->
-      <raAction id="735"/>
+      <!-- the trip box's side (Advanced, page 51, 2026-12-06; a checkbox, action 735, until then): decoder.altoverlay
+           "left", none = right, used by nbt_decoder -->
+      <hmiAction id="1012" target="51"/>
+      <raAction id="1018"/>
+      <raAction id="1019"/>
       <!-- "Prefer rounded corners" (Advanced, 2026-12-03): off by default (square corners), flag carplay.rounded, read
            by nbt_carplay at each connection (CarPlay only: Android Auto has no such request here) -->
       <raAction id="736"/>
@@ -154,6 +156,9 @@
       <textIdModel id="1008" textId="108" preinst="false"/>
       <textIdModel id="1010" textId="121" preinst="false"/>
       <textIdModel id="1024" textId="122" preinst="false"/>
+      <textIdModel id="1013" textId="140" preinst="false"/>
+      <textIdModel id="1022" textId="142" preinst="false"/>
+      <textIdModel id="1015" textId="143" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
       <textIdModel id="932" textId="88" preinst="false"/>
@@ -164,7 +169,8 @@
       <textIdModel id="977" textId="108" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="786"/>
-      <raBoolModel id="787"/>
+      <raBoolModel id="1020"/>
+      <raBoolModel id="1021"/>
       <raBoolModel id="788"/>
       <raBoolModel id="780"/>
       <raBoolModel id="781"/>
@@ -254,6 +260,8 @@
           <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <button id="974" action="975" model="976" text="Color scheme: Automatic"/>
+          <!-- nbt_decoder's trip box on the right (the default) or the left, clear of the phone's navigation bar -->
+          <button id="1011" action="1012" model="1013" text="Trip / Vehicle overlay position: Right"/>
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
                2026-12-06); its text says which (plugin: texts 113..120) -->
           <button id="991" action="992" model="993" text="Redirect to CarPlay / Android Auto: None"/>
@@ -261,8 +269,6 @@
           <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android's personal assistant"/>
           <checkbox id="834" action="724" model="799" text="Show volume changes when in CarPlay / Android Auto"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
-          <!-- nbt_decoder's trip box next to the phone's navigation bar (on the driver's side), lower (the other overlays stay) -->
-          <checkbox id="837" action="735" model="787" text="Show Trip / Vehicle overlay on the driver's side"/>
           <checkbox id="821" action="711" model="792" text="Use entire display width for CarPlay / Android Auto *"/>
           <checkbox id="831" action="721" model="796" text="Decode picture from device in software *"/>
           <checkbox id="832" action="722" model="797" text="Limit display rate to 30 FPS *"/>
@@ -326,6 +332,15 @@
           <radiobutton id="978" action="981" model="984" text="Automatic"/>
           <radiobutton id="979" action="982" model="985" text="Day"/>
           <radiobutton id="980" action="983" model="986" text="Night"/>
+        </components>
+      </hmiState>
+      <!-- the trip box's side (2026-12-06): radiobuttons as the other selection pages -->
+      <hmiState id="51" parentId="42" textModel="1022" text="Overlay position">
+        <components>
+          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
+          <label id="1014" model="1015" text="Trip / Vehicle overlay position"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="1016" action="1018" model="1020" text="Right"/>
+          <radiobutton id="1017" action="1019" model="1021" text="Left"/>
         </components>
       </hmiState>
       <!-- the redirected buttons (2026-12-06): checkboxes, each its own -->
