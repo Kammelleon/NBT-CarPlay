@@ -91,12 +91,13 @@ const char* const kLeave="/fs/ram3/nbt-aa-leave";
 // false -> changeToNormalView). Set on every focus of state 13. Its raAction (726) is what the state sends for the
 // controller events it takes (onViewEvent / mapKeyCodeToA4AParam): only counted and logged for now.
 const unsigned kTuiFullscreenProperty=13, kTuiAction=726;
-// Start at boot (car 2026-11-28): with the TerminalUI hold state in the app, iDrive ignores every focus event of ours
-// until one of our pages has been opened (boot: 8..10 events to 13 and to the status page 14, none taken; with the hold
-// state a plain hmiState again, taken at once). An actionEvent on a combinedAction is performed (HmiMain3D
-// CActionEvent::perform: only a plain hmiAction is refused), so until a page of ours has had the focus, hold() sends
-// actionEvent 785: combinedAction 727 = raAction 728 (logged) + hmiAction 729 to the hold state 13, as if the driver had
-// chosen the entry (to page 10 until 2026-12-04, which then held from there).
+// Bringing the page up (user 2026-12-06: action events only, as OrpheeGT does): hold() sends actionEvent 785, which
+// performs combinedAction 727 = raAction 728 (logged) + hmiAction 729 to the hold state 13, as if the driver had chosen
+// the entry. HmiMain3D's CActionEvent::perform refuses only a plain hmiAction, and has no use counter. Until 2026-12-06
+// this was only the first request after an HMI start (car 2026-11-28: with the TerminalUI hold state in the app, iDrive
+// ignored every focus event of ours until one of our pages had been opened); after that the plugin sent focus events
+// from a pool of 500 (200..699), because CFocusEvent::perform refuses each focus event from its 11th use on (car
+// 2026-11-18) and iDrive often ignored every second one.
 const unsigned kEvOpenApp=785, kOpenAppAction=728;
 // In full screen the state also keeps MENU and BACK from iDrive (car 2026-11-28; OPTION, COM, MEDIA, NAV, MAP still
 // reach it). On MENU and a long BACK (a short one goes to the phone), nbt_knob writes kTuiKey; KeyWatch (every 100 ms
@@ -104,7 +105,7 @@ const unsigned kEvOpenApp=785, kOpenAppAction=728;
 // again) and answers with kRekey, on which nbt_knob sends that key to iDrive once more.
 const char* const kTuiKey="/fs/ram3/nbt-aa-tuikey";
 const char* const kRekey="/fs/ram3/nbt-aa-rekey";
-const unsigned kHoldState=13, kEvHold=52, kFocus=1, kVisible=11;
+const unsigned kHoldState=13, kFocus=1, kVisible=11;
 // The status line of the hold state 13, model 761 (user 2026-12-04: iDrive covers the start of the line in full
 // screen): the status texts with leading spaces, ids kHoldPadFirst.. in the order of kHoldPadOf
 // (make_aa_entry_resources.py, HOLD_STATUS). Under it, on two lines, where the settings are (user 2026-12-04): model
@@ -190,12 +191,6 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
-const unsigned kEvHoldAlt=54;                        // focus event to hold state 13 (fallback when 52 is ignored)
-// The real reason iDrive "ignored" 52 / 54 (car 2026-11-18, HmiMain3D CFocusEvent::perform @0x88fd70b): every focus
-// event object counts its performs and refuses from the 12th on ("FocusEvent counter > 10"; never reset, only apps with
-// the RHMI permission rhmi.unlimitedfocusevents are exempt). So the XML has a pool of 500 focus events (200..699, all
-// to hold state 13); hold() uses each 10 times, then the next, and moves on at once after an ignored one.
-const unsigned kEvPoolFirst=200, kEvPoolCount=500, kEvPoolUses=10;   // 500 (user 2026-11-18: long drives), was 100
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
        kTxtServiceDown=8, kTxtSeveral=9, kTxt169=11, kTxtWide=12, kTxt169On=16, kTxtWideOn=17,
@@ -288,7 +283,7 @@ class Entry;
 // Now: kHoldCount nested inert states (13 .. 13+N-1, each the parent of the next, focus event 52 targets the deepest).
 // 2026-11-17: one hold state only. 2026-11-28: a TerminalUI page in full screen keeps the controller and BACK from
 // iDrive itself; the re-holds after BACK, tilt left / right and side panels are gone. Hold events now only for show
-// requests (a long BACK, start at boot, calls, NAV).
+// requests (a long BACK, start at boot, calls, NAV); since 2026-12-06 actionEvent 785, not focus events.
 const unsigned kHoldCount=1;
 // Decides, shortly after a hold state lost focus, what happened:
 //   another hold state has the focus (BACK climbed a level)         -> nothing
@@ -329,9 +324,9 @@ public:
     void run();
 };
 // Show request (2026-11-17, to replace favourite 8): a program creates /fs/ram3/nbt-aa-show; the poll below removes it
-// and, while Android Auto runs, sends the hold focus event (52/54, through hold(): rate limit and loop guard apply) to
-// bring the picture to the front from wherever iDrive is. Open: whether iDrive honours the focus event while another
-// application is in front: car 2026-11-17, yes - brought to the front at once. The poll starts 5 s after the plugin is
+// and, while Android Auto runs, sends actionEvent 785 (through hold(): rate limit and loop guard apply; focus events
+// until 2026-12-06) to bring the picture to the front from wherever iDrive is (car 2026-11-17, with a focus event: also
+// while another application is in front, at once). The poll starts 5 s after the plugin is
 // created (so it also serves "Start at boot", before the page was ever opened) and again from the focus handlers.
 const char* const kShowRequest="/fs/ram3/nbt-aa-show";
 // Early start (2026-11-17): car log of 2026-11-17 - nothing post()ed ran before the page was first opened (the HMI calls
@@ -433,7 +428,8 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
 // Auto on screen, or left less than 3 s before (the call screen can come first), is "over Android Auto" until 6 s after
 // it ends. Meanwhile our page losing the focus for 2.5 s without an iDrive key is one of iDrive's call screens (car
 // 2026-11-20: one when the call is made, another ~8 s after the other party answered, which the Checker's hold did not
-// get back). iDrive ignores our focus events while its call screen is up, but a hard key gets it off. NAV brought
+// get back). iDrive ignored our focus events while its call screen was up (whether it takes actionEvent 785 then is
+// not known yet), but a hard key gets it off. NAV brought
 // iDrive's navigation up first (user 2026-11-30: not wanted), so as after the parking assistant (2026-12-01): nbt_knob
 // sends MENU (/fs/ram3/nbt-aa-hmi-key 01: iDrive's home screen), the show request follows 900 ms later; at most every
 // 3 s. An iDrive key (the driver chose iDrive) ends it until the driver comes back to CarPlay / Android Auto (menu entry,
@@ -572,7 +568,7 @@ public:
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
     unsigned shownText, shownListenText, shownTitle, shownNavText; int shownBox[kBoxCount], shownListen, shownListenEnabled;
-    long window; unsigned holds, ignoredHolds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
+    long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
     Checker checker;
     Verifier verifier;
     BackTo back, backAdvanced;   // to page 40 (after Reset), to page 42 (after Reboot: No)
@@ -581,7 +577,7 @@ public:
     HoldSlot slots[kHoldCount];
     Entry():back(2,"back to the settings page (BACK), there"),
             backAdvanced(4,"back to the advanced page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownNavText(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),ignoredHolds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),evIdx(kEvPoolCount-1),evUses(kEvPoolUses),evIgnoredSeen(0),opened(false) {
+            shownText(0),shownListenText(0),shownTitle(0),shownNavText(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0) {
         checker.e=this; verifier.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
@@ -605,23 +601,10 @@ public:
         long t=now_s();
         if(t-window>=60){window=t;holds=0;}
         if(counted&&++holds>10){plog("hold refused by loop guard (10/min)");touch(kHidden);return;}
-        // car 2026-11-09: iDrive sometimes ignores 52 for the rest of the drive (entry page shown, picture hidden): after
-        // an ignored attempt the next one uses 54 (to hold state 13), then 52 again, ...
-        if(!opened){   // no page of ours had the focus since the HMI start: open the app first (kEvOpenApp)
-            plog(why,(int)holds);
-            plog("  app not opened yet since the HMI start: action event",(int)kEvOpenApp);
-            app->triggerEvent(kEvOpenApp);
-            verify();
-            return;
-        }
-        if(ignoredHolds!=evIgnoredSeen){evIgnoredSeen=ignoredHolds;evUses=kEvPoolUses;}   // ignored: next event
-        if(evUses>=kEvPoolUses){evIdx=(evIdx+1)%kEvPoolCount;evUses=0;}
-        ++evUses;
-        const unsigned ev=kEvPoolFirst+evIdx;
         plog(why,(int)holds);
-        plog("  focus event",(int)ev);
+        plog("  action event",(int)kEvOpenApp);
         plog("  ms since the last focus change",(int)(tm-lastFocusMs>100000?100000:tm-lastFocusMs));
-        app->triggerEvent(ev);
+        app->triggerEvent(kEvOpenApp);
         verify();
     }
     // "Listen to audio": the main source is Android Auto's / CarPlay's (nbt_knob's files)
@@ -684,7 +667,6 @@ public:
         e->lastFocusMs=now_ms();
         e->target.start();
         plog(what,focused);
-        if(focused)e->opened=true;
         if(focused&&!e->stopping){
             e->showModels(true);
             e->startPolling(50);
@@ -759,13 +741,11 @@ public:
         return true;
     }
     long long showUntilMs;   // a show request was handled: until then, a lost focus is taken back once (Checker)
-    // car 2026-11-18: iDrive ignores every second focus event (after one that took, the next is ignored; after an ignored
-    // one, the other event number takes). A show request's event is checked ~1.1 s later (TargetPoll) and, not taken,
-    // sent again at once with the other number instead of hiding after the Verifier's 5 s. Once: the retry itself gets
-    // no retry (car 2026-11-18: retrying the retry sent an event every 1.26 s for as long as iDrive ignored them all).
+    // A show request's event is checked ~1.1 s later (TargetPoll) and, not taken, sent once more instead of hiding after
+    // the Verifier's 5 s; the retry itself gets no retry (car 2026-11-18: retrying the retry sent an event every 1.26 s).
+    // Made for the focus events, of which iDrive ignored every second one (car 2026-11-18); kept with the action event
+    // as insurance (user 2026-12-06): the log shows whether it is ever needed.
     long long showRetryAtMs;
-    unsigned evIdx,evUses,evIgnoredSeen;   // focus event pool (kEvPoolFirst..): current event, its uses, ignoredHolds seen
-    bool opened;                           // one of our pages had the focus since the HMI start (kEvOpenApp)
     void showHold(const char* why,bool retry=true) {
         const long long before=lastHoldMs;
         hold(why,false);
@@ -779,7 +759,6 @@ public:
         plog(focused?"hold focus 1, level":"hold focus 0, level",(int)s->idx);
         e->target.start();
         if(focused){
-            e->opened=true;
             // back on CarPlay / Android Auto during a call (user 2026-12-01: the driver's own way back, the menu entry or a
             // long BACK, after an iDrive key had ended it for this call, or a call that began in iDrive): iDrive's call
             // screens are sent back again from now on, as for a call that began over CarPlay / Android Auto
@@ -787,7 +766,7 @@ public:
                 g_callStartMs=now_ms();g_callOverAa=true;
                 plog("call: CarPlay / Android Auto on screen again: iDrive's call screens are sent back again",0);
             }
-            unlink(kLeave);touch(kRequest);e->ignoredHolds=0;   // the phone for us now (gate-on: it waits for this)
+            unlink(kLeave);touch(kRequest);   // the phone for us now (gate-on: it waits for this)
             if(readStatus(&e->running)==kTxtServiceDown)launchService();   // service not running: start it now
             e->holdView(e->running?"hold state: focus, full screen, picture shown":"hold state: focus, full screen, no session (status)");
             e->startPolling(50);
@@ -1081,10 +1060,8 @@ void TargetPoll::run() {
         // the driver left Android Auto with an iDrive key in between (car 2026-11-18: RADIO right after NAV was pulled
         // back): no retry, no follow-up
         if(access(kLeave,F_OK)==0){e->showUntilMs=0;plog("show request retry dropped: Android Auto left",0);}
-        else if(running&&!e->holdFocused()){
-            ++e->ignoredHolds;                                     // next event: the other number
-            e->showHold("show request not taken -> other focus event",false);
-        }
+        else if(running&&!e->holdFocused())
+            e->showHold("show request not taken -> action event once more",false);
     }
     app->post(this,250);   // 250 ms: show requests (NAV key, parking assistant) take effect quickly
 }
@@ -1120,7 +1097,6 @@ void Verifier::run() {
     pending=false;
     if(!e||e->stopping||!e->app||e->holdFocused())return;
     plog("verify: no hold state focused -> hide");
-    ++e->ignoredHolds;
     touch(kHidden);
 }
 void BackTo::run() {
