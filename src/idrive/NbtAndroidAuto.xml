@@ -148,6 +148,12 @@
       <textIdModel id="908" textId="102" preinst="false"/>
       <textIdModel id="993" textId="111" preinst="false"/>
       <textIdModel id="994" textId="112" preinst="false"/>
+      <!-- the pages opened from Advanced: their grey question (user 2026-12-06) -->
+      <textIdModel id="1002" textId="105" preinst="false"/>
+      <textIdModel id="1004" textId="106" preinst="false"/>
+      <textIdModel id="1006" textId="107" preinst="false"/>
+      <textIdModel id="1008" textId="108" preinst="false"/>
+      <textIdModel id="1010" textId="111" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
       <textIdModel id="932" textId="88" preinst="false"/>
@@ -280,6 +286,8 @@
            class underneath: the plugin keeps exactly one ticked); a pick goes back to Advanced -->
       <hmiState id="46" parentId="42" textModel="913" text="Open when connected">
         <components>
+          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
+          <label id="1001" model="1002" text="Open when connected"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <radiobutton id="914" action="917" model="920" text="Never"/>
           <radiobutton id="915" action="918" model="921" text="At startup"/>
           <radiobutton id="916" action="919" model="922" text="Always"/>
@@ -287,6 +295,8 @@
       </hmiState>
       <hmiState id="47" parentId="42" textModel="933" text="Audio level">
         <components>
+          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
+          <label id="1003" model="1004" text="Audio level"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <radiobutton id="934" action="943" model="952" text="-12 dB"/>
           <radiobutton id="935" action="944" model="953" text="-9 dB"/>
           <radiobutton id="936" action="945" model="954" text="-6 dB"/>
@@ -300,6 +310,8 @@
       </hmiState>
       <hmiState id="48" parentId="42" textModel="964" text="Driver side">
         <components>
+          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
+          <label id="1005" model="1006" text="Driver side"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <radiobutton id="965" action="968" model="971" text="Automatic"/>
           <radiobutton id="966" action="969" model="972" text="Left"/>
           <radiobutton id="967" action="970" model="973" text="Right"/>
@@ -307,6 +319,8 @@
       </hmiState>
       <hmiState id="49" parentId="42" textModel="977" text="Color scheme">
         <components>
+          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
+          <label id="1007" model="1008" text="Color scheme"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <radiobutton id="978" action="981" model="984" text="Automatic"/>
           <radiobutton id="979" action="982" model="985" text="Day"/>
           <radiobutton id="980" action="983" model="986" text="Night"/>
@@ -315,6 +329,8 @@
       <!-- the redirected buttons (2026-12-06): checkboxes, each its own -->
       <hmiState id="50" parentId="42" textModel="994" text="Redirect buttons">
         <components>
+          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
+          <label id="1009" model="1010" text="Redirect these buttons to CarPlay / Android Auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <checkbox id="995" action="996" model="997" text="MEDIA"/>
           <checkbox id="840" action="738" model="781" text="TEL"/>
           <checkbox id="846" action="740" model="783" text="NAV"/>
