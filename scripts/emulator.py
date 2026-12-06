@@ -10,7 +10,7 @@ installed into it the usual way. Instead this builds a copy of its native-profil
     the loader and the manifest to /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto, the others to slot a
     (NbtAndroidAutoRT/slot-a, with a version file; the slot file says a), and creates /fs/ram3;
   - NBT_EMULATOR_SETUP (environment): shell commands run right after that, to test the slots (a second slot, a mark,
-    the slot file), e.g.
+    the slot file) and the stick (/fs/usb0/nbt-aa.txt), e.g.
       /boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b;
   - 45 s after the HMI start it copies the plugin's log (/fs/ram3/nbt-aa-plugin.log) and the HMI's trace file into
     the run's serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN).

@@ -66,7 +66,8 @@ A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-androi
 The installer writes only its own two folders, checks every file it copies, never stores the password and can remove
 everything again ([installer/README.md](installer/README.md)). It keeps two versions, slot A and slot B: a new one goes
 next to the running one, and a version whose start crashes is not
-started again ([installer/README.md](installer/README.md#slots)).
+started again. A file on a USB stick can switch everything off
+([installer/README.md](installer/README.md#slots-and-the-usb-stick)).
 
 ## Reporting problems
 

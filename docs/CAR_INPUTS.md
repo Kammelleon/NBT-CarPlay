@@ -416,6 +416,35 @@ to 120 x 120 at each start), a plain round icon.
 
 **Send back:** the outputs, and what happened on screen (iDrive's menu, or favourite 8's action).
 
+## usb-stick
+
+**Unknown:** where the NBT mounts a USB stick and whether it is mounted by the time iDrive creates our plugin. The
+loader (`src/idrive/aa_loader.c`) reads `nbt-aa.txt` from `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a stick's
+video file was played from, 2026-11-06) when iDrive creates the plugin, and only then. A stick mounted later counts at
+the next start.
+
+**In the car,** with a FAT32 stick that has a file `nbt-aa.txt` containing the word `normal` (it changes nothing that
+is not already so), plugged in:
+
+1. Where the stick is:
+```
+%CAR% "ls /fs"
+```
+2. Its files:
+```
+%CAR% "ls -l /fs/usb0"
+```
+3. Restart iDrive (the page's Reboot), then whether the loader applied it:
+```
+%CAR% "cat /var/opt/hmi/data/rw/NbtAndroidAutoRT/stick-applied"
+```
+4. What the loader decided:
+```
+%CAR% "cat /fs/ram3/nbt-aa-slot-info"
+```
+
+**Send back:** the four outputs. Step 3 empty or missing: the stick was not mounted yet when iDrive loaded the plugin.
+
 ## How the answers come back
 
 Paste the outputs into the conversation (or attach the files fetched with `%CAR% "cat ..." > file`), each under the
