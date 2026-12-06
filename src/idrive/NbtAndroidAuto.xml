@@ -244,9 +244,10 @@
       </hmiState>
       <hmiState id="42" parentId="40" textModel="752" text="Advanced">
         <components>
-          <!-- user 2026-12-06: the rows that open something first, then the checkboxes -->
+          <!-- user 2026-12-06: the rows that open a page first, then the checkboxes, Reboot last (the first selectable row
+               gets the focus when the page opens, and the plugin XML has no attribute for another one) -->
           <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
-          <label id="900" model="901" text="Options marked * apply after a reboot (below)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
           <button id="910" action="911" model="912" text="Open when connected: At startup"/>
           <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
@@ -255,7 +256,6 @@
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
                2026-12-06); its text says which, by the phone (plugin: texts 113..136) -->
           <button id="991" action="992" model="993" text="Buttons redirected to CarPlay / Android Auto: None"/>
-          <button id="86" action="80" model="82" text="Reboot"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
           <checkbox id="905" action="906" model="907" textModel="908" text="Hold voice button for Siri / Google Assistant"/>
           <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
@@ -280,6 +280,7 @@
           <checkbox id="836" action="733" model="786" text="Restore audio source when disconnected"/>
           <!-- the picture stays hidden (nbt_decoder), to watch what iDrive does on our pages -->
           <checkbox id="835" action="725" model="789" text="Hide CarPlay / Android Auto picture (debug)"/>
+          <button id="86" action="80" model="82" text="Reboot"/>
         </components>
       </hmiState>
       <!-- the selection pages (2026-12-06): radiobuttons, iDrive's one-of-many look (a checkmark, no box; the checkbox

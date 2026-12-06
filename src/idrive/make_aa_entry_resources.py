@@ -189,7 +189,7 @@ ENGLISH = {
     69: 'Android Auto Settings.',
     79: 'CarPlay / Android Auto Settings.',
     # Advanced (2026-12-06): see the German texts above
-    80: 'Options marked * apply after a reboot (below)',
+    80: 'Options marked * apply after a reboot (last entry)',
     81: 'Open when connected: Never',
     82: 'Open when connected: At startup',
     83: 'Open when connected: Always',
