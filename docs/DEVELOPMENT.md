@@ -213,9 +213,11 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   and the page shows no phone session.
 - Nothing in the emulator's folder is changed (its license, PolyForm Strict, forbids that): its own tools build the
   copy into `local\emulator\native_aa.ifs`, and its viewer is started with that image. Don't publish the image.
-- 45 s after the HMI starts, the plugin's log (`/fs/ram3/nbt-aa-plugin.log`) and the HMI's trace file are copied
-  into the run's `serial_com1.log` (newest `work\graphics-port\hmi-runner\runs\run-*` folder of the emulator),
-  between `NBT_AA_PLUGIN_LOG_BEGIN` / `NBT_AA_PLUGIN_LOG_END` and `NBT_OTF_DUMP_BEGIN` / `NBT_OTF_DUMP_END`.
+- The plugin's log (`/fs/ram3/nbt-aa-plugin.log`) is a link to the emulator's serial port there: each line is in the
+  run's `serial_com1.log` (newest `work\graphics-port\hmi-runner\runs\run-*` folder of the emulator) as soon as the
+  plugin writes it, so a test can wait for a line instead of a fixed time. 45 s after the HMI starts, the listing of
+  `/fs/ram3`, the slot info and the HMI's trace file are copied there too, between `NBT_AA_PLUGIN_LOG_BEGIN` /
+  `NBT_AA_PLUGIN_LOG_END` and `NBT_OTF_DUMP_BEGIN` / `NBT_OTF_DUMP_END`.
 - Without help the HMI creates the plugin about 2 minutes after the start (about 94 s after HmiMain3D starts). The
   cause is in the emulator (2026-12-07): HmiMain3D's thread `tHMI_Platform` (priority 11) waits on its queue with a
   timeout taken from a data item (0x1000006) that nothing provides there, so the timeout is 0 and the thread spins;
@@ -234,7 +236,7 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   (`scripts/emulator/ccs_controller.py`, which replaces the emulator's keyboard path), so iDrive and nbt_knob both
   get them; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
   the plugin takes an older file as "service down" and ignores show requests). HmiMain3D's trace goes unfiltered, and
-  the plugin's log is copied again at 150 s and 260 s. nbt_knob is built with the QNX
+  is copied again at 260 s. nbt_knob is built with the QNX
   toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
   nbt_knob does not build, only the plugin goes in. `--phone none` (on `build_all.py --emulator` or
   `scripts\emulator.py`) plays native_service without a phone instead (`--phone android` an Android Auto session).

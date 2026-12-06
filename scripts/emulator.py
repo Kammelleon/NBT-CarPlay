@@ -12,8 +12,10 @@ installed into it the usual way. Instead this builds a copy of its native-profil
   - NBT_EMULATOR_SETUP (environment): shell commands run right after that, to test the slots (a second slot, a mark,
     the slot file) and the stick (/fs/usb0/disable_aacp.txt), e.g.
       /boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b;
-  - 45 s after the HMI start it copies the plugin's log (/fs/ram3/nbt-aa-plugin.log) and the HMI's trace file into
-    the run's serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN);
+  - the plugin's log (/fs/ram3/nbt-aa-plugin.log) is a link to the serial port: each line is in the run's
+    serial_com1.log as the plugin writes it (emulator 2026-12-07; the plugin opens the file for each line);
+  - 45 s after the HMI start it copies /fs/ram3's listing, the slot info and the HMI's trace file into
+    serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN);
   - nbt_hmi_start (scripts/emulator/hmi_start.c) gives iDrive's start the CPU the emulator takes from it: a thread
     of HmiMain3D spins there (a data item it waits with is missing) and kept the start from running, so the plugin
     was created about 94 s after HmiMain3D started; with it about 10 s (emulator 2026-12-07).
@@ -31,8 +33,7 @@ The emulator plays the car's parts our programs talk to (user 2026-12-06: emulat
   - a CarPlay session: /fs/ram3/nbt-aa-state as native_service writes it when a phone is connected (EMULATED_PHONE),
     every 2 s as native_service does (the plugin takes the file only while it is fresh);
   - iDrive's own trace (HmiMain3D's OTF output, filtered by the emulator's libnbt_otf_quiet.so) unfiltered
-    (libnbt_otf_platform_debug.so, also in its image), copied into serial_com1.log with the plugin's log at 150 s
-    and 260 s after the HMI start (the plugin's log alone once more at 480 s).
+    (libnbt_otf_platform_debug.so, also in its image), copied into serial_com1.log again 260 s after the HMI start.
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
 get to the main menu.
 
@@ -98,25 +99,20 @@ def install_commands(services=False, hmi_start=False):
                           ("state=waiting_for_phone", "phone=0", "session=0")) + ("reboot=0", "kind=%s" % EMULATED_PHONE)))
         extra = ("/boot/bin/rm -f /fs/ram3/nbt-aa-state; %s"
                  "(/boot/bin/sleep 30; cd %s; NBT_DSI_LIB=%s NBT_PTT_ASSISTANT=1 /boot/bin/on -p 13 %s) & "
-                 "(/boot/bin/sleep 150; echo NBT_AA_PLUGIN_LOG2_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
-                 "echo NBT_AA_PLUGIN_LOG2_END) & "
-                 "(/boot/bin/sleep 260; echo NBT_AA_PLUGIN_LOG3_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
-                 "echo NBT_AA_PLUGIN_LOG3_END; echo NBT_OTF_DUMP3_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; "
-                 "echo; echo NBT_OTF_DUMP3_END) & "
-                 "(/boot/bin/sleep 480; echo NBT_AA_PLUGIN_LOG4_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
-                 "echo NBT_AA_PLUGIN_LOG4_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
+                 "(/boot/bin/sleep 260; echo NBT_OTF_DUMP3_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; "
+                 "echo; echo NBT_OTF_DUMP3_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
     if hmi_start:
         # above HmiMain3D's threads, so that it sees the thread in time; it sleeps between its looks
         extra = "/boot/bin/on -p 30 %s & %s" % (HMI_START, extra)
     return ("echo NBT_AA_PLUGIN_INSTALL; /boot/bin/mkdir -p %s %s /fs/sda1/ram3; "
-            "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/cp %s %s/; "
+            # the plugin's log straight to the serial log, line by line
+            "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/ln -sP /dev/ser1 /fs/ram3/nbt-aa-plugin.log; "
+            "/boot/bin/cp %s %s/; "
             "echo 'emulator build' > %s/version; echo a > %s/slot; /boot/bin/cp %s %s/; %s"
             "/boot/bin/ls -l %s %s; "
-            # the plugin logs to /fs/ram3, the HMI's warnings only reach BMWOTFagent's trace file: both into the
-            # serial log once the HMI is up
+            # the HMI's warnings only reach BMWOTFagent's trace file: into the serial log once the HMI is up
             "(/boot/bin/sleep 45; echo NBT_AA_PLUGIN_LOG_BEGIN; /boot/bin/ls -l /fs/ram3; "
-            "/boot/bin/cat /fs/ram3/nbt-aa-slot-info; "
-            "/boot/bin/cat /fs/ram3/nbt-aa-plugin.log; echo NBT_AA_PLUGIN_LOG_END; "
+            "/boot/bin/cat /fs/ram3/nbt-aa-slot-info; echo NBT_AA_PLUGIN_LOG_END; "
             "echo NBT_OTF_DUMP_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP_END) & %s"
             % (PLUGIN_DIR, slot, " ".join("%s/%s" % (IMAGE_DIR, n) for n in SLOT_FILES), slot, slot, RT_DIR,
                " ".join("%s/%s" % (IMAGE_DIR, n) for n in PLUGIN_FILES), PLUGIN_DIR,
@@ -247,7 +243,7 @@ def start(emulator, image):
                      stderr=subprocess.DEVNULL, creationflags=flags)
     print("emulator started with", image)
     print("  no menu entry (CarSharing): our page opens by itself with the emulated phone, or with a long BACK")
-    print("  its log: %s (newest run-*), NBT_AA_PLUGIN_LOG_BEGIN after about 45 s"
+    print("  its log: %s (newest run-*), the plugin's lines as it writes them"
           % (runner / "runs" / "run-*" / "serial_com1.log"))
 
 
