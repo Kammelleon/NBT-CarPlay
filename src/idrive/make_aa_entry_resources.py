@@ -85,9 +85,13 @@ GERMAN = {
     # Advanced (2026-12-06): the note, the selection rows (by the choice), the
     # selection pages' titles (aa_entry_plugin.cpp kChoices)
     80: 'Optionen mit * gelten nach Neustart (unten)',
+    81: 'Bei Verbindung oeffnen: Nie',
+    82: 'Bei Verbindung oeffnen: Beim Start',
+    83: 'Bei Verbindung oeffnen: Immer',
     93: 'Fahrerseite: Automatisch',
     94: 'Fahrerseite: Links',
     95: 'Fahrerseite: Rechts',
+    105: 'Bei Verbindung oeffnen',
     107: 'Fahrerseite',
 }
 ENGLISH = {
@@ -160,9 +164,13 @@ ENGLISH = {
     79: 'CarPlay / Android Auto Settings.',
     # Advanced (2026-12-06): see the German texts above
     80: 'Options marked * apply after a reboot (last entry)',
+    81: 'Open when connected: Never',
+    82: 'Open when connected: At startup',
+    83: 'Open when connected: Always',
     93: 'Driver side: Automatic',
     94: 'Driver side: Left',
     95: 'Driver side: Right',
+    105: 'Open when connected',
     107: 'Driver side',
 }
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an

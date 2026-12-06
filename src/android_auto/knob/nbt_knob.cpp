@@ -1965,12 +1965,20 @@ nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
 }
 
 unsigned g_auxButton = 7, g_aaButton = 8;
-bool g_favDone = false;          // once per service life
 long long g_favNextCheck = 0;
-const char* const kFavDone = "/fs/ram3/nbt-aa-fav-done";                          // once per boot
+const char* const kFavDone = "/fs/ram3/nbt-aa-fav-done";                          // the first session of this boot
 // "Connect automatically" unticked in the menu (2026-11-27, replaces "Start at boot" / start-at-boot.off): the session
-// only starts after "Use ..." was pressed, where the HMI plugin brings the picture up itself
+// only starts after the driver opened our page, which then is on screen already
 const char* const kFavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on";
+// A phone session starts (user 2026-12-06; until then "start at boot", once per boot): each session native_service
+// starts (session=N in /fs/ram3/nbt-aa-state, once it says state=running) is taken once; the number taken is kept in
+// kSessionDone, so a restarted nbt_knob does not take the same session again.
+//   - "Open when connected" (Advanced, open-on-connect in the package: "never", "always"; none = "At startup", the
+//     first session of this boot, as start at boot did): the show request. Not with "Connect automatically" unticked
+//     (gate-on): that session only started because the driver opened our page.
+//   - NBT_AUX_FAVORITE (by hand, off by default): favourite button N, as before.
+const char* const kSessionDone = "/fs/ram3/nbt-aa-session-done";
+const char* const kOpenOnConnect = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/open-on-connect";
 
 void pressFavourite(nbt::most::Client& most, uint16_t src, uint16_t dst, unsigned button) {
     most.send(favMsg(src, dst, button, 2));
@@ -2183,8 +2191,20 @@ void listenIfNeeded(nbt::most::Client& most) {
     wheelKeyLine(key, 0, "LISTEN_PLAY");
 }
 
+// "Open when connected": 0 never, 1 at startup (the default), 2 always
+int openMode() {
+    char b[16] = {0};
+    if (FILE* f = fopen(kOpenOnConnect, "r")) {
+        if (!fgets(b, sizeof(b), f)) b[0] = 0;
+        fclose(f);
+    }
+    if (!strncmp(b, "never", 5)) return 0;
+    if (!strncmp(b, "always", 6)) return 2;
+    return 1;
+}
+
+// main thread, every 200 ms: a session that starts (see kSessionDone)
 void favouritesIfNeeded(nbt::most::Client& most) {
-    if (g_favDone) return;
     const long long now = nowMs();
     if (now < g_favNextCheck) return;
     g_favNextCheck = now + 200;                     // native_service writes "running" as soon as a session starts
@@ -2195,6 +2215,16 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     fclose(f);
     buf[n] = 0;
     if (!strstr(buf, "state=running")) return;
+    const char* sp = strstr(buf, "session=");
+    const unsigned session = sp ? (unsigned)strtoul(sp + 8, 0, 10) : 0;
+    {
+        char d[16] = {0};
+        if (FILE* df = fopen(kSessionDone, "r")) {
+            if (!fgets(d, sizeof(d), df)) d[0] = 0;
+            fclose(df);
+        }
+        if (d[0] && (unsigned)strtoul(d, 0, 10) == session) return;   // this session was taken already
+    }
     pthread_mutex_lock(&g_backMx);
     const uint16_t dst = g_hmiDev, src = g_hmiSrc;
     pthread_mutex_unlock(&g_backMx);
@@ -2219,24 +2249,27 @@ void favouritesIfNeeded(nbt::most::Client& most) {
             static bool told = false;
             if (!told) {
                 told = true;
-                printf("[Knob] start at boot: decoder mode, waiting until %lld s after boot (now %ld s)\n", minUp,
+                printf("[Knob] session start: decoder mode, waiting until %lld s after boot (now %ld s)\n", minUp,
                        (long)up.tv_sec);
             }
             return;   // checked again in 200 ms
         }
     }
-    g_favDone = true;
-    if (access(kFavDone, F_OK) == 0) { printf("[Knob] start at boot: already done in this boot\n"); return; }
+    if (FILE* df = fopen(kSessionDone, "w")) { fprintf(df, "%u\n", session); fclose(df); }
+    const bool firstThisBoot = access(kFavDone, F_OK) != 0;
     if (FILE* m = fopen(kFavDone, "w")) fclose(m);
-    if (access(kFavOff, F_OK) == 0) { printf("[Knob] start at boot: manual connection (menu), nothing to do\n"); return; }
+    const int mode = openMode();
+    printf("[Knob] session %u starts (%s of this boot), Open when connected: %s\n", session,
+           firstThisBoot ? "the first" : "not the first", mode == 0 ? "never" : mode == 2 ? "always" : "at startup");
     if (g_auxButton) {
         printf("[Knob] session running: favourite %u (AUX) %04X->%04X\n", g_auxButton, src, dst);
         pressFavourite(most, src, dst, g_auxButton);
         if (g_aaButton) usleep(1500000);                          // let iDrive switch the source first
     }
-    if (g_aaButton) {
+    if (access(kFavOff, F_OK) == 0) { printf("[Knob] session start: manual connection, our page is open already\n"); return; }
+    if (g_aaButton && (mode == 2 || (mode == 1 && firstThisBoot))) {
         if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) fclose(s);   // the HMI plugin shows the picture (see the header)
-        printf("[Knob] start at boot: Android Auto to the front (show request)\n");
+        printf("[Knob] session start: Android Auto to the front (show request)\n");
     }
 }
 

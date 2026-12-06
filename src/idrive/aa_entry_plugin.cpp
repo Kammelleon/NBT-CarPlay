@@ -118,7 +118,7 @@ unsigned holdText(unsigned text) {
     return text;
 }
 // --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
-//   2026-12-06, applicationType TerminalUI): a long BACK and the start at boot open the hold
+//   2026-12-06, applicationType TerminalUI): a long BACK and "Open when connected" open the hold
 //   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40 (the texts are the user's, 2026-12-06):
 //     [x] Connect automatically when a device is plugged in (827 / model 790): no gate-on in the package; unticked = the
 //       phone waits until our page is opened (kRequest)
@@ -128,6 +128,8 @@ unsigned holdText(unsigned text) {
 //     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
 //     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
 //     Advanced -> page 42: a grey note (* = after a reboot, with the last entry), then
+//       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
+//       startup = no file, nbt_knob),
 //       [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service),
 //       [ ] Use large Trip / Vehicle overlay
@@ -202,10 +204,12 @@ const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // firstAction+i, its raBoolModel firstModel+i, the row's text firstText+i.
 struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
                 const char* const* values; };
+const char* const kOpenValues[]={"never","startup","always"};                       // nbt_knob (openMode)
 const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
-const Choice kChoices[]={{"drive-side","Driver side",3,0,968,971,963,93,kSideValues}};
+const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
+                         {"drive-side","Driver side",3,0,968,971,963,93,kSideValues}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3;
+const int kChoiceSlots=3+3;
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);
