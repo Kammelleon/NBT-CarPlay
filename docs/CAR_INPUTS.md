@@ -339,10 +339,13 @@ line) replaces the URL without a new build, e.g. `waze://`.
 
 ## cp-night-mode
 
-**Unknown:** how the car tells the iPhone day or night. nbt_carplay sends the command `setNightMode` with the
-parameter `nightMode` (true / false) on the event connection, when it is up and whenever the value changes (Apple's
-CarPlay accessory interface as remembered; not in this repository: `cp_airplay.c`, `airplay_night_poll`). The value
-comes from "Color scheme" in Advanced (Day / Night), or, with Automatic, from the headlights (as Android Auto's).
+**To confirm in this car:** that the iPhone follows day and night. nbt_carplay sends the command `setNightMode` with
+`params` `{nightMode: true / false}` on the event connection, when it is up and whenever the value changes, and declares
+the automatic UI and map appearance in `/info` (`uiAppearanceMode`, `uiAppearanceSetting`, `mapAppearanceMode`,
+`mapAppearanceSetting` = 0 in the display), as ChairPlay does (GPL-3.0, `D:\Personal\ChairPlay\upstream`:
+`AirPlaySession.setNightMode`, `AirPlayInfoPlist`, `docs/TANG21_APPEARANCE.md`; car-tested there on a BYD). Our code:
+`cp_airplay.c`, `airplay_night_poll`. The value comes from "Color scheme" in Advanced (Day / Night), or, with
+Automatic, from the headlights (as Android Auto's).
 
 **In the car** (CarPlay connected, Apple Maps open in CarPlay):
 
