@@ -122,7 +122,7 @@ unsigned holdText(unsigned text) {
 //   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40 (the texts are the user's, 2026-12-06):
 //     [x] Connect automatically when a device is plugged in (827 / model 790): no gate-on in the package; unticked = the
 //       phone waits until our page is opened (kRequest)
-//     [x] Play audio from CarPlay / Android Auto / the connected device (828 / 791, its text by the phone): ticked while
+//     [x] Listen to CarPlay / Listen to Android Auto (828 / 791, its text by the phone, the only one; user 2026-12-06): ticked while
 //       the main source is Android Auto's / CarPlay's (nbt_knob's nbt-aa-source vs nbt-aa-auxsource); a click asks
 //       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
 //     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
@@ -132,18 +132,18 @@ unsigned holdText(unsigned text) {
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
 //       each session start), [x] Hold voice button
-//       for Siri / Google Assistant (no voice-off, nbt_knob; its text by the phone), Audio level: -12 .. +12 dB (page 47,
-//       audio-gain in dB; 0 = no file), [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
+//       for Siri / Android's personal assistant (no voice-off, nbt_knob), Audio level: -12 .. +12 dB (page 47,
+//       audio-gain in dB; 0 = no file), [x] Show volume changes when in CarPlay / Android Auto (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
 //       Automatic / Day / Night (page 49, color-scheme "day" / "night"), [ ] Use large Trip / Vehicle overlay
 //       (decoder.panelsize "full"), [ ] Show Trip / Vehicle overlay on the driver's side
 //       (decoder.altoverlay: nbt_decoder's trip box next to the phone's navigation bar, lower; 2026-12-03),
 //       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
 //       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
-//       (decoder.showfps), [ ] Prefer rounded corners in CarPlay (carplay.rounded, from the next connection; CarPlay
-//       only), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
-//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Buttons redirected
-//       to CarPlay: MEDIA, TEL (its text by the phone and the ticks; page 50, 2026-12-06: [ ] MEDIA media-to-phone, [ ] TEL tel-to-carplay,
+//       (decoder.showfps), [ ] Prefer rounded corners in CarPlay / Android Auto (carplay.rounded, from the next
+//       connection; it only changes CarPlay), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
+//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Redirect to
+//       CarPlay / Android Auto: MEDIA, TEL (its text by the ticks; page 50, 2026-12-06: [ ] MEDIA media-to-phone, [ ] TEL tel-to-carplay,
 //       [ ] NAV nav-to-phone: the key opens the phone's own app, nbt_knob at each press; see redirectJump),
 //       [ ] Steering wheel button shows Favourites first (favourites-first:
 //       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
@@ -247,17 +247,13 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
        kTxtTitleAny=1, kTxtTitleCarPlay=57, kTxtTitleAndroid=58,
        kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61,
        kTxtSettings=50, kTxtSettingsCarPlay=62, kTxtSettingsAndroid=63,
-       kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79,
-       kTxtVoiceAny=102, kTxtVoiceCarPlay=103, kTxtVoiceAndroid=104 };
+       kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79 };
 // By the phone that is connected (user 2026-11-28): the page titles (model 759, TargetPoll) and the "Listen to ..."
 // checkbox (model 757, showModels). Not the entry button (model 3, stays "CarPlay / Android Auto"): with the entry
 // button's model changed at run time, iDrive ignored every focus event of ours after a boot until the app had been
 // entered by hand (car 2026-11-28: start at boot, long BACK).
 const unsigned kTitleModel=759, kListenTextModel=757;
-const unsigned kRedirectRowModel=993, kRedirectQuestionModel=1010;   // Advanced's redirect row and page 50's question
-const unsigned kTxtRedirectFirst=113, kTxtRedirectQuestion=137;   // + kind * 8 + mask / + kind (make_aa_entry_resources)
-const unsigned kVoiceTextModel=908;   // the voice row, by the phone (Advanced, 2026-12-06; the TEL and NAV rows had
-                                      // such models until they moved to the redirect page, page 50)
+const unsigned kRedirectRowModel=993, kTxtRedirectFirst=113;   // Advanced's redirect row: 113 + mask (make_aa_entry_resources)
 const unsigned kOptionSettingsModel=758;   // the OPTION panel's button: "CarPlay Settings" / "Android Auto Settings"
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
@@ -633,7 +629,7 @@ public:
     BoxSlot boxSlots[kBoxCount];
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
-    unsigned shownVoiceText, shownRedirectText, shownRedirectQuestion; int shownFavEnabled;
+    unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
@@ -654,7 +650,7 @@ public:
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownVoiceText=shownRedirectText=shownRedirectQuestion=0;shownFavEnabled=-1;
+        shownRedirectText=0;shownFavEnabled=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -693,21 +689,17 @@ public:
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
         if(force){
-            shownListenText=shownVoiceText=shownRedirectText=shownRedirectQuestion=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
+            shownListenText=shownRedirectText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
         }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
-        {   // "Buttons redirected to CarPlay: MEDIA, TEL" (user 2026-12-06): by the phone and what is ticked on page 50
-            const unsigned kind=g_phoneKind==2?2:g_phoneKind==1?1:0;
+        {   // "Redirect to CarPlay / Android Auto: MEDIA, TEL" (user 2026-12-06): what is ticked on page 50
             const unsigned mask=(flagSet(kFlagMediaPhone)?1:0)|(flagSet(kFlagTelCp)?2:0)|(flagSet(kFlagNavPhone)?4:0);
-            const unsigned rt=kTxtRedirectFirst+kind*8+mask, rq=kTxtRedirectQuestion+kind;
+            const unsigned rt=kTxtRedirectFirst+mask;
             if(rt!=shownRedirectText){bmw::TextID tr(rt);app->updateModel(kRedirectRowModel,tr);shownRedirectText=rt;}
-            if(rq!=shownRedirectQuestion){bmw::TextID tq(rq);app->updateModel(kRedirectQuestionModel,tq);shownRedirectQuestion=rq;}
         }
-        const unsigned vt=g_phoneKind==2?kTxtVoiceCarPlay:g_phoneKind==1?kTxtVoiceAndroid:kTxtVoiceAny;
-        if(vt!=shownVoiceText){bmw::TextID tv(vt);app->updateModel(kVoiceTextModel,tv);shownVoiceText=vt;}
         for(int c=0;c<kChoiceCount;++c){
             const Choice& ch=kChoices[c];
             const int v=choiceGet(ch);

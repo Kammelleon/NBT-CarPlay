@@ -145,7 +145,6 @@
       <!-- Advanced (2026-12-06): the note at the top; the voice and TEL rows by the phone (plugin); the selection rows'
            texts ("Driver side: Automatic", plugin) and the selection pages' titles -->
       <textIdModel id="901" textId="80" preinst="false"/>
-      <textIdModel id="908" textId="102" preinst="false"/>
       <textIdModel id="993" textId="113" preinst="false"/>
       <textIdModel id="994" textId="112" preinst="false"/>
       <!-- the pages opened from Advanced: their grey question (user 2026-12-06) -->
@@ -153,7 +152,8 @@
       <textIdModel id="1004" textId="106" preinst="false"/>
       <textIdModel id="1006" textId="107" preinst="false"/>
       <textIdModel id="1008" textId="108" preinst="false"/>
-      <textIdModel id="1010" textId="137" preinst="false"/>
+      <textIdModel id="1010" textId="121" preinst="false"/>
+      <textIdModel id="1024" textId="122" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
       <textIdModel id="932" textId="88" preinst="false"/>
@@ -233,8 +233,9 @@
         <components>
           <!-- the texts: the user's (2026-12-06); a row shows about 52 characters (emulator), longer ones were shortened -->
           <checkbox id="827" action="702" model="790" text="Connect automatically when a device is plugged in"/>
-          <!-- its text by the phone (model 757: "Play audio from CarPlay" / Android Auto / the connected device) -->
-          <checkbox id="828" action="703" model="791" textModel="757" text="Play audio from the connected device"/>
+          <!-- its text by the phone (model 757: "Listen to CarPlay" / "Listen to Android Auto"; user 2026-12-06: the only
+               setting whose text follows the phone, as it changes while the driver uses the system) -->
+          <checkbox id="828" action="703" model="791" textModel="757" text="Listen to CarPlay / Android Auto"/>
           <!-- also without a session (2026-12-06): with no menu entry, this is the way in -->
           <checkbox id="822" action="712" model="793" text="Hold BACK button to open CarPlay / Android Auto"/>
           <checkbox id="823" action="713" model="794" text="Display Trip / Vehicle overlay"/>
@@ -254,11 +255,11 @@
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <button id="974" action="975" model="976" text="Color scheme: Automatic"/>
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
-               2026-12-06); its text says which, by the phone (plugin: texts 113..136) -->
-          <button id="991" action="992" model="993" text="Buttons redirected to CarPlay / Android Auto: None"/>
+               2026-12-06); its text says which (plugin: texts 113..120) -->
+          <button id="991" action="992" model="993" text="Redirect to CarPlay / Android Auto: None"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
-          <checkbox id="905" action="906" model="907" textModel="908" text="Hold voice button for Siri / Google Assistant"/>
-          <checkbox id="834" action="724" model="799" text="Show Entertainment / Telephone volume changes"/>
+          <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android's personal assistant"/>
+          <checkbox id="834" action="724" model="799" text="Show volume changes when in CarPlay / Android Auto"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
           <!-- nbt_decoder's trip box next to the phone's navigation bar (on the driver's side), lower (the other overlays stay) -->
           <checkbox id="837" action="735" model="787" text="Show Trip / Vehicle overlay on the driver's side"/>
@@ -266,9 +267,9 @@
           <checkbox id="831" action="721" model="796" text="Decode picture from device in software *"/>
           <checkbox id="832" action="722" model="797" text="Limit display rate to 30 FPS *"/>
           <checkbox id="833" action="723" model="798" text="Show frame rate overlay"/>
-          <!-- CarPlay's rounded corners (CarPlay only: Android Auto has no such request); unticked square ones, from the
-               next connection on -->
-          <checkbox id="838" action="736" model="788" text="Prefer rounded corners in CarPlay"/>
+          <!-- CarPlay's rounded corners (Android Auto has no such request: its text names both all the same, user
+               2026-12-06); unticked square ones, from the next connection on -->
+          <checkbox id="838" action="736" model="788" text="Prefer rounded corners in CarPlay / Android Auto"/>
           <!-- unticked (the default): CarPlay calls through the car's own ring / call connections without Bluetooth (after a reboot) -->
           <checkbox id="839" action="737" model="780" text="Always keep telephone connected via Bluetooth *"/>
           <!-- Maintain Bluetooth unticked only (greyed out while it is ticked, plugin): the steering wheel's PHONE key
@@ -331,7 +332,8 @@
       <hmiState id="50" parentId="42" textModel="994" text="Redirect buttons">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1009" model="1010" text="Buttons redirected to CarPlay / Android Auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1009" model="1010" text="Pressing the following buttons will launch"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1023" model="1024" text="the appropriate feature in CarPlay / Android Auto:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <checkbox id="995" action="996" model="997" text="MEDIA"/>
           <checkbox id="840" action="738" model="781" text="TEL"/>
           <checkbox id="846" action="740" model="783" text="NAV"/>

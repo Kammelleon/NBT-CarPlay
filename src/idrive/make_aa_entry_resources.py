@@ -70,14 +70,11 @@ GERMAN = {
     56: 'Neustart',
     57: 'CarPlay',
     58: 'Android Auto',
-    59: 'Ton vom verbundenen Geraet abspielen',
-    60: 'Ton von CarPlay abspielen',
-    61: 'Ton von Android Auto abspielen',
+    59: 'CarPlay / Android Auto hoeren',
+    60: 'CarPlay hoeren',
+    61: 'Android Auto hoeren',
     62: 'CarPlay Einstellungen',
     63: 'Android Auto Einstellungen',
-    64: 'NAV oeffnet Navigation in CarPlay / Android Auto',
-    65: 'NAV oeffnet die Navigation in CarPlay',
-    66: 'NAV oeffnet die Navigation in Android Auto',
     67: 'OPTION druecken fuer',
     68: 'CarPlay Einstellungen.',
     69: 'Android Auto Einstellungen.',
@@ -103,12 +100,7 @@ GERMAN = {
     96: 'Farbschema: Automatisch',
     97: 'Farbschema: Tag',
     98: 'Farbschema: Nacht',
-    99: 'TEL oeffnet das Telefon in CarPlay / Android Auto',
-    100: 'TEL oeffnet das Telefon in CarPlay',
-    101: 'TEL oeffnet das Telefon in Android Auto',
-    102: 'Sprachtaste halten fuer Siri / Google Assistant',
-    103: 'Sprachtaste halten fuer Siri',
-    104: 'Sprachtaste halten fuer Google Assistant',
+    102: 'Sprachtaste halten fuer Siri / Android-Assistent',
     105: 'Bei Verbindung oeffnen',
     106: 'Lautstaerke',
     107: 'Fahrerseite',
@@ -117,7 +109,6 @@ GERMAN = {
     109: 'BACK halten: zurueck zum',
     110: 'vorherigen iDrive-Bildschirm.',
     # Advanced (2026-12-06): the row of the redirected buttons and its page's title
-    111: 'Diese Tasten zu CarPlay / Android Auto umleiten',
     112: 'Tasten umleiten',
 }
 ENGLISH = {
@@ -176,14 +167,11 @@ ENGLISH = {
     56: 'Reboot',
     57: 'CarPlay',
     58: 'Android Auto',
-    59: 'Play audio from the connected device',
-    60: 'Play audio from CarPlay',
-    61: 'Play audio from Android Auto',
+    59: 'Listen to CarPlay / Android Auto',
+    60: 'Listen to CarPlay',
+    61: 'Listen to Android Auto',
     62: 'CarPlay Settings',
     63: 'Android Auto Settings',
-    64: 'Open navigation in CarPlay / Android Auto with NAV',
-    65: 'Open navigation in CarPlay when pressing NAV',
-    66: 'Open navigation in Android Auto when pressing NAV',
     67: 'Press OPTION for',
     68: 'CarPlay Settings.',
     69: 'Android Auto Settings.',
@@ -208,34 +196,27 @@ ENGLISH = {
     96: 'Color scheme: Automatic',
     97: 'Color scheme: Day',
     98: 'Color scheme: Night',
-    99: 'Open telephone in CarPlay / Android Auto with TEL',
-    100: 'Open telephone in CarPlay when pressing TEL',
-    101: 'Open telephone in Android Auto when pressing TEL',
-    102: 'Hold voice button for Siri / Google Assistant',
-    103: 'Hold voice button for Siri',
-    104: 'Hold voice button for Google Assistant',
+    102: "Hold voice button for Siri / Android's personal assistant",
     105: 'Open when connected',
     106: 'Audio level',
     107: 'Driver side',
     108: 'Color scheme',
     109: 'Hold BACK to go to',
     110: 'previous screen in iDrive.',
-    111: 'Redirect these buttons to CarPlay / Android Auto',
     112: 'Redirect buttons',
 }
-# The redirected buttons' row in Advanced (user 2026-12-06): 113 + kind * 8 + mask, kind 0 no phone, 1 Android Auto,
-# 2 CarPlay; mask 1 MEDIA, 2 TEL, 4 NAV (aa_entry_plugin.cpp kTxtRedirectFirst); its page's grey question 137 + kind
-REDIRECT_FIRST, REDIRECT_QUESTION = 113, 137
-for texts, phones, none, row, question in (
-        (ENGLISH, ('CarPlay / Android Auto', 'Android Auto', 'CarPlay'), 'None', 'Buttons redirected to %s: %s',
-         'Buttons redirected to %s'),
-        (GERMAN, ('CarPlay / Android Auto', 'Android Auto', 'CarPlay'), 'Keine', 'Zu %s umgeleitet: %s',
-         'Zu %s umgeleitete Tasten')):
-    for kind, phone in enumerate(phones):
-        texts[REDIRECT_QUESTION + kind] = question % phone
-        for mask in range(8):
-            keys = [name for bit, name in ((1, 'MEDIA'), (2, 'TEL'), (4, 'NAV')) if mask & bit]
-            texts[REDIRECT_FIRST + kind * 8 + mask] = row % (phone, ', '.join(keys) if keys else none)
+# The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
+# (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122
+REDIRECT_FIRST = 113
+for texts, row, none, question in (
+        (ENGLISH, 'Redirect to CarPlay / Android Auto: %s', 'None',
+         ('Pressing the following buttons will launch', 'the appropriate feature in CarPlay / Android Auto:')),
+        (GERMAN, 'Zu CarPlay / Android Auto umleiten: %s', 'Keine',
+         ('Diese Tasten oeffnen die passende Funktion', 'in CarPlay / Android Auto:'))):
+    for mask in range(8):
+        keys = [name for bit, name in ((1, 'MEDIA'), (2, 'TEL'), (4, 'NAV')) if mask & bit]
+        texts[REDIRECT_FIRST + mask] = row % (', '.join(keys) if keys else none)
+    texts[121], texts[122] = question
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
 # order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).
