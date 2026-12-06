@@ -24,7 +24,7 @@ The emulator plays the car's parts our programs talk to (user 2026-12-06: emulat
     every 2 s as native_service does (the plugin takes the file only while it is fresh);
   - iDrive's own trace (HmiMain3D's OTF output, filtered by the emulator's libnbt_otf_quiet.so) unfiltered
     (libnbt_otf_platform_debug.so, also in its image), copied into serial_com1.log with the plugin's log at 150 s
-    and 260 s after the HMI start.
+    and 260 s after the HMI start (the plugin's log alone once more at 480 s).
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
 get to the main menu.
 
@@ -89,7 +89,9 @@ def install_commands(services=False):
                  "echo NBT_AA_PLUGIN_LOG2_END) & "
                  "(/boot/bin/sleep 260; echo NBT_AA_PLUGIN_LOG3_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
                  "echo NBT_AA_PLUGIN_LOG3_END; echo NBT_OTF_DUMP3_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; "
-                 "echo; echo NBT_OTF_DUMP3_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
+                 "echo; echo NBT_OTF_DUMP3_END) & "
+                 "(/boot/bin/sleep 480; echo NBT_AA_PLUGIN_LOG4_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
+                 "echo NBT_AA_PLUGIN_LOG4_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
     return ("echo NBT_AA_PLUGIN_INSTALL; /boot/bin/mkdir -p %s %s /fs/sda1/ram3; "
             "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/cp %s %s/; /boot/bin/ls -l %s; "
             # the plugin logs to /fs/ram3, the HMI's warnings only reach BMWOTFagent's trace file: both into the
