@@ -119,29 +119,32 @@ unsigned holdText(unsigned text) {
 }
 // --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
 //   2026-12-06, applicationType TerminalUI): a long BACK and the start at boot open the hold
-//   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40:
-//     [x] Connect automatically (827 / model 790): no gate-on in the package; unticked = the phone waits until our page
-//       is opened (kRequest)
-//     [x] Listen to audio (828 / 791): ticked while the main source is Android Auto's / CarPlay's (nbt_knob's
-//       nbt-aa-source vs nbt-aa-auxsource); a click asks nbt_knob (nbt-aa-listen) for that source and play; greyed out
-//       without a session
-//     [x] Hold BACK to show (no hold-back-off; also without a session since 2026-12-06),
-//     [ ] Show info overlay (panel-at-start; also on / off at once, user 2026-11-28),
-//     Advanced -> page 42: [x] Full screen display * (no split800), [ ] Use software decoder * (decoder.sw), [ ] Limit frame rate * (decoder.30fps: the phone
-//       is asked for 30 fps), [ ] Show frame rate (decoder.showfps, nbt_decoder's overlay), [x] Display volume changes
-//       (no decoder.novolume), [ ] Use large info overlay (decoder.panelsize "full"), [ ] Alternative overlay position
+//   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40 (the texts are the user's, 2026-12-06):
+//     [x] Connect automatically when a device is plugged in (827 / model 790): no gate-on in the package; unticked = the
+//       phone waits until our page is opened (kRequest)
+//     [x] Play audio from CarPlay / Android Auto / the connected device (828 / 791, its text by the phone): ticked while
+//       the main source is Android Auto's / CarPlay's (nbt_knob's nbt-aa-source vs nbt-aa-auxsource); a click asks
+//       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
+//     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
+//     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
+//     Advanced -> page 42:
+//       [x] Show Entertainment / Telephone volume changes (no decoder.novolume),
+//       [ ] Use large Trip / Vehicle overlay
+//       (decoder.panelsize "full"), [ ] Show Trip / Vehicle overlay on the driver's side
 //       (decoder.altoverlay: nbt_decoder's trip box next to the phone's navigation bar, lower; 2026-12-03),
-//       [ ] Prefer rounded corners (carplay.rounded: CarPlay's rounded corners, unticked square ones, from the next
-//       connection; CarPlay only), [ ] Maintain Bluetooth * (maintain-bt-on; unticked by default since 2026-12-03, user:
-//       the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), [ ] TEL to CarPlay when BT off
-//       (tel-to-carplay: in that mode the controller's TEL key opens CarPlay's Phone app; nbt_knob at each press),
-//       [ ] Favourites before Recent calls (favourites-first: in that mode the steering wheel's PHONE key shows the
-//       iPhone's favourites first in the cluster, nbt_knob at each press; until 2026-12-03 "CALL to CarPlay when BT
-//       off", call-to-carplay), [ ] NAV to CarPlay / Android Auto (nav-to-phone: the controller's NAV brings the
-//       picture to the front and opens the phone's navigation, nbt_knob at each press; the text follows the phone
-//       connected, model 760), [ ] BMW to favourite 8 (bmw-to-fav8: the car's icon in CarPlay / Android Auto presses
-//       favourite 8 instead of MENU, nbt_knob at each press), [ ] Debug interaction (decoder.debuginteraction: nbt_decoder keeps the picture hidden,
-//       so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot (pages 33 / 34)
+//       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
+//       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
+//       (decoder.showfps), [ ] Prefer rounded corners in CarPlay (carplay.rounded, from the next connection; CarPlay
+//       only), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
+//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), [ ] TEL to CarPlay when BT off
+//       (tel-to-carplay: in that mode the controller's TEL key opens CarPlay's Phone app; nbt_knob at each press), [ ] Open navigation in ... with NAV
+//       (nav-to-phone: the picture to the front and the phone's navigation, nbt_knob at each press; its text by the
+//       phone, model 760), [ ] Steering wheel button shows Favourites first (favourites-first:
+//       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
+//       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
+//       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
+//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
+//       (pages 33 / 34)
 //     Reset values -> page 44: Yes / No; Yes removes every flag below, then both go back to page 40 (BACK)
 // Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
 // raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
