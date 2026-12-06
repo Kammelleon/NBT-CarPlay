@@ -4,9 +4,14 @@ menus and pages without a car. Started by build_all.py --emulator <folder>.
 The emulator boots the original NBT firmware image in QEMU, with nothing on disk and no network, so nothing can be
 installed into it the usual way. Instead this builds a copy of its native-profile image with the plugin inside:
 
-  - the five plugin files (installer/payload/plugin/) go into the image under /boot/aa/NbtAndroidAuto;
-  - the startup script copies them to /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto (its RAM disk) right before
-    HmiMain3D starts, as the installer does on the car, and creates empty NbtAndroidAutoRT and /fs/ram3 folders;
+  - the plugin's six files go into the image under /boot/aa/NbtAndroidAuto: the loader and the manifest
+    (installer/payload/plugin/), the real plugin, its XML and its texts and images (installer/payload/slot/);
+  - the startup script copies them as the installer does on the car, right before HmiMain3D starts (its RAM disk):
+    the loader and the manifest to /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto, the others to slot a
+    (NbtAndroidAutoRT/slot-a, with a version file; the slot file says a), and creates /fs/ram3;
+  - NBT_EMULATOR_SETUP (environment): shell commands run right after that, to test the slots (a second slot, a mark,
+    the slot file), e.g.
+      /boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b;
   - 45 s after the HMI start it copies the plugin's log (/fs/ram3/nbt-aa-plugin.log) and the HMI's trace file into
     the run's serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN).
 
@@ -28,7 +33,7 @@ The emulator plays the car's parts our programs talk to (user 2026-12-06: emulat
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
 get to the main menu.
 
-Standalone, with the plugin files already in installer/payload/plugin:
+Standalone, with the plugin files already in installer/payload (plugin/ and slot/):
   python scripts/emulator.py <emulator folder> [--phone carplay|android|none]
 (--phone: the session it plays, CarPlay by default; none = native_service running without a phone)
 """
@@ -41,8 +46,12 @@ from pathlib import Path
 
 NATIVE_IFS = "work/bridge-v2/ifs/walthread_keyboard_dma_v2_native.ifs"
 RUNNER = "work/graphics-port/hmi-runner"
-FILES = ("libNbtAndroidAuto.so", "NbtAndroidAuto.xml", "NbtAndroidAuto_ALL_Texts.zip",
-         "NbtAndroidAuto_ALL_Images.zip", "NbtAndroidAuto.manifest")  # manifest last, as the installer does
+# the plugin's files in the payload (installer/payload/<folder>/<name>), as the installer places them: the loader and
+# the manifest in Plugins/NbtAndroidAuto, the rest in a slot (user 2026-12-06)
+PLUGIN_FILES = ("libNbtAndroidAuto.so", "NbtAndroidAuto.manifest")
+SLOT_FILES = ("libNbtAndroidAutoMain.so", "NbtAndroidAuto.xml", "NbtAndroidAuto_ALL_Texts.zip",
+              "NbtAndroidAuto_ALL_Images.zip")
+FILES = tuple(("slot", name) for name in SLOT_FILES) + tuple(("plugin", name) for name in PLUGIN_FILES)
 IMAGE_DIR = "/boot/aa/NbtAndroidAuto"
 PLUGIN_DIR = "/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto"
 RT_DIR = "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
@@ -68,7 +77,7 @@ def check(emulator):
 
 
 def install_commands(services=False):
-    sources = " ".join("%s/%s" % (IMAGE_DIR, name) for name in FILES)
+    slot = RT_DIR + "/slot-a"
     extra = ""
     if services:
         # the phone session, as native_service writes it, and nbt_knob from the package's folder on the emulator's DSI
@@ -93,13 +102,19 @@ def install_commands(services=False):
                  "(/boot/bin/sleep 480; echo NBT_AA_PLUGIN_LOG4_BEGIN; /boot/bin/cat /fs/ram3/nbt-aa-plugin.log; "
                  "echo NBT_AA_PLUGIN_LOG4_END) & " % (state, RT_DIR, DSI_LIB, KNOB))
     return ("echo NBT_AA_PLUGIN_INSTALL; /boot/bin/mkdir -p %s %s /fs/sda1/ram3; "
-            "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/cp %s %s/; /boot/bin/ls -l %s; "
+            "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/cp %s %s/; "
+            "echo 'emulator build' > %s/version; echo a > %s/slot; /boot/bin/cp %s %s/; %s"
+            "/boot/bin/ls -l %s %s; "
             # the plugin logs to /fs/ram3, the HMI's warnings only reach BMWOTFagent's trace file: both into the
             # serial log once the HMI is up
             "(/boot/bin/sleep 45; echo NBT_AA_PLUGIN_LOG_BEGIN; /boot/bin/ls -l /fs/ram3; "
+            "/boot/bin/cat /fs/ram3/nbt-aa-slot-info; "
             "/boot/bin/cat /fs/ram3/nbt-aa-plugin.log; echo NBT_AA_PLUGIN_LOG_END; "
             "echo NBT_OTF_DUMP_BEGIN; /boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP_END) & %s"
-            % (PLUGIN_DIR, RT_DIR, sources, PLUGIN_DIR, PLUGIN_DIR, extra)).encode("ascii")
+            % (PLUGIN_DIR, slot, " ".join("%s/%s" % (IMAGE_DIR, n) for n in SLOT_FILES), slot, slot, RT_DIR,
+               " ".join("%s/%s" % (IMAGE_DIR, n) for n in PLUGIN_FILES), PLUGIN_DIR,
+               os.environ.get("NBT_EMULATOR_SETUP", "").strip() + " " if os.environ.get("NBT_EMULATOR_SETUP") else "",
+               PLUGIN_DIR, slot, extra)).encode("ascii")
 
 
 def patch_startup(data, services=False):
@@ -149,12 +164,12 @@ def build_knob(folder):
     return knob
 
 
-def build_image(emulator, plugin, folder, knob=None, extra=None):
+def build_image(emulator, payload, folder, knob=None, extra=None):
     """A copy of the emulator's native image with the plugin (and nbt_knob and the extra files, {image path: file}), in
     folder/; returns its path."""
-    missing = [name for name in FILES if not (plugin / name).is_file()]
+    missing = ["%s/%s" % f for f in FILES if not (payload / f[0] / f[1]).is_file()]
     if missing:
-        raise SystemExit("emulator: missing in %s: %s" % (plugin, ", ".join(missing)))
+        raise SystemExit("emulator: missing in %s: %s" % (payload, ", ".join(missing)))
     sys.path.insert(0, str(emulator / "tools"))
     from inspect_nbt_ifs import find_imagefs
     from repack_nbt_ifs import repack
@@ -167,7 +182,7 @@ def build_image(emulator, plugin, folder, knob=None, extra=None):
                                      knob is not None))
     output = folder / "native_aa.ifs"
     output.unlink(missing_ok=True)
-    add = {"%s/%s" % (IMAGE_DIR.lstrip("/"), name): plugin / name for name in FILES}
+    add = {"%s/%s" % (IMAGE_DIR.lstrip("/"), name): payload / where / name for where, name in FILES}
     if knob:
         add[KNOB.lstrip("/")] = knob
     add.update(extra or {})
@@ -219,9 +234,10 @@ def start(emulator, image):
 PHONES = ("carplay", "android", "none")
 
 
-def deploy(emulator, plugin, folder, phone=None):
-    """Build the image with the plugin from plugin/ into folder/ and start the emulator on it; with nbt_knob and the
-    emulated session when nbt_knob builds; phone: the session it plays (PHONES, default EMULATED_PHONE)."""
+def deploy(emulator, payload, folder, phone=None):
+    """Build the image with the plugin from the payload (installer/payload) into folder/ and start the emulator on it;
+    with nbt_knob and the emulated session when nbt_knob builds; phone: the session it plays (PHONES, default
+    EMULATED_PHONE)."""
     global EMULATED_PHONE
     if phone:
         EMULATED_PHONE = phone
@@ -242,7 +258,7 @@ def deploy(emulator, plugin, folder, phone=None):
     except (OSError, subprocess.CalledProcessError, SystemExit) as error:
         knob, extra = None, {}
         print("emulator: no nbt_knob (it did not build: %s); the plugin only" % error)
-    image = build_image(emulator, plugin, folder, knob, extra)
+    image = build_image(emulator, payload, folder, knob, extra)
     print("emulator image with the plugin: %s (%d s)" % (image, time.monotonic() - started))
     start(emulator, image)
 
@@ -255,4 +271,4 @@ if __name__ == "__main__":
         del arguments[1:]
     if len(arguments) != 1:
         raise SystemExit("usage: python scripts/emulator.py <emulator folder> [--phone carplay|android|none]")
-    deploy(arguments[0], ROOT / "installer/payload/plugin", ROOT / "local/emulator", phone)
+    deploy(arguments[0], ROOT / "installer/payload", ROOT / "local/emulator", phone)

@@ -213,11 +213,11 @@ paths then fail after 3 s and the call plays in CarPlay's sound, as before.
 3. Only if step 1 shows no StartAudio: the other way, for the service's next run (restart from iDrive's page or
    reboot), by adding `export NBT_AM_REG=payload` as the second line of boot.sh:
 ```
-%CAR% "cat /var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh" > boot.sh
+%CAR% "cat /fs/ram3/nbt-aa-slot/boot.sh" > boot.sh
 ```
    (edit the copy, then)
 ```
-%CAR% "cat > /var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh" < boot.sh
+%CAR% "cat > /fs/ram3/nbt-aa-slot/boot.sh" < boot.sh
 ```
 
 **Send back:** the outputs of steps 1 and 2 (for each way tried), and whether the ring was heard and the radio muted.

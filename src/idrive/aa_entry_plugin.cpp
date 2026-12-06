@@ -1,5 +1,6 @@
-// libNbtAndroidAuto.so - the "CarPlay / Android Auto" entry under ConnectedDrive (HMI plugin, in the installed package;
-// under Multimedia until 2026-12-04, see the parking assistant below).
+// libNbtAndroidAutoMain.so - the "CarPlay / Android Auto" app (HMI plugin; its place in iDrive: the XML's
+// applicationType). Since 2026-12-06 (user) it is in a slot, NbtAndroidAutoRT/slot-a or slot-b, and loaded by the
+// loader libNbtAndroidAuto.so that iDrive loads (aa_loader.c: which slot, the "unproven" mark).
 //
 // The picture is not drawn by this page: nbt_decoder shows the car's video window in front of the HMI. This plugin
 //   - the main page is the hold state 13 (user 2026-12-04: the entry and start at boot open it directly; the menu page
@@ -157,6 +158,25 @@ unsigned holdText(unsigned text) {
 // raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
 // nbt_decoder every second); those marked * (in the text) only apply after a reboot.
 const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
+// The slot this plugin was loaded from (user 2026-12-06): the loader writes it to /fs/ram3/nbt-aa-slot-info
+// ("running=a", aa_loader.c). boot.sh, nbt_reset and the other programs of this version are in that slot's folder; the
+// settings stay in kPkgDir, shared by both slots. Not loaded from a slot (no such line): kPkgDir, as before.
+const char* const kSlotInfo="/fs/ram3/nbt-aa-slot-info";
+const char* const kSlotMain="libNbtAndroidAutoMain.so";
+const char* const kSlotMark="unproven";
+char g_slot=0;
+char g_slotDir[128];
+void slotFind() {
+    g_slot=0;
+    char b[64]={0};
+    const int fd=open(kSlotInfo,O_RDONLY);
+    if(fd>=0){if(read(fd,b,sizeof(b)-1)<0)b[0]=0;close(fd);}
+    const char* r=strstr(b,"running=");
+    if(r&&(r[8]=='a'||r[8]=='b'))g_slot=r[8];
+    if(g_slot)snprintf(g_slotDir,sizeof(g_slotDir),"%sslot-%c/",kPkgDir,g_slot);
+    else snprintf(g_slotDir,sizeof(g_slotDir),"%s",kPkgDir);
+}
+void slotPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",g_slotDir,name); }
 const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
 const unsigned kListenButton=828, kPropEnabled=1;
 const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telephone connection over Bluetooth" is ticked
@@ -260,14 +280,14 @@ const unsigned kOptionSettingsModel=758;   // the OPTION panel's button: "CarPla
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
 // QNX spawn() into a new process group, no zombie, stdin/out/err /dev/null. Rate-limited to one start per 30 s.
-const char* const kBoot="/var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh";
 long g_lastLaunch=0;
 long mono_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
 void launchService() {
     long t=mono_s();
     if(g_lastLaunch&&t-g_lastLaunch<30)return;
     g_lastLaunch=t;
-    if(access(kBoot,R_OK)!=0)return;
+    char boot[160];slotPath("boot.sh",boot,sizeof(boot));   // the slot's own (2026-12-06)
+    if(access(boot,R_OK)!=0)return;
     int nul=open("/dev/null",O_RDWR);
     if(nul<0)return;
     int fdmap[3]={nul,nul,nul};
@@ -277,7 +297,7 @@ void launchService() {
     inh.pgroup=SPAWN_NEWPGROUP;
     sigfillset(&inh.sigdefault);
     sigemptyset(&inh.sigmask);
-    char* argv[]={(char*)"/bin/sh",(char*)kBoot,0};
+    char* argv[]={(char*)"/bin/sh",boot,0};
     char* envp[]={(char*)"PATH=/bin:/usr/bin:/sbin:/usr/sbin:/opt/sys/bin",0};
     spawn("/bin/sh",3,fdmap,&inh,argv,envp);
     close(nul);
@@ -286,6 +306,19 @@ void plog(const char* what,int a);
 // started once from create(): factory-time posts did not run on this HMI (2026-11-06), so a detached thread waits
 // no delay (user 2026-11-12): boot.sh is started as soon as the HMI has created the plugin
 void* autostartThread(void*) { launchService(); return 0; }
+// The slot's "unproven" mark (aa_loader.c, user 2026-12-06): this start ran 2 minutes, so the slot is good; a start that
+// does not get so far (iDrive or the head unit went down) leaves it, and the loader starts the other slot next time.
+// A mark newer than this start is the installer's, writing into this very slot (--slot): it stays, the installer
+// removes it when the slot is complete.
+time_t g_startTime=0;
+void* provenThread(void*) {
+    sleep(120);
+    char mark[160];slotPath(kSlotMark,mark,sizeof(mark));
+    struct stat st;
+    if(stat(mark,&st)==0&&st.st_mtime>g_startTime+5){plog("slot ran 2 minutes, its mark is newer (an install): kept",0);return 0;}
+    plog("slot ran 2 minutes, its mark removed",unlink(mark)==0?1:0);
+    return 0;
+}
 long now_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
 long long now_ms() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long long)t.tv_sec*1000+t.tv_nsec/1000000; }
 // small diagnostic log (car 2026-11-07: after a while MENU no longer left Android Auto); bounded to 64 KB
@@ -1274,7 +1307,6 @@ enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenA
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
 const char* const kSysRc="/fs/ram3/nbt-reboot.rc";
 const char* const kSysLog="/fs/ram3/nbt-reboot.log";
-const char* const kSysTool="/var/opt/hmi/data/rw/NbtAndroidAutoRT/nbt_reset";
 const char* const kSysGatewayFile="/var/opt/hmi/data/rw/NbtAndroidAutoRT/gateway";
 const long kSysBootGuard=30, kSysAskWindow=120, kSysRepeatGuard=30;
 long g_sysAsk=-100000, g_sysLastRun=-100000;
@@ -1306,8 +1338,9 @@ bool sysRunReset() {
     sigfillset(&inh.sigdefault);
     sigemptyset(&inh.sigmask);
     // through /bin/sh only to get the exit code into kSysRc (gw: digits and dots only, see sysGateway)
+    char tool[160];slotPath("nbt_reset",tool,sizeof(tool));   // the slot's own (2026-12-06)
     char cmd[256];
-    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",kSysTool,gw,kSysRc);
+    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",tool,gw,kSysRc);
     char* argv[]={(char*)"/bin/sh",(char*)"-c",cmd,0};
     // the HMI's own environment: its LD_LIBRARY_PATH finds libsocket.so.3 (car 2026-11-12: with PATH only, the loader
     // failed with "Could not load library libsocket.so.3")
@@ -1370,6 +1403,8 @@ Entry entry;
 bool created=false;
 bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
     if(created)return 0;
+    g_startTime=time(0);
+    slotFind();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
@@ -1426,6 +1461,8 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
         pthread_attr_t at; pthread_t th;
         pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
         pthread_create(&th,&at,autostartThread,0);
+        plog("loaded from slot",g_slot);
+        if(g_slot)pthread_create(&th,&at,provenThread,0);
         pthread_attr_destroy(&at);
     }
     return reinterpret_cast<bmw::IPluginApp*>(app);

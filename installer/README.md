@@ -34,15 +34,28 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
 **Update:** run the installer of the new release the same way; settings are kept. **Uninstall** removes exactly the
 two installed folders. **Save diagnostic logs** downloads the logs as a zip, e.g. for a bug report.
 
+## Slots
+
+The NBT keeps two complete versions, **slot A** and **slot B**. An install goes into the slot that is not running, so
+the version you had stays next to it; the **Slot** field (`--slot a` / `--slot b` on the command line) chooses one,
+e.g. to keep a version you trust in A and try new ones in B. The new slot is used from the next start of iDrive.
+
+A slot whose start did not run 2 minutes (iDrive or the head unit went down) is taken for broken and not started
+again: the other slot is started instead, or nothing when that one is empty or broken too. Choosing a
+slot again (installing into it) gives it another try. Reboots through the page, the installer and
+`nbt_reset` do not count; resetting the head unit by hand within 2 minutes of iDrive's start does.
+
 ## What is written to the NBT
 
 | Folder | Content |
 |---|---|
-| `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` | The service and its programs, certificates, `boot.sh`, `restart.sh`, settings files, CarPlay pairing (`carplay/`), `logs/`, `snapshots/` |
-| `/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/` | The iDrive plugin (menu entry and page) |
+| `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` | Settings files, CarPlay pairing (`carplay/`), the gateway address, `logs/`, `snapshots/`, the slot file `slot`, and the two slots `slot-a/` and `slot-b/`: each a complete version (the iDrive plugin and its pages, `boot.sh`, the programs, the certificates) |
+| `/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/` | The small loader iDrive loads, which loads the plugin of a slot, and its manifest |
 
-Every file is written as `.tmp` first, read back, compared byte by byte and only then renamed. No other system file
-is changed. In memory only, gone at the next reboot: at every boot `boot.sh` links the CarPlay call library as the car's
+Every file is written as `.tmp` first, read back, compared byte by byte and only then renamed. The slot being written
+is marked first and only named in the slot file once it is complete, so a lost connection never leaves a half
+version in use; the loader and the manifest are swapped in together. No other system file is changed. In memory only,
+gone at the next reboot: the loader's link `/fs/ram3/nbt-aa-slot` to the running slot; at every boot `boot.sh` links the CarPlay call library as the car's
 hands-free engine's `/opt/speech/lib/liba2i_client.so` (process manager link, docs/CARPLAY.md; only with "Maintain
 Bluetooth" ticked in iDrive's Advanced settings, unticked by default since 2026-12-03), and the service keeps
 its state in `/fs/ram3` and `/dev/shmem`. After **Uninstall**, reboot the head unit: the hands-free engine keeps the
@@ -57,13 +70,15 @@ python3 nbt_aa_installer.py --cli install
 ```
 
 The first line installs paramiko (version 4 no longer supports the NBT's old `ssh-rsa`), the second opens the window,
-the third installs from the terminal (`--gateway <ip>` sets the gateway address, otherwise it is searched);
+the third installs from the terminal (`--gateway <ip>` sets the gateway address, otherwise it is searched;
+`--slot a` / `--slot b` the slot);
 `--cli reboot` reboots the head unit (`nbt_reset` through the gateway, as "Restart system"). The `payload/` folder must be next to the script.
 
 ## For developers
 
 - `python installer/make_payload.py [version]` collects the build's files into `installer/payload/`, with
-  `manifest.json` (SHA-256 per file). The folder is not checked in.
+  `manifest.json` (SHA-256 per file): `slot/` the files of a slot (target `{slot}/<name>`), `plugin/` the loader and
+  the manifest, `rt/` the files both slots share. The folder is not checked in.
 - `installer/build_windows.ps1` builds the Windows .exe, `installer/build_mac.sh` the app on a Mac.
 - For tests in a QNX VM there are hidden options `--key <ssh-key>` and `--root <test folder>`, which install below a
   test folder instead of the system.

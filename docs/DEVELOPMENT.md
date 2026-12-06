@@ -238,6 +238,13 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   `controller-actions.jsonl`. `"stop"` ends the run (the viewer's window stays: close it).
 - In the emulator, HmiMain3D's threads run at priority 12 and keep the CPU busy: a program started at the default 10
   gets no CPU after a moment. nbt_knob and the session loop are started with `on -p 13`.
+- The plugin goes in as the installer puts it (2026-12-06): the loader and the manifest in `Plugins/NbtAndroidAuto`,
+  the real plugin, its XML and texts in `NbtAndroidAutoRT/slot-a`, the slot file `a`. `NBT_EMULATOR_SETUP` (shell
+  commands, run right after that) sets up other cases. Emulator 2026-12-06: the loader loaded slot A; with slot B selected
+  and marked, A started:
+```
+set NBT_EMULATOR_SETUP=/boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b; echo x > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b/unproven; echo b > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot;
+```
 
 What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 
@@ -249,7 +256,8 @@ What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 | `native_service`, `decode_runner` | C, `-O2` |
 | `fifo_http`, `accessory_window` | C, no optimisation (as shipped) |
 | `nbt_knob`, `nbt_hwvideo`, `nbt_cluster` | C++ `-O1`, with the MOST/DSI client from `knob/ref/` |
-| `libNbtAndroidAuto.so` | C++ shared library without exceptions/RTTI, linked against the two HMI libraries |
+| `libNbtAndroidAutoMain.so` | the iDrive plugin (in a slot): C++ shared library without exceptions/RTTI, linked against the two HMI libraries |
+| `libNbtAndroidAuto.so` | the loader iDrive loads (`src/idrive/aa_loader.c`): C, `-nostdlib`, no library named; `build_qnx.py` stops if it names one or imports more than `LOADER_IMPORTS` from the libc iDrive runs on |
 
 **Verified on 2026-11-11** against installer 2026.11.10.2: `native_service`, `decode_runner`, `fifo_http`,
 `accessory_window`, `nbt_knob`, `nbt_cluster` and `libNbtAndroidAuto.so` are byte-identical, `oneplus_native` is

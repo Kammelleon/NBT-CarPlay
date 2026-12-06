@@ -18,6 +18,10 @@
  *   3. the head unit's ARP table (`arp -an`: the addresses it talked to lately), each tried on port 6801 (1 s).
  * An address found that differs from the one given is written to the package's gateway file, so the next run tries it
  * first. Every step goes to stdout (the plugin: /fs/ram3/nbt-reboot.log). Not car-tested.
+ *
+ * Right before the reset (2026-12-06, user): the running slot's "unproven" mark goes (/fs/ram3/nbt-aa-slot/unproven,
+ * through the loader's link, see src/idrive/aa_loader.c). A reboot of ours is no crash: without this, a reboot within
+ * 2 minutes of iDrive's start would leave the mark, and the loader would take the slot for broken.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -241,6 +245,7 @@ int main(int argc, char **argv)
     remember(gw, given);
     fflush(stdout);
     if (test) { printf("connected to the gateway's diagnostic port, no reset sent (-n)\n"); return 0; }
+    if (unlink("/fs/ram3/nbt-aa-slot/unproven") == 0) printf("the running slot's mark removed\n");
 
     if (write(s, req, sizeof(req)) != (int)sizeof(req)) { perror("send"); return 1; }
     for (tries = 0; tries < 8; ++tries) {

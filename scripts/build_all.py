@@ -59,11 +59,11 @@ MBEDTLS_URL = ("https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-%s
 # Mbed TLS options the QNX 6.5 gcc 4.4 cannot build
 MBEDTLS_DISABLED = ["MBEDTLS_AESNI_C", "MBEDTLS_HAVE_ASM", "MBEDTLS_PADLOCK_C"]
 # payload binaries built here (installer/payload/<name>)
-PROGRAMS = {"oneplus_native": "rt", "native_service": "rt", "decode_runner": "rt", "fifo_http": "rt",
-            "accessory_window": "rt", "nbt_knob": "rt", "nbt_hwvideo": "rt", "nbt_cluster": "rt",
-            "libNbtAndroidAuto.so": "plugin", "nbt_reset": "rt", "nbt_key": "test",
-            "nbt_a2i_beep": "test", "nbt_decoder": "rt", "nbt_carplay_probe": "test",
-            "nbt_carplay": "rt", "libnbt_a2i_shim.so": "rt"}
+PROGRAMS = {"oneplus_native": "slot", "native_service": "slot", "decode_runner": "slot", "fifo_http": "slot",
+            "accessory_window": "slot", "nbt_knob": "slot", "nbt_hwvideo": "slot", "nbt_cluster": "slot",
+            "libNbtAndroidAuto.so": "plugin", "libNbtAndroidAutoMain.so": "slot", "nbt_reset": "slot", "nbt_key": "test",
+            "nbt_a2i_beep": "test", "nbt_decoder": "slot", "nbt_carplay_probe": "test",
+            "nbt_carplay": "slot", "libnbt_a2i_shim.so": "slot"}
 
 
 def git(*args, cwd=None):
@@ -210,7 +210,7 @@ def main():
     if car:
         install_on_car(*car, force=args.force)
     if args.emulator:
-        emulator.deploy(args.emulator, ROOT / "installer/payload/plugin", local_setup.LOCAL / "emulator",
+        emulator.deploy(args.emulator, ROOT / "installer/payload", local_setup.LOCAL / "emulator",
                         phone=args.phone)
     print("done in", build_qnx.duration(time.monotonic() - started))
     return 0

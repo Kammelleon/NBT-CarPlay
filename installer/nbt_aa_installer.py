@@ -6,15 +6,23 @@ SSH. The user only enters the head unit's IP address and the root password (and,
 address of the car's gateway); nothing is stored on the computer.
 
 What it changes on the head unit (and nothing else):
-  /var/opt/hmi/data/rw/NbtAndroidAutoRT/        service binaries, certificates, boot.sh, restart.sh, vid.dpi, logs/,
-                                                snapshots/ (written by the "restart" button)
-  /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/  HMI plugin (menu entry)
-Every file is written as <name>.tmp, read back and compared byte by byte, and only then renamed into place, so a
-running HMI never sees a half-written file. Uninstall removes exactly these two directories. In memory only (gone at the
-next reboot): boot.sh's link of the CarPlay call library for natp (/opt/speech/lib/liba2i_client.so), /fs/ram3, /dev/shmem.
+  /var/opt/hmi/data/rw/NbtAndroidAutoRT/        settings, vid.dpi, gateway, logs/, snapshots/, the slot file, and the
+                                                two slots slot-a/ and slot-b/: each a complete version (the real
+                                                plugin, its XML and texts, boot.sh, the programs, the certificates)
+  /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/  the loader libNbtAndroidAuto.so and the manifest: iDrive loads the
+                                                loader, which loads the plugin of a slot (src/idrive/aa_loader.c)
+Slots (user 2026-12-06): an install goes into one slot, by default the one not running, so the running version stays
+as the fallback; --slot a|b (or the window's Slot field) chooses. The slot's "unproven" mark is set first, then the
+files are written, then the mark is removed and the slot file names the slot: the loader never starts a half-written
+slot, and a slot whose start did not run 2 minutes (a crash) is not started again. Every file is written as
+<name>.tmp, read back and compared byte by byte, and only then renamed into place. The loader and the manifest change
+together: written into NbtAndroidAutoRT/plugin.new and swapped in with two renames. Uninstall removes exactly these
+two directories. In memory only (gone at the next reboot): the loader's link /fs/ram3/nbt-aa-slot, boot.sh's link of
+the CarPlay call library for natp (/opt/speech/lib/liba2i_client.so), /fs/ram3, /dev/shmem.
 
 GUI:  python3 nbt_aa_installer.py
 CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot [--host 169.254.199.99] [--gateway 169.254.x.x]
+                                       [--slot a|b]
 Needs: Python 3.8+ with tkinter (GUI) and paramiko (pip install paramiko). The release builds bundle both.
 """
 import argparse
@@ -43,6 +51,10 @@ APP_NAME = 'NBT Android Auto Installer'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
+SLOT_FILE = RT_DIR + '/slot'                    # "a" / "b": the slot the loader starts
+SLOT_INFO = '/fs/ram3/nbt-aa-slot-info'         # the loader, this boot: running=a|b|none|disabled
+SLOT_LINK = '/fs/ram3/nbt-aa-slot'              # the loader's link to the running slot
+SLOT_MARK = 'unproven'
 
 
 def payload_dir():
@@ -111,6 +123,14 @@ T = {
     'no_paramiko': ('Das Python-Paket "paramiko" fehlt: pip install paramiko',
                     'The Python package "paramiko" is missing: pip install paramiko'),
     'error': ('Fehler', 'Error'),
+    'slot': ('Slot', 'Slot'),
+    'slot_auto': ('der nicht laufende (Standard)', 'the one not running (default)'),
+    'slot_target': ('Installiere in Slot %s (laeuft gerade: %s)', 'Installing into slot %s (running now: %s)'),
+    'slot_none': ('keiner', 'none'),
+    'slot_done': ('Slot %s ist komplett und wird ab dem naechsten Start verwendet.',
+                  'Slot %s is complete and is used from the next start on.'),
+    'old_payload': ('Das Paket ist von vor den Slots (2026-12-06): mit make_payload.py neu bauen.',
+                    'The package is from before the slots (2026-12-06): rebuild it with make_payload.py.'),
 }
 
 
@@ -305,34 +325,110 @@ def find_gateway(nbt_host, timeout=3.0):
     return None
 
 
-def install(nbt, log, root='', force=False, gateway=''):
-    manifest = load_manifest()
-    log('Package %s, %d files' % (manifest.get('version', '?'), len(manifest['files'])))
-    preflight(nbt, log, root)
-    nbt.run("chmod 700 '%s'" % (root + RT_DIR))
-    # the manifest of the plugin goes last: the HMI must never see a half package
-    files = sorted(manifest['files'], key=lambda e: e['target'].endswith('.manifest'))
-    for directory in sorted({(root + e['target']).rsplit('/', 1)[0] for e in files}):
-        nbt.run("mkdir -p '%s'" % directory)     # every target directory exists before the first write
-    # files whose content is already on the head unit are not written again (same CRC and size as `cksum` reports;
-    # --force writes everything)
-    sums = {} if force else installed_sums(nbt, [root + e['target'] for e in files])
+def slot_state(nbt, root=''):
+    """(running, selected): the slot the loader started at this boot ('a', 'b' or None, from its info file in RAM) and
+    the one the slot file names ('a' when it is missing, as the loader reads it)."""
+    running = None
+    if not root:
+        _, out, _ = nbt.run("cat '%s'" % SLOT_INFO, check=False)
+        for line in out.decode('ascii', 'replace').splitlines():
+            if line.startswith('running=') and line[8:9] in ('a', 'b'):
+                running = line[8]
+    _, out, _ = nbt.run("cat '%s'" % (root + SLOT_FILE), check=False)
+    selected = 'b' if out.decode('ascii', 'replace').strip().lower().startswith('b') else 'a'
+    return running, selected
+
+
+def write_files(nbt, log, entries, force):
+    """entries with 'path' (where it goes): written unless the head unit has the same content (CRC and size as
+    `cksum` reports; force writes everything)."""
+    sums = {} if force else installed_sums(nbt, [e['path'] for e in entries])
     skipped = 0
-    for entry in files:
-        target = root + entry['target']
-        name = entry['target'].split('/')[-1]
-        if sums.get(target) == (posix_cksum(entry['data']), len(entry['data'])):
-            nbt.run("chmod %s '%s'" % (entry['mode'], target))
+    for entry in entries:
+        name = entry['path'].split('/')[-1]
+        if sums.get(entry['path']) == (posix_cksum(entry['data']), len(entry['data'])):
+            nbt.run("chmod %s '%s'" % (entry['mode'], entry['path']))
             log('  same  %-46s %8d bytes' % (name, len(entry['data'])))
             skipped += 1
             continue
         log('  write %-46s %8d bytes' % (name, len(entry['data'])))
-        nbt.put(entry['data'], target, entry['mode'])
-    log('  %d of %d files unchanged, not written again' % (skipped, len(files)))
+        nbt.put(entry['data'], entry['path'], entry['mode'])
+    return skipped
+
+
+def install_plugin_folder(nbt, log, root, entries, force):
+    """Plugins/NbtAndroidAuto: the loader and the manifest, nothing else. Left alone when it holds exactly these with
+    the same content; else both are written into NbtAndroidAutoRT/plugin.new and swapped in with one command (two
+    renames), so iDrive finds the old pair, no folder (it loads nothing) or the new pair, never one of each."""
+    folder = root + PLUGIN_DIR
+    names = sorted(e['path'].split('/')[-1] for e in entries)
+    _, out, _ = nbt.run("ls '%s'" % folder, check=False)
+    sums = {} if force else installed_sums(nbt, [e['path'] for e in entries])
+    if sorted(out.decode('utf-8', 'replace').split()) == names and all(
+            sums.get(e['path']) == (posix_cksum(e['data']), len(e['data'])) for e in entries):
+        for name in names:
+            log('  same  %-46s' % name)
+        return
+    staging, old = root + RT_DIR + '/plugin.new', root + RT_DIR + '/plugin.old'
+    nbt.run("rm -rf '%s' '%s' && mkdir -p '%s'" % (staging, old, staging))
+    for entry in entries:
+        name = entry['path'].split('/')[-1]
+        log('  write %-46s %8d bytes' % (name, len(entry['data'])))
+        nbt.put(entry['data'], staging + '/' + name, entry['mode'])
+    # one command: the head unit finishes it even if the connection drops right after
+    nbt.run("(test ! -d '%s' || mv '%s' '%s') && mv '%s' '%s' && rm -rf '%s'" % (folder, folder, old, staging, folder, old))
+    log('  %s: the loader and the manifest swapped in' % PLUGIN_DIR)
+
+
+def install(nbt, log, root='', force=False, gateway='', slot=None):
+    manifest = load_manifest()
+    if manifest.get('layout') != 'slots':
+        raise InstallError(tr('old_payload'))
+    log('Package %s, %d files' % (manifest.get('version', '?'), len(manifest['files'])))
+    preflight(nbt, log, root)
+    nbt.run("chmod 700 '%s'" % (root + RT_DIR))
+    running, selected = slot_state(nbt, root)
+    # by default the slot not running: the running version stays as the fallback (nothing running from a slot, as
+    # before the first install with slots: the slot file's, a)
+    target = slot or ('b' if running == 'a' else 'a' if running == 'b' else selected)
+    log(tr('slot_target') % (target.upper(), running.upper() if running else tr('slot_none')))
+    slot_dir = '%s%s/slot-%s' % (root, RT_DIR, target)
+    plugin, rest = [], []
+    for entry in manifest['files']:
+        entry = dict(entry, path=root + entry['target'].replace('{slot}', '%s/slot-%s' % (RT_DIR, target)))
+        (plugin if entry['path'].startswith(root + PLUGIN_DIR + '/') else rest).append(entry)
+    # 1. the mark first: from here until the slot is complete, the loader does not start it
+    nbt.run("mkdir -p '%s' && touch '%s/%s'" % (slot_dir, slot_dir, SLOT_MARK))
+    for directory in sorted({e['path'].rsplit('/', 1)[0] for e in rest}):
+        nbt.run("mkdir -p '%s'" % directory)     # every target directory exists before the first write
+    skipped = write_files(nbt, log, rest, force)
+    log('  %d of %d files unchanged, not written again' % (skipped, len(rest)))
+    # files of an older version that this package does not have (boot.sh would still start a program it finds)
+    keep = {e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {SLOT_MARK, 'version'}
+    _, out, _ = nbt.run("ls '%s'" % slot_dir, check=False)
+    for name in out.decode('utf-8', 'replace').split():
+        if name not in keep:
+            log('  remove %s (not in this package)' % name)
+            nbt.run("rm -rf '%s/%s'" % (slot_dir, name), check=False)
+    nbt.put(('%s (installed %s)\n' % (manifest.get('version', '?'), time.strftime('%Y-%m-%d %H:%M'))).encode('ascii'),
+            slot_dir + '/version', '644')
+    # 2. complete: the mark goes, then the slot file names the slot (the last step of the slot)
+    nbt.run("rm -f '%s/%s'" % (slot_dir, SLOT_MARK))
+    nbt.put((target + '\n').encode('ascii'), root + SLOT_FILE, '644')
+    log(tr('slot_done') % target.upper())
+    # 3. the loader and the manifest (unchanged after the first install with slots)
+    install_plugin_folder(nbt, log, root, plugin, force)
+    # 4. before the slots (until 2026-12-06) the programs, boot.sh and the plugin's files were in the package folder
+    #    itself: gone now that the loader is in place (settings, logs and the gateway stay)
+    moved = sorted({e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {'VERSION'})
+    nbt.run("cd '%s' && rm -f %s" % (root + RT_DIR, ' '.join("'%s'" % n for n in moved)), check=False)
+    # the running slot: this install and the reboot after it are no crash (as nbt_reset does before its reset)
+    if not root:
+        nbt.run("rm -f '%s/%s'" % (SLOT_LINK, SLOT_MARK), check=False)
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
     nbt.run("rm -f '%s/disabled'" % (root + RT_DIR))
-    if any(e['target'].endswith('/nbt_reset') for e in files) and not root:
+    if any(e['target'].endswith('/nbt_reset') for e in rest) and not root:
         # an address the user gave wins (it also replaces a stored one); else a stored one stays; else the search
         gateway_file = RT_DIR + '/gateway'
         if gateway:
@@ -345,8 +441,7 @@ def install(nbt, log, root='', force=False, gateway=''):
                 log(tr('gateway_found') % gateway)
             else:
                 log(tr('gateway_missing'))
-    nbt.run("echo '%s' > '%s/VERSION'" % (manifest.get('version', '?'), root + RT_DIR))
-    _, out, _ = nbt.run("ls -l '%s' '%s'" % (root + RT_DIR, root + PLUGIN_DIR), check=False)
+    _, out, _ = nbt.run("ls -l '%s' '%s' '%s'" % (root + RT_DIR, slot_dir, root + PLUGIN_DIR), check=False)
     log(out.decode('utf-8', 'replace').rstrip())
     log(tr('done_install'))
 
@@ -361,6 +456,8 @@ def uninstall(nbt, log, root=''):
         nbt.run('slay -f -Q -s TERM native_service', check=False)
         nbt.run('slay -f -Q -s TERM nbt_cluster', check=False)     # hides its cluster graphics on exit
         time.sleep(3)
+    if not root:
+        nbt.run("rm -f '%s' '%s'" % (SLOT_LINK, SLOT_INFO), check=False)   # the loader's, in RAM
     for directory in (PLUGIN_DIR, RT_DIR):
         nbt.run("rm -r '%s'" % (root + directory), check=False)
         still = nbt.run("test -e '%s'" % (root + directory), check=False)[0] == 0
@@ -377,8 +474,8 @@ def save_logs(nbt, log, target_zip, root=''):
         if code == 0:
             sources += [directory + '/' + name for name in out.decode('utf-8', 'replace').split()]
     sources += ['/fs/ram3/nbt-aa-plugin.log', '/fs/ram3/nbt-aa-boot.log', '/fs/ram3/nbt-aa-state', '/fs/ram3/nbt-cluster.log',
-                '/fs/ram3/nbt-aa-native/native.log',
-                root + RT_DIR + '/VERSION', root + RT_DIR + '/vid.dpi']
+                '/fs/ram3/nbt-aa-native/native.log', SLOT_INFO, root + SLOT_FILE, root + RT_DIR + '/slot-a/version',
+                root + RT_DIR + '/slot-b/version', root + RT_DIR + '/vid.dpi']
     count = 0
     with zipfile.ZipFile(target_zip, 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in sources:
@@ -386,8 +483,9 @@ def save_logs(nbt, log, target_zip, root=''):
             if code == 0:
                 archive.writestr(path.lstrip('/'), data)
                 count += 1
-        _, data, _ = nbt.run('uname -a; ls -l %s %s; pidin 2>&1 | grep -e native_service -e nbt_ -e NmeCmdLine'
-                             % (root + RT_DIR, root + PLUGIN_DIR), check=False)
+        _, data, _ = nbt.run('uname -a; ls -l %s %s/slot-a %s/slot-b %s; pidin 2>&1 | grep -e native_service -e nbt_ '
+                             '-e NmeCmdLine' % (root + RT_DIR, root + RT_DIR, root + RT_DIR, root + PLUGIN_DIR),
+                             check=False)
         archive.writestr('overview.txt', data)
     log('%d files saved: %s' % (count, target_zip))
 
@@ -395,13 +493,17 @@ def save_logs(nbt, log, target_zip, root=''):
 def reboot(nbt, log):
     """Reboot the head unit as the page's "Restart system" does: nbt_reset (UDS 11 01 through the car's gateway, the
     address from the package's gateway file). QNX's "shutdown -S reboot" crashed the HMI instead (car 2026-11-30).
+    nbt_reset of the running slot (the loader's link), else of the slot the slot file names, else of the package
+    folder (before the slots).
     The SSH connection ends with the reboot, so a closed channel counts as done; an exit code as failure (127 no
     nbt_reset, 1 gateway not reachable, 2 reset refused, 3 no answer)."""
     log(tr('rebooting'))
     transport = nbt.client.get_transport()
     channel = transport.open_session(timeout=20)
-    channel.exec_command("R='%s'; test -x $R/nbt_reset || exit 127; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib "
-                         "$R/nbt_reset `cat $R/gateway 2>/dev/null`" % RT_DIR)
+    channel.exec_command("R='%s'; S='%s'; test -x $S/nbt_reset || S=$R/slot-`sed 1q $R/slot 2>/dev/null`; "
+                         "test -x $S/nbt_reset || S=$R; test -x $S/nbt_reset || exit 127; "
+                         "LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib $S/nbt_reset `cat $R/gateway 2>/dev/null`"
+                         % (RT_DIR, SLOT_LINK))
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         if channel.exit_status_ready():
@@ -440,7 +542,7 @@ def run_cli(args):
             save_logs(nbt, print, args.output or 'nbt-aa-logs-%s.zip' % time.strftime('%Y%m%d-%H%M%S'),
                       args.root)
         elif args.cli == 'install':
-            install(nbt, print, args.root, force=args.force, gateway=checked_gateway(args.gateway))
+            install(nbt, print, args.root, force=args.force, gateway=checked_gateway(args.gateway), slot=args.slot)
         elif args.cli == 'reboot':
             reboot(nbt, print)
         else:
@@ -470,11 +572,17 @@ def run_gui(args):
     ttk.Label(frame, text=tr('gateway')).grid(row=5, column=0, sticky='w', pady=2)
     fields['gateway'] = tk.StringVar(value=args.gateway)
     ttk.Entry(frame, textvariable=fields['gateway'], width=32).grid(row=5, column=1, sticky='w', pady=2)
+    # the slot to install into (2026-12-06): by default the one not running
+    slot_choices = [tr('slot_auto'), 'A', 'B']
+    ttk.Label(frame, text=tr('slot')).grid(row=6, column=0, sticky='w', pady=2)
+    fields['slot'] = tk.StringVar(value={'a': 'A', 'b': 'B'}.get(args.slot or '', slot_choices[0]))
+    ttk.Combobox(frame, textvariable=fields['slot'], values=slot_choices, state='readonly',
+                 width=30).grid(row=6, column=1, sticky='w', pady=2)
     buttons = ttk.Frame(frame)
-    buttons.grid(row=6, column=0, columnspan=4, sticky='w', pady=10)
+    buttons.grid(row=7, column=0, columnspan=4, sticky='w', pady=10)
     output = scrolledtext.ScrolledText(frame, height=16, state='disabled', font=('Courier', 9))
-    output.grid(row=7, column=0, columnspan=4, sticky='nsew')
-    frame.rowconfigure(7, weight=1)
+    output.grid(row=8, column=0, columnspan=4, sticky='nsew')
+    frame.rowconfigure(8, weight=1)
     frame.columnconfigure(3, weight=1)
     messages = queue.Queue()
     widgets = []
@@ -508,6 +616,7 @@ def run_gui(args):
             messagebox.showerror(tr('error'), 'Port?')
             return
         host, user, password = fields['host'].get().strip(), fields['user'].get().strip(), fields['password'].get()
+        slot = {'A': 'a', 'B': 'b'}.get(fields['slot'].get())
         try:
             gateway = checked_gateway(fields['gateway'].get())
         except InstallError as exc:
@@ -524,7 +633,7 @@ def run_gui(args):
                 if action == 'logs':
                     save_logs(nbt, log, extra, args.root)
                 elif action == 'install':
-                    install(nbt, log, args.root, gateway=gateway)
+                    install(nbt, log, args.root, gateway=gateway, slot=slot)
                 else:
                     uninstall(nbt, log, args.root)
             except InstallError as exc:
@@ -595,6 +704,8 @@ def main():
     parser.add_argument('--force', action='store_true', help='install: write every file, also the unchanged ones')
     parser.add_argument('--gateway', default='', help='install: IP address of the car\'s gateway for "Restart system" '
                                                       '(default: searched)')
+    parser.add_argument('--slot', type=str.lower, choices=['a', 'b'],
+                        help='install: into this slot (default: the one not running; the other keeps its version)')
     # development only: key login and installing below a test directory (e.g. in a QNX build VM)
     parser.add_argument('--key', help=argparse.SUPPRESS)
     parser.add_argument('--root', default='', help=argparse.SUPPRESS)

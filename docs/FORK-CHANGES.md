@@ -34,6 +34,7 @@ The plugin starts with iDrive, can bring Android Auto to the front from anywhere
 | BACK fallback | If iDrive's BACK still leaves the page, one show event brings Android Auto back (1 per s, 10 per minute) |
 | Hold screen | One inert hold screen instead of 8 nested ones |
 | Focus event limit (until 2026-12-06) | iDrive performs each focus event of an app at most 11 times per HMI start (HmiMain3D `CFocusEvent::perform`, "FocusEvent counter > 10"), which made it ignore the hold events until a reboot; it also logs that focus events are only for restoring the HMI, not for changing screens. The page XML had a pool of 500 focus events (200–699, all to the hold screen) and the plugin used each 10 times, then the next. Replaced by actionEvent 785 (above) |
+| Slots and the loader | 2026-12-06 (user): iDrive loads a small loader (`libNbtAndroidAuto.so`, `src/idrive/aa_loader.c`: C, no library named, a dozen libc functions), which loads the real plugin (`libNbtAndroidAutoMain.so`) from slot A or B (`NbtAndroidAutoRT/slot-a`, `slot-b`: each a complete version, the programs and `boot.sh` included; settings shared). The slot file names the slot; a slot with the mark `unproven` is not started (set by the loader before loading, removed by the plugin after 2 minutes and by nbt_reset before our reboots; set by the installer while it writes a slot), the other one is, or nothing. The manifest's XML / texts paths go through the loader's RAM link `/fs/ram3/nbt-aa-slot`. `boot.sh` checks `disabled` first, before the link for natp. Emulator 2026-12-06: slot A loaded, the fallback from a marked slot B |
 | Night mode | "Color scheme" in Advanced (2026-12-06): Day / Night force it; Automatic follows the headlights (this NBT has no day/night car data): iDrive car data `controls.headlights` goes to `/fs/ram3/nbt-aa-headlights`, headlights on = night. Android Auto: its night mode (checked every second). CarPlay (new 2026-12-06): `setNightMode` on the event connection, when it is up and on every change, with the automatic UI / map appearance declared in `/info`, as ChairPlay does (not car-tested here; CAR-INPUT cp-night-mode) |
 
 ## Controller and steering wheel (nbt_knob)
@@ -177,7 +178,13 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
 - `build_all.py` also builds `nbt_reset` and the test tool `nbt_key`, applies the new core patch, and deletes the VM
   build folder after fetching. The payload ships `nbt_reset`; the installer creates every target folder first.
 - `nbt_key`: `--watch`, `back`, `source`, `cm <fkt> <op> <bytes>` (see [WORKFLOW.md](WORKFLOW.md)).
-- `scripts/nbt_reset.py`: reboot the head unit from a laptop over ENET (UDS 11 01 through the gateway, no login).
+- `scripts/nbt_reset.py`: reboot the head unit from a laptop over ENET (UDS 11 01 through the gateway, no login). It
+  does not log in, so it cannot remove the running slot's mark: a reset from it within 2 minutes of iDrive's start
+  marks the slot.
+- The installer (2026-12-06): installs into a slot (default the one not running, `--slot a|b`, the window's Slot
+  field), the mark first and the slot file last; removes files of an older version from the slot; swaps the loader
+  and the manifest in together (`NbtAndroidAutoRT/plugin.new`); the first install moves the old layout's programs out
+  of the package folder. `make_payload.py`: `slot/`, `plugin/`, `rt/`, manifest `layout: slots`.
 - `build_all.py` compiles with the QNX SDP 6.5.0 Windows toolchain in `local/QNX650` (`scripts/build_qnx.py`; no QNX
   VM any more, CI on a Windows runner); `--install` installs and reboots the car.
 
