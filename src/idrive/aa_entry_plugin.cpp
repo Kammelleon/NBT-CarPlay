@@ -124,7 +124,7 @@ unsigned holdText(unsigned text) {
 //     [x] Listen to audio (828 / 791): ticked while the main source is Android Auto's / CarPlay's (nbt_knob's
 //       nbt-aa-source vs nbt-aa-auxsource); a click asks nbt_knob (nbt-aa-listen) for that source and play; greyed out
 //       without a session
-//     [x] Hold BACK to show (no hold-back-off),
+//     [x] Hold BACK to show (no hold-back-off; also without a session since 2026-12-06),
 //     [ ] Show info overlay (panel-at-start; also on / off at once, user 2026-11-28),
 //     Advanced -> page 42: [x] Full screen display * (no split800), [ ] Use software decoder * (decoder.sw), [ ] Limit frame rate * (decoder.30fps: the phone
 //       is asked for 30 fps), [ ] Show frame rate (decoder.showfps, nbt_decoder's overlay), [x] Display volume changes
@@ -328,6 +328,9 @@ public:
 // until 2026-12-06) to bring the picture to the front from wherever iDrive is (car 2026-11-17, with a focus event: also
 // while another application is in front, at once). The poll starts 5 s after the plugin is
 // created (so it also serves "Start at boot", before the page was ever opened) and again from the focus handlers.
+// The file may name why: "call" (nbt_carplay's ring), "back" (nbt_knob: a long BACK, "Hold BACK button to open ...",
+// user 2026-12-06). "back" opens the page also without a session: it then shows its status (connect a phone); every
+// other request (start at boot, calls, NAV, the parking return) is still ignored without a session.
 const char* const kShowRequest="/fs/ram3/nbt-aa-show";
 // Early start (2026-11-17): car log of 2026-11-17 - nothing post()ed ran before the page was first opened (the HMI calls
 // PluginApp::start() only then), so the show request did nothing at boot. create() now calls start() itself (a later
@@ -577,7 +580,7 @@ public:
     HoldSlot slots[kHoldCount];
     Entry():back(2,"back to the settings page (BACK), there"),
             backAdvanced(4,"back to the advanced page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownNavText(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0) {
+            shownText(0),shownListenText(0),shownTitle(0),shownNavText(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
         checker.e=this; verifier.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
@@ -746,6 +749,7 @@ public:
     // Made for the focus events, of which iDrive ignored every second one (car 2026-11-18); kept with the action event
     // as insurance (user 2026-12-06): the log shows whether it is ever needed.
     long long showRetryAtMs;
+    bool showAnyway;                       // that request was a long BACK without a session (its retry too)
     void showHold(const char* why,bool retry=true) {
         const long long before=lastHoldMs;
         hold(why,false);
@@ -1047,20 +1051,26 @@ void TargetPoll::run() {
         // in the CarPlay-only call mode: the call screen's state does that (CallScreen).
         if(running)e->showUntilMs=g_cs.on?0:now_ms()+4000;
         unlink(kLeave);                    // an iDrive key from before this request (written also while hidden)
-        if(!running)plog("show request ignored: Android Auto not running",0);
+        const bool backAsk=!strncmp(showWhy,"back",4);   // the driver's own way in
+        if(!running&&!backAsk)plog("show request ignored: Android Auto not running",0);
         else if(e->holdFocused()){
             if(!g_pdcActive&&unlink(kHidden)==0)plog("show request: page still focused, picture shown again",0);
             else plog("show request: already on screen",0);
         }
-        else e->showHold("show request");
+        else{
+            e->showAnyway=!running;
+            e->showHold(running?"show request":"show request from the driver (long BACK), no session: the status page");
+        }
     }
 
     if(e->showRetryAtMs&&now_ms()>=e->showRetryAtMs){
         e->showRetryAtMs=0;
+        const bool anyway=e->showAnyway;
+        e->showAnyway=false;
         // the driver left Android Auto with an iDrive key in between (car 2026-11-18: RADIO right after NAV was pulled
         // back): no retry, no follow-up
         if(access(kLeave,F_OK)==0){e->showUntilMs=0;plog("show request retry dropped: Android Auto left",0);}
-        else if(running&&!e->holdFocused())
+        else if((running||anyway)&&!e->holdFocused())
             e->showHold("show request not taken -> action event once more",false);
     }
     app->post(this,250);   // 250 ms: show requests (NAV key, parking assistant) take effect quickly

@@ -185,7 +185,7 @@ ConnectedDrive -> **CarPlay / Android Auto** (Multimedia until 2026-12-04) opens
 |---|---|---|---|
 | Settings > Connect automatically | `gate-on` when unticked | ticked | native_service before every connection; nbt_knob (bring the first session of a boot to the front) |
 | Settings > Listen to audio (Listen to CarPlay / Android Auto with such a phone) | - (`/fs/ram3/nbt-aa-listen`) | - | nbt_knob: the source to Android Auto's / CarPlay's and play; ticked while that is the source, greyed out without a session |
-| Settings > Hold BACK to show | `hold-back-off` when unticked | ticked | nbt_knob, every BACK press |
+| Settings > Hold BACK to show | `hold-back-off` when unticked | ticked | nbt_knob, every BACK press: a long BACK on an iDrive screen opens the page, also without a session (2026-12-06; the request says `back`, which the plugin opens without a session) |
 | Settings > Show info overlay | `panel-at-start` | unticked | nbt_decoder, every session start; the plugin also shows / hides it at once (`/fs/ram3/nbt-aa-panel-off`) |
 | Advanced > Full screen display * | `split800` when unticked | ticked | boot.sh |
 | Advanced > Use software decoder * | `decoder.sw` | unticked | boot.sh |
