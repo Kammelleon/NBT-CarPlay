@@ -2409,7 +2409,8 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
             return;
         }
         const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
-        // "Hold BACK to show" (user 2026-12-06): with or without a session (without one the page shows its status)
+        // "Hold BACK to show" (user 2026-12-06): with or without a session (without one the page shows its status); the
+        // plugin has no menu entry any more, so this is the driver's way in
         const bool mayShow = ev.down && !ev.cancel && hidden &&
                              access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/hold-back-off", F_OK) != 0;
         pthread_mutex_lock(&g_backMx);

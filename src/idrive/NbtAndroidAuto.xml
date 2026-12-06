@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- "CarPlay / Android Auto" under ConnectedDrive: applicationType "OnlineServices" (application 7 in HmiMain3D's
-     hmigen_generationrules.pbg, the menu of BMW's online apps; user 2026-12-04). Under Multimedia (application 1) until
-     then: there, after the parking screen, iDrive returned to the screen of the current audio source, which ours does
-     not have, and stayed on the parking screen (docs/PARKING-RETURN.md). Every id in this file
+<!-- "CarPlay / Android Auto": applicationType "TerminalUI" (user 2026-12-06: no menu entry anywhere; the page is
+     opened by a long BACK and by the start at boot). Application 7 in HmiMain3D's
+     hmigen_generationrules.pbg, as OnlineServices (the ConnectedDrive menu, 2026-12-04 to 12-06): car 2026-12-04, with
+     TerminalUI no entry is shown and after the parking screen iDrive comes back into our app by itself
+     (docs/PARKING-RETURN.md). Under Multimedia (application 1) until 2026-12-04: there, after the parking screen, iDrive
+     returned to the screen of the current audio source, which ours does not have, and stayed on the parking screen. Every id in this file
      is unique across actions, models, components, states and events (car 2026-11-12: a model with an action's id broke
      that action). Checkboxes are raActions with an raBoolModel, as in the NBT-AAD reference's NbtAad.xml; the plugin
      handles the action and sets the model. The main page: hold state 13 (iDrive's TerminalUI page type, nothing
@@ -10,7 +12,7 @@
      2026-12-06: no focus events any more) (user 2026-12-04: the menu page 10 and the status page 14 are gone; Connect
      automatically and Listen to ... are on page 40, reached with OPTION). -->
 <pluginApps>
-  <pluginApp applicationType="OnlineServices" applicationWeight="200" text="CarPlay / Android Auto">
+  <pluginApp applicationType="TerminalUI" applicationWeight="200" text="CarPlay / Android Auto">
     <entryButton id="1" action="2" model="3"/>
     <actions>
       <hmiAction id="2" target="13"/>
@@ -150,6 +152,7 @@
           <!-- Connect automatically and Listen to ... (on the menu page 10 until 2026-12-04) -->
           <checkbox id="827" action="702" model="790" text="Connect automatically"/>
           <checkbox id="828" action="703" model="791" textModel="757" text="Listen to audio"/>
+          <!-- also without a session (2026-12-06): with no menu entry, this is the way in -->
           <checkbox id="822" action="712" model="793" text="Hold BACK to show"/>
           <checkbox id="823" action="713" model="794" text="Show info overlay"/>
           <button id="826" action="716" model="753" text="Reset"/>

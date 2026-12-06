@@ -117,8 +117,9 @@ unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
     return text;
 }
-// --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone): ConnectedDrive ->
-//   "CarPlay / Android Auto" opens the hold state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40:
+// --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
+//   2026-12-06, applicationType TerminalUI): a long BACK and the start at boot open the hold
+//   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40:
 //     [x] Connect automatically (827 / model 790): no gate-on in the package; unticked = the phone waits until our page
 //       is opened (kRequest)
 //     [x] Listen to audio (828 / 791): ticked while the main source is Android Auto's / CarPlay's (nbt_knob's

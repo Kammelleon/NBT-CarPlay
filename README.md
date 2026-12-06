@@ -29,7 +29,7 @@ A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-androi
 | **Night mode** | Android Auto: maps go dark with the headlights on |
 | **Trip computer widget** | A small box over the picture with trip and car data; long NAV switches pages or hides it |
 | **Parking assistant** | The phone's screen steps aside for park distance control and comes back when it closes |
-| **iDrive page** | *ConnectedDrive → CarPlay / Android Auto*: the picture, or the connection status without a phone; OPTION: start at boot, picture and decoder settings, widget size, **Restart service**, **Restart system** |
+| **iDrive page** | No menu entry: **hold BACK** on any iDrive screen opens the picture, or the connection status without a phone; it can also open by itself when a phone connects. OPTION there: the settings, **Reboot** |
 | **Wireless CarPlay** | Through a small Linux board on the USB port (Radxa ZERO 3W) that brings the Bluetooth and Wi-Fi; picture, sound, controller and microphone as over USB ([docs/WIRELESS-BRIDGE.md](docs/WIRELESS-BRIDGE.md)) |
 | **Wireless Android Auto** | With a wired-to-wireless adapter on the USB port (tested: E-Boda AA30) ([docs/WIRELESS.md](docs/WIRELESS.md)) |
 | **Recovers by itself** | Unplug and replug, ignition off and on, service restarts: the session comes back without a reboot |
@@ -48,7 +48,8 @@ A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-androi
 
 ## Requirements
 
-- BMW with the **original NBT**.
+- BMW with the **original NBT**, coded with **REMOTE_HMI** and **TERMINALUI** active: the iDrive page is a plugin of
+  iDrive's own remote HMI, of its TerminalUI page type. Without them iDrive does not load it (nothing shows up).
 - **SSH root access** to the NBT. The stock NBT does not allow it; it has to be unlocked once, for example with
   FeatureInstaller, or yourself through the debug serial port ([docs/SSH-ACCESS-SERIAL.md](docs/SSH-ACCESS-SERIAL.md)).
 - A laptop connected with an **ENET cable** (the NBT usually answers at `169.254.199.99`).
@@ -59,7 +60,8 @@ A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-androi
 1. Get the installer from [Releases](../../releases) (Windows .exe, macOS app or the Python version).
 2. Connect the ENET cable, ignition on, enter the IP address and root password, click **Install / Update**.
 3. Restart iDrive.
-4. Plug in the phone and open **ConnectedDrive → CarPlay / Android Auto**.
+4. Plug in the phone. CarPlay / Android Auto comes up by itself at the first connection after the car starts; later
+   **hold BACK** on any iDrive screen to bring it up (MENU goes back to iDrive).
 
 The installer writes only its own two folders, checks every file it copies, never stores the password and can remove
 everything again ([installer/README.md](installer/README.md)).

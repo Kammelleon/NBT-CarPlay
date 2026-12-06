@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """NBT Android Auto installer.
 
-Writes the Android Auto package (service + iDrive "CarPlay / Android Auto" entry under ConnectedDrive) to a BMW NBT head unit over
+Writes the Android Auto package (service + iDrive's "CarPlay / Android Auto" page, opened by holding BACK) to a BMW NBT head unit over
 SSH. The user only enters the head unit's IP address and the root password (and, if the search does not find it, the
 address of the car's gateway); nothing is stored on the computer.
 
@@ -80,12 +80,12 @@ T = {
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
               'Connect the laptop to the car via Ethernet (ENET), ignition on, enter IP and root password.'),
     'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?', 'Really remove Android Auto from the NBT?'),
-    'done_install': ('Fertig. Jetzt das iDrive neu starten (Ein/Aus-Knopf ca. 30 s halten). Danach: ConnectedDrive -> '
-                     'CarPlay / Android Auto.',
-                     'Done. Now restart iDrive (hold the power button for about 30 s). Then: ConnectedDrive -> '
+    'done_install': ('Fertig. Jetzt das iDrive neu starten (Ein/Aus-Knopf ca. 30 s halten). Danach: BACK gedrueckt '
+                     'halten oeffnet CarPlay / Android Auto.',
+                     'Done. Now restart iDrive (hold the power button for about 30 s). Then: hold BACK to open '
                      'CarPlay / Android Auto.'),
-    'done_uninstall': ('Entfernt. Nach dem naechsten iDrive-Neustart ist der Menuepunkt weg.',
-                       'Removed. The menu entry is gone after the next iDrive restart.'),
+    'done_uninstall': ('Entfernt. Nach dem naechsten iDrive-Neustart ist alles weg.',
+                       'Removed. Everything is gone after the next iDrive restart.'),
     'busy': ('Bitte warten ...', 'Please wait ...'),
     'rebooting': ('Starte die Head Unit neu (nbt_reset ueber das Gateway) ...',
                   'Rebooting the head unit (nbt_reset through the gateway) ...'),
