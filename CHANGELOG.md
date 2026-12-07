@@ -8,7 +8,7 @@ Settings > About shows it for each slot.
 
 - **Installer:** every command is checked before it is sent: nothing outside the two installed folders, no `.` / `..`,
   no wildcards; `--dry-run` prints what would change without changing it. The slot cleanup no longer takes `.` and `..`
-  for files (it removed the slot it had just written).
+  for files (it removed the slot it had just written). What the code can change on the car: docs/CAR-SAFETY.md.
 - **Logging (Advanced):** "Enable persistent logging" (off by default, after a reboot) keeps the session logs on the
   head unit's storage, up to 20 MB, so they survive a crash or a restart; the page shows the sessions logged, the
   space they take and the storage's size. Every log now starts with the version that wrote it, and CarPlay's logs are
