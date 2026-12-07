@@ -121,6 +121,10 @@
       <hmiAction id="1045" target="53"/>
       <hmiAction id="1053" target="34"/>
       <raAction id="1055"/>
+      <!-- Logging (Advanced, page 56, user 2026-12-07): the row opens the page; its checkbox (raAction 1092) writes
+           session-logs in the package (persistent logging, read by boot.sh at the next start; plugin) -->
+      <hmiAction id="1089" target="56"/>
+      <raAction id="1092"/>
     </actions>
     <models>
       <textIdModel id="3" textId="1" preinst="false"/>
@@ -188,6 +192,15 @@
       <!-- page 13's session stage, two lines (plugin) -->
       <raDataModel id="1086"/>
       <raDataModel id="1087"/>
+      <!-- Logging (page 56): the row and the title, the checkbox, four grey lines (free text, English only; plugin) and
+           the note on the * -->
+      <textIdModel id="1090" textId="162" preinst="false"/>
+      <raBoolModel id="1093"/>
+      <raDataModel id="1098"/>
+      <raDataModel id="1099"/>
+      <raDataModel id="1100"/>
+      <raDataModel id="1101"/>
+      <textIdModel id="1103" textId="163" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="786"/>
       <raBoolModel id="1020"/>
@@ -279,8 +292,9 @@
       </hmiState>
       <hmiState id="42" parentId="40" textModel="752" text="Advanced">
         <components>
-          <!-- user 2026-12-06: the rows that open a page first, then the checkboxes, Reboot last (the first selectable row
-               gets the focus when the page opens, and the plugin XML has no attribute for another one) -->
+          <!-- user 2026-12-06: the rows that open a page first (Logging the last of them, user 2026-12-07), then the
+               checkboxes, Reboot last (the first selectable row gets the focus when the page opens, and the plugin
+               XML has no attribute for another one) -->
           <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
@@ -293,6 +307,9 @@
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
                2026-12-06); its text says which (plugin: texts 113..120) -->
           <button id="991" action="992" model="993" text="Redirect to CarPlay / Android Auto: None"/>
+          <!-- user 2026-12-07: Logging, the last row before the checkboxes -->
+          <!-- Logging (user 2026-12-07): opens page 56, persistent logging -->
+          <button id="1088" action="1089" model="1090" text="Logging"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
           <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android assistant"/>
           <checkbox id="834" action="724" model="799" text="Show volume changes in CarPlay / Android Auto"/>
@@ -410,6 +427,19 @@
           <label id="1050" model="1051" text="Reboot head unit and use slot B?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <button id="1052" action="1053" model="755" text="Yes"/>
           <button id="1054" action="1055" model="756" text="No"/>
+        </components>
+      </hmiState>
+      <!-- Logging (user 2026-12-07): the checkbox, then in grey whether logging runs this start, the sessions logged,
+           the space they take of the 20 MB kept and the storage's size (plugin, at each focus and each tick; hidden
+           while logging is off and was off at this start), then the note on the * -->
+      <hmiState id="56" parentId="42" textModel="1090" text="Logging">
+        <components>
+          <checkbox id="1091" action="1092" model="1093" text="Enable persistent logging *"/>
+          <label id="1094" model="1098" text="Logging since the last start"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1095" model="1099" text="Sessions logged: 0"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1096" model="1100" text="Space used: 0.0 MB of 20 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1097" model="1101" text="Storage: 0 MB free of 0 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1102" model="1103" text="* Applies after a reboot"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
       <hmiState id="33" parentId="42" textModel="82" text="Reboot">

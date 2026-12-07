@@ -125,6 +125,9 @@ GERMAN = {
     151: 'Neu starten und Slot B verwenden',
     152: 'Head Unit neu starten und Slot A verwenden?',
     153: 'Head Unit neu starten und Slot B verwenden?',
+    # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
+    162: 'Protokollierung',
+    163: '* Gilt nach einem Neustart',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -233,6 +236,9 @@ ENGLISH = {
     151: 'Reboot and use slot B',
     152: 'Reboot head unit and use slot A?',
     153: 'Reboot head unit and use slot B?',
+    # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
+    162: 'Logging',
+    163: '* Applies after a reboot',
 }
 # The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
 # (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122

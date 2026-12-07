@@ -492,6 +492,27 @@ CarPlay, wireless CarPlay (the bridge board plugged in) and Android Auto:
 **Send back:** for each kind, which stages the page showed (or the last one it stayed on), roughly how long the long
 ones took, and the output of step 3 (each stage with its time).
 
+## persistent-logging
+
+**Unknown:** whether the session logs reach the head unit's storage as expected in the car (Advanced > Logging, docs/
+FORK-CHANGES.md "Logs"), and the storage's size and free space there.
+
+**In the car,** after installing:
+
+1. Advanced > Logging: tick "Enable persistent logging", then reboot (Advanced > Reboot).
+2. Connect the phone once (CarPlay wired or wireless, or Android Auto), use it a minute, then open Advanced > Logging
+   again and note its grey lines.
+3. The files:
+```
+%CAR% "ls -l /var/opt/hmi/data/rw/NbtAndroidAutoRT/logs"
+```
+4. The first line of each session log (the version line):
+```
+%CAR% "cd /var/opt/hmi/data/rw/NbtAndroidAutoRT/logs && for f in carplay-*.log nbt_decoder-*.log capture-*.log; do sed -n 1p $f; done"
+```
+
+**Send back:** the page's grey lines, and the output of steps 3 and 4.
+
 ## How the answers come back
 
 Paste the outputs into the conversation (or attach the files fetched with `%CAR% "cat ..." > file`), each under the

@@ -211,10 +211,25 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
 
 ## Logs (2026-12-07)
 
+The head unit restarted on 2026-12-07 (a crash of the NVIDIA graphics driver, see
+[DECODER.md](DECODER.md#graphics-driver-crash-2026-12-07)) and the session's logs, in RAM, were gone with it.
+
 - **Version line:** every log native_service starts begins with one line: the log's name, the date (UTC), the package
   version and slot (`=== carplay-2.log 2026-12-07 10:29:19 UTC, version 2026.12.07-93d276ab+DIRTY (slot-a): ./nbt_carplay
   --wireless`); native.log and `nbt-aa-boot.log` start with the version too. boot.sh reads it from the slot's
   `version` and hands it on (`NBT_AA_VERSION`, `NBT_AA_SLOT`).
+- **Persistent logging** (Advanced > Logging, off by default, user 2026-12-07): boot.sh, at each start of the service,
+  turns the package's `logs` over into `logs.prev` first (until then after native_service had started) and, with
+  `session-logs`, has native_service (`NBT_AA_LOG_DIR`) write the session programs' logs (`carplay-N`, `nbt_decoder-N`,
+  `capture-N`, `decoder-N`, `hwvideo-N`) and native.log straight into `logs`, line by line, so they reach a crash
+  (the file system holds back about the last 2 s). Before each session log is opened, `logs` and `logs.prev` are
+  kept under 20 MB: the oldest session logs go, `logs.prev`'s first, never the newest of a kind (it may still be
+  written). A CarPlay session writes about 4 KB a minute (car 2026-12-03). `/fs/ram3/nbt-aa-logging` says it runs at
+  this start. restart.sh's snapshot looks in both places; "Save diagnostic logs" takes `logs` and `logs.prev` as
+  before. Tested on Linux (the placement, the line, the trimming) and in the emulator (the page); not car-tested.
+- **The head unit's own crash files** survive a restart in `/var/dump` (BMW's `dumper` and its collector): a crashed
+  program's core, the system log taken at that moment (`sloginfo_<program>.txt`), the NVIDIA channel dumps and the
+  watchdog's report (`wd_err_x86_<pid>.log`); see [WORKFLOW.md](WORKFLOW.md#logs-on-the-car).
 
 ## Open issues
 
@@ -232,7 +247,7 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 | Settings > Connect automatically when a device is plugged in | `gate-on` when unticked | ticked | native_service before every connection; nbt_knob (unticked: the session started because the driver opened the page, so "Open when connected" does nothing) |
 | Settings > Listen to CarPlay / Listen to Android Auto (by the phone; the only text that follows the phone, user 2026-12-06) | - (`/fs/ram3/nbt-aa-listen`) | - | nbt_knob: the source to Android Auto's / CarPlay's and play; ticked while that is the source, greyed out without a session |
 | Settings > Hold BACK button to open CarPlay / Android Auto | `hold-back-off` when unticked | ticked | nbt_knob, every BACK press: a long BACK on an iDrive screen opens the page, also without a session (2026-12-06; the request says `back`, which the plugin opens without a session) |
-| Advanced > (grey note) Options marked * apply after a reboot (last entry) | - | - | Advanced: the rows that open a page first (the four selection rows, the redirected buttons), then the checkboxes, Reboot last (the first selectable row gets the focus); the pages they open repeat the row's question in grey at the top (user 2026-12-06) |
+| Advanced > (grey note) Options marked * apply after a reboot (last entry) | - | - | Advanced: the rows that open a page first (the selection rows, the redirected buttons, then Logging, the last before the checkboxes, user 2026-12-07), then the checkboxes, Reboot last (the first selectable row gets the focus); the pages they open repeat the row's question in grey at the top (user 2026-12-06) |
 | Advanced > Open when connected: Never / At startup / Always | `open-on-connect` = `never` / `always` (none: At startup) | At startup | nbt_knob, at each session start (native_service's `session=` number, taken once, kept in `/fs/ram3/nbt-aa-session-done`): the show request at every session (Always) or at the first one of a boot (At startup, as "start at boot" did) |
 | Advanced > Resume playback when connected | `resume-off` when unticked | ticked | nbt_knob, at each session start: the car's source goes to CarPlay's / Android Auto's and the phone plays, as "Play audio from ..." does (never a pause); not while a call is up |
 | Advanced > Hold voice button for Siri / Android assistant | `voice-off` when unticked | ticked | nbt_knob, each long press of the steering wheel's voice button: unticked, the long press stays with iDrive's voice control |
@@ -254,6 +269,7 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 | Advanced > Trip / Vehicle overlay position: Right / Left (page 51; a checkbox, "Alternative overlay position", until 2026-12-06) | `decoder.altoverlay` = `left` (none: right) | Right | nbt_decoder, every second: the trip box at the right or left edge, the driver's choice (the steering wheel's side does not move it); when the phone's navigation bar (CarPlay's dock, Android Auto's rail) runs down that side, next to the bar instead, 33 px into its assumed width and 128 px lower (the user's place from the car, 2026-12-03). Until 2026-12-06 the default was the edge away from the bar and the checkbox the place next to it |
 | Advanced > Restore audio source when disconnected | `restore-source-off` when unticked | ticked | nbt_knob: when a session ends while Android Auto's / CarPlay's source still plays, the source the session started on comes back (radio, Bluetooth, AUX, ...; none: Android Auto's source is removed). A drop of less than 5 s is the same session |
 | Advanced > Hide CarPlay / Android Auto picture (debug) | `decoder.debuginteraction` | unticked | nbt_decoder (every second): the picture stays hidden (session, sound, input go on), to watch what iDrive does on our pages |
+| Advanced > Logging > Enable persistent logging * (page 56, user 2026-12-07) | `session-logs` | unticked | boot.sh, at the next start of the service: the session programs' logs on storage instead of RAM (see "Logs" below). Under the box, in grey, while logging is on or was on at this start: "Logging since the last start" / "starts after a reboot" / "stops after a reboot", the sessions logged (CarPlay's and Android Auto's session logs in `logs` and `logs.prev`), the space the two folders take of the 20 MB, and the free and whole size of the storage they are on (English only; read when the page opens and after each tick). Emulator 2026-12-07: both cases (on at the start: the lines, then "stops after a reboot" when unticked; off: no lines, "starts after a reboot" when ticked). Not car-tested |
 | Advanced > Reboot | - | - | nbt_reset: UDS 11 01 to the head unit's own diagnostic server, `127.0.0.1:6801` (since 2026-12-07; through the car's gateway before, whose address had to be stored and searched for). Its log: `/fs/ram3/nbt-reboot.log` |
 | Settings > Reset | removes all of the above, the selection files included (and the older `anamorph`, `center800`, `classic`, `decoder.hw`, `start-at-boot.off`) | - | - |
 

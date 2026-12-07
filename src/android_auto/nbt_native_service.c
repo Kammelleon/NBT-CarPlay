@@ -40,6 +40,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <dirent.h>
 
 #define RUNTIME_DIR "/fs/ram3/nbt-aa-native"
 #define HMI_STATE_FILE "/fs/ram3/nbt-aa-state"
@@ -119,10 +120,85 @@ static void end(Child* c)
 
 /* ---- the programs' logs ------------------------------------------------------------------------------------------
  * Each log starts with one line saying what wrote it (user 2026-12-07: "so we know what we are debugging"): the log's
- * name, the date, the package version and slot (NBT_AA_VERSION / NBT_AA_SLOT, from boot.sh) and the command line. */
-/* where log goes and the line it starts with */
+ * name, the date, the package version and slot (NBT_AA_VERSION / NBT_AA_SLOT, from boot.sh) and the command line.
+ * Persistent logging (Advanced > Logging, user 2026-12-07, off by default; boot.sh sets NBT_AA_LOG_DIR to the package's
+ * logs folder when it is on): the session programs' logs (LOG_KINDS) go there instead of RAM, written as they happen,
+ * so they survive a crash or a sudden restart of the head unit (car 2026-12-07: a graphics driver crash, and the
+ * session's logs were gone with the RAM). That folder and the one of the start before (logs.prev, boot.sh) are kept
+ * under LOG_LIMIT: before each session log is opened, the oldest session logs go first (never the newest of a kind,
+ * which may still be written). About 4 KB a minute per CarPlay session (car 2026-12-03), so the limit is rarely met. */
+#define LOG_LIMIT (20LL * 1024 * 1024)
+static const char* const LOG_KINDS[] = {"carplay-", "nbt_decoder-", "capture-", "decoder-", "hwvideo-"};
+#define LOG_KIND_COUNT ((int)(sizeof(LOG_KINDS) / sizeof(LOG_KINDS[0])))
+static const char* g_log_dir;                 /* NBT_AA_LOG_DIR, or 0: every log in RAM (the runtime directory) */
+static char g_log_newest[LOG_KIND_COUNT][48]; /* the newest log of each kind, kept by log_trim */
+
+static int log_kind(const char* name)
+{
+    int k;
+    for (k = 0; name && k < LOG_KIND_COUNT; ++k)
+        if (!strncmp(name, LOG_KINDS[k], strlen(LOG_KINDS[k])) && strstr(name, ".log"))
+            return k;
+    return -1;
+}
+
+/* the size of the regular files in a folder, and its oldest session log that may go (name into oldest, its time) */
+static long long log_scan(const char* dir, int prev, char* oldest, size_t size, time_t* when)
+{
+    long long total = 0;
+    DIR* d = opendir(dir);
+    struct dirent* e;
+    char path[320];
+    struct stat st;
+    while (d && (e = readdir(d))) {
+        int k = log_kind(e->d_name);
+        snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+        if (stat(path, &st) || !S_ISREG(st.st_mode))
+            continue;
+        total += st.st_size;
+        if (k < 0 || (!prev && !strcmp(e->d_name, g_log_newest[k])))
+            continue;
+        if (!oldest[0] || st.st_mtime < *when) {
+            snprintf(oldest, size, "%s", path);
+            *when = st.st_mtime;
+        }
+    }
+    if (d)
+        closedir(d);
+    return total;
+}
+
+static void log_trim(void)
+{
+    char prev[200];
+    snprintf(prev, sizeof(prev), "%s.prev", g_log_dir);
+    for (;;) {
+        char oldest[320] = "";
+        time_t when = 0;
+        long long total = log_scan(prev, 1, oldest, sizeof(oldest), &when);
+        if (!oldest[0])   /* the folder before goes first */
+            total += log_scan(g_log_dir, 0, oldest, sizeof(oldest), &when);
+        else {
+            char unused[320] = "";
+            time_t t = 0;
+            total += log_scan(g_log_dir, 0, unused, sizeof(unused), &t);
+        }
+        if (total <= LOG_LIMIT)
+            return;
+        if (!oldest[0]) {
+            printf("[native] logs: %lld bytes, over the limit, but only the newest session logs are left\n", total);
+            return;
+        }
+        printf("[native] logs: %lld bytes, over the limit: %s removed\n", total, oldest);
+        if (unlink(oldest))
+            return;
+    }
+}
+
+/* where log goes (RAM, or the persistent folder for a session log) and the line it starts with */
 static const char* log_place(char* const args[], const char* log, char* path, size_t size, char* head, size_t hsize)
 {
+    const int k = log_kind(log);
     const char* version = getenv("NBT_AA_VERSION");
     const char* slot = getenv("NBT_AA_SLOT");
     time_t now = time(0);
@@ -130,9 +206,14 @@ static const char* log_place(char* const args[], const char* log, char* path, si
     size_t n;
     int i;
     snprintf(path, size, "%s", log);
+    if (g_log_dir && k >= 0) {
+        snprintf(g_log_newest[k], sizeof(g_log_newest[k]), "%s", log);
+        log_trim();
+        snprintf(path, size, "%s/%s", g_log_dir, log);
+    }
     strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
-    n = (size_t)snprintf(head, hsize, "=== %s %s UTC, version %s (%s):", log, date, version ? version : "unknown",
-                         slot ? slot : "no slot");
+    n = (size_t)snprintf(head, hsize, "=== %s %s UTC, version %s (%s)%s:", log, date, version ? version : "unknown",
+                         slot ? slot : "no slot", g_log_dir && k >= 0 ? ", persistent" : "");
     for (i = 0; args[i] && n < hsize; ++i)
         n += (size_t)snprintf(head + n, hsize - n, " %s", args[i]);
     if (n < hsize)
@@ -698,13 +779,18 @@ int main(int argc, char** argv)
     if (argc != 1 || geteuid() != 0 || chdir(RUNTIME_DIR))
         return 2;
     setvbuf(stdout, 0, _IOLBF, 0);   /* native.log (boot.sh): each line as it happens */
+    g_log_dir = getenv("NBT_AA_LOG_DIR");
+    if (g_log_dir && !g_log_dir[0])
+        g_log_dir = 0;
     {
         const char* version = getenv("NBT_AA_VERSION");
         const char* slot = getenv("NBT_AA_SLOT");
         time_t now = time(0);
         char date[32] = "";
         strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
-        printf("=== native.log %s UTC, version %s (%s)\n", date, version ? version : "unknown", slot ? slot : "no slot");
+        printf("=== native.log %s UTC, version %s (%s)\n[native] session logs: %s%s\n", date,
+               version ? version : "unknown", slot ? slot : "no slot", g_log_dir ? g_log_dir : "in RAM",
+               g_log_dir ? " (persistent logging)" : "");
     }
     signal(SIGTERM, stopped);
     signal(SIGINT, stopped);

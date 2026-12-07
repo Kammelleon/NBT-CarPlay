@@ -6,7 +6,10 @@ Settings > About shows it for each slot.
 
 ## Unreleased (fork valinet/nbt-android-auto)
 
-- **Logs:** every log now starts with the version that wrote it (and the slot). Not car-tested yet.
+- **Logging (Advanced):** "Enable persistent logging" (off by default, after a reboot) keeps the session logs on the
+  head unit's storage, up to 20 MB, so they survive a crash or a restart; the page shows the sessions logged, the
+  space they take and the storage's size. Every log now starts with the version that wrote it. Advanced: Logging is
+  the last row before the checkboxes. Not car-tested yet.
 - **Reboot:** talks to the head unit's own diagnostic server; no gateway address to store or search for any more
   (the installer's Gateway field and Search button are gone). Not car-tested yet.
 - **Decoder mode (default):** the picture decoded with FFmpeg and shown through the car's own video path; no more lag

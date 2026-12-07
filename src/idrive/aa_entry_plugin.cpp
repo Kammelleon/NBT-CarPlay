@@ -19,6 +19,7 @@
 //     in the background; the entry brings it back at once.
 //   - "Reboot" (Advanced; page 33 asks, Yes leads to the inert page 34, No back to 42): reboots the head unit with nbt_reset
 //     (UDS 11 01 to the head unit's own diagnostic server).
+//   - "Logging" (Advanced, page 56, user 2026-12-07): persistent logging on / off and, in grey, what it has kept (below).
 // Hold states 13..20 are nested (see "hold states" below). Loop guard: at most 10 hold events per minute.
 // ABI as in experiments/png-pipeline/dynamic_image_plugin.cpp (vehicle-tested PluginApp ctor, addHandler(state,1,...) focus events, post()).
 // Checked in this car's libraries: PluginApp::triggerEvent(unsigned), updateModel(unsigned, TextID const&),
@@ -31,6 +32,8 @@
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <dirent.h>
 #include <spawn.h>
 #include <signal.h>
 #include <pthread.h>
@@ -158,6 +161,7 @@ unsigned holdText(unsigned text) {
 //       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Redirect to
 //       CarPlay / Android Auto: MEDIA, TEL (its text by the ticks; page 50, 2026-12-06: [ ] MEDIA media-to-phone, [ ] TEL tel-to-carplay,
 //       [ ] NAV nav-to-phone: the key opens the phone's own app, nbt_knob at each press; see redirectJump),
+//       Logging (page 56, user 2026-12-07: see "Logging" below; the last row before the checkboxes, user 2026-12-07),
 //       [ ] Steering wheel button shows Favourites first (favourites-first:
 //       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
 //       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
@@ -239,12 +243,12 @@ const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telep
 // was ignored, iDrive's OPTION took the focus.
 enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
-            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlags };
+            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
                                      "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
-                                     "voice-off","media-to-phone"};
+                                     "voice-off","media-to-phone","session-logs"};
 // the files "Reset values" removes besides kFlagFile (older settings; maintain-bt-off: Maintain Bluetooth until
 // 2026-12-03, when it was on by default; call-to-carplay: "CALL to CarPlay when BT off" until 2026-12-03;
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob)
@@ -276,7 +280,8 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
-                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true}};
+                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true},
+                    {1092,1093,kFlagSessionLogs,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
 // page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
@@ -321,6 +326,33 @@ const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732,
 const unsigned kAboutState=52, kSlotAskState=53;
 const unsigned kAboutSlotModel[2]={1041,1043}, kAboutButton=1044, kAboutButtonModel=1046, kSlotAskModel=1051;
 const unsigned kSlotNo=1055;
+// --- "Logging" (Advanced, page 56, user 2026-12-07) --------------------------------------------------------------------
+// [ ] Enable persistent logging * (session-logs in the package, off by default; boot.sh reads it at the next start of
+// the service: the session programs' logs go to the package's logs folder instead of RAM, native_service keeps that
+// folder and logs.prev under 20 MB, see installer/payload/slot/boot.sh). Under it, in grey and only while logging is on
+// or was on at this start (/fs/ram3/nbt-aa-logging, boot.sh): whether it runs ("since the last start", "starts after a
+// reboot", "stops after a reboot"), the sessions logged (CarPlay's and Android Auto's session logs in logs and
+// logs.prev), the space the two folders take of the 20 MB, and the free and whole size of the storage they are on.
+// Free text, English only. Read at each focus of the page and after each tick, nothing in the background.
+const unsigned kLogState=56, kLogLine[4]={1094,1095,1096,1097}, kLogModel[4]={1098,1099,1100,1101};
+const char* const kLogActive="/fs/ram3/nbt-aa-logging";
+const long long kLogLimit=20LL*1024*1024;   // native_service's LOG_LIMIT
+// the session logs and the bytes of one logs folder (missing: nothing)
+void logCount(const char* dir,int* sessions,long long* bytes) {
+    DIR* d=opendir(dir);
+    if(!d)return;
+    struct dirent* e;
+    while((e=readdir(d))!=0){
+        char path[200];snprintf(path,sizeof(path),"%s/%s",dir,e->d_name);
+        struct stat st;
+        if(stat(path,&st)!=0||!S_ISREG(st.st_mode))continue;
+        *bytes+=st.st_size;
+        const char* n=e->d_name;   // carplay-<session>.log, capture-<session>.log (not the -last copies)
+        const char* rest=!strncmp(n,"carplay-",8)?n+8:!strncmp(n,"capture-",8)?n+8:0;
+        if(rest&&*rest>='0'&&*rest<='9')++*sessions;
+    }
+    closedir(d);
+}
 enum { kTxtUseSlotA=150, kTxtUseSlotB=151, kTxtAskSlotA=152, kTxtAskSlotB=153 };   // make_aa_entry_resources.py
 char g_aboutSlot=0;     // the slot About's button offers: set at About's focus
 char g_pendingSlot=0;   // "Reboot and use slot B / A": set by page 53's focus, cleared by page 33's (plain Reboot)
@@ -730,7 +762,7 @@ public:
     unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
-    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset, 16 about)
+    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset, 16 about, 64 logging)
     unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
     char shownStep[160]; int shownStepping;   // page 13's session stage (showStep): -1 not shown yet
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
@@ -938,6 +970,43 @@ public:
         app->setProperty(kAboutButton,kPropEnabled,slotHas(g_aboutSlot,kSlotMain)?*yes:*no);
         plog("about: shown, the button offers slot",g_aboutSlot);
     }
+    // Logging: its grey lines at each focus (see kLogState)
+    static bool loggingFocus(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        menuFocusBit(e,p,64,"logging focus");
+        if((e->menuMask&64)&&!e->stopping&&e->app)e->loggingModels();
+        return true;
+    }
+    void loggingModels() {
+        const bool on=flagSet(kFlagSessionLogs), active=access(kLogActive,F_OK)==0;
+        char line[4][96];
+        int sessions=0; long long bytes=0;
+        char dir[128];pkgPath("logs",dir,sizeof(dir));
+        logCount(dir,&sessions,&bytes);
+        pkgPath("logs.prev",dir,sizeof(dir));
+        logCount(dir,&sessions,&bytes);
+        snprintf(line[0],sizeof(line[0]),"%s",on&&active?"Logging since the last start":on?"Logging starts after a reboot"
+                                                 :"Logging stops after a reboot");
+        snprintf(line[1],sizeof(line[1]),"Sessions logged: %d",sessions);
+        snprintf(line[2],sizeof(line[2]),"Space used: %.1f MB of %lld MB",bytes/1048576.0,kLogLimit/1048576);
+        struct statvfs fs;
+        if(statvfs(kPkgDir,&fs)==0){
+            const double unit=fs.f_frsize?(double)fs.f_frsize:(double)fs.f_bsize;
+            snprintf(line[3],sizeof(line[3]),"Storage: %.0f MB free of %.0f MB",fs.f_bavail*unit/1048576.0,
+                     fs.f_blocks*unit/1048576.0);
+        } else snprintf(line[3],sizeof(line[3]),"Storage: size not known");
+        const bool shown=on||active;
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        for(int i=0;i<4;++i){
+            app->updateModel(kLogModel[i],line[i]);
+            app->setProperty(kLogLine[i],kPropVisible,shown?*yes:*no);
+        }
+        plog(line[0],shown?1:0);
+        plog(line[1],0);
+        plog(line[2],0);
+        plog(line[3],0);
+    }
     // a checkbox (raAction): flip its flag, tick it as the flag now says (one press per 300 ms)
     static bool boxAction(void* self,const bmw::Parcel&) {
         BoxSlot* slot=static_cast<BoxSlot*>(self);
@@ -954,6 +1023,7 @@ public:
         plog("checkbox, action",(int)b.action);
         plog("  ticked now",flagSet(b.flag)==b.tickedWhenSet?1:0);
         e->showModels(false);
+        if(b.flag==kFlagSessionLogs&&e->app)e->loggingModels();   // the Logging page's grey lines follow the tick
         return true;
     }
     // a radiobutton of a selection page: that option (see kChoices), then back to Advanced
@@ -1582,6 +1652,8 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kAboutState,kFocus,onAbout);
     bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
     app->addHandler(kSlotNo,onSlotNo);
+    bmw::ActionDelegate onLogging={&entry,&Entry::loggingFocus};
+    app->addHandler(kLogState,kFocus,onLogging);
     for(unsigned i=0;i<kHoldCount;++i){
         bmw::ActionDelegate onHold={&entry.slots[i],&Entry::holdFocus};
         bmw::ActionDelegate onHoldVisible={&entry.slots[i],&Entry::holdVisibility};

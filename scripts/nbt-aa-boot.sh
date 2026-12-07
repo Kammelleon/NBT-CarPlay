@@ -130,9 +130,32 @@ if test $MODE != classic; then
   if test -f $P/mode.dpi; then DPI=`sed 1q $P/mode.dpi`; fi
 fi
 echo "picture mode $MODE, dpi $DPI"
-cd $R
+# Diagnostic logs on PERSISTENT storage (car 2026-11-07: after an Android Auto drop-out SSH only worked again after a
+# restart, and the RAM logs were gone). This start's set in logs, the one before kept as logs.prev; turned over here,
+# before native_service starts, so that persistent logging (below) writes into this start's folder.
+L=$P/logs
+rm -r $L.prev 2>/dev/null
+if test -d $L; then mv $L $L.prev; fi
+mkdir -p $L
+# Persistent logging (Advanced > Logging, user 2026-12-07; session-logs in the package, off by default): the session
+# programs' logs (nbt_carplay, nbt_decoder, oneplus_native, ...) and native.log are written straight into $L instead
+# of RAM, line by line, so they reach a crash or a sudden restart (car 2026-12-07: a graphics driver crash restarted
+# the head unit and the session's logs were gone with the RAM). native_service writes them there (NBT_AA_LOG_DIR) and
+# keeps logs + logs.prev under 20 MB. Decided per service start: /fs/ram3/nbt-aa-logging tells the Logging page.
+# Off: only the copies below, taken when the service's state changes.
+NL=$R/native.log
+unset NBT_AA_LOG_DIR
+if test -e $P/session-logs; then
+  export NBT_AA_LOG_DIR=$L
+  NL=$L/native.log
+  echo on > /fs/ram3/nbt-aa-logging
+  echo "persistent logging: on ($L)"
+else
+  rm -f /fs/ram3/nbt-aa-logging
+fi
 export NBT_AA_VERSION="${V:-unknown}" NBT_AA_SLOT="${S##*/}"
-NBT_VID_DPI=$DPI NBT_VID_INSETS=0,180,0,0 LD_LIBRARY_PATH=/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib ./native_service </dev/null >$R/native.log 2>&1 &
+cd $R
+NBT_VID_DPI=$DPI NBT_VID_INSETS=0,180,0,0 LD_LIBRARY_PATH=/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib ./native_service </dev/null >$NL 2>&1 &
 echo "native_service started pid=$!"
 
 # Android Auto turn-by-turn in the instrument cluster (arrow, distance, street, road shield, lanes; nbt_cluster draws only
@@ -146,13 +169,6 @@ if test -f $S/nbt_cluster -a ! -e $P/cluster-off; then
   echo 'cluster guidance started'
 fi
 
-# Diagnostic logs on PERSISTENT storage (car 2026-11-07: after an Android Auto drop-out SSH only worked again after a
-# restart, and the RAM logs were gone). Written only when the public state changes (connecting, running, draining, ...),
-# so the flash sees a few small writes per session. The previous boot's set is kept as logs.prev.
-L=$P/logs
-rm -r $L.prev 2>/dev/null
-if test -d $L; then mv $L $L.prev; fi
-mkdir -p $L
 # optional passive MOST trace of the cluster graphics terminal (FBlock 0x82) right after the start, when the NBT creates
 # its drawing instances (touch $P/trace-most; writes $L/most-boot-82.txt, 4 minutes, observe only)
 if test -e $P/trace-most -a -x $R/nbt_knob; then
@@ -168,6 +184,9 @@ if test -e $P/trace-cluster -a -f $P/cluster-trace.sh; then
   sh $P/cluster-trace.sh 3600 </dev/null >/dev/null 2>&1 &
   echo "cluster trace started pid=$!"
 fi
+# Copies into $L whenever the public state changes (connecting, running, draining, ...), so the flash sees a few small
+# writes per session. The newest log of each session program as <kind>-last.log; not with persistent logging,
+# which has them in $L already.
 (
   last=''
   while test -e $R/service.lock -o -z "$last"; do
@@ -175,11 +194,14 @@ fi
     if test "$s" != "$last"; then
       last="$s"
       echo "`date +%T` $s" >> $L/states.txt
-      cp /fs/ram3/nbt-aa-plugin.log /fs/ram3/nbt-aa-boot.log $R/native.log $L/ 2>/dev/null
-      for k in capture decoder hwvideo; do
-        f=`ls -t $R/$k-*.log 2>/dev/null | sed 1q`
-        if test -n "$f"; then cp $f $L/$k-last.log; fi
-      done
+      cp /fs/ram3/nbt-aa-plugin.log /fs/ram3/nbt-aa-boot.log $L/ 2>/dev/null
+      if test -z "$NBT_AA_LOG_DIR"; then
+        cp $R/native.log $L/ 2>/dev/null
+        for k in capture decoder hwvideo; do
+          f=`ls -t $R/$k-*.log 2>/dev/null | sed 1q`
+          if test -n "$f"; then cp $f $L/$k-last.log; fi
+        done
+      fi
       tail -200 $R/knob.log > $L/knob-tail.log 2>/dev/null
       tail -100 /fs/ram3/nbt-cluster.log > $L/cluster-tail.log 2>/dev/null
       sloginfo 2>/dev/null | grep -e DisplayManagerScreen -e nvideocapture -e 'WindowVisible' -e 'zorder' -e 'NVRM' -e watchdog -e nme -e Nme -e NME -e udio | tail -60 > $L/slog-tail.txt
