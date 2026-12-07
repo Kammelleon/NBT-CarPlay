@@ -270,6 +270,13 @@ set NBT_EMULATOR_SETUP=/boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slo
   program ("ldd:FATAL: Could not resolve all symbols"), so the emulator's `/bin/sh` is `scripts/emulator/sh_wrapper.c`
   (static), which drops it (the car's HmiMain3D has none) and logs each command (`SH_WRAPPER`). Emulator 2026-12-07:
   Reboot's 11 01 was accepted.
+- The session's stages on the main page (`/fs/ram3/nbt-aa-step`, written by native_service, nbt_carplay and
+  oneplus_native) are played by the emulator too, as those programs write them (`EMULATED_STEPS` in
+  `scripts/emulator.py`, one every 2 s from 36 s after the HMI start, then `ready`): the emulated phone's list by default,
+  `set NBT_EMULATOR_STEPS=all` for wired CarPlay, wireless CarPlay and Android Auto one after the other (`none`: no
+  stages, "Device connected" at once). Emulator 2026-12-07 with `all`: every stage on one or two lines in place of the
+  status line, then "Device connected"; a line of 34 characters lost its start (iDrive shows the end of a label too
+  long for it), so the plugin wraps at 30.
 
 What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 

@@ -39,6 +39,10 @@ The emulator plays the car's parts our programs talk to (user 2026-12-06: emulat
     and nbt_knob both get them; the viewer's actions also take "press:back" / "release:back" (a held key);
   - a CarPlay session: /fs/ram3/nbt-aa-state as native_service writes it when a phone is connected (EMULATED_PHONE),
     every 2 s as native_service does (the plugin takes the file only while it is fresh);
+  - the session's stages: /fs/ram3/nbt-aa-step as native_service, nbt_carplay and oneplus_native write it while the
+    session is set up (EMULATED_STEPS, one every STEP_PACE seconds from 36 s after the HMI start, then "ready"), so the
+    page shows them before "Device connected"; NBT_EMULATOR_STEPS=carplay|wireless|android|all|none chooses the list
+    (default: the emulated phone's);
   - iDrive's own trace (HmiMain3D's OTF output, filtered by the emulator's libnbt_otf_quiet.so) unfiltered
     (libnbt_otf_platform_debug.so, also in its image), copied into serial_com1.log again 260 s after the HMI start.
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
@@ -77,6 +81,37 @@ GUEST = {"nbt_hmi_start": ("scripts/emulator/hmi_start.c", "/boot/aa/nbt_hmi_sta
          "sh_wrapper": ("scripts/emulator/sh_wrapper.c", "/boot/aa/sh_wrapper", ["-static"])}
 KNOB = "/boot/aa/nbt_knob"
 EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: carplay, android or none
+# the session's stages as the programs write them (src/android_auto/nbt_native_service.c, src/carplay/*.c,
+# src/android_auto/aa_video_capture.cpp, patches/nbt-aad-session-steps.patch), in their order; "ready" last
+EMULATED_STEPS = {
+    "carplay": ["iPhone found: starting the picture decoder", "CarPlay: starting",
+                "CarPlay: checking the authentication chip", "CarPlay: USB configuration",
+                "CarPlay: pairing (tap Trust on the iPhone if asked)", "CarPlay: iAP2 link",
+                "CarPlay: identification and authentication", "CarPlay: waiting for the iPhone on USB network",
+                "CarPlay: iPhone connected", "CarPlay: AirPlay pairing", "CarPlay: setting up the screen",
+                "CarPlay: waiting for the picture", "ready"],
+    "wireless": ["Wireless: starting the picture decoder", "Wireless: starting CarPlay",
+                 "CarPlay: checking the authentication chip", "Wireless: connecting to the bridge board",
+                 "Wireless: waiting for the bridge board", 'Wireless: bridge board ready (Wi-Fi "NBT-CarPlay-4F2A")',
+                 "Wireless: waiting for the iPhone over Bluetooth", "Wireless: iPhone on Bluetooth",
+                 "CarPlay: iAP2 link", "CarPlay: identification and authentication",
+                 "Wireless: iPhone joining the Wi-Fi", "CarPlay: iPhone connected", "CarPlay: AirPlay pairing",
+                 "CarPlay: setting up the screen", "CarPlay: waiting for the picture", "ready"],
+    "android": ["Android phone found: switching to Android Auto", "Android Auto: starting the picture decoder",
+                "Android Auto: connecting", "Android Auto: version exchange", "Android Auto: TLS handshake",
+                "Android Auto: service discovery", "Android Auto: opening the channels",
+                "Android Auto: waiting for the picture", "ready"]}
+STEP_PACE = 2                             # seconds per stage
+STEPS_FILE = "/boot/aa/emulated-steps.txt"
+
+
+def emulated_steps():
+    """The stages the emulator plays (NBT_EMULATOR_STEPS, default the emulated phone's), [] for none."""
+    which = os.environ.get("NBT_EMULATOR_STEPS", "").strip() or ("none" if EMULATED_PHONE == "none" else
+                                                                 EMULATED_PHONE)
+    if which == "all":
+        return EMULATED_STEPS["carplay"] + EMULATED_STEPS["wireless"] + EMULATED_STEPS["android"]
+    return EMULATED_STEPS.get(which, [])
 HMI_TRACE = (b"/boot/lib/libnbt_otf_quiet.so", b"/boot/lib/libnbt_otf_platform_debug.so")   # preload swapped
 DSI_LIB = "/boot/lib/libsys_dsi_colibry.so.3"   # the emulator's DSI library (the car's is in /opt/sys/lib)
 # the C++ runtime nbt_knob's MOST client needs: the car has it, the emulator's image only libcpp-ne.so.4 (emulator
@@ -117,6 +152,12 @@ def install_commands(services=False, guest=(), version="emulator build"):
                  "/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 260; echo NBT_OTF_DUMP3_BEGIN; "
                  "/boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP3_END' & "
                  % (state, RT_DIR, DSI_LIB, KNOB))
+        if emulated_steps():
+            # the stages, one every STEP_PACE s (a "ready" in the middle of "all" holds 4 times as long)
+            extra += ("/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 36; while read s; do echo \"$s\" > "
+                      "/fs/ram3/nbt-aa-step.tmp; /boot/bin/mv -f /fs/ram3/nbt-aa-step.tmp /fs/ram3/nbt-aa-step; "
+                      "echo NBT_STEP $s; if [ \"$s\" = ready ]; then /boot/bin/sleep %d; else /boot/bin/sleep %d; fi; "
+                      "done < %s' & " % (4 * STEP_PACE, STEP_PACE, STEPS_FILE))
     if "fake_diag" in guest:
         # the head unit's diagnostic server for nbt_reset; at 13, as the programs above
         extra = "/boot/bin/on -p 13 %s & %s" % (GUEST["fake_diag"][1], extra)
@@ -245,6 +286,10 @@ def build_image(emulator, payload, folder, knob=None, extra=None, guest=None):
         add[KNOB.lstrip("/")] = knob
     for name, path in (guest or {}).items():
         add[GUEST[name][1].lstrip("/")] = path
+    if knob and emulated_steps():
+        steps = folder / "emulated-steps.txt"
+        steps.write_text("".join(s + "\n" for s in emulated_steps()), encoding="ascii", newline="\n")
+        add[STEPS_FILE.lstrip("/")] = steps
     add.update(extra or {})
     repack(source, output, {"proc/boot/.startupscript": script}, add, add_mode=0o755)
     return output
