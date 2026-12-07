@@ -255,12 +255,21 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
 - The plugin goes in as the installer puts it (2026-12-06): the loader and the manifest in `Plugins/NbtAndroidAuto`,
   the real plugin, its XML and texts in `NbtAndroidAutoRT/slot-a`, the slot file `a`. `NBT_EMULATOR_SETUP` (shell
   commands, run right after that) sets up other cases. Emulator 2026-12-06: the loader loaded slot A; About showed the
-  slots; "Reboot and use slot A" wrote the slot file (nbt_reset is not in the emulator's slot); with slot B selected
+  slots; "Reboot and use slot A" wrote the slot file; with slot B selected
   and marked, A started and About said so; with a stick file (`/fs/usb0` linked to a folder) `disable_aacp.txt` no
   plugin was loaded and iDrive ran on normally (its menus, Telephone):
 ```
 set NBT_EMULATOR_SETUP=/boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b; echo x > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b/unproven; echo b > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot;
 ```
+- The head unit's own diagnostic server (`NbtDiagHuHighApp`, port 6801), which nbt_reset (Advanced > Reboot) talks
+  to, does not run in the emulator. `scripts/emulator/fake_diag.c` plays it: a reset that is answered but not done.
+  nbt_reset goes into slot A. A request can be made to fail once, e.g.
+  `set NBT_EMULATOR_SETUP=echo silent11 > /fs/ram3/fake-diag-fail;` (the keys: `fake_diag.c`). Its lines and
+  nbt_reset's output are in `serial_com1.log`. The plugin starts nbt_reset through `/bin/sh` with iDrive's
+  environment; in the emulator that has `LD_PRELOAD` with the emulator's libraries for HmiMain3D, which stop any other
+  program ("ldd:FATAL: Could not resolve all symbols"), so the emulator's `/bin/sh` is `scripts/emulator/sh_wrapper.c`
+  (static), which drops it (the car's HmiMain3D has none) and logs each command (`SH_WRAPPER`). Emulator 2026-12-07:
+  Reboot's 11 01 was accepted.
 
 What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 
