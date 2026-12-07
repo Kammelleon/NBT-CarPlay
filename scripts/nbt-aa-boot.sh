@@ -185,8 +185,8 @@ if test -e $P/trace-cluster -a -f $P/cluster-trace.sh; then
   echo "cluster trace started pid=$!"
 fi
 # Copies into $L whenever the public state changes (connecting, running, draining, ...), so the flash sees a few small
-# writes per session. The newest log of each session program as <kind>-last.log; not with persistent logging,
-# which has them in $L already.
+# writes per session. The newest log of each session program as <kind>-last.log (carplay and nbt_decoder since
+# 2026-12-07: CarPlay's logs were never copied); not with persistent logging, which has them in $L already.
 (
   last=''
   while test -e $R/service.lock -o -z "$last"; do
@@ -197,7 +197,7 @@ fi
       cp /fs/ram3/nbt-aa-plugin.log /fs/ram3/nbt-aa-boot.log $L/ 2>/dev/null
       if test -z "$NBT_AA_LOG_DIR"; then
         cp $R/native.log $L/ 2>/dev/null
-        for k in capture decoder hwvideo; do
+        for k in capture decoder hwvideo carplay nbt_decoder; do
           f=`ls -t $R/$k-*.log 2>/dev/null | sed 1q`
           if test -n "$f"; then cp $f $L/$k-last.log; fi
         done

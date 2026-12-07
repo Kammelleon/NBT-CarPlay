@@ -227,6 +227,9 @@ The head unit restarted on 2026-12-07 (a crash of the NVIDIA graphics driver, se
   written). A CarPlay session writes about 4 KB a minute (car 2026-12-03). `/fs/ram3/nbt-aa-logging` says it runs at
   this start. restart.sh's snapshot looks in both places; "Save diagnostic logs" takes `logs` and `logs.prev` as
   before. Tested on Linux (the placement, the line, the trimming) and in the emulator (the page); not car-tested.
+- **Copies when the state changes** (persistent logging off): CarPlay's logs (`carplay-N`, `nbt_decoder-N`) are copied
+  to `logs` as `carplay-last.log` / `nbt_decoder-last.log` too; until 2026-12-07 only Android Auto's were, so nothing of
+  a CarPlay session was kept.
 - **The head unit's own crash files** survive a restart in `/var/dump` (BMW's `dumper` and its collector): a crashed
   program's core, the system log taken at that moment (`sloginfo_<program>.txt`), the NVIDIA channel dumps and the
   watchdog's report (`wd_err_x86_<pid>.log`); see [WORKFLOW.md](WORKFLOW.md#logs-on-the-car).
