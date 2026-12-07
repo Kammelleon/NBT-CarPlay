@@ -13,8 +13,12 @@ Every file is written as <name>.tmp, read back and compared byte by byte, and on
 running HMI never sees a half-written file. Uninstall removes exactly these two directories. In memory only (gone at the
 next reboot): boot.sh's link of the CarPlay call library for natp (/opt/speech/lib/liba2i_client.so), /fs/ram3, /dev/shmem.
 
+Before anything changes on the head unit the user confirms the safety warnings and the disclaimer: in the window on its
+first page, without it by typing "yes" (or --accept-warnings).
+
 GUI:  python3 nbt_aa_installer.py
 CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot [--host 169.254.199.99] [--gateway 169.254.x.x]
+      [--accept-warnings]
 Needs: Python 3.8+ with tkinter (GUI) and paramiko (pip install paramiko). The release builds bundle both.
 """
 import argparse
@@ -111,7 +115,94 @@ T = {
     'no_paramiko': ('Das Python-Paket "paramiko" fehlt: pip install paramiko',
                     'The Python package "paramiko" is missing: pip install paramiko'),
     'error': ('Fehler', 'Error'),
+    'consent_title': ('Bitte vor dem Fortfahren lesen', 'Please read before you continue'),
+    'consent_intro': ('Experimentelle Software, die die Head Unit des Fahrzeugs veraendert. Installation oder Nutzung '
+                      'koennen die Head Unit unbrauchbar machen, unerwartete Neustarts verursachen oder Kamera, '
+                      'Parkassistent und andere Funktionen beeintraechtigen. Der vollstaendige Haftungsausschluss '
+                      '(englisch):',
+                      'Experimental software that modifies the vehicle\'s head unit. Installation or use may cause an '
+                      'inoperable head unit, unexpected restarts, or loss of camera, parking-assistance and other '
+                      'functionality. The full disclaimer:'),
+    'consent_read': ('Ich habe die Sicherheitshinweise und den Haftungsausschluss gelesen und verstehe, dass diese '
+                     'experimentelle Software die Head Unit beschaedigen oder Fahrzeugfunktionen beeintraechtigen kann.',
+                     'I have read the safety warnings and the disclaimer and understand that this experimental '
+                     'software may damage the head unit or affect vehicle functions.'),
+    'consent_risk': ('Ich installiere und nutze sie auf eigenes Risiko, wie im Haftungsausschluss beschrieben.',
+                     'I install and use it at my own risk, as described in the disclaimer.'),
+    'consent_continue': ('Weiter', 'Continue'),
+    'consent_quit': ('Beenden', 'Quit'),
+    'consent_cli': ('"yes" eingeben, wenn beides zutrifft (oder mit --accept-warnings starten): ',
+                    'Type "yes" if both apply (or start with --accept-warnings): '),
+    'consent_refused': ('Abgebrochen: die Hinweise wurden nicht bestaetigt.',
+                        'Cancelled: the warnings were not confirmed.'),
+    'consent_given': ('Sicherheitshinweise und Haftungsausschluss bestaetigt.',
+                      'Safety warnings and disclaimer confirmed.'),
 }
+
+# Shown before anything else in the window, and before install / uninstall without it. The same text as the section
+# "Disclaimer and limitation of liability" of the repository's README.md: change both together.
+DISCLAIMER = '''\
+Unofficial, experimental project. NBT-CarPlay is an independent, non-commercial hobby project. It is not affiliated \
+with, authorised by, sponsored by or endorsed by BMW AG, Harman, Apple Inc. or Google LLC. BMW, iDrive, CarPlay and \
+Android Auto are trademarks of their respective owners. References to these names identify the systems with which the \
+project is intended to interact and do not imply official approval.
+
+For the purposes of this notice, "Software" includes the project's source code, binaries, installers, scripts, \
+configuration files and accompanying documentation.
+
+No warranty. To the maximum extent permitted by applicable law, the Software is provided "AS IS" and "AS AVAILABLE", \
+without warranties or conditions of any kind, whether express, implied or statutory, including merchantability, \
+fitness for a particular purpose and non-infringement. No assurance is given that the Software is error-free, secure, \
+reliable or compatible with any particular vehicle, head unit, firmware version, phone or other equipment, or that it \
+will remain compatible after updates.
+
+Installation and use at your own risk. Obtaining root access and installing, updating, configuring or removing the \
+Software may modify the head unit beyond its original configuration. These modifications may cause instability, \
+crashes, loss of functionality, data loss, security vulnerabilities or permanent damage, including an inoperable \
+("bricked") head unit. They may also interfere with other vehicle functions, including the reversing camera, park \
+distance control, displays and audible alerts.
+
+Diagnosis, recovery, reprogramming, repair or replacement may require specialist assistance and involve substantial \
+costs. Modifications may also affect manufacturer warranty coverage or eligibility for manufacturer-supported service, \
+subject to applicable law and the relevant warranty terms.
+
+You are responsible for deciding whether to install and use the Software and for taking appropriate precautions for \
+your particular setup, including backups where available. Installation and use are at your own risk to the extent \
+permitted by applicable law.
+
+Limitation of liability. Subject to the mandatory legal protections below and to the maximum extent permitted by \
+applicable law, the authors, maintainers, contributors and copyright holders of this project and its upstream \
+components shall not be liable to you for any claim, damage, loss or expense arising out of or relating to the \
+Software, its installation, updating, configuration, removal, use or inability to be used, or reliance on its \
+documentation.
+
+This limitation includes direct, indirect, incidental, special and consequential losses; damage to a vehicle, head \
+unit, phone or other property; diagnosis, recovery, repair, replacement, reprogramming and towing costs; loss of use; \
+and loss or corruption of data. It applies regardless of the legal basis of the claim, including contract, tort \
+(including negligence) or otherwise, even if the possibility of such damage has been advised.
+
+Safety guidance. Perform installation, updates, configuration and initial testing only while the vehicle is safely \
+parked. Camera images, displays and parking alerts may be unavailable, delayed or incorrect. Never rely solely on \
+them: check your surroundings directly and use appropriate precautions when manoeuvring. Do not operate your phone or \
+configure the Software while driving. If a modification affects safe vehicle operation, have the problem addressed \
+before driving.
+
+Legal compliance and third-party terms. You are responsible for ensuring that your installation and use comply with \
+applicable laws and any third-party terms that apply to you. This notice does not grant permission to use third-party \
+proprietary software, services or trademarks beyond the rights otherwise available to you.
+
+No commitment to support. Unless required by applicable law or expressly agreed in writing, no author, maintainer or \
+contributor undertakes to provide support, maintenance, security fixes, bug fixes, updates or continued compatibility.
+
+Mandatory legal protections. Nothing in this notice excludes or limits liability for fraud or intentional misconduct, \
+or any other liability that cannot lawfully be excluded or limited. This includes liability for gross negligence or \
+death or personal injury where applicable law prohibits its exclusion or limitation. Nothing in this notice waives any \
+non-waivable statutory rights.
+
+Applicable licences. The Software and its components remain subject to their respective licences and third-party \
+notices. This notice supplements those licences; it does not replace them or impose additional restrictions on the \
+rights they grant. If there is a conflict, the applicable licence governs the relevant component.
+'''
 
 
 def tr(key):
@@ -430,9 +521,25 @@ def checked_gateway(text):
 
 
 # --------------------------------------------------------------------------------------------------------------------
+def cli_consent(args):
+    """Install and uninstall change the head unit: the warnings and the disclaimer first, confirmed with "yes" (or
+    --accept-warnings, e.g. for scripts)."""
+    if args.cli not in ('install', 'uninstall') or args.accept_warnings:
+        return
+    print('%s\n\n%s\n%s\n\n- %s\n- %s\n' % (tr('consent_title'), tr('consent_intro'), DISCLAIMER, tr('consent_read'),
+                                            tr('consent_risk')))
+    try:
+        answer = input(tr('consent_cli'))
+    except EOFError:
+        answer = ''
+    if answer.strip().lower() != 'yes':
+        sys.exit(tr('consent_refused'))
+
+
 def run_cli(args):
     if paramiko is None:
         sys.exit(tr('no_paramiko'))
+    cli_consent(args)
     password = None if args.key else getpass.getpass('%s %s@%s: ' % (tr('password'), args.user, args.host))
     nbt = Nbt(args.host, args.port, args.user, password=password, key_file=args.key)
     try:
@@ -449,6 +556,48 @@ def run_cli(args):
         nbt.close()
 
 
+def gui_consent(root):
+    """The first page of the window: the warnings, the disclaimer and two boxes to tick. True = both ticked and
+    Continue; False = Quit or the window closed."""
+    import tkinter as tk
+    from tkinter import scrolledtext, ttk
+
+    page = ttk.Frame(root, padding=12)
+    page.pack(fill='both', expand=True)
+    ttk.Label(page, text=tr('consent_title'), font=('TkDefaultFont', 11, 'bold')).pack(anchor='w')
+    ttk.Label(page, text=tr('consent_intro'), wraplength=600, justify='left').pack(anchor='w', pady=(6, 6))
+    text = scrolledtext.ScrolledText(page, height=14, wrap='word')
+    text.insert('1.0', DISCLAIMER)
+    text.configure(state='disabled')
+    text.pack(fill='both', expand=True)
+    answer = tk.IntVar(value=0)   # 1 continue, 2 quit
+    ticks = []
+    bar = ttk.Frame(page)
+    go = ttk.Button(bar, text=tr('consent_continue'), state='disabled', command=lambda: answer.set(1))
+
+    def ticked(*_):
+        go.configure(state='normal' if all(v.get() for v in ticks) else 'disabled')
+
+    for key in ('consent_read', 'consent_risk'):
+        var = tk.BooleanVar(value=False)
+        ticks.append(var)
+        row = ttk.Frame(page)
+        row.pack(anchor='w', fill='x', pady=(8, 0))
+        ttk.Checkbutton(row, variable=var, command=ticked).pack(side='left', anchor='n')
+        label = ttk.Label(row, text=tr(key), wraplength=580, justify='left')
+        label.pack(side='left', anchor='w')
+        # the text ticks the box too (a ttk.Checkbutton cannot wrap its own text)
+        label.bind('<Button-1>', lambda _e, v=var: (v.set(not v.get()), ticked()))
+    bar.pack(anchor='e', pady=(12, 0))
+    ttk.Button(bar, text=tr('consent_quit'), command=lambda: answer.set(2)).pack(side='right')
+    go.pack(side='right', padx=(0, 8))
+    root.protocol('WM_DELETE_WINDOW', lambda: answer.set(2))
+    root.wait_variable(answer)
+    page.destroy()
+    root.protocol('WM_DELETE_WINDOW', root.destroy)
+    return answer.get() == 1
+
+
 def run_gui(args):
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, ttk
@@ -456,6 +605,9 @@ def run_gui(args):
     root = tk.Tk()
     root.title(APP_NAME)
     root.minsize(640, 460)
+    if not gui_consent(root):
+        root.destroy()
+        return
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
@@ -574,6 +726,7 @@ def run_gui(args):
         button = ttk.Button(buttons, text=tr(key), command=command)
         button.grid(row=0, column=column, padx=(0, 8))
         widgets.append(button)
+    log(tr('consent_given'))
     try:
         manifest = json.loads((payload_dir() / 'manifest.json').read_text(encoding='utf-8'))
         log('Package: %s (%d files)' % (manifest.get('version', '?'), len(manifest['files'])))
@@ -595,6 +748,9 @@ def main():
     parser.add_argument('--force', action='store_true', help='install: write every file, also the unchanged ones')
     parser.add_argument('--gateway', default='', help='install: IP address of the car\'s gateway for "Restart system" '
                                                       '(default: searched)')
+    parser.add_argument('--accept-warnings', action='store_true',
+                        help='install / uninstall: confirm the safety warnings and the disclaimer (README.md) without '
+                             'being asked')
     # development only: key login and installing below a test directory (e.g. in a QNX build VM)
     parser.add_argument('--key', help=argparse.SUPPRESS)
     parser.add_argument('--root', default='', help=argparse.SUPPRESS)

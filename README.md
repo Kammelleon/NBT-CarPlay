@@ -1,19 +1,36 @@
-# NBT CarPlay / Android Auto
+# NBT-CarPlay
 
-Wired **Android Auto** and **Apple CarPlay** for the **original BMW NBT** head unit (F-series iDrive, 2013–2016,
-QNX 6.5 on x86). No adapter and no extra hardware: the phone plugs into the NBT's own USB port, the picture runs
-through the car's video path, the sound plays through the car, and the iDrive controller does the rest. Wireless
-works too: Android Auto through a wired-to-wireless adapter, CarPlay through a small Linux board on the USB port.
+Wired **Apple CarPlay** and **Android Auto** for the **original BMW NBT** head unit (F-series iDrive, 2013–2016,
+QNX 6.5 on x86), based on [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto). This fork fixes a
+head unit reset when shifting into reverse and keeps more diagnostic logs.
 
 **Not** for NBT Evo, CIC or later iDrive generations.
 
-> **Status:** works daily in the developer's car (BMW F30 with NBT). Other cars, NBT software levels and phones have
-> had little or no testing. Read the [disclaimer](#disclaimer) first.
+> **Important:** an unofficial, experimental hobby project. Installing it modifies your head unit and can leave it
+> unusable. You do so **at your own risk**; to the extent permitted by law, the authors accept no liability. Read the
+> [disclaimer](#disclaimer-and-limitation-of-liability) before you install anything.
 
-A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto). What it changes:
-[docs/FORK-CHANGES.md](docs/FORK-CHANGES.md); per version: [CHANGELOG.md](CHANGELOG.md).
+## What this fork changes
+
+Everything else is valinet's release `2026.12.04.13-fbab094a` unchanged.
+
+- **Reset when shifting into reverse:** the CarPlay picture now goes as soon as reverse is engaged or the parking
+  assistant comes on, not about half a second later. Before, BMW's window server could stop when the camera closed and
+  the head unit restarted, usually from the second reverse of a boot on ([docs/DECODER.md](docs/DECODER.md)).
+- **Logging:** more diagnostic entries for USB, the iPhone's authentication, the screen stream and the parking
+  assistant, and the logs are kept on flash so they survive a reset ([docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)).
+
+Per version: [CHANGELOG.md](CHANGELOG.md).
+
+## Testers welcome
+
+The fix has been tested on one car so far. Reports from other cars, NBT software levels and phones are very welcome,
+whether it works or not: open an [issue](../../issues/new/choose) or write to **kamilbugla22@icloud.com**. Pull
+requests are welcome too ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Features
+
+From upstream, unchanged in this fork:
 
 | | |
 |---|---|
@@ -38,11 +55,10 @@ A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-androi
 
 - Off-the-shelf wired-to-wireless CarPlay adapters do not work: they need a USB role switch the NBT cannot do
   ([docs/WIRELESS.md](docs/WIRELESS.md)). Wireless CarPlay needs the bridge board instead.
-- Phone calls: "Maintain Bluetooth" (Advanced, unticked by default since 2026-12-03) ticked keeps them over Bluetooth as
-  before; unticked tries CarPlay's calls
-  without Bluetooth, through the car's own call audio ([docs/CARPLAY.md](docs/CARPLAY.md); not car-tested yet). Then
-  the steering wheel's PHONE key shows the iPhone's recent calls in the instrument cluster, with the call screens
-  there too ([docs/CLUSTER-LISTS.md](docs/CLUSTER-LISTS.md); not car-tested).
+- Phone calls: "Maintain Bluetooth" (Advanced, unticked by default) ticked keeps them over Bluetooth; unticked tries
+  CarPlay's calls without Bluetooth, through the car's own call audio ([docs/CARPLAY.md](docs/CARPLAY.md); not
+  car-tested yet). Then the steering wheel's PHONE key shows the iPhone's recent calls in the instrument cluster, with
+  the call screens there too ([docs/CLUSTER-LISTS.md](docs/CLUSTER-LISTS.md); not car-tested).
 - After changing the picture mode or the decoder, the picture comes back only after a system restart (the iDrive page
   asks for it).
 
@@ -56,10 +72,19 @@ A fork of [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-androi
 
 ## Install
 
-1. Get the installer from [Releases](../../releases) (Windows .exe, macOS app or the Python version).
-2. Connect the ENET cable, ignition on, enter the IP address and root password, click **Install / Update**.
-3. Restart iDrive.
-4. Plug in the phone and open **ConnectedDrive → CarPlay / Android Auto**.
+> [!WARNING]
+> Experimental software that modifies the vehicle's head unit. Installation or use may cause an inoperable head unit,
+> unexpected restarts, or loss of camera, parking-assistance and other functionality. Read the
+> [disclaimer](#disclaimer-and-limitation-of-liability) and the [known limitations](#known-limitations) before
+> proceeding. The installer asks you to confirm this before it starts.
+
+Installers of this fork will be published under [Releases](../../releases). Until then, build it from source
+([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#building-everything)) or ask at the address above.
+
+1. Connect the ENET cable, ignition on, start the installer, enter the IP address and root password, click
+   **Install / Update**.
+2. Restart iDrive.
+3. Plug in the phone and open **ConnectedDrive → CarPlay / Android Auto**.
 
 The installer writes only its own two folders, checks every file it copies, never stores the password and can remove
 everything again ([installer/README.md](installer/README.md)).
@@ -68,6 +93,7 @@ everything again ([installer/README.md](installer/README.md)).
 
 Click **Save diagnostic logs** in the installer and attach the zip to a
 [bug report](../../issues/new?template=bug_report.md), with car model, build year, NBT software level and phone model.
+The logs contain the car's VIN and the phone's name: remove them if you do not want them public.
 
 ## Documentation
 
@@ -76,7 +102,8 @@ Click **Save diagnostic logs** in the installer and attach the zip to a
 | [docs/CARPLAY.md](docs/CARPLAY.md) | Wired CarPlay on the NBT: USB, authentication chip, iAP2, AirPlay |
 | [docs/WIRELESS.md](docs/WIRELESS.md) | Wireless adapters: what works, what does not and why |
 | [docs/WIRELESS-BRIDGE.md](docs/WIRELESS-BRIDGE.md) | Wireless CarPlay through a Radxa ZERO 3W bridge board |
-| [docs/DECODER.md](docs/DECODER.md) | Picture path, settings files, hardware decoding, trip computer widget |
+| [docs/DECODER.md](docs/DECODER.md) | Picture path, settings files, hardware decoding, trip computer widget, the reverse reset |
+| [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) | The logs this fork adds and when they are kept |
 | [docs/CLUSTER-LISTS.md](docs/CLUSTER-LISTS.md) | The instrument cluster's lists: CarPlay's calls, the track, the overlay menu |
 | [docs/FORK-CHANGES.md](docs/FORK-CHANGES.md) | Controller, steering wheel, audio sources, microphone and iDrive page in detail |
 | [docs/ANDROID-AUTO.md](docs/ANDROID-AUTO.md) | Development log of the Android Auto USB and TLS bring-up |
@@ -90,24 +117,86 @@ Everything builds from this repository with one command and the QNX SDP 6.5.0 to
 `python scripts/build_all.py --install` also installs it on the car and reboots the head unit
 ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#building-everything)).
 
-## Credits and license
+## Credits
 
-- Android Auto protocol core and parts of the controller code: **NBT-AAD** by nanaisu
-  ([Sq00ky/Supra-iDrive6-Android-Auto](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)).
-- The project this fork is based on: [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto).
-- The CarPlay USB route follows [xcertplay](https://github.com/shilapi/xcertplay).
+This fork stands on the work of others:
+
+- [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) by **Valentin Radu (valinet)**: the project
+  this fork is based on, including the decoder, CarPlay and most of the current code.
+- [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto) by **JayJay3071**: the original
+  project.
+- **NBT-AAD** by nanaisu ([Sq00ky/Supra-iDrive6-Android-Auto](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)):
+  the Android Auto protocol core and parts of the controller code.
+- [xcertplay](https://github.com/shilapi/xcertplay): the CarPlay USB route.
+
+## License
 
 Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for private and other noncommercial use,
 **no commercial use**. CarPlay (`nbt_carplay`), the decoder (`nbt_decoder`) and the other files listed in
-[NOTICE.md](NOTICE.md#gplv3-parts) are licensed under the [GNU GPL version 3](LICENSE-GPL-3.0.txt). Third-party
-notices (Mbed TLS, FFmpeg, lwIP, Monocypher): [NOTICE.md](NOTICE.md).
+[NOTICE.md](NOTICE.md#gplv3-parts) are licensed under the [GNU GPL version 3](LICENSE-GPL-3.0.txt). The changes made
+in this fork are under the same licenses as the files they change. Third-party notices (Mbed TLS, FFmpeg, lwIP,
+Monocypher): [NOTICE.md](NOTICE.md).
 
 Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
 
-## Disclaimer
+## Disclaimer and limitation of liability
 
-An unofficial hobby project, not affiliated with or endorsed by BMW AG, Apple Inc., Google LLC or Harman. BMW, iDrive,
-CarPlay and Android Auto are trademarks of their respective owners.
+**Unofficial, experimental project.** NBT-CarPlay is an independent, non-commercial hobby project. It is not affiliated
+with, authorised by, sponsored by or endorsed by BMW AG, Harman, Apple Inc. or Google LLC. BMW, iDrive, CarPlay and
+Android Auto are trademarks of their respective owners. References to these names identify the systems with which the
+project is intended to interact and do not imply official approval.
 
-You modify your head unit **at your own risk**, without any warranty. Install and test while parked, and do not let
-the phone distract you while driving.
+For the purposes of this notice, "Software" includes the project's source code, binaries, installers, scripts,
+configuration files and accompanying documentation.
+
+**No warranty.** To the maximum extent permitted by applicable law, the Software is provided "AS IS" and "AS AVAILABLE",
+without warranties or conditions of any kind, whether express, implied or statutory, including merchantability, fitness
+for a particular purpose and non-infringement. No assurance is given that the Software is error-free, secure, reliable
+or compatible with any particular vehicle, head unit, firmware version, phone or other equipment, or that it will remain
+compatible after updates.
+
+**Installation and use at your own risk.** Obtaining root access and installing, updating, configuring or removing the
+Software may modify the head unit beyond its original configuration. These modifications may cause instability, crashes,
+loss of functionality, data loss, security vulnerabilities or permanent damage, including an inoperable ("bricked") head
+unit. They may also interfere with other vehicle functions, including the reversing camera, park distance control,
+displays and audible alerts.
+
+Diagnosis, recovery, reprogramming, repair or replacement may require specialist assistance and involve substantial
+costs. Modifications may also affect manufacturer warranty coverage or eligibility for manufacturer-supported service,
+subject to applicable law and the relevant warranty terms.
+
+You are responsible for deciding whether to install and use the Software and for taking appropriate precautions for your
+particular setup, including backups where available. Installation and use are at your own risk to the extent permitted
+by applicable law.
+
+**Limitation of liability.** Subject to the mandatory legal protections below and to the maximum extent permitted by
+applicable law, the authors, maintainers, contributors and copyright holders of this project and its upstream components
+shall not be liable to you for any claim, damage, loss or expense arising out of or relating to the Software, its
+installation, updating, configuration, removal, use or inability to be used, or reliance on its documentation.
+
+This limitation includes direct, indirect, incidental, special and consequential losses; damage to a vehicle, head unit,
+phone or other property; diagnosis, recovery, repair, replacement, reprogramming and towing costs; loss of use; and loss
+or corruption of data. It applies regardless of the legal basis of the claim, including contract, tort (including
+negligence) or otherwise, even if the possibility of such damage has been advised.
+
+**Safety guidance.** Perform installation, updates, configuration and initial testing only while the vehicle is safely
+parked. Camera images, displays and parking alerts may be unavailable, delayed or incorrect. Never rely solely on them:
+check your surroundings directly and use appropriate precautions when manoeuvring. Do not operate your phone or
+configure the Software while driving. If a modification affects safe vehicle operation, have the problem addressed
+before driving.
+
+**Legal compliance and third-party terms.** You are responsible for ensuring that your installation and use comply with
+applicable laws and any third-party terms that apply to you. This notice does not grant permission to use third-party
+proprietary software, services or trademarks beyond the rights otherwise available to you.
+
+**No commitment to support.** Unless required by applicable law or expressly agreed in writing, no author, maintainer or
+contributor undertakes to provide support, maintenance, security fixes, bug fixes, updates or continued compatibility.
+
+**Mandatory legal protections.** Nothing in this notice excludes or limits liability for fraud or intentional
+misconduct, or any other liability that cannot lawfully be excluded or limited. This includes liability for gross
+negligence or death or personal injury where applicable law prohibits its exclusion or limitation. Nothing in this
+notice waives any non-waivable statutory rights.
+
+**Applicable licences.** The Software and its components remain subject to their respective licences and third-party
+notices. This notice supplements those licences; it does not replace them or impose additional restrictions on the
+rights they grant. If there is a conflict, the applicable licence governs the relevant component.

@@ -17,8 +17,7 @@ Private files belong in `local\` and build output in `build\`; both are ignored 
 ## The local folder
 
 `python scripts\build_all.py` checks these first; all are required. When one is missing, it prints the list (green
-check: there, red cross: missing) and stops. CI takes the same files from `local.7z`, see
-[Building on GitHub](#building-on-github).
+check: there, red cross: missing) and stops.
 
 | In `local\` | What |
 |---|---|
@@ -123,42 +122,6 @@ set PATH=%QNX_HOST%\usr\bin;%PATH%
 ```
 qcc -V4.4.2,gcc_ntox86 -O2 -Wall -Wextra src\hello_nbt.c -o hello_nbt
 ```
-
-## Building on GitHub
-
-`.github/workflows/build.yml` builds everything on each push on a GitHub-hosted Windows runner and uploads the
-programs, the plugin resources and the build log as an artifact (the run's page, "Artifacts"). The runner fills
-`local/` from one encrypted archive, `local.7z`, and runs `scripts/build_all.py`, as on a PC.
-
-`local.7z` holds the files of [The local folder](#the-local-folder) (not in the repository; at the top of the
-archive or in one folder): `QNX650\`, `qnxconfig\`, `hmi-libs\`, `pem\` and `password.txt`. An installed toolchain and license are copied into `local\` first (the `robocopy` lines
-above). Packed in `local\` with 7-Zip into `local.7z` next to it (ignored by git), AES-encrypted, file names hidden too
-(`-mhe=on`; `-p` asks for the password):
-
-```
-cd local
-```
-```
-"C:\Program Files\7-Zip\7z.exe" a -mhe=on -p ..\local.7z QNX650 qnxconfig hmi-libs pem password.txt
-```
-
-Upload it where the runner can download it, e.g. as an asset of a release. To use it on a PC: extract it into
-`local\` in the repository folder (7-Zip: "Extract to local\"). Repository secrets (Settings > Secrets and variables >
-Actions > Secrets):
-
-| Name | Value |
-|---|---|
-| `VM_ARCHIVE_URL` | where `local.7z` is downloaded from (the name is from when it held a VM disk) |
-| `RES_7Z_PASSWORD` | its password |
-
-On the default branch the workflow also publishes a release `v<date>.<run number>-<first 8 characters of the commit>`:
-the Windows installer `NBT-AndroidAuto-Installer-<version>.exe` (one file, the payload inside; built with
-`installer/build_windows.ps1`), the Python installer (`nbt_aa_installer.py`, `requirements.txt`, its README and
-the `payload/` made by `installer/make_payload.py --built`) as one ZIP, and `SHA256SUMS.txt`. The description links every commit since the previous release of the workflow.
-GitHub adds the source archives to every release itself.
-
-The workflow runs on pushes and by hand ("Run workflow"), never for pull requests, so other people's code never gets
-the secrets.
 
 ## Building everything
 

@@ -1,9 +1,9 @@
 # Contributing
 
 Thanks for wanting to help! This project started as one person's experiment on one car. It gets better with every
-car, phone and pair of hands. Issues and pull requests are welcome in **English or German**.
+car, phone and pair of hands. Issues and pull requests are welcome in **English only**.
 
-Questions or suggestions that do not fit an issue: **androidauto.nbt@proton.me** (also PayPal for donations).
+Testers, questions or suggestions that do not fit an issue: **kamilbugla22@icloud.com**.
 
 ## Ways to help
 
