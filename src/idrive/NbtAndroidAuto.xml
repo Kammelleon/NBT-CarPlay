@@ -412,10 +412,11 @@
           <button id="844" action="734" model="756" text="No"/>
         </components>
       </hmiState>
-      <!-- nothing selectable: reaching it starts the restart; model 85 shows the result -->
+      <!-- nothing selectable: reaching it starts the restart; model 85 shows the result, grey and not a selectable row
+           (user 2026-12-07) -->
       <hmiState id="34" parentId="33" textModel="82" text="Reboot">
         <components>
-          <label id="89" model="85" text="Rebooting ..."/>
+          <label id="89" model="85" text="Rebooting ..."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
     </hmiStates>
