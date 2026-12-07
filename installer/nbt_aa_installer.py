@@ -20,7 +20,7 @@ two directories. In memory only (gone at the next reboot): the loader's link /fs
 the CarPlay call library for natp (/opt/speech/lib/liba2i_client.so), /fs/ram3, /dev/shmem.
 
 GUI:  python3 nbt_aa_installer.py
-CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot [--host 169.254.199.99] [--slot a|b]
+CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot [--host 169.254.199.99] [--slot a|b] [--dry-run]
 Needs: Python 3.8+ with tkinter (GUI) and paramiko (pip install paramiko). The release builds bundle both.
 """
 import argparse
@@ -59,8 +59,9 @@ SLOT_MARK = 'unproven'
 # checked before it is sent. A command that changes files may name only paths inside our two folders (and the
 # loader's two RAM files); no '.' or '..' in a path, no wildcards, no variables, a relative path only after a cd into
 # our folders; slay only for our own programs. Anything else is refused and nothing of that command reaches the head
-# unit.
+# unit. The dry run (--dry-run) sends only the commands that read (READS) and prints the others.
 CHANGES = {'rm', 'rmdir', 'mv', 'cp', 'touch', 'mkdir', 'chmod', 'ln'}
+READS = {'uname', 'test', 'ls', 'cksum', 'cat', 'pidin', 'grep', 'sed', 'true'}
 OUR_PROGRAMS = {'native_service', 'nbt_cluster'}
 SEPARATORS = {'&&', '||', ';', '(', ')', '|', '&'}
 
@@ -142,6 +143,20 @@ def refused(command, root=''):
     return None
 
 
+def reads_only(command):
+    """True when every part of command only reads (the dry run sends these)."""
+    try:
+        commands = simple_commands(command)
+    except ValueError:
+        return False
+    for words, targets in commands:
+        if any(t not in ('/dev/null',) for t in targets):
+            return False
+        if words and posixpath.basename(words[0]) not in READS:
+            return False
+    return True
+
+
 def payload_dir():
     base = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
     return base / 'payload'
@@ -211,9 +226,10 @@ class InstallError(Exception):
 # --------------------------------------------------------------------------------------------------------------------
 # SSH access (exec channels only: the NBT's sshd has no reliable SFTP)
 class Nbt:
-    def __init__(self, host, port, user, password=None, key_file=None, log=print):
+    def __init__(self, host, port, user, password=None, key_file=None, log=print, dry_run=False):
         self.log = log
         self.root = ''          # install / uninstall / save_logs set it (a test directory below which they work)
+        self.dry_run = dry_run
         self.client = paramiko.SSHClient()
         # Lay users cannot verify host keys; the link is a direct cable to the car. The fingerprint is logged.
         self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -247,6 +263,9 @@ class Nbt:
         problem = refused(command, self.root)
         if problem:
             raise InstallError('Refused, nothing of it sent to the head unit (%s): %s' % (problem, command))
+        if self.dry_run and not reads_only(command):
+            self.log('  dry run, not sent: %s' % command)
+            return 0, b'', b''
         return self.execute(command, stdin, timeout, check)
 
     def execute(self, command, stdin, timeout, check):
@@ -281,6 +300,12 @@ class Nbt:
     def put(self, data, target, mode):
         """Write data to target atomically: target.tmp, read back, compare, chmod, rename."""
         tmp = target + '.tmp'
+        if self.dry_run:
+            problem = refused("cat > '%s'" % tmp, self.root)
+            if problem:
+                raise InstallError('Refused (%s): %s' % (problem, target))
+            self.log('  dry run, not written: %s (%d bytes)' % (target, len(data)))
+            return
         self.run("cat > '%s'" % tmp, stdin=data)
         _, back, _ = self.run("cat '%s'" % tmp)
         if back != data:
@@ -565,9 +590,13 @@ def run_cli(args):
     if paramiko is None:
         sys.exit(tr('no_paramiko'))
     password = None if args.key else getpass.getpass('%s %s@%s: ' % (tr('password'), args.user, args.host))
-    nbt = Nbt(args.host, args.port, args.user, password=password, key_file=args.key)
+    nbt = Nbt(args.host, args.port, args.user, password=password, key_file=args.key, dry_run=args.dry_run)
     try:
-        if args.cli == 'logs':
+        if args.dry_run:
+            print('DRY RUN: only commands that read are sent; everything else is printed')
+        if args.dry_run and args.cli == 'reboot':
+            print('  dry run, no reboot')
+        elif args.cli == 'logs':
             save_logs(nbt, print, args.output or 'nbt-aa-logs-%s.zip' % time.strftime('%Y%m%d-%H%M%S'),
                       args.root)
         elif args.cli == 'install':
@@ -698,6 +727,8 @@ def main():
     parser.add_argument('--user', default='root')
     parser.add_argument('--output', help='logs: target zip file')
     parser.add_argument('--force', action='store_true', help='install: write every file, also the unchanged ones')
+    parser.add_argument('--dry-run', action='store_true',
+                        help='send only the commands that read; print the ones that would change something')
     parser.add_argument('--slot', type=str.lower, choices=['a', 'b'],
                         help='install: into this slot (default: the one not running; the other keeps its version)')
     # development only: key login and installing below a test directory (e.g. in a QNX build VM)
