@@ -229,9 +229,11 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   deploy began), our page up by itself at 51 s; the main menu all white, the controller worked. Other HmiMain3D
   threads at priority 10 still keep the CPU until about 94 s, so what we start there runs at 13 (below). Supplying
   the data item as the car does would be the real fix; where it comes from is not known yet.
-  Now and then iDrive starts without creating `tHMI_Platform` at all: then no plugin is loaded and its own menus come
-  up (`NBT_HMI_START ... tHMI_Platform not found` after 60 s). Emulator 2026-12-07: 4 of 13 runs, the first before
-  any of that day's emulator changes; the run after was fine each time. Start it again.
+  Now and then `tHMI_Platform`'s name is never set (thread 15 at priority 11 without a name): `nbt_hmi_start` then
+  takes the thread at priority 11 that spins (more than half of 500 ms of CPU). Until that (2026-12-07) it gave up
+  after 60 s (`NBT_HMI_START ... tHMI_Platform not found`, then the thread list) and the plugin came at about 94 s as
+  without it; earlier notes took those runs for "no plugin" because they did not wait so long. Not seen in a run with
+  the fallback yet.
   There is no menu entry since 2026-12-06 (applicationType CarSharing): with the emulated phone the page opens by
   itself; else hold BACK (the viewer's Back button held, or Esc / Backspace held).
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
