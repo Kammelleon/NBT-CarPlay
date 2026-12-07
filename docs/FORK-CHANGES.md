@@ -38,6 +38,26 @@ The plugin starts with iDrive, can bring Android Auto to the front from anywhere
 | Settings > About | 2026-12-06 (user), shorter 2026-12-07: in grey "NBT AACP, CarPlay and Android Auto for BMW NBT", "© 2026 Valentin Radu. All rights reserved.", the link and "This is free software, non-commercial use only."; then each slot's version, "Slot A: 2026.12.07.17-b345a1ff+CLEAN (in use)", "(broken)" at the end for a marked one (the package version alone since 2026-12-07: the GitHub build's name, `+CLEAN` or `+DIRTY`; no install date) (free text, raDataModels: English only); one button, "Reboot and use slot B" (A when B is in use; page 53 asks; the slot file is written and that slot's mark cleared when the reboot starts), greyed out while that slot is empty |
 | Night mode | "Color scheme" in Advanced (2026-12-06): Day / Night force it; Automatic follows the headlights (this NBT has no day/night car data): iDrive car data `controls.headlights` goes to `/fs/ram3/nbt-aa-headlights`, headlights on = night. Android Auto: its night mode (checked every second). CarPlay (new 2026-12-06): `setNightMode` on the event connection, when it is up and on every change, with the automatic UI / map appearance declared in `/info`, as ChairPlay does (not car-tested here; CAR-INPUT cp-night-mode) |
 
+### Session stages (user 2026-12-07)
+
+While a session is set up, the main page shows what is being done, in place of the status line, on two lines (English
+only; wrapped at 30 characters, the most a line shows after iDrive's element at its start), so a session that does not
+come up shows where it stopped. `/fs/ram3/nbt-aa-step` holds one line, replaced at each stage; `ready` once the first
+picture has arrived, and the page then shows "Device connected". native_service removes it when its state leaves the
+session (no phone, draining, stopped). The plugin shows it only while native_service's state is connecting, starting or
+running; otherwise label 41 shows the status as before and the second line stays empty.
+
+| Who | Stages |
+|---|---|
+| native_service | iPhone found / Wireless / Android Auto: starting the picture decoder; CarPlay: starting / Wireless: starting CarPlay; Android phone found: switching to Android Auto; Android Auto: connecting |
+| nbt_carplay, wired | checking the authentication chip, USB configuration, pairing (tap Trust on the iPhone if asked), iAP2 link, identification and authentication, waiting for the iPhone on USB network, iPhone connected, AirPlay pairing, setting up the screen, waiting for the picture, ready (first frame) |
+| nbt_carplay, wireless | connecting to the bridge board, waiting for the bridge board, bridge board ready (Wi-Fi "..."), waiting for the iPhone over Bluetooth, iPhone on Bluetooth, then iAP2 as above, iPhone joining the Wi-Fi, then AirPlay as above |
+| oneplus_native (Android Auto) | version exchange, TLS handshake, service discovery, opening the channels (the NBT-AAD core: `patches/nbt-aad-session-steps.patch`), waiting for the picture (video configuration), ready (first frame) |
+
+nbt_carplay's stages only go forward (`cp_step` in `src/carplay/cp_util.c`: iAP2 runs again inside the AirPlay tunnel
+after the screen is up). Each stage is also in the program's log (`step:` / `AA_STEP` / `[native] step:`). Emulator
+2026-12-07: all stages shown (the emulator plays them, docs/DEVELOPMENT.md); not car-tested.
+
 ## Controller and steering wheel (nbt_knob)
 
 `nbt_knob` only listens on MOST, so iDrive always sees every key; the fixes steer iDrive with injected controller
@@ -197,7 +217,7 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
 
 ## iDrive pages (2026-12-04; the menu of 2026-11-27 before)
 
-A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto** 2026-12-04 to 12-06, Multimedia before) opens the main page directly (user 2026-12-04: no menu page in between, so no flash of it): iDrive's TerminalUI page, always in full screen (one look for every status): the picture while a session runs, else the connection status ("Device connected" while a session runs) and under it "Press OPTION for CarPlay Settings." and "Hold BACK to go to previous screen in iDrive." (2026-12-06) (Android Auto / both, by the phone). OPTION there opens the settings. The page titles read **CarPlay** or **Android Auto** while such a phone is connected; the entry itself keeps its name (changed at run time, it broke start at boot). Settings are flag files in the package
+A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto** 2026-12-04 to 12-06, Multimedia before) opens the main page directly (user 2026-12-04: no menu page in between, so no flash of it): iDrive's TerminalUI page, always in full screen (one look for every status): the picture while a session runs, else the connection status ("Device connected" once a session's first picture has arrived; while the session is set up, its stage on two lines, English only, user 2026-12-07: see "Session stages" below) and under it "Press OPTION for CarPlay Settings." and "Hold BACK to go to previous screen in iDrive." (2026-12-06) (Android Auto / both, by the phone). OPTION there opens the settings. The page titles read **CarPlay** or **Android Auto** while such a phone is connected; the entry itself keeps its name (changed at run time, it broke start at boot). Settings are flag files in the package
 (`/var/opt/hmi/data/rw/NbtAndroidAutoRT`); `*` = applies after a reboot, everything else at once.
 
 | Item | Flag | Default | Read by |

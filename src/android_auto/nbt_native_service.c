@@ -43,6 +43,7 @@
 
 #define RUNTIME_DIR "/fs/ram3/nbt-aa-native"
 #define HMI_STATE_FILE "/fs/ram3/nbt-aa-state"
+#define HMI_STEP_FILE "/fs/ram3/nbt-aa-step"
 #define HMI_REQUEST_FILE "/fs/ram3/nbt-aa-request"
 /* "Connect automatically" unticked in iDrive's menu (aa_entry_plugin, 2026-11-27): the package's gate-on, looked at
  * before every connection, so the setting applies without a restart */
@@ -181,6 +182,24 @@ static void report(const char* state, unsigned session)
     }
     snprintf(g_last_state, sizeof(g_last_state), "%s", state);
     g_last_report = ms();
+    /* the session's stage (step below) belongs to a session: gone when there is none */
+    if (strcmp(state, "connecting") && strcmp(state, "starting_decoder") && strcmp(state, "running"))
+        unlink(HMI_STEP_FILE);
+}
+
+/* The session's stage for the HMI page (2026-12-07): one line in /fs/ram3/nbt-aa-step, replaced at each stage; the
+ * session programs (nbt_carplay, oneplus_native) go on writing it, "ready" once the first picture arrived (the page then
+ * shows "Device connected"). Removed when native_service's state leaves the session (report). */
+static void step(const char* what)
+{
+    FILE* f = fopen(HMI_STEP_FILE ".tmp", "w");
+    printf("[native] step: %s\n", what);
+    if (!f)
+        return;
+    fprintf(f, "%s\n", what);
+    fclose(f);
+    chmod(HMI_STEP_FILE ".tmp", 0644);
+    rename(HMI_STEP_FILE ".tmp", HMI_STEP_FILE);
 }
 
 static void keep_reported(unsigned session)
@@ -993,6 +1012,8 @@ int main(int argc, char** argv)
             long long began;
             ++session;
             report("starting_decoder", session);
+            step(type == PHONE_BRIDGE ? "Wireless: starting the picture decoder"
+                                      : "iPhone found: starting the picture decoder");
             if (!decoder_ready(&ndec, ndargv, session)) {
                 report("connecting", session);
                 sleep(2);
@@ -1005,6 +1026,7 @@ int main(int argc, char** argv)
             unlink("/fs/ram3/nbt-aa-nowplaying");   /* an Android Auto session's title (nbt_knob's track list) */
             drive_side();
             setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
+            step(type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");   /* nbt_carplay goes on */
             carplay = spawn(args, 0, cpname);
             setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
             report("running", session);
@@ -1057,6 +1079,7 @@ int main(int argc, char** argv)
             char* args[] = {"./oneplus_native", "--switch-aa", bus_text, device_text, 0};
             char id[16];
             report("connecting", session);
+            step("Android phone found: switching to Android Auto");
             snprintf(id, sizeof(id), "%04x:%04x", found_v, found_p);
             setenv("NBT_PHONE_ID", id, 1);
             snprintf(bus_text, sizeof(bus_text), "%d", bus);
@@ -1088,6 +1111,7 @@ int main(int argc, char** argv)
         sess_bus = bus;
         sess_device = device;
         report("starting_decoder", session);
+        step("Android Auto: starting the picture decoder");
         drain(guard);
         /* no leftover client of the shared io-nme from an earlier, abruptly ended session (only our own NmeCmdLine copy
          * exists: the stock player works through mme/io-media-cinemo, never NmeCmdLine) */
@@ -1162,6 +1186,7 @@ int main(int argc, char** argv)
                 unlink("/fs/ram3/nbt-aa-media"); /* the phone's media state, written anew by this session */
                 unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (patches/nbt-aad-aa_session-media-title) */
                 drive_side();
+                step("Android Auto: connecting");   /* oneplus_native goes on (aa_video_capture.cpp, the core) */
                 capture = spawn(args, 0, capname);
             }
             report("running", session);

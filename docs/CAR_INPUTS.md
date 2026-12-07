@@ -465,6 +465,33 @@ Reboot) now only uses `127.0.0.1:6801` (`src/idrive/reboot/hsfz.h`).
 
 **Send back:** the output of step 1 and whether the reboot happened.
 
+## session-steps
+
+**Unknown:** whether each session program writes its stages where expected in the car, and how long each stage
+takes (wireless CarPlay used to say "Device connected" while the board and the iPhone were still setting up). The
+main page shows the stage on two lines until the first picture, then "Device connected" (docs/FORK-CHANGES.md,
+"Session stages").
+
+**In the car,** with the CarPlay / Android Auto page on screen (hold BACK) before plugging in, once each for wired
+CarPlay, wireless CarPlay (the bridge board plugged in) and Android Auto:
+
+1. Plug in (or switch the iPhone's Wi-Fi / Bluetooth on for wireless) and watch the page until the picture comes. If it
+   stops at a stage for more than a minute, the stage it shows:
+```
+%CAR% "cat /fs/ram3/nbt-aa-step"
+```
+2. The session's log (CarPlay; for Android Auto `capture-*.log` instead of `carplay-*.log`):
+```
+%CAR% "ls -t /fs/ram3/nbt-aa-native"
+```
+3. With the newest name from step 2 in place of `carplay-1.log`:
+```
+%CAR% "grep step: /fs/ram3/nbt-aa-native/carplay-1.log"
+```
+
+**Send back:** for each kind, which stages the page showed (or the last one it stayed on), roughly how long the long
+ones took, and the output of step 3 (each stage with its time).
+
 ## How the answers come back
 
 Paste the outputs into the conversation (or attach the files fetched with `%CAR% "cat ..." > file`), each under the

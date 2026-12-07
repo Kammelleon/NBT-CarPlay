@@ -277,6 +277,7 @@ static int wireless(struct iap2_carplay* cp)
         return 1;
     }
     say("wireless: waiting for the bridge board's relay on port %u", bound);
+    cp_step(STEP_BOARD, "Wireless: waiting for the bridge board");
     while (!g_stop && !usb_gone()) {
         c = net_accept(ls, &peer, 1000);
         if (c >= 0)
@@ -324,6 +325,8 @@ static int wireless(struct iap2_carplay* cp)
     cp->passphrase = psk;
     cp->mac = g_opt.device_id;
     airplay_wireless(cp);
+    cp_step(STEP_BOARD_READY, "Wireless: bridge board ready (Wi-Fi \"%s\")", ssid);
+    cp_step(STEP_WAIT_PHONE, "Wireless: waiting for the iPhone over Bluetooth");
     say("wireless: board Bluetooth %s, Wi-Fi \"%s\" (%s), channel %u", g_opt.bt_id, ssid, g_opt.device_id,
         cp->channel);
     if (relay_printf("deviceid %s\nfeatures 0x%x,0x%x\npk %s\npi %s\nsrcvers %s\nmodel NBT\nname BMW NBT\n"
@@ -339,6 +342,7 @@ static int wireless(struct iap2_carplay* cp)
         }
     } while (strncmp(line, "iap2", 4));
     say("wireless: iPhone %s over Bluetooth", line + 4);
+    cp_step(STEP_PHONE_BT, "Wireless: iPhone on Bluetooth");
     if (iap2_run(&RELAY_IO, cp, IAP2_BLUETOOTH) && !airplay_sessions())
         return 1;
     until = ms_now() + 30000;   /* the iPhone on its way over Wi-Fi */
@@ -461,6 +465,7 @@ int main(int argc, char** argv)
         say("nbt_carplay: no random numbers");
         return 1;
     }
+    cp_step(STEP_CHIP, "CarPlay: checking the authentication chip");
     if (acp_open()) {
         say("nbt_carplay: the authentication chip does not answer");
         return 1;
@@ -468,6 +473,7 @@ int main(int argc, char** argv)
     airplay_identity();
     if (pthread_create(&t, 0, watch, 0))
         return 1;
+    cp_step(STEP_USB, g_opt.wireless ? "Wireless: connecting to the bridge board" : "CarPlay: USB configuration");
     if (usb_open(&g_usb, 60))
         return 1;
     if (g_opt.pcap)
@@ -494,6 +500,8 @@ int main(int argc, char** argv)
     cp.source_version = SOURCE_VERSION;
     cp.ncm_interface = g_usb.ncm_ctrl;
     r = -1;
+    if (!g_opt.wireless)
+        cp_step(STEP_PAIRING, "CarPlay: pairing (tap Trust on the iPhone if asked)");
     if (g_opt.wireless) {
         r = g_stop ? 1 : wireless(&cp);
         g_stop = 1;

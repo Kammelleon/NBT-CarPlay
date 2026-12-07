@@ -116,6 +116,15 @@ const unsigned kHoldState=13, kFocus=1, kVisible=11;
 // 762 "Press OPTION for" (XML), model 763 "CarPlay Settings." / Android Auto / both, by the phone (TargetPoll); the same
 // leading spaces.
 const unsigned kHoldStatusModel=761, kHoldPadFirst=70, kHintModel=763;
+// The session's stage (user 2026-12-07): while native_service's state is a session being set up (connecting, starting,
+// running) and /fs/ram3/nbt-aa-step names a stage (not "ready"), label 1084 shows it in place of label 41, on two lines
+// (1084, 1085; words wrapped at kStepWidth characters, English only), with the same leading spaces. Otherwise label 41
+// shows the status as before and 1085 stays empty. native_service, nbt_carplay and oneplus_native write the file
+// (docs/FORK-CHANGES.md); "ready" when the first picture arrived. kStepWidth: emulator 2026-12-07, a line of 34
+// characters lost its start (iDrive shows the end of a label too long for it), 31 did not; 30 leaves room for wide
+// letters.
+const unsigned kStatusLabel=41, kStepLabel=1084, kStepModel1=1086, kStepModel2=1087, kStepWidth=30, kHoldPad=30;
+const char* const kStepFile="/fs/ram3/nbt-aa-step";
 const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
 unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
@@ -223,7 +232,7 @@ void slotVersion(char slot,char* out,size_t size) {
     for(char* c=out;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
 }
 const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
-const unsigned kListenButton=828, kPropEnabled=1;
+const unsigned kListenButton=828, kPropEnabled=1, kPropVisible=3;
 const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telephone connection over Bluetooth" is ticked
 // OPTION in Android Auto / CarPlay (user 2026-11-28): the hold state's optionComponents (XML), iDrive's own option
 // panel, titled by model 759, with only Settings (829 -> page 40). Car 2026-11-28: a focus event to page 40 on OPTION
@@ -723,6 +732,7 @@ public:
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset, 16 about)
     unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
+    char shownStep[160]; int shownStepping;   // page 13's session stage (showStep): -1 not shown yet
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
     Checker checker;
     Verifier verifier;
@@ -733,8 +743,9 @@ public:
     HoldSlot slots[kHoldCount];
     Entry():back(2,"back to the settings page (BACK), there"),
             backAdvanced(4,"back to the advanced page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
+            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
         checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this; backAbout.e=this;
+        shownStep[0]=0;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
@@ -837,10 +848,51 @@ public:
             bmw::TextID th(holdText(text));app->updateModel(kHoldStatusModel,th);
             shownText=text;
         }
+        showStep(text);
         showModels(false);
         app->post(this,500);
     }
     void startPolling(unsigned delay) { if(!polling&&!stopping){polling=true;app->post(this,delay);} }
+    // page 13's session stage (kStepFile) on two lines in place of the status line, or the status line and an empty one
+    void showStep(unsigned text) {
+        char step[160],line1[96],line2[96];
+        step[0]=0;
+        if(text==kTxtRunning||text==kTxtStarting){
+            int fd=open(kStepFile,O_RDONLY);
+            if(fd>=0){
+                ssize_t n=read(fd,step,sizeof(step)-1);close(fd);
+                step[n>0?n:0]=0;
+                for(char* c=step;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
+                if(!strcmp(step,"ready"))step[0]=0;
+            }
+        }
+        if(!strcmp(step,shownStep)&&shownStepping==(step[0]!=0))return;
+        snprintf(shownStep,sizeof(shownStep),"%s",step);
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        if(!step[0]){
+            if(shownStepping!=0){app->setProperty(kStepLabel,kPropVisible,*no);app->setProperty(kStatusLabel,kPropVisible,*yes);}
+            app->updateModel(kStepModel2,"");
+            shownStepping=0;
+            return;
+        }
+        // the words up to kStepWidth characters on the first line, the rest (cut at kStepWidth) on the second
+        size_t len=strlen(step),cut=len;
+        if(len>kStepWidth){
+            cut=kStepWidth;
+            while(cut>0&&step[cut]!=' ')--cut;
+            if(cut==0)cut=kStepWidth;
+        }
+        snprintf(line1,sizeof(line1),"%*s%.*s",(int)kHoldPad,"",(int)cut,step);
+        const char* rest=step+cut;
+        while(*rest==' ')++rest;
+        snprintf(line2,sizeof(line2),"%*s%.*s",*rest?(int)kHoldPad:0,"",(int)kStepWidth,rest);
+        app->updateModel(kStepModel1,line1);
+        app->updateModel(kStepModel2,line2);
+        if(shownStepping!=1){app->setProperty(kStatusLabel,kPropVisible,*no);app->setProperty(kStepLabel,kPropVisible,*yes);}
+        shownStepping=1;
+        plog(step,0);
+    }
     // pages 40 (settings), 42 (advanced), 44 (reset): models up to date while one is on screen
     static bool menuFocusBit(Entry* e,const bmw::Parcel& p,unsigned bit,const char* what) {
         bool focused=false;p.readBool(focused);
