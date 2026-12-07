@@ -159,20 +159,79 @@ if test -e $P/trace-cluster -a -f $P/cluster-trace.sh; then
   echo "cluster trace started pid=$!"
 fi
 (
+  # one copy of the RAM logs into $L; $1 = 1 adds what only the close watch (logs.fast, below) asks for
+  keep() {
+    cp /fs/ram3/nbt-aa-plugin.log /fs/ram3/nbt-aa-boot.log $R/native.log $L/ 2>/dev/null
+    for k in capture decoder hwvideo; do
+      f=`ls -t $R/$k-*.log 2>/dev/null | sed 1q`
+      if test -n "$f"; then cp $f $L/$k-last.log; fi
+    done
+    # nbt_decoder-N.log and carplay-N.log do not match the names above: the end of the newest of each, and
+    # nbt_decoder's arguments (which decoder ran)
+    f=`ls -t $R/nbt_decoder-*.log 2>/dev/null | sed 1q`
+    if test -n "$f"; then tail -200 $f > $L/nbt_decoder-last.log 2>/dev/null; fi
+    f=`ls -t $R/carplay-*.log 2>/dev/null | sed 1q`
+    if test -n "$f"; then tail -400 $f > $L/carplay-last.log 2>/dev/null; fi
+    cp $R/decoder.argv $L/ 2>/dev/null
+    tail -200 $R/knob.log > $L/knob-tail.log 2>/dev/null
+    tail -100 /fs/ram3/nbt-cluster.log > $L/cluster-tail.log 2>/dev/null
+    # the system log once into RAM, then cut three ways
+    sloginfo > $R/slog.now 2>/dev/null
+    grep -e DisplayManagerScreen -e nvideocapture -e 'WindowVisible' -e 'zorder' -e 'NVRM' -e watchdog -e nme -e Nme -e NME -e udio $R/slog.now | tail -60 > $L/slog-tail.txt
+    # the head unit's own handling of an iPhone on USB (io-fs-media, the Apple chip) and of Bluetooth
+    grep -e medialaunch -e EHCI -e ipod_i2c -e 'Reading reg' -e 'BT-Service' $R/slog.now | tail -80 > $L/slog-usb.txt
+    # layer 1024 (the picture) whenever it is anything but "stays off"
+    grep -e 'EARLYVIDEO: ' $R/slog.now | grep -v -e ': 0 => 0' | tail -20 > $L/slog-wal.txt
+    rm -f $R/slog.now
+    if test "$1" = 1; then
+      # what each thread of Connectivity waits for (BMW's watchdog resets the head unit when one of them hangs), the
+      # free memory and the RAM disk's fill
+      { date +%T; pidin info; df -k /fs/ram3; pidin -p Connectivity; } > $L/system-now.txt 2>&1
+    fi
+  }
   last=''
-  while test -e $R/service.lock -o -z "$last"; do
-    s=`cat /fs/ram3/nbt-aa-state 2>/dev/null | tr '\n' ' '`
-    if test "$s" != "$last"; then
+  seen=''
+  hot=0
+  beat=0
+  # as before: until the first state is there the loop runs without the service's lock
+  while test -e $R/service.lock -o -z "$seen"; do
+    # Besides the service's state, three more things count as a change, so a reset soon after reversing still leaves
+    # the logs from just before it: the parking assistant's state, reverse gear in or out (2 in /fs/ram3/nbt-aa-gear;
+    # not every gear, a copy per shift would be too many) and the picture hidden or not (/fs/ram3/nbt-aa-hidden).
+    rev=0
+    case "`cat /fs/ram3/nbt-aa-gear 2>/dev/null`" in *'"gear":2}'*) rev=1 ;; esac
+    hid=0
+    if test -e /fs/ram3/nbt-aa-hidden; then hid=1; fi
+    st=`cat /fs/ram3/nbt-aa-state /fs/ram3/nbt-aa-pdc 2>/dev/null | tr '\n' ' '`
+    if test -n "$st"; then seen=1; fi
+    s="${st}reverse=$rev hidden=$hid"
+    # Close watch, only while $P/logs.fast exists (touch it for a test drive, remove it afterwards: every copy is about
+    # 100 KB on the flash): a copy every 5 s for a minute after each change, and one a minute while a session runs.
+    # Without it a reset by the watchdog, which changes nothing first, leaves no trace of its last minutes.
+    fast=0
+    if test -e $P/logs.fast; then fast=1; fi
+    if test -n "$st" -a "$s" != "$last"; then
       last="$s"
+      hot=12
+      beat=0
       echo "`date +%T` $s" >> $L/states.txt
-      cp /fs/ram3/nbt-aa-plugin.log /fs/ram3/nbt-aa-boot.log $R/native.log $L/ 2>/dev/null
-      for k in capture decoder hwvideo; do
-        f=`ls -t $R/$k-*.log 2>/dev/null | sed 1q`
-        if test -n "$f"; then cp $f $L/$k-last.log; fi
-      done
-      tail -200 $R/knob.log > $L/knob-tail.log 2>/dev/null
-      tail -100 /fs/ram3/nbt-cluster.log > $L/cluster-tail.log 2>/dev/null
-      sloginfo 2>/dev/null | grep -e DisplayManagerScreen -e nvideocapture -e 'WindowVisible' -e 'zorder' -e 'NVRM' -e watchdog -e nme -e Nme -e NME -e udio | tail -60 > $L/slog-tail.txt
+      keep $fast
+    elif test $fast = 1; then
+      beat=$((beat+1))
+      if test $hot -gt 0; then
+        hot=$((hot-1))
+        beat=0
+        keep 1
+      else
+        case "$s" in
+          *state=running*)
+            if test $beat -ge 12; then
+              beat=0
+              echo "`date +%T` still: $s" >> $L/states.txt
+              keep 1
+            fi ;;
+        esac
+      fi
     fi
     sleep 5
   done

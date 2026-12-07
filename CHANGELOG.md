@@ -2,6 +2,19 @@
 
 Versions are named after the build date of the installer payload.
 
+## Unreleased (NBT-CarPlay, on valinet/nbt-android-auto `fbab094`)
+
+- **Diagnostics:** the ends of the newest `carplay-N.log` and `nbt_decoder-N.log` and the decoder's arguments are kept
+  on flash with the other logs, and a change of the parking assistant's state triggers a copy too (before, none of
+  them survived a reset).
+- **Plugin log:** an entry longer than the line buffer no longer makes `write()` read past it.
+- **More diagnostics (log only):** the certificate's checksum and read time, the reasons behind ending the car's iPod
+  handlers, long writes into the decoder's FIFO, who ended the screen stream, each session's length, what every
+  parking assistant status met, and iDrive's current screen (`hmi.graphicalContext`, one more subscription;
+  `ctx-log.off` leaves it out). The logs are also copied when reverse gear or the hidden picture changes, and with
+  `logs.fast` every 5 s for a minute after a change and once a minute during a session. See
+  [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+
 ## Unreleased (fork valinet/nbt-android-auto)
 
 - **Decoder mode (default):** the picture decoded with FFmpeg and shown through the car's own video path; no more lag

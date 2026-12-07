@@ -252,6 +252,9 @@ void plog(const char* what,int a=0) {
     if(fd<0)return;
     struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
     char line[96]; int n=snprintf(line,sizeof(line),"%ld.%03ld %s %d\n",(long)t.tv_sec,t.tv_nsec/1000000,what,a);
+    // snprintf returns the length the whole text would have had, so for a longer text write() read past the buffer
+    // (stray bytes in the log, the next entry on the same line): only what was stored, ending in a newline
+    if(n>=(int)sizeof(line)){n=(int)sizeof(line)-1;line[n-1]='\n';}
     if(n>0)write(fd,line,(size_t)n);
     close(fd);
 }
@@ -401,6 +404,23 @@ bool onKeyPosition(void*,const bmw::BasicString<unsigned short>& v){
     static char last[160]="";powerValue("driving.keyPosition","/fs/ram3/nbt-aa-keyposition",v,last,sizeof(last));return true;}
 bool onHmiDisplay(void*,const bmw::BasicString<unsigned short>& v){
     static char last[160]="";powerValue("hmi.display","/fs/ram3/nbt-aa-hmidisplay",v,last,sizeof(last));return true;}
+// Diagnostic, log only: sensors.PDCStatus can stay 1 long after reverse, also in P and while driving on, and the picture
+// stays hidden for as long; what is missing is a sign that iDrive's parking screen itself is gone.
+// What iDrive reports as its current screen goes into the plugin's log, on the same clock as the PDC entries: at most
+// 5 entries a second, nothing is decided from it. The value can hold a menu title: the log stays on the car / the PC.
+bool onGraphicalContext(void*,const bmw::BasicString<unsigned short>& v){
+    static long long since=0;static int entries=0;
+    const long long now=now_ms();
+    if(now-since>=1000){since=now;entries=0;}
+    if(++entries>5)return true;
+    char text[160];cdsText(v,text,sizeof(text));
+    // an entry of plog holds about 80 characters: a longer value goes on in "ctx+" entries (three at most)
+    for(size_t at=0,len=strlen(text);at==0||at<len;at+=64){
+        char line[80];snprintf(line,sizeof(line),"%s%.64s",at?"ctx+ ":"ctx ",text+at);
+        plog(line,0);
+    }
+    return true;
+}
 long long g_pdcOffMs=-100000; // when it last went off over Android Auto
 long long g_aaLeftMs=-100000; // our page last lost the focus with the picture shown
 bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
@@ -408,6 +428,11 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
     char text[160];cdsText(v,text,sizeof(text));
     const char* d=text;while(*d&&(*d<'0'||*d>'9'))++d;
     const int st=*d?atoi(d):-1;
+    {   // diagnostic: what this status met (the trailing number: a return to our page is still waiting for the poll)
+        char b[72];snprintf(b,sizeof(b),"PDC %d: was active %d, hidden %d, over our page %d, return pending",st,
+                            g_pdcActive?1:0,access(kHidden,F_OK)==0?1:0,g_pdcFromAa?1:0);
+        plog(b,g_pdcBack?1:0);
+    }
     if(st==1){
         if(!g_pdcActive){
             g_pdcFromAa=access(kHidden,F_OK)!=0||now_ms()-g_aaLeftMs<3000||now_ms()-g_pdcOffMs<3000;
@@ -552,6 +577,13 @@ public:
             bmw::CdsDelegate dt={app,kTripFns[i]};
             app->cdsAddPropertyChangedEventHandler(t,0,dt);
         }
+        // diagnostic, log only (see onGraphicalContext); the file ctx-log.off in the package's folder leaves it out
+        if(access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/ctx-log.off",F_OK)!=0){
+            bmw::BasicString<char> gc("hmi.graphicalContext");
+            bmw::CdsDelegate dgc={app,&onGraphicalContext};
+            app->cdsAddPropertyChangedEventHandler(gc,0,dgc);
+            plog("CDS handler for hmi.graphicalContext registered (log only)",0);
+        }
         plog("CDS handlers for driving.gear, sensors.PDCStatus, controls.headlights, communication.currentCallInfo, driving.keyPosition, hmi.display and the trip computer registered",0);
     }
 };
@@ -662,7 +694,10 @@ public:
         static bmw::Parcel* on=new bmw::Parcel(true);
         app->setProperty(kHoldState,kTuiFullscreenProperty,*on);
         if(!g_pdcActive)unlink(kHidden);
-        plog(why,running?1:0);
+        // the caller's text says "picture shown" also when the line above left the picture hidden (parking assistant
+        // on): the log says which
+        if(g_pdcActive)plog("hold state: focus, picture kept hidden: parking assistant on",running?1:0);
+        else plog(why,running?1:0);
     }
     // HMI thread, every 500 ms while one of our pages has the focus: status text, the settings' models
     void run() {
@@ -937,6 +972,9 @@ void TargetPoll::run() {
         const long long now=now_ms();
         if(g_pdcBack){
             g_pdcBack=false;
+            // diagnostic, log only: nothing below asks whether the parking assistant is on again by now (an off and an
+            // on within one poll). The return goes on as before.
+            if(g_pdcActive)plog("parking assistant on again before its return was handled",0);
             // already back on the hold page (its focus came before the parking assistant's off; with the focus after it,
             // holdFocus shows the picture): the picture again
             if(running&&e->holdFocused()){if(unlink(kHidden)==0)plog("parking assistant off: iDrive is back on our page by itself, picture shown",0);}

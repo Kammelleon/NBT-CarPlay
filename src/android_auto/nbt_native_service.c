@@ -1019,12 +1019,20 @@ int main(int argc, char** argv)
                     sleep(2);
                 continue;
             }
+            /* diagnostic: every run's length and what the count below does with it (a run under 60 s counts as early
+             * whatever ended it) */
+            printf("[native] nbt_carplay session %u ended after %lld ms (early runs so far: %d)\n", session,
+                   ms() - began, ms() - began >= 60000 ? 0 : carplay_failures + 1);
             if (ms() - began >= 60000)
                 carplay_failures = 0;
             else if (++carplay_failures >= 3) {
                 printf("[native] nbt_carplay ended early 3 times: the iPhone is left alone until it is unplugged\n");
-                if (find_phone(&bus, &device) == PHONE_CARPLAY)   /* its address after the CarPlay re-connect */
+                if (find_phone(&bus, &device) == PHONE_CARPLAY) {   /* its address after the CarPlay re-connect */
                     ignore_dev(bus, device, found_v, found_p);
+                    printf("[native] left alone: the device at bus %d address %d\n", bus, device);
+                }
+                else
+                    printf("[native] not left alone: no single iPhone found just now\n");
                 carplay_failures = 0;
             }
             if (!stopping)

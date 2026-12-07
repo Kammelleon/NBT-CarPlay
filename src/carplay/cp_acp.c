@@ -67,7 +67,8 @@ static int reg_write(unsigned reg, const unsigned char* data, unsigned n)
 int acp_open(void)
 {
     unsigned char n[2];
-    unsigned i;
+    unsigned i, sum = 2166136261u;
+    long long began;
     int tries;
     pthread_mutex_lock(&g_m);
     if (g_fd >= 0) {
@@ -88,6 +89,7 @@ int acp_open(void)
     say("acp: version 0x%02x (%s), protocol %u.%u", g_version[0],
         g_version[0] == 0x03 ? "2.0B" : g_version[0] == 0x05 ? "2.0C" : g_version[0] == 0x07 ? "3.0" : "?",
         g_version[2], g_version[3]);
+    began = ms_now();
     if (reg_read(0x30, n, 2))
         goto fail;
     g_certn = get16(n);
@@ -98,7 +100,12 @@ int acp_open(void)
     for (i = 0; i * 128 < g_certn; ++i)
         if (reg_read(0x31 + i, g_cert + i * 128, g_certn - i * 128 < 128 ? g_certn - i * 128 : 128))
             goto fail;
-    say("acp: certificate %u bytes", g_certn);
+    /* diagnostic: the car's own iPod handler can read the same chip at the same time. A checksum (FNV-1a) of what was
+     * read tells a damaged read from a certificate the iPhone refuses for another reason: it must be the same in
+     * every session; a slow read is a hint of the same clash */
+    for (i = 0; i < g_certn; ++i)
+        sum = (sum ^ g_cert[i]) * 16777619u;
+    say("acp: certificate %u bytes, checksum %08x, read in %lld ms", g_certn, sum, ms_now() - began);
     pthread_mutex_unlock(&g_m);
     return 0;
 fail:

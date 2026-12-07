@@ -33,6 +33,7 @@ static int g_on, g_listen = -1, g_conn = -1;
 static volatile int g_closing;
 static volatile long long g_last_message;
 static int g_paused, g_wait_key;
+static int g_silent;   /* read timeouts of 1 s in a row (diagnostic) */
 static long long g_hidden_since, g_hidden_check, g_key_asked;
 static unsigned char g_key[32];
 static int g_fifo = -1;
@@ -71,7 +72,12 @@ static int fifo_write(const unsigned char* b, unsigned n)
         }
     }
     while (n) {
+        /* diagnostic: this write blocks without a limit while nbt_decoder does not read; a long one is said once it
+         * is over (one that never returns shows as screen_close's "waiting" without its "ended") */
+        const long long began = ms_now();
         const ssize_t w = write(g_fifo, b, n);
+        if (ms_now() - began >= 1000)
+            say("screen: the write into the decoder's FIFO took %lld ms (%u bytes)", ms_now() - began, n);
         if (w < 0) {
             if (errno == EINTR)
                 continue;
@@ -186,10 +192,20 @@ static int read_all(int s, unsigned char* b, unsigned n)
         if (r == -2) {
             if (g_closing || g_stop)
                 return -1;
+            /* diagnostic: nothing at all from the iPhone (not even the empty message of every second). Everything
+             * that asks for a key frame or notices the page's return runs only after a message, so a silent iPhone
+             * would never be asked again; this entry shows whether that happens. */
+            if (++g_silent == 3)
+                say("screen: nothing from the iPhone for 3 s (frames %s, the page is %s)",
+                    g_paused ? "not decoded" : "decoded",
+                    access("/fs/ram3/nbt-aa-hidden", F_OK) == 0 ? "hidden" : "on screen");
             continue;
         }
         if (r <= 0)
             return -1;
+        if (g_silent >= 3)
+            say("screen: the iPhone sends again after about %d s of nothing", g_silent);
+        g_silent = 0;
         b += r;
         n -= (unsigned)r;
     }
@@ -312,7 +328,9 @@ static void* screen_thread(void* arg)
         if (g_opt.stop_after == STOP_VIDEO && g_frames >= 60)
             cp_reached(STOP_VIDEO);
     }
-    say("screen: stream ended after %llu frames", g_frames);
+    /* diagnostic: by whom (nothing tells the supervisor when the stream ends by itself while the sound goes on) */
+    say("screen: stream ended after %llu frames (%s)", g_frames,
+        g_closing ? "closed by us" : g_stop ? "the program is ending" : "by itself: read error, end of data or a bad message");
     g_last_message = 0;
     free(body);
     free(plain);
@@ -346,6 +364,7 @@ int screen_open(const unsigned char key[32], unsigned short* port)
     signal(SIGPIPE, SIG_IGN);
     g_closing = 0;
     g_paused = g_wait_key = 0;
+    g_silent = 0;
     g_hidden_since = g_hidden_check = 0;
     g_frames = 0;
     g_last_message = 0;
@@ -365,7 +384,12 @@ void screen_close(void)
     if (!g_on)
         return;
     g_closing = 1;
-    pthread_join(g_thread, 0);
+    {   /* diagnostic: the stream's thread can sit in a write into the FIFO that g_closing does not end */
+        const long long began = ms_now();
+        say("screen: closing: waiting for the stream's thread");
+        pthread_join(g_thread, 0);
+        say("screen: closing: the stream's thread ended after %lld ms", ms_now() - began);
+    }
     g_on = 0;
     g_last_message = 0;   /* no screen stream: nothing to watch */
     net_close(g_listen);

@@ -47,16 +47,23 @@ static unsigned g_devno = 0xffff, g_path = 0xffff;
 static volatile int g_gone;
 static volatile int g_armed;   /* the iPhone is set up: from now on its removal is an unplug */
 static int g_quiet;            /* attach failures not logged (while trying again) */
+static unsigned g_att_busy, g_att_gone, g_att_other;   /* attach failures by kind (diagnostic) */
 
 static void inserted(struct usbd_connection* c, usbd_device_instance_t* d)
 {
+    int kept = 0;
     (void)c;
     pthread_mutex_lock(&g_m);
-    if (g_count < sizeof(g_inst) / sizeof(g_inst[0]))
+    if (g_count < sizeof(g_inst) / sizeof(g_inst[0])) {
         g_inst[g_count++] = *d;
+        kept = 1;
+    }
     pthread_mutex_unlock(&g_m);
-    say("usb: %04x:%04x device %u configuration %u interface %u", (unsigned)d->ident.vendor,
-        (unsigned)d->ident.device, (unsigned)d->devno, (unsigned)d->config, (unsigned)d->iface);
+    /* diagnostic: the bus and the generation (a device number can come back for another connection of the iPhone;
+     * the generation tells the two apart), and an arrival the full table did not take */
+    say("usb: %04x:%04x device %u configuration %u interface %u, bus %u generation %u%s", (unsigned)d->ident.vendor,
+        (unsigned)d->ident.device, (unsigned)d->devno, (unsigned)d->config, (unsigned)d->iface, (unsigned)d->path,
+        (unsigned)d->generation, kept ? "" : " (not kept: the table is full)");
 }
 
 static void removed(struct usbd_connection* c, usbd_device_instance_t* d)
@@ -68,6 +75,10 @@ static void removed(struct usbd_connection* c, usbd_device_instance_t* d)
         g_gone = 1;
         say("usb: the iPhone was unplugged");
     }
+    /* diagnostic: every removal (the order of removals and arrivals while the iPhone re-connects) */
+    say("usb: removed: device %u configuration %u interface %u, bus %u generation %u%s", (unsigned)d->devno,
+        (unsigned)d->config, (unsigned)d->iface, (unsigned)d->path, (unsigned)d->generation,
+        g_armed ? "" : " (not set up yet)");
 }
 
 int usb_gone(void)
@@ -152,9 +163,17 @@ static struct usbd_device* attach(struct usb* u, unsigned first, unsigned cfg, u
             g_path = inst.path;
             return dev;
         }
+        /* diagnostic: what kind of failure (a device that is already gone also ends as "every interface of the
+         * iPhone is held") */
+        if (rc == EBUSY)
+            ++g_att_busy;
+        else if (rc == ENODEV)
+            ++g_att_gone;
+        else
+            ++g_att_other;
         if (!g_quiet)
-            say("usb: attach to configuration %u interface %u: %s", (unsigned)inst.config, (unsigned)inst.iface,
-            strerror(rc));
+            say("usb: attach to device %u configuration %u interface %u: %s (%d)", (unsigned)inst.devno,
+                (unsigned)inst.config, (unsigned)inst.iface, strerror(rc), rc);
     }
     return 0;
 }
@@ -540,16 +559,24 @@ int usb_open(struct usb* u, unsigned wait_s)
         say("usb: no iPhone");
         return -1;
     }
+    g_att_busy = g_att_gone = g_att_other = 0;
     if (!(dev = attach(u, 0, ~0u, ~0u, &used))) {   /* held by the car's iPod handlers (plugged in at boot) */
         usbd_device_instance_t first;
+        const unsigned busy = g_att_busy, gone = g_att_gone, other = g_att_other;   /* of the first scan */
+        int handlers;
         pthread_mutex_lock(&g_m);
         first = g_inst[0];
         pthread_mutex_unlock(&g_m);
         g_quiet = 1;
-        if (end_ipod_handlers(first.path, first.devno))
+        tries = 0;
+        handlers = end_ipod_handlers(first.path, first.devno);
+        if (handlers)
             for (tries = 0; tries < 50 && !g_stop && !(dev = attach(u, 0, ~0u, ~0u, &used)); ++tries)
                 usleep(100000);
         g_quiet = 0;
+        /* diagnostic: what this decision rested on (nothing above is changed by it) */
+        say("usb: first scan failed: %u busy, %u gone, %u other; device %u: %d handler(s) found, %u more scans, %s",
+            busy, gone, other, (unsigned)first.devno, handlers, tries, dev ? "attached" : "not attached");
         if (!dev) {
             say("usb: every interface of the iPhone is held");
             return -1;
