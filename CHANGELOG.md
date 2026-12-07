@@ -4,6 +4,9 @@ Versions are named after the build date of the installer payload.
 
 ## Unreleased (NBT-CarPlay, on valinet/nbt-android-auto `fbab094`)
 
+- **Reverse:** the CarPlay picture goes as soon as reverse is engaged or the parking assistant comes on, not about
+  half a second later, which could reset the head unit from the second reverse of a boot on (see
+  [docs/DECODER.md](docs/DECODER.md)).
 - **Diagnostics:** the ends of the newest `carplay-N.log` and `nbt_decoder-N.log` and the decoder's arguments are kept
   on flash with the other logs, and a change of the parking assistant's state triggers a copy too (before, none of
   them survived a reset).
