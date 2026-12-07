@@ -30,7 +30,9 @@ import io
 import json
 import locale
 import os
+import posixpath
 import queue
+import shlex
 import socket
 import sys
 import threading
@@ -51,6 +53,93 @@ SLOT_FILE = RT_DIR + '/slot'                    # "a" / "b": the slot the loader
 SLOT_INFO = '/fs/ram3/nbt-aa-slot-info'         # the loader, this boot: running=a|b|none|disabled
 SLOT_LINK = '/fs/ram3/nbt-aa-slot'              # the loader's link to the running slot
 SLOT_MARK = 'unproven'
+
+# --------------------------------------------------------------------------------------------------------------------
+# The safety net (user 2026-12-07, after the slot cleanup ran rm -rf on <slot>/. and <slot>/..): every command is
+# checked before it is sent. A command that changes files may name only paths inside our two folders (and the
+# loader's two RAM files); no '.' or '..' in a path, no wildcards, no variables, a relative path only after a cd into
+# our folders; slay only for our own programs. Anything else is refused and nothing of that command reaches the head
+# unit.
+CHANGES = {'rm', 'rmdir', 'mv', 'cp', 'touch', 'mkdir', 'chmod', 'ln'}
+OUR_PROGRAMS = {'native_service', 'nbt_cluster'}
+SEPARATORS = {'&&', '||', ';', '(', ')', '|', '&'}
+
+
+def simple_commands(command):
+    """[(words, redirect targets)] of a shell command line, split at && || ; ( ) | &."""
+    lex = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    result, words, targets, redirect = [], [], [], False
+    for token in list(lex) + [';']:
+        if token in SEPARATORS:
+            if words or targets:
+                result.append((words, targets))
+            words, targets = [], []
+        elif token in ('>', '>>'):
+            redirect = True
+        elif redirect:
+            targets.append(token)
+            redirect = False
+        else:
+            words.append(token)
+    return result
+
+
+def refused(command, root=''):
+    """Why command must not be sent, or None."""
+    allowed = [RT_DIR, PLUGIN_DIR, SLOT_LINK, SLOT_INFO] + ([root + RT_DIR, root + PLUGIN_DIR] if root else [])
+    try:
+        commands = simple_commands(command)
+    except ValueError as exc:
+        return 'cannot read the command (%s)' % exc
+    cwd = None
+
+    def outside(path):
+        if any(c in path for c in '*?[$`~'):
+            return 'a wildcard or variable in %s' % path
+        if not path.startswith('/'):
+            if cwd is None:
+                return 'a relative path without a cd into our folders: %s' % path
+            path = cwd + '/' + path
+        if any(part in ('.', '..') for part in path.split('/')):
+            return "'.' or '..' in %s" % path
+        path = posixpath.normpath(path)
+        if not any(path == a or path.startswith(a + '/') for a in allowed):
+            return 'outside our folders: %s' % path
+        return None
+
+    for words, targets in commands:
+        while words and '=' in words[0] and not words[0].startswith('/'):
+            words = words[1:]                      # VAR=value before the program
+        for target in targets:
+            if target == '/dev/null':
+                continue
+            problem = outside(target)
+            if problem:
+                return 'writes ' + problem
+        if not words:
+            continue
+        verb, args = posixpath.basename(words[0]), [w for w in words[1:] if not w.startswith('-')]
+        if verb == 'cd':
+            problem = outside(args[0]) if args else 'cd without a folder'
+            if problem:
+                return problem
+            cwd = posixpath.normpath(args[0] if args[0].startswith('/') else (cwd or '') + '/' + args[0])
+        elif verb in CHANGES:
+            if verb == 'chmod':
+                args = args[1:]                    # the mode
+            if not args:
+                return '%s without a path' % verb
+            for arg in args:
+                if arg == '2':                     # the 2 of 2>/dev/null
+                    continue
+                problem = outside(arg)
+                if problem:
+                    return '%s: %s' % (verb, problem)
+        elif verb == 'slay':
+            if not args or args[-1] not in OUR_PROGRAMS:
+                return 'slay of a program that is not ours: %s' % ' '.join(words)
+    return None
 
 
 def payload_dir():
@@ -124,6 +213,7 @@ class InstallError(Exception):
 class Nbt:
     def __init__(self, host, port, user, password=None, key_file=None, log=print):
         self.log = log
+        self.root = ''          # install / uninstall / save_logs set it (a test directory below which they work)
         self.client = paramiko.SSHClient()
         # Lay users cannot verify host keys; the link is a direct cable to the car. The fingerprint is logged.
         self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -154,6 +244,13 @@ class Nbt:
         self.client.close()
 
     def run(self, command, stdin=b'', timeout=120, check=True):
+        problem = refused(command, self.root)
+        if problem:
+            raise InstallError('Refused, nothing of it sent to the head unit (%s): %s' % (problem, command))
+        return self.execute(command, stdin, timeout, check)
+
+    def execute(self, command, stdin, timeout, check):
+        """The command over an exec channel (only through run, which checks it first)."""
         channel = self.client.get_transport().open_session(timeout=20)
         channel.settimeout(timeout)
         channel.exec_command(command)
@@ -334,6 +431,7 @@ def install_plugin_folder(nbt, log, root, entries, force):
 
 
 def install(nbt, log, root='', force=False, slot=None):
+    nbt.root = root
     manifest = load_manifest()
     if manifest.get('layout') != 'slots':
         raise InstallError(tr('old_payload'))
@@ -389,6 +487,7 @@ def install(nbt, log, root='', force=False, slot=None):
 
 
 def uninstall(nbt, log, root=''):
+    nbt.root = root
     preflight_root = root + '/var/opt/hmi/data/rw'
     if nbt.run("test -d '%s'" % preflight_root, check=False)[0] != 0:
         raise InstallError('HMI data directory not found.')
@@ -410,6 +509,7 @@ def uninstall(nbt, log, root=''):
 
 
 def save_logs(nbt, log, target_zip, root=''):
+    nbt.root = root
     sources = []
     for directory in (root + RT_DIR + '/logs', root + RT_DIR + '/logs.prev', root + RT_DIR + '/snapshots'):
         if nbt.run("test -d '%s'" % directory, check=False)[0] == 0:
