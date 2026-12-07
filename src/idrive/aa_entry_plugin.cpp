@@ -18,7 +18,7 @@
 //   - MENU / MEDIA / NAV / COM / MAP / OPTION leave the page the iDrive way: the picture hides, the session keeps running
 //     in the background; the entry brings it back at once.
 //   - "Reboot" (Advanced; page 33 asks, Yes leads to the inert page 34, No back to 42): reboots the head unit with nbt_reset
-//     (UDS 11 01 through the gateway).
+//     (UDS 11 01 to the head unit's own diagnostic server).
 // Hold states 13..20 are nested (see "hold states" below). Loop guard: at most 10 hold events per minute.
 // ABI as in experiments/png-pipeline/dynamic_image_plugin.cpp (vehicle-tested PluginApp ctor, addHandler(state,1,...) focus events, post()).
 // Checked in this car's libraries: PluginApp::triggerEvent(unsigned), updateModel(unsigned, TextID const&),
@@ -721,7 +721,7 @@ public:
     unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
-    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
+    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset, 16 about)
     unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
     Checker checker;
@@ -1382,43 +1382,31 @@ void BackTo::run() {
 
 // --- "Restart system" (moved from the NbtReboot plugin, 2026-11-12) ---------------------------------------------------
 // Page 33 asks ("Reboot head unit now?", grey as page 44's question), Yes leads to the inert page 34, No back to page 42. When page 34 gets the focus,
-// nbt_reset from the package sends UDS 11 01 (hardReset) to the head unit through the gateway's HSFZ port, the same
-// request as Tool32's STEUERGERAETE_RESET (car 2026-11-12: accepted, the head unit rebooted). No HMI process is touched.
+// nbt_reset from the package sends UDS 11 01 (hardReset) to the head unit's own diagnostic server (127.0.0.1:6801,
+// src/idrive/reboot/hsfz.h; through the car's gateway until 2026-12-07), the same request as Tool32's
+// STEUERGERAETE_RESET (car 2026-11-12, through the gateway: accepted, the head unit rebooted). No HMI process is touched.
 // Guards (the HMI may restore the last page after a reboot, which must never restart the head unit again):
 //   - nothing within the first 30 s after boot (kept here: a mistake would be a reboot loop)
 //   - only when page 33 got the focus less than 2 minutes before (the driver opened it and pushed the button)
 //   - at most one start per 30 s (lifted again when the attempt failed)
 // Page 34 says why nothing happens: a guard's reason, or nbt_reset's result. nbt_reset runs through /bin/sh, which
 // writes its exit code to /fs/ram3/nbt-reboot.rc; a Runnable on the HMI thread polls that file every 500 ms for 20 s.
-// The gateway address comes from the file "gateway" in the package (one line, e.g. 169.254.102.32); nbt_reset tries it
-// first and, when it does not answer or is missing, searches (HSFZ broadcasts, the ARP table; 2026-12-06) and stores the
-// address it found there. nbt_reset's output: /fs/ram3/nbt-reboot.log.
+// nbt_reset's output: /fs/ram3/nbt-reboot.log.
 const unsigned kSysAskState=33, kSysGoState=34, kSysModel=85;
 enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenAgain=27, kTxtSysNoGateway=28,
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
 const char* const kSysRc="/fs/ram3/nbt-reboot.rc";
 const char* const kSysLog="/fs/ram3/nbt-reboot.log";
-const char* const kSysGatewayFile="/var/opt/hmi/data/rw/NbtAndroidAutoRT/gateway";
 const long kSysBootGuard=30, kSysAskWindow=120, kSysRepeatGuard=30;
 long g_sysAsk=-100000, g_sysLastRun=-100000;
 bmw::PluginApp* g_sysApp=0;
 void sysShow(unsigned text) { if(g_sysApp){bmw::TextID tx(text);g_sysApp->updateModel(kSysModel,tx);} }
 
-// first line of the gateway file, digits and dots only; empty if missing
-void sysGateway(char* out,size_t size) {
-    out[0]=0;
-    int fd=open(kSysGatewayFile,O_RDONLY);
-    if(fd<0)return;
-    char buf[32]; ssize_t n=read(fd,buf,sizeof(buf)-1); close(fd);
-    if(n<=0)return;
-    size_t i=0;
-    while(i<(size_t)n&&i+1<size&&((buf[i]>='0'&&buf[i]<='9')||buf[i]=='.')){out[i]=buf[i];++i;}
-    out[i]=0;
-}
-
-bool sysRunReset() {
-    char gw[20]; sysGateway(gw,sizeof(gw));
-    int out=open(kSysLog,O_WRONLY|O_CREAT|O_APPEND,0644);
+// a program of the slot through /bin/sh, its exit code into rc; stdout and stderr appended to log. The HMI's own
+// environment: its LD_LIBRARY_PATH finds libsocket.so.3 (car 2026-11-12: with PATH only, the loader failed with
+// "Could not load library libsocket.so.3")
+bool runSlotProgram(const char* name,const char* args,const char* log,const char* rc) {
+    int out=open(log,O_WRONLY|O_CREAT|O_APPEND,0644);
     int nul=open("/dev/null",O_RDWR);
     if(nul<0){if(out>=0)close(out);return false;}
     int fdmap[3]={nul,out>=0?out:nul,out>=0?out:nul};
@@ -1428,18 +1416,16 @@ bool sysRunReset() {
     inh.pgroup=SPAWN_NEWPGROUP;
     sigfillset(&inh.sigdefault);
     sigemptyset(&inh.sigmask);
-    // through /bin/sh only to get the exit code into kSysRc (gw: digits and dots only, see sysGateway)
-    char tool[160];slotPath("nbt_reset",tool,sizeof(tool));   // the slot's own (2026-12-06)
-    char cmd[256];
-    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",tool,gw,kSysRc);
+    char tool[160];slotPath(name,tool,sizeof(tool));   // the slot's own (2026-12-06)
+    char cmd[320];
+    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",tool,args,rc);
     char* argv[]={(char*)"/bin/sh",(char*)"-c",cmd,0};
-    // the HMI's own environment: its LD_LIBRARY_PATH finds libsocket.so.3 (car 2026-11-12: with PATH only, the loader
-    // failed with "Could not load library libsocket.so.3")
     bool ok=spawn("/bin/sh",3,fdmap,&inh,argv,environ)>=0;
     close(nul);
     if(out>=0)close(out);
     return ok;
 }
+bool sysRunReset() { return runSlotProgram("nbt_reset","",kSysLog,kSysRc); }
 
 // HMI thread: waits for nbt_reset's exit code and shows the result on page 34
 class SysPoll : public bmw::Runnable {
@@ -1452,9 +1438,8 @@ public:
         if(!g_sysApp)return;
         int fd=open(kSysRc,O_RDONLY);
         if(fd<0){
-            // 60 s (20 until 2026-12-06): nbt_reset may search for the gateway (broadcasts, the ARP table) first
-            if(mono_s()-started<60){active=true;g_sysApp->post(this,500);return;}
-            plog("system restart: no result from nbt_reset within 60 s",0);
+            if(mono_s()-started<20){active=true;g_sysApp->post(this,500);return;}
+            plog("system restart: no result from nbt_reset within 20 s",0);
             sysShow(kTxtSysNoAnswer);g_sysLastRun=-100000;
             return;
         }

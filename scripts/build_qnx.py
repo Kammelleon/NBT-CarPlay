@@ -473,7 +473,7 @@ def compile_all(b, work, out, hmi_libs):
     b.must(loader_command(b.qcc, o("libNbtAndroidAuto.so")), w / "src/idrive")
     check_loader(out / "libNbtAndroidAuto.so")
 
-    b.section("nbt_reset (Restart system: UDS 11 01 through the car's gateway)")
+    b.section("nbt_reset (Reboot: UDS 11 01 to the head unit's own diagnostic server)")
     b.must(b.cc("-O2", "-Wall", "-Wextra", "nbt_reset.c", "-lsocket", "-o", o("nbt_reset")), w / "src/idrive/reboot")
 
     b.section("nbt_carplay_probe (test: CarPlay first steps, docs/CARPLAY.md)")

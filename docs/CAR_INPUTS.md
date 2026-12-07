@@ -439,12 +439,31 @@ stick's video file was played from, 2026-11-06) when iDrive creates the plugin, 
 ```
 4. Take the stick out, then restart the head unit from the laptop (it starts as before):
 ```
-python scripts
-bt_reset.py
+python scripts\nbt_reset.py
 ```
 
 **Send back:** the outputs of steps 1 to 3, and whether CarPlay / Android Auto was missing from iDrive's menu with the
 stick in. Step 3 with a slot after `running=`: the stick was not mounted yet when iDrive loaded the plugin.
+
+## diag-local
+
+**Unknown:** whether the head unit's own diagnostic server (`NbtDiagHuHighApp`, port 6801) accepts a connection from
+the head unit itself (`127.0.0.1`) and answers it. It binds to every interface (user's analysis of the car's binary,
+2026-12-07), so it should; until 2026-12-07 nbt_reset went through the car's gateway instead. nbt_reset (Advanced >
+Reboot) now only uses `127.0.0.1:6801` (`src/idrive/reboot/hsfz.h`).
+
+**In the car,** with this version installed:
+
+1. Only connect, no reset (expect `connected`):
+```
+%CAR% "LD_LIBRARY_PATH=/lib:/opt/sys/lib:/boot/lib:/opt/hmi/lib /fs/ram3/nbt-aa-slot/nbt_reset -n"
+```
+2. Advanced > **Reboot** > **Yes**: the head unit should reboot. If it does not, the reboot log:
+```
+%CAR% "cat /fs/ram3/nbt-reboot.log"
+```
+
+**Send back:** the output of step 1 and whether the reboot happened.
 
 ## How the answers come back
 

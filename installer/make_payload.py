@@ -8,7 +8,7 @@ texts, boot.sh and the programs) are in slot/ and have the target {slot}/<name>,
 NbtAndroidAutoRT/slot-a or slot-b; plugin/ holds only the loader libNbtAndroidAuto.so and the manifest, the files of
 Plugins/NbtAndroidAuto; rt/ the files shared by both slots (CarPlay's car icon). Rebuild libNbtAndroidAuto.so in the QNX VM after any change to src/idrive/aa_entry_plugin.cpp first.
 --built takes the programs and plugin files from a scripts/build_all.py run instead of the developer's build folders,
-plus nbt_reset ("Restart system" on the Android Auto page);
+plus nbt_reset (Advanced > Reboot);
 the PEM files (public NBT-AAD head-unit identity) then come from --pem-dir (default: slot/ of an existing payload, rt/
 before the slots, e.g. unpacked from a release ZIP).
 """
@@ -74,8 +74,7 @@ def built_files(built, pem_dir):
         else:
             source = programs / leaf
         result.append((source, name, target, mode))
-    # "Restart system" on the Android Auto page (src/idrive/reboot); the car-specific "gateway" file next to it is written
-    # by the installer itself (its Gateway field or the HSFZ search), not part of the payload
+    # Advanced > Reboot (src/idrive/reboot): UDS to the head unit's own diagnostic server
     result.append((programs / 'nbt_reset', 'slot/nbt_reset', SLOT + '/nbt_reset', '700'))
     # read-only test tool for the parking screen analysis (docs/PARKING-RETURN.md)
     result.append((programs / 'nbt_hmi_peek', 'slot/nbt_hmi_peek', SLOT + '/nbt_hmi_peek', '700'))

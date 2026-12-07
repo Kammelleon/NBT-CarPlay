@@ -23,11 +23,7 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
 2. Start the installer:
    - Windows: `NBT-AndroidAuto-Installer.exe`
    - macOS: `NBT-AndroidAuto-Installer.app`; the first time open it with right-click → Open (the app is not signed).
-3. Enter the IP address and the password, click **Install / Update**. The **Gateway** field (for **Restart system** on
-   the iDrive page) can stay empty: the installer then looks up the car's gateway itself, or keeps the one already
-   stored. **Search** fills the field from the car; an address typed in replaces the stored one. If nothing is found,
-   the log says so and the page answers "Gateway not reachable": type the gateway's IP address (shown e.g. by ISTA or
-   E-Sys) into the field and install again.
+3. Enter the IP address and the password, click **Install / Update**.
 4. Restart iDrive.
 5. Plug in the phone: it comes up by itself at the first connection after the car starts; later hold BACK.
 
@@ -58,7 +54,7 @@ out and restart: everything is as before. Not tried in the car yet: whether the 
 
 | Folder | Content |
 |---|---|
-| `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` | Settings files, CarPlay pairing (`carplay/`), the gateway address, `logs/`, `snapshots/`, the slot file `slot`, and the two slots `slot-a/` and `slot-b/`: each a complete version (the iDrive plugin and its pages, `boot.sh`, the programs, the certificates) |
+| `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` | Settings files, CarPlay pairing (`carplay/`), `logs/`, `snapshots/`, the slot file `slot`, and the two slots `slot-a/` and `slot-b/`: each a complete version (the iDrive plugin and its pages, `boot.sh`, the programs, the certificates) |
 | `/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/` | The small loader iDrive loads, which loads the plugin of a slot, and its manifest |
 
 Every file is written as `.tmp` first, read back, compared byte by byte and only then renamed. The slot being written
@@ -79,9 +75,8 @@ python3 nbt_aa_installer.py --cli install
 ```
 
 The first line installs paramiko (version 4 no longer supports the NBT's old `ssh-rsa`), the second opens the window,
-the third installs from the terminal (`--gateway <ip>` sets the gateway address, otherwise it is searched;
-`--slot a` / `--slot b` the slot);
-`--cli reboot` reboots the head unit (`nbt_reset` through the gateway, as "Restart system"). The `payload/` folder must be next to the script.
+the third installs from the terminal (`--slot a` / `--slot b` the slot);
+`--cli reboot` reboots the head unit (`nbt_reset`, as Advanced > Reboot). The `payload/` folder must be next to the script.
 
 ## For developers
 
