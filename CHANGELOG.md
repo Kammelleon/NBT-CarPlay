@@ -6,6 +6,7 @@ Settings > About shows it for each slot.
 
 ## Unreleased (fork valinet/nbt-android-auto)
 
+- **Logs:** every log now starts with the version that wrote it (and the slot). Not car-tested yet.
 - **Reboot:** talks to the head unit's own diagnostic server; no gateway address to store or search for any more
   (the installer's Gateway field and Search button are gone). Not car-tested yet.
 - **Decoder mode (default):** the picture decoded with FFmpeg and shown through the car's own video path; no more lag

@@ -13,6 +13,10 @@ R=/fs/ram3/nbt-aa-native
 LOG=/fs/ram3/nbt-aa-boot.log
 exec >> $LOG 2>&1
 echo "=== boot.sh `date` (programs from $S)"
+# the version in use first (user 2026-12-07: every log says what is being debugged); native_service puts it at the top
+# of each program's log too (NBT_AA_VERSION, NBT_AA_SLOT below)
+V=`sed 1q $S/version 2>/dev/null`
+echo "version ${V:-unknown} (${S##*/})"
 # first (2026-12-06): disabled starts nothing, not even the shim's link for natp below
 if test -e $P/disabled; then echo 'disabled'; exit 0; fi
 # CarPlay calls in the car's call audio (docs/CARPLAY.md): at every boot the shim is linked as natp's liba2i_client.so
@@ -127,6 +131,7 @@ if test $MODE != classic; then
 fi
 echo "picture mode $MODE, dpi $DPI"
 cd $R
+export NBT_AA_VERSION="${V:-unknown}" NBT_AA_SLOT="${S##*/}"
 NBT_VID_DPI=$DPI NBT_VID_INSETS=0,180,0,0 LD_LIBRARY_PATH=/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib ./native_service </dev/null >$R/native.log 2>&1 &
 echo "native_service started pid=$!"
 

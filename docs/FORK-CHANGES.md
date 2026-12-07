@@ -209,6 +209,13 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
 - `build_all.py` compiles with the QNX SDP 6.5.0 Windows toolchain in `local/QNX650` (`scripts/build_qnx.py`; no QNX
   VM any more, CI on a Windows runner); `--install` installs and reboots the car.
 
+## Logs (2026-12-07)
+
+- **Version line:** every log native_service starts begins with one line: the log's name, the date (UTC), the package
+  version and slot (`=== carplay-2.log 2026-12-07 10:29:19 UTC, version 2026.12.07-93d276ab+DIRTY (slot-a): ./nbt_carplay
+  --wireless`); native.log and `nbt-aa-boot.log` start with the version too. boot.sh reads it from the slot's
+  `version` and hands it on (`NBT_AA_VERSION`, `NBT_AA_SLOT`).
+
 ## Open issues
 
 - Occasional drops mid-session: the phone goes silent for 5 s and the session reconnects. Seen while running on

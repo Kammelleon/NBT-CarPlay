@@ -117,10 +117,39 @@ static void end(Child* c)
     }
 }
 
-/* start args[0] in its own process group, stdin from input (or /dev/null), stdout+stderr to log (or /dev/null) */
+/* ---- the programs' logs ------------------------------------------------------------------------------------------
+ * Each log starts with one line saying what wrote it (user 2026-12-07: "so we know what we are debugging"): the log's
+ * name, the date, the package version and slot (NBT_AA_VERSION / NBT_AA_SLOT, from boot.sh) and the command line. */
+/* where log goes and the line it starts with */
+static const char* log_place(char* const args[], const char* log, char* path, size_t size, char* head, size_t hsize)
+{
+    const char* version = getenv("NBT_AA_VERSION");
+    const char* slot = getenv("NBT_AA_SLOT");
+    time_t now = time(0);
+    char date[32] = "";
+    size_t n;
+    int i;
+    snprintf(path, size, "%s", log);
+    strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
+    n = (size_t)snprintf(head, hsize, "=== %s %s UTC, version %s (%s):", log, date, version ? version : "unknown",
+                         slot ? slot : "no slot");
+    for (i = 0; args[i] && n < hsize; ++i)
+        n += (size_t)snprintf(head + n, hsize - n, " %s", args[i]);
+    if (n < hsize)
+        snprintf(head + n, hsize - n, "\n");
+    else
+        head[hsize - 2] = '\n';
+    return path;
+}
+
+/* start args[0] in its own process group, stdin from input (or /dev/null), stdout+stderr to log (or /dev/null);
+ * the log begins with log_place's line */
 static Child spawn(char* const args[], const char* input, const char* log)
 {
     Child c = {0, 0, 0};
+    char path[200], head[400];
+    if (log)
+        log = log_place(args, log, path, sizeof(path), head, sizeof(head));
     c.pid = fork();
     if (!c.pid) {
         int fd;
@@ -137,6 +166,8 @@ static Child spawn(char* const args[], const char* input, const char* log)
         fd = open(log ? log : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd < 0)
             _exit(126);
+        if (log && write(fd, head, strlen(head)) < 0) {
+        }
         dup2(fd, 1);
         dup2(fd, 2);
         if (fd > 2)
@@ -667,6 +698,14 @@ int main(int argc, char** argv)
     if (argc != 1 || geteuid() != 0 || chdir(RUNTIME_DIR))
         return 2;
     setvbuf(stdout, 0, _IOLBF, 0);   /* native.log (boot.sh): each line as it happens */
+    {
+        const char* version = getenv("NBT_AA_VERSION");
+        const char* slot = getenv("NBT_AA_SLOT");
+        time_t now = time(0);
+        char date[32] = "";
+        strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
+        printf("=== native.log %s UTC, version %s (%s)\n", date, version ? version : "unknown", slot ? slot : "no slot");
+    }
     signal(SIGTERM, stopped);
     signal(SIGINT, stopped);
     signal(SIGPIPE, SIG_IGN);
