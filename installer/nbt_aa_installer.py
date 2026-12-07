@@ -285,6 +285,13 @@ def slot_state(nbt, root=''):
     return running, selected
 
 
+def listing(nbt, folder):
+    """The names in a folder on the head unit, without '.' and '..': its ls lists them for root (car 2026-12-07: the
+    slot cleanup took them for old files, and 'rm -rf <slot>/.' removed the slot just written)."""
+    _, out, _ = nbt.run("ls '%s'" % folder, check=False)
+    return [n for n in out.decode('utf-8', 'replace').split() if n not in ('.', '..') and '/' not in n]
+
+
 def write_files(nbt, log, entries, force):
     """entries with 'path' (where it goes): written unless the head unit has the same content (CRC and size as
     `cksum` reports; force writes everything)."""
@@ -308,9 +315,9 @@ def install_plugin_folder(nbt, log, root, entries, force):
     renames), so iDrive finds the old pair, no folder (it loads nothing) or the new pair, never one of each."""
     folder = root + PLUGIN_DIR
     names = sorted(e['path'].split('/')[-1] for e in entries)
-    _, out, _ = nbt.run("ls '%s'" % folder, check=False)
+    present = listing(nbt, folder)
     sums = {} if force else installed_sums(nbt, [e['path'] for e in entries])
-    if sorted(out.decode('utf-8', 'replace').split()) == names and all(
+    if sorted(present) == names and all(
             sums.get(e['path']) == (posix_cksum(e['data']), len(e['data'])) for e in entries):
         for name in names:
             log('  same  %-46s' % name)
@@ -351,8 +358,7 @@ def install(nbt, log, root='', force=False, slot=None):
     log('  %d of %d files unchanged, not written again' % (skipped, len(rest)))
     # files of an older version that this package does not have (boot.sh would still start a program it finds)
     keep = {e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {SLOT_MARK, 'version'}
-    _, out, _ = nbt.run("ls '%s'" % slot_dir, check=False)
-    for name in out.decode('utf-8', 'replace').split():
+    for name in listing(nbt, slot_dir):
         if name not in keep:
             log('  remove %s (not in this package)' % name)
             nbt.run("rm -rf '%s/%s'" % (slot_dir, name), check=False)
@@ -406,9 +412,8 @@ def uninstall(nbt, log, root=''):
 def save_logs(nbt, log, target_zip, root=''):
     sources = []
     for directory in (root + RT_DIR + '/logs', root + RT_DIR + '/logs.prev', root + RT_DIR + '/snapshots'):
-        code, out, _ = nbt.run("ls '%s'" % directory, check=False)
-        if code == 0:
-            sources += [directory + '/' + name for name in out.decode('utf-8', 'replace').split()]
+        if nbt.run("test -d '%s'" % directory, check=False)[0] == 0:
+            sources += [directory + '/' + name for name in listing(nbt, directory)]
     sources += ['/fs/ram3/nbt-aa-plugin.log', '/fs/ram3/nbt-aa-boot.log', '/fs/ram3/nbt-aa-state', '/fs/ram3/nbt-cluster.log',
                 '/fs/ram3/nbt-aa-native/native.log', SLOT_INFO, root + SLOT_FILE, root + RT_DIR + '/slot-a/version',
                 root + RT_DIR + '/slot-b/version', root + RT_DIR + '/vid.dpi', '/fs/ram3/nbt-reboot.log']
