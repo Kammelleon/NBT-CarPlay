@@ -120,9 +120,8 @@ const unsigned kHoldState=13, kFocus=1, kVisible=11;
 // The status line of the hold state 13, model 761 (user 2026-12-04: iDrive covers the start of the line in full
 // screen): the status texts with leading spaces, ids kHoldPadFirst.. in the order of kHoldPadOf
 // (make_aa_entry_resources.py, HOLD_STATUS). Under it, on two lines, where the settings are (user 2026-12-04): model
-// 762 "Press OPTION for" (XML), model 763 "CarPlay Settings." / Android Auto / both, by the phone (TargetPoll); the same
-// leading spaces.
-const unsigned kHoldStatusModel=761, kHoldPadFirst=70, kHintModel=763;
+// 762 "Press OPTION for" (XML), model 763 "Settings." (XML, text 79); the same leading spaces.
+const unsigned kHoldStatusModel=761, kHoldPadFirst=70;
 // The session's stage (user 2026-12-07): while native_service's state is a session being set up (connecting, starting,
 // running) and /fs/ram3/nbt-aa-step names a stage (not "ready"), label 1084 shows it in place of label 41, on two lines
 // (1084, 1085; words wrapped at kStepWidth characters, English only), with the same leading spaces. Otherwise label 41
@@ -365,16 +364,13 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
        kTxtServiceDown=8, kTxtSeveral=9, kTxt169=11, kTxtWide=12, kTxt169On=16, kTxtWideOn=17,
        kTxtReboot=46,
        kTxtTitleAny=1, kTxtTitleCarPlay=57, kTxtTitleAndroid=58,
-       kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61,
-       kTxtSettings=50, kTxtSettingsCarPlay=62, kTxtSettingsAndroid=63,
-       kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79 };
+       kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61 };
 // By the phone that is connected (user 2026-11-28): the page titles (model 759, TargetPoll) and the "Listen to ..."
 // checkbox (model 757, showModels). Not the entry button (model 3, stays "CarPlay / Android Auto"): with the entry
 // button's model changed at run time, iDrive ignored every focus event of ours after a boot until the app had been
 // entered by hand (car 2026-11-28: start at boot, long BACK).
 const unsigned kTitleModel=759, kListenTextModel=757;
 const unsigned kRedirectRowModel=993, kTxtRedirectFirst=113;   // Advanced's redirect row: 113 + mask (make_aa_entry_resources)
-const unsigned kOptionSettingsModel=758;   // the OPTION panel's button: "CarPlay Settings" / "Android Auto Settings"
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
 // QNX spawn() into a new process group, no zombie, stdin/out/err /dev/null. Rate-limited to one start per 30 s.
@@ -1296,10 +1292,6 @@ void TargetPoll::run() {
         const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
         if(title!=e->shownTitle){
             bmw::TextID tt(title);app->updateModel(kTitleModel,tt);e->shownTitle=title;
-            bmw::TextID ts(g_phoneKind==2?kTxtSettingsCarPlay:g_phoneKind==1?kTxtSettingsAndroid:kTxtSettings);
-            app->updateModel(kOptionSettingsModel,ts);
-            bmw::TextID th(g_phoneKind==2?kTxtHintCarPlay:g_phoneKind==1?kTxtHintAndroid:kTxtHintAny);
-            app->updateModel(kHintModel,th);
         }
     }
     {   // after the parking assistant (see g_pdcFromAa): iDrive comes back into our app by itself, on the hold state

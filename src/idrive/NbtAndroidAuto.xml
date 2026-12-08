@@ -139,17 +139,17 @@
       <!-- the full-screen page's status line: the status texts with leading spaces (ids 70.., make_aa_entry_resources.py
            HOLD_STATUS; user 2026-12-04: iDrive covers the line's start there) -->
       <textIdModel id="761" textId="70" preinst="false"/>
-      <!-- under it, on two lines (user 2026-12-04): "Press OPTION for" (762), then "CarPlay Settings." / Android Auto / both
-           by the phone (763, plugin; texts 68 / 69 / 79), with the same leading spaces -->
+      <!-- under it, on two lines (user 2026-12-04): "Press OPTION for" (762), then "Settings." (763, text 79), with
+           the same leading spaces -->
       <textIdModel id="762" textId="67" preinst="false"/>
       <textIdModel id="763" textId="79" preinst="false"/>
       <!-- and under those (user 2026-12-06): "Hold BACK to go to" / "previous screen in iDrive.", padded alike -->
       <textIdModel id="988" textId="109" preinst="false"/>
       <textIdModel id="990" textId="110" preinst="false"/>
-      <!-- the page titles: "CarPlay / Android Auto" / "CarPlay" / "Android Auto" by the phone (plugin). Not the entry
+      <!-- the page titles: "CarPlay / Android Auto" / "Apple CarPlay" / "Android Auto" by the phone (plugin). Not the entry
            button's model 3, which stays as it is: start at boot broke with model 3 changed at run time (car 2026-11-28) -->
       <textIdModel id="759" textId="1" preinst="false"/>
-      <!-- OPTION panel: "CarPlay Settings" / "Android Auto Settings" by the phone, "Settings" without one (plugin) -->
+      <!-- OPTION panel: "Settings" (text 50) -->
       <textIdModel id="758" textId="50" preinst="false"/>
       <textIdModel id="82" textId="56" preinst="false"/>
       <textIdModel id="83" textId="22" preinst="false"/>
@@ -263,7 +263,7 @@
           <label id="1084" model="1086" text=""><properties><property id="3" value="false"/></properties></label>
           <label id="1085" model="1087" text=""/>
           <label id="848" model="762" text="                              Press OPTION for"/>
-          <label id="849" model="763" text="                              CarPlay / Android Auto Settings."/>
+          <label id="849" model="763" text="                              Settings."/>
           <label id="987" model="988" text="                              Hold BACK to go to"/>
           <label id="989" model="990" text="                              previous screen in iDrive."/>
         </components>

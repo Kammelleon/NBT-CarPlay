@@ -73,12 +73,12 @@ GERMAN = {
     59: 'CarPlay / Android Auto hoeren',
     60: 'Apple CarPlay hoeren',
     61: 'Android Auto hoeren',
-    62: 'CarPlay Einstellungen',
-    63: 'Android Auto Einstellungen',
+    62: 'Einstellungen',
+    63: 'Einstellungen',
     67: 'OPTION druecken fuer',
-    68: 'CarPlay Einstellungen.',
-    69: 'Android Auto Einstellungen.',
-    79: 'CarPlay / Android Auto Einstellungen.',
+    68: 'Einstellungen.',
+    69: 'Einstellungen.',
+    79: 'Einstellungen.',
     # Advanced (2026-12-06): the note, the selection rows (by the choice), the TEL and voice rows (by the phone), the
     # selection pages' titles (aa_entry_plugin.cpp kChoices, kTxtTel*, kTxtVoice*)
     80: 'Optionen mit * gelten nach Neustart (unten)',
@@ -188,12 +188,12 @@ ENGLISH = {
     59: 'Listen to CarPlay / Android Auto',
     60: 'Listen to Apple CarPlay',
     61: 'Listen to Android Auto',
-    62: 'CarPlay Settings',
-    63: 'Android Auto Settings',
+    62: 'Settings',
+    63: 'Settings',
     67: 'Press OPTION for',
-    68: 'CarPlay Settings.',
-    69: 'Android Auto Settings.',
-    79: 'CarPlay / Android Auto Settings.',
+    68: 'Settings.',
+    69: 'Settings.',
+    79: 'Settings.',
     # Advanced (2026-12-06): see the German texts above
     80: 'Options marked * apply after a reboot (last entry)',
     81: 'Open when connected: Never',
@@ -261,9 +261,8 @@ HOLD_STATUS = (2, 3, 4, 5, 6, 7, 8, 9, 46)
 for texts in (GERMAN, ENGLISH):
     for i, base in enumerate(HOLD_STATUS):
         texts[HOLD_FIRST + i] = ' ' * HOLD_PAD + texts[base].strip() if texts[base].strip() else texts[base]
-    # the two lines under the status, where the settings are (user 2026-12-04; aa_entry_plugin.cpp kTxtHint*): "Press
-    # OPTION for" (67), then "CarPlay Settings." / Android Auto / both (68 / 69 / 79, by the phone); under them what a
-    # long BACK does (109 / 110, user 2026-12-06); padded alike
+    # the two lines under the status, where the settings are (user 2026-12-04): "Press OPTION for" (67), then
+    # "Settings." (79; 68 / 69 kept as aliases); under them what a long BACK does (109 / 110, user 2026-12-06); padded alike
     for i in (67, 68, 69, 79, 109, 110):
         texts[i] = ' ' * HOLD_PAD + texts[i]
 languages = ['de', 'en-UK', 'en-US', 'es-US', 'es-ES', 'fr-FR', 'fr-CA', 'it', 'pt', 'ru']
