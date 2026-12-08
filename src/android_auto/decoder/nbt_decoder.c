@@ -188,8 +188,10 @@ static struct {
     unsigned long total;
 } g_stat;
 
-/* pictures shown since the start (repeats not counted), for the frame rate overlay (decoder.showfps); under g_box.lock */
+/* pictures shown since the start (repeats not counted) and decoded stream size, for the frame rate overlay
+ * (decoder.showfps); under g_box.lock */
 static unsigned long g_fps_shown;
+static int g_fps_w, g_fps_h;
 
 static AVCodecContext* g_dec;
 static AVFrame* g_frame;
@@ -1015,13 +1017,14 @@ static struct {
 } g_vol = {-1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 /* the frame rate overlay's state (fps_policy) */
-enum { FPS_W = 104, FPS_H = 34, FPS_X = 12, FPS_Y = 12, FPS_RADIUS = 8 };
+enum { FPS_W = 232, FPS_H = 34, FPS_X = 12, FPS_Y = 12, FPS_RADIUS = 8 };
 static struct {
     int on;               /* decoder.showfps */
     int value;            /* the number in the frame, -1 none */
+    int w, h;             /* the resolution in the frame */
     unsigned long last;   /* g_fps_shown at the last second */
     long long at;
-} g_fps = {0, -1, 0, 0};
+} g_fps = {0, -1, 0, 0, 0, 0};
 
 /* ---- where the overlays go (2026-12-03, not car-tested) ----
  * CarPlay's dock and Android Auto's rail, the phone's navigation bar, run down the driver's side of the picture
@@ -1194,6 +1197,7 @@ static void panel_open(void)
     g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.live = g_sub.upload = 0;
     g_fps.on = 0;
     g_fps.value = -1;
+    g_fps.w = g_fps.h = 0;
     g_vol.seq = -1;
     if (g_opt.width < PANEL_X + PANEL_W) {
         say("panel: window only %d wide (split screen), no box", g_opt.width);
@@ -1591,10 +1595,13 @@ static int round_cover(int col, int row, int w, int h, double r0, double inset)
     return in;
 }
 
-static void fps_draw(int value)
+static void fps_draw(int value, int w, int h)
 {
-    char text[16];
-    snprintf(text, sizeof(text), "%d fps", value);
+    char text[32];
+    if (w > 0 && h > 0)
+        snprintf(text, sizeof(text), "%dx%d  %d fps", w, h, value);
+    else
+        snprintf(text, sizeof(text), "%d fps", value);
     static uint8_t cov[FPS_W * FPS_H];
     memset(cov, 0, sizeof(cov));
     int x = 0;
@@ -1641,11 +1648,12 @@ static int fps_y(void)
     return FPS_Y;
 }
 
-/* once a second: the frame rate into the overlay while it is on and the window is shown */
+/* once a second: the resolution and frame rate into the overlay while it is on and the window is shown */
 static void fps_policy(long long now)
 {
     pthread_mutex_lock(&g_box.lock);
     const unsigned long shown = g_fps_shown;
+    const int w = g_fps_w, h = g_fps_h;
     pthread_mutex_unlock(&g_box.lock);
     const long long dt = g_fps.at ? now - g_fps.at : 0;
     const int value = dt > 0 ? (int)((shown - g_fps.last) * 1000 / dt) : -1;
@@ -1657,15 +1665,18 @@ static void fps_policy(long long now)
             sub_put(fps_x(), fps_y(), FPS_W, FPS_H, 0);
             g_sub.fps_in = 0;
             g_fps.value = -1;
+            g_fps.w = g_fps.h = 0;
         }
         return;
     }
-    if (g_sub.fps_in && value == g_fps.value)
+    if (g_sub.fps_in && value == g_fps.value && w == g_fps.w && h == g_fps.h)
         return;
-    fps_draw(value);
+    fps_draw(value, w, h);
     sub_put(fps_x(), fps_y(), FPS_W, FPS_H, g_fps_px);
     g_sub.fps_in = 1;
     g_fps.value = value;
+    g_fps.w = w;
+    g_fps.h = h;
 }
 
 /* the first word of a small file: "left" / "right" -> 0 / 1; -1 neither or no file */
@@ -1857,7 +1868,7 @@ static void* display_thread(void* arg)
     }
 }
 
-static void post_picture(void)
+static void post_picture(int w, int h)
 {
     static int started;
     pthread_mutex_lock(&g_box.lock);
@@ -1867,6 +1878,10 @@ static void post_picture(void)
     if (g_box.fresh)
         ++g_stat.replaced;
     g_box.fresh = 1;
+    if (w > 0 && h > 0) {
+        g_fps_w = w;
+        g_fps_h = h;
+    }
     pthread_cond_signal(&g_box.posted);
     pthread_mutex_unlock(&g_box.lock);
     if (!started) {
@@ -2193,6 +2208,9 @@ static void decoder_reset(void)
         av_freep(&g_hw.ctx);
     g_hw.in_a_row = 0;
     g_hw.size_mismatch = 0;
+    pthread_mutex_lock(&g_box.lock);
+    g_fps_w = g_fps_h = 0;
+    pthread_mutex_unlock(&g_box.lock);
 }
 
 /* I420 -> NV12 into the picture being written */
@@ -2272,7 +2290,7 @@ static void picture_out(const AVFrame* f)
         }
         p->surface = g_hw.surf[handle];
         p->number = g_stat.total;
-        post_picture();
+        post_picture(f->width > 0 ? f->width : g_car.w, f->height > 0 ? f->height : g_car.h);
         return;
     }
     if (f->format != AV_PIX_FMT_YUV420P && f->format != AV_PIX_FMT_YUVJ420P) {
@@ -2307,7 +2325,7 @@ static void picture_out(const AVFrame* f)
     struct picture* p = &g_box.pic[g_box.writing];
     to_nv12(f, p);
     p->number = g_stat.total;
-    post_picture();
+    post_picture(f->width, f->height);
 }
 
 /* ---- Annex B -> access units ---- */
