@@ -2,6 +2,7 @@
 #include "aa_media_out.hpp"
 
 #include <dlfcn.h>
+#include <math.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
@@ -169,9 +170,11 @@ void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; 
 // the gauge (polled every 50 ms outside the audio thread for real-time feedback). Scales the mixed output (media and
 // prompts, not calls, which go through the car's own call path) at once.
 //
-// Transparent stereo look-ahead peak limiter (2026-12-08): 4 ms look-ahead (192 frames at 48 kHz), -0.34 dBFS ceiling
-// (31500 / 32767), O(1) sliding-window minimum + 8 ms peak hold + 50 ms smooth release + 4 ms moving average envelope,
-// click-free 20 ms gain-knob smoothing.
+// Stereo-linked 2-band loudness maximizer (2026-12-08): below/at 0 dB pure linear scaling (20 ms click-free smoothing);
+// above 0 dB an exact 250 Hz 2nd-order Linkwitz-Riley crossover (LP + (-HP) = 0.0000 dB flat all-pass) splits bass
+// from mids/highs, compresses each band stereo-linked at 2:1 (instant attack / 40 ms release) into smooth per-band
+// tanh saturation (20k bass / 24k highs) and a -0.34 dBFS (31500) output ceiling so every +3 dB step from 0 to +24 dB
+// raises perceived loudness cleanly without bass-on-vocal intermodulation.
 const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
 const char* const kGainLive = "/fs/ram3/nbt-aa-gain";
 const int kGainQ12[17] = {
@@ -184,67 +187,96 @@ bool g_gainThreadOn = false;
 int gainOfDb(int db) { if (db < -24) db = -24; if (db > 24) db = 24; return kGainQ12[(db + 25) / 3]; }
 
 struct GainLimiter {
-    enum { kDelay = 192, kQ = 256, kHold = 384 };   // 4 ms look-ahead, 8 ms peak hold at 48 kHz
     bool inited;
-    int dl[kDelay], dr[kDelay];
-    double avg[kDelay];
-    double avgSum;
-    unsigned long long dqI[kQ];
-    double dqV[kQ];
-    unsigned qh, qt, pos;
-    unsigned long long n;
-    double hold;
-    int holdLeft;
+    double ll1, ll2, lh1, lh2;
+    double rl1, rl2, rh1, rh2;
+    double envL, envH;
     double gainSmooth;
+
+    static double softclip(double x, double ceil, double knee) {
+        const double t = knee * ceil;
+        const double r = ceil - t;
+        const double a = x < 0.0 ? -x : x;
+        if (a <= t) return x;
+        const double u = (a - t) / r;
+        double y;
+        if (u >= 3.0) y = ceil;
+        else {
+            const double u2 = u * u;
+            y = t + r * (u * (27.0 + u2) / (27.0 + 9.0 * u2));
+        }
+        return x < 0.0 ? -y : y;
+    }
 
     void reset(double initGain) {
         memset(this, 0, sizeof(*this));
-        for (int i = 0; i < kDelay; ++i) avg[i] = 1.0;
-        avgSum = (double)kDelay;
-        hold = 1.0;
         gainSmooth = initGain > 0.0 ? initGain : 1.0;
         inited = true;
     }
 
     void process(int& l, int& r, int gainQ12) {
+        static const double kB0L =  0.000259224668422;
+        static const double kB1L =  0.000518449336843;
+        static const double kB2L =  0.000259224668422;
+        static const double kB0H =  0.968058313599221;
+        static const double kB1H = -1.936116627198442;
+        static const double kB2H =  0.968058313599221;
+        static const double kA1  = -1.935598177861599;
+        static const double kA2  =  0.936635076535285;
+        static const double kCeil = 31500.0;
         const double targetG = (double)gainQ12 / 4096.0;
         if (!inited) reset(targetG);
         gainSmooth += (targetG - gainSmooth) * (1.0 / 960.0);
-        const double effG = gainSmooth > targetG ? gainSmooth : targetG;
-        const int inL = l, inR = r;
-        const int outL = dl[pos], outR = dr[pos];
-        dl[pos] = inL; dr[pos] = inR;
-        const int al = inL < 0 ? -inL : inL, ar = inR < 0 ? -inR : inR;
-        const double pk = (double)(al > ar ? al : ar) * effG;
-        const double kCeil = 31500.0;
-        const double gReq = pk > kCeil ? (kCeil / pk) : 1.0;
-        while (qh != qt && dqI[qh & (kQ - 1)] + kDelay <= n) ++qh;
-        while (qh != qt && dqV[(qt - 1) & (kQ - 1)] >= gReq) --qt;
-        dqI[qt & (kQ - 1)] = n;
-        dqV[qt & (kQ - 1)] = gReq;
-        ++qt;
-        const double gMin = dqV[qh & (kQ - 1)];
-        if (gMin < hold) {
-            hold = gMin;
-            holdLeft = kHold;
-        } else if (holdLeft > 0) {
-            --holdLeft;
+        const double inL = (double)l, inR = (double)r;
+        const double lLp = kB0L * inL + ll1;
+        ll1 = kB1L * inL - kA1 * lLp + ll2;
+        ll2 = kB2L * inL - kA2 * lLp;
+        const double lHp = -(kB0H * inL + lh1);
+        lh1 = kB1H * inL + kA1 * lHp + lh2;
+        lh2 = kB2H * inL + kA2 * lHp;
+        const double rLp = kB0L * inR + rl1;
+        rl1 = kB1L * inR - kA1 * rLp + rl2;
+        rl2 = kB2L * inR - kA2 * rLp;
+        const double rHp = -(kB0H * inR + rh1);
+        rh1 = kB1H * inR + kA1 * rHp + rh2;
+        rh2 = kB2H * inR + kA2 * rHp;
+        double fl, fr;
+        if (gainSmooth <= 1.0) {
+            envL *= (1.0 - 1.0 / 1920.0);
+            envH *= (1.0 - 1.0 / 1920.0);
+            fl = (lLp + lHp) * gainSmooth;
+            fr = (rLp + rHp) * gainSmooth;
         } else {
-            hold += (gMin - hold) * (1.0 / 2400.0);   // 50 ms smooth release
+            const double g = gainSmooth;
+            const double xlL = lLp * g, xlR = rLp * g;
+            const double xhL = lHp * g, xhR = rHp * g;
+            const double alL = fabs(xlL), alR = fabs(xlR);
+            const double ahL = fabs(xhL), ahR = fabs(xhR);
+            const double al = alL > alR ? alL : alR;
+            const double ah = ahL > ahR ? ahL : ahR;
+            if (al > envL) envL = al;
+            else envL += (al - envL) * (1.0 / 1920.0);   // 40 ms release at 48 kHz
+            if (ah > envH) envH = ah;
+            else envH += (ah - envH) * (1.0 / 1920.0);
+            const double gl = envL > 16000.0 ? sqrt(16000.0 / envL) : 1.0;
+            const double gh = envH > 16000.0 ? sqrt(16000.0 / envH) : 1.0;
+            const double blL = softclip(xlL * gl, 20000.0, 0.60);
+            const double blR = softclip(xlR * gl, 20000.0, 0.60);
+            const double bhL = softclip(xhL * gh, 24000.0, 0.65);
+            const double bhR = softclip(xhR * gh, 24000.0, 0.65);
+            const double ml = softclip(blL + bhL, kCeil, 0.82);
+            const double mr = softclip(blR + bhR, kCeil, 0.82);
+            if (g < 1.25) {
+                const double wet = (g - 1.0) * 4.0;
+                const double dl = softclip((lLp + lHp) * g, kCeil, 0.85);
+                const double dr = softclip((rLp + rHp) * g, kCeil, 0.85);
+                fl = dl + (ml - dl) * wet;
+                fr = dr + (mr - dr) * wet;
+            } else {
+                fl = ml;
+                fr = mr;
+            }
         }
-        avgSum += hold - avg[pos];
-        avg[pos] = hold;
-        if ((n & 4095) == 0) {
-            double s = 0.0;
-            for (int i = 0; i < kDelay; ++i) s += avg[i];
-            avgSum = s;
-        }
-        double gEnv = avgSum * (1.0 / kDelay);
-        if (gEnv > 1.0) gEnv = 1.0;
-        if (++pos == kDelay) pos = 0;
-        ++n;
-        const double fl = (double)outL * gainSmooth * gEnv;
-        const double fr = (double)outR * gainSmooth * gEnv;
         l = (int)(fl >= 0.0 ? fl + 0.5 : fl - 0.5);
         r = (int)(fr >= 0.0 ? fr + 0.5 : fr - 0.5);
     }
