@@ -59,7 +59,7 @@ int a2i_load(struct a2i* a)
 struct queue {
     const char* name;
     short* buf;
-    unsigned cap, rd, count, reserve, max_q, cut_to;
+    unsigned cap, rd, count, reserve, start_reserve, max_q, cut_to;
     int waiting;
     unsigned long long in, out, dry, dropped;
     long long last_in;
@@ -77,6 +77,7 @@ static void q_init(struct queue* q, const char* name, unsigned cap, unsigned res
     q->buf = (short*)calloc(cap * 2, sizeof(short));
     q->cap = q->buf ? cap : 0;
     q->reserve = reserve;
+    q->start_reserve = 0;
     q->max_q = 0;
     q->cut_to = 0;
     q->waiting = 1;
@@ -114,9 +115,11 @@ static void q_trim(struct queue* q)
 static int q_take(struct queue* q, int* l, int* r)
 {
     if (q->waiting) {
-        if (q->count < q->reserve)
+        const unsigned need = q->start_reserve ? q->start_reserve : q->reserve;
+        if (q->count < need)
             return 0;
         q->waiting = 0;
+        q->start_reserve = 0;
     }
     if (!q->count) {
         q->waiting = 1;
@@ -241,20 +244,53 @@ void audio_media_resume(void)
     pthread_mutex_unlock(&g_m);
 }
 
+void audio_main_audio_active(void)
+{
+    pthread_mutex_lock(&g_m);
+    if (g_quiet.on == QUIET_PAUSE && g_quiet.saw_paused)
+        quiet_end("MainAudio active");
+    pthread_mutex_unlock(&g_m);
+}
+
 void audio_track_changed(void)
 {
+    pthread_mutex_lock(&g_m);
     if (g_quiet.on == QUIET_SKIP)
         say("audio: new track reported (%lld ms after the key)", ms_now() - g_quiet.since);
+    else if (g_opt.wireless && !g_quiet.on && g_q[Q_MEDIA].count > RATE / 4) {
+        const unsigned drop = g_q[Q_MEDIA].count - RATE / 4;
+        g_q[Q_MEDIA].rd = (g_q[Q_MEDIA].rd + drop) % g_q[Q_MEDIA].cap;
+        g_q[Q_MEDIA].count -= drop;
+        g_media_cut = 1;
+        say("audio: new track on iPhone / screen: trimmed %u stale media frames", drop);
+    }
+    pthread_mutex_unlock(&g_m);
 }
 
 void audio_set_playing(int playing)
 {
     pthread_mutex_lock(&g_m);
-    audio_playing = playing;
-    if (g_quiet.on == QUIET_PAUSE && !playing)
-        g_quiet.saw_paused = 1;
-    else if (g_quiet.on == QUIET_PAUSE && playing && g_quiet.saw_paused)
-        quiet_end("playing again");
+    {
+        const int was = audio_playing;
+        audio_playing = playing;
+        if (g_quiet.on == QUIET_PAUSE && !playing)
+            g_quiet.saw_paused = 1;
+        else if (g_quiet.on == QUIET_PAUSE && playing && g_quiet.saw_paused)
+            quiet_end("playing again");
+        else if (g_opt.wireless && !g_quiet.on && was && !playing) {
+            /* Paused via CarPlay screen / iPhone: flush buffered audio at once and ignore the ~7 s of trailing
+             * packets the iPhone sends before TEARDOWN so pause is responsive and the queue does not balloon. */
+            const unsigned n = g_q[Q_MEDIA].count;
+            g_q[Q_MEDIA].rd = g_q[Q_MEDIA].count = 0;
+            g_q[Q_MEDIA].waiting = 1;
+            g_quiet.on = QUIET_PAUSE;
+            g_quiet.saw_paused = 1;
+            g_quiet.since = ms_now();
+            g_quiet.ignored = 0;
+            ++g_quiet.gen;
+            say("audio: paused on iPhone / screen: %u queued media frames dropped", n);
+        }
+    }
     pthread_mutex_unlock(&g_m);
 }
 
@@ -661,6 +697,18 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
         s->wav = fopen(path, "wb");
         if (s->wav)
             wav_header(s->wav, s->rate, s->channels, 0);
+    }
+    if (g_opt.wireless && s->queue == Q_MEDIA) {
+        /* Fresh wireless media stream (after >7 s pause TEARDOWN -> SETUP): clear any leftover QUIET_PAUSE and arm a
+         * one-shot 500 ms startup preroll so iOS's 300..500 ms post-SETUP gap does not cause an initial hiccup. */
+        pthread_mutex_lock(&g_m);
+        if (g_quiet.on == QUIET_PAUSE)
+            quiet_end("new media stream");
+        g_q[Q_MEDIA].rd = g_q[Q_MEDIA].count = 0;
+        g_q[Q_MEDIA].waiting = 1;
+        g_q[Q_MEDIA].start_reserve = RATE / 2;
+        ++g_quiet.gen;
+        pthread_mutex_unlock(&g_m);
     }
     if (pthread_create(&s->thread, 0, stream_thread, s)) {
         net_close(s->data);
@@ -1375,11 +1423,12 @@ int audio_start(void)
 {
     if (g_running)
         return 0;
-    /* Wireless stream 102 has 140..180 ms Wi-Fi / track-load jitter after song changes: 250 ms prebuffer prevents
-     * post-skip underrun chatter, 4 s cap + 3.5 -> 1.5 s hysteresis prevents per-packet ring overflow. */
+    /* Wireless stream 102 has 140..180 ms Wi-Fi / track-load jitter after song changes: 250 ms steady prebuffer
+     * prevents post-skip underrun chatter (500 ms one-shot on fresh SETUP absorbs iOS's startup gap), while a 1.2 s ->
+     * 0.45 s hysteresis trim keeps CarPlay screen pause/skip latency bounded without per-packet ring wrap. */
     q_init(&g_q[Q_MEDIA], "media", RATE * 4, g_opt.wireless ? RATE / 4 : RATE / 10);
-    g_q[Q_MEDIA].max_q = RATE * 7 / 2;
-    g_q[Q_MEDIA].cut_to = RATE * 3 / 2;
+    g_q[Q_MEDIA].max_q = RATE * 6 / 5;
+    g_q[Q_MEDIA].cut_to = RATE * 9 / 20;
     q_init(&g_q[Q_PROMPT], "prompts", RATE * 3, RATE / 20);
     callshm_open();
     if (a2i_load(&g_a2i)) {

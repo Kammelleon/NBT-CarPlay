@@ -1907,6 +1907,7 @@ static void handle_command(struct session* s, const struct bp* body)
     log_plist("command", body);
     if (!strcmp(type, "modesChanged") && params) {
         const struct bp* states = bp_get(params, "appStates");
+        const struct bp* resources = bp_get(params, "resources");
         unsigned i;
         if (states && states->type == BP_ARRAY)
             for (i = 0; i < states->n; ++i)
@@ -1917,6 +1918,11 @@ static void handle_command(struct session* s, const struct bp* body)
                     else
                         flag_clear("/fs/ram3/nbt-aa-voice");
                 }
+        if (resources && resources->type == BP_ARRAY)
+            for (i = 0; i < resources->n; ++i)
+                if (bp_num_or(resources->items[i], "resourceID", -1) == 2 &&
+                    bp_num_or(resources->items[i], "entity", -1) == 1)
+                    audio_main_audio_active();
     } else if (!strcmp(type, "disableBluetooth") && params) {
         /* the iPhone's own Bluetooth address: nbt_knob turns the NBT's Bluetooth audio off for it while the file
          * exists (native_service removes it when the session ends), so after a call the music stays with CarPlay */
