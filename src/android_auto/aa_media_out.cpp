@@ -164,23 +164,27 @@ int streamFor(uint8_t ch) { return ch == 9 ? S_MEDIA : ch == 8 ? S_GUIDE : ch ==
 
 void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; }
 
-// "Audio gain" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
-// the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
-// calls, which go through the car's own call path) at once.
+// "Audio gain" (Advanced, user 2026-12-06; range -24 .. +24 dB and live scroll 2026-12-08): audio-gain in the package,
+// in dB (-24 .. +24 in 3 dB steps; none = 0 dB, the level as before), plus /fs/ram3/nbt-aa-gain in RAM while turning
+// the gauge (polled every 50 ms outside the audio thread for real-time feedback). Scales the mixed output (media and
+// prompts, not calls, which go through the car's own call path) at once.
 //
-// Transparent stereo look-ahead peak limiter (2026-12-08; replaced the static per-sample waveshaper that caused heavy
-// harmonic distortion at positive gain): 4 ms look-ahead (192 frames at 48 kHz), -0.5 dBFS ceiling (30900 / 32767),
-// O(1) sliding-window minimum + 20 ms peak hold + 200 ms smooth release + 4 ms moving average envelope, click-free
-// 20 ms gain-knob smoothing.
+// Transparent stereo look-ahead peak limiter (2026-12-08): 4 ms look-ahead (192 frames at 48 kHz), -0.34 dBFS ceiling
+// (31500 / 32767), O(1) sliding-window minimum + 8 ms peak hold + 50 ms smooth release + 4 ms moving average envelope,
+// click-free 20 ms gain-knob smoothing.
 const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
-const int kGainQ12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   // 10^(dB/20) x 4096, -12 .. +12
+const char* const kGainLive = "/fs/ram3/nbt-aa-gain";
+const int kGainQ12[17] = {
+    258, 365, 516, 728, 1029, 1453, 2053, 2900, 4096,
+    5786, 8173, 11544, 16306, 23034, 32536, 45958, 64917
+};   // 10^(dB/20) x 4096, -24 .. +24 dB
 volatile int g_gainQ12 = 4096;
 pthread_t g_gainThread;
 bool g_gainThreadOn = false;
-int gainOfDb(int db) { if (db < -12) db = -12; if (db > 12) db = 12; return kGainQ12[(db + 13) / 3]; }
+int gainOfDb(int db) { if (db < -24) db = -24; if (db > 24) db = 24; return kGainQ12[(db + 25) / 3]; }
 
 struct GainLimiter {
-    enum { kDelay = 192, kQ = 256, kHold = 960 };   // 4 ms look-ahead, 20 ms peak hold at 48 kHz
+    enum { kDelay = 192, kQ = 256, kHold = 384 };   // 4 ms look-ahead, 8 ms peak hold at 48 kHz
     bool inited;
     int dl[kDelay], dr[kDelay];
     double avg[kDelay];
@@ -212,7 +216,7 @@ struct GainLimiter {
         dl[pos] = inL; dr[pos] = inR;
         const int al = inL < 0 ? -inL : inL, ar = inR < 0 ? -inR : inR;
         const double pk = (double)(al > ar ? al : ar) * effG;
-        const double kCeil = 30900.0;
+        const double kCeil = 31500.0;
         const double gReq = pk > kCeil ? (kCeil / pk) : 1.0;
         while (qh != qt && dqI[qh & (kQ - 1)] + kDelay <= n) ++qh;
         while (qh != qt && dqV[(qt - 1) & (kQ - 1)] >= gReq) --qt;
@@ -226,7 +230,7 @@ struct GainLimiter {
         } else if (holdLeft > 0) {
             --holdLeft;
         } else {
-            hold += (gMin - hold) * (1.0 / 9600.0);   // 200 ms smooth release
+            hold += (gMin - hold) * (1.0 / 2400.0);   // 50 ms smooth release
         }
         avgSum += hold - avg[pos];
         avg[pos] = hold;
@@ -248,16 +252,32 @@ struct GainLimiter {
 GainLimiter g_mainLim, g_promptLim;
 void* gainPoll(void*) {
     int last = 4096;
+    bool wasLive = false;
+    int flashTicks = 0;
     while (!g_stop) {
         char b[16] = {0};
-        int g = 4096;
-        if (FILE* f = fopen(kGainFile, "r")) {
-            if (fgets(b, sizeof(b), f)) g = gainOfDb(atoi(b));
+        bool have = false, got = false;
+        if (FILE* f = fopen(kGainLive, "r")) {
+            got = fgets(b, sizeof(b), f) != 0;
             fclose(f);
+            wasLive = true;
+            have = true;
+        } else if (wasLive || flashTicks <= 0) {
+            wasLive = false;
+            flashTicks = 20;   // 20 * 50 ms = 1 s
+            if (FILE* f = fopen(kGainFile, "r")) {
+                got = fgets(b, sizeof(b), f) != 0;
+                fclose(f);
+            }
+            have = true;
         }
-        if (g != last) { printf("AA_MEDIA_OUT audio gain: x%.2f (%s)\n", g / 4096.0, b[0] ? b : "0 dB"); last = g; }
-        g_gainQ12 = g;
-        for (int i = 0; i < 10 && !g_stop; ++i) usleep(100000);
+        if (have) {
+            const int g = got ? gainOfDb(atoi(b)) : 4096;
+            if (g != last) { printf("AA_MEDIA_OUT audio gain: x%.2f (%s)\n", g / 4096.0, got ? b : "0 dB"); last = g; }
+            g_gainQ12 = g;
+        }
+        --flashTicks;
+        usleep(50000);
     }
     return 0;
 }

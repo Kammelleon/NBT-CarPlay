@@ -78,9 +78,11 @@
       <raAction id="917"/>
       <raAction id="918"/>
       <raAction id="919"/>
-      <!-- "Audio gain" (Advanced, user 2026-12-08: a gauge in place of the row and its selection page 47): the gauge's
-           raAction brings its new value, the plugin writes audio-gain in the package (none for 0 dB) and the row's text -->
+      <!-- "Audio gain" (Advanced, user 2026-12-08: a gauge in place of the row and its selection page 47): changeAction
+           1111 fires on every rotary step for real-time audio feedback; raAction 931 commits audio-gain in the package
+           (none for 0 dB) -->
       <raAction id="931"/>
+      <raAction id="1111"/>
       <!-- "Android Auto DPI" (Advanced, user 2026-12-08): a gauge as Audio gain's; the plugin writes
            interface-dpi in the package (none for boot.sh's DPI) and the row's text, and during an Android Auto session
            has native_service connect the phone again -->
@@ -170,10 +172,10 @@
       <textIdModel id="1015" textId="143" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
-      <!-- "Audio gain": the gauge's text ("Audio gain: +3 dB", texts 84 .. 92, plugin) and its value in dB, as the stock
+      <!-- "Audio gain": the gauge's text ("Audio gain: +3 dB", texts 175 .. 191, plugin) and its value in dB, as the stock
            TerminalUIApp's raGaugeModels -->
-      <textIdModel id="932" textId="88" preinst="false"/>
-      <raGaugeModel id="933" increment="3" max="12" min="-12" value="0"/>
+      <textIdModel id="932" textId="183" preinst="false"/>
+      <raGaugeModel id="933" increment="3" max="24" min="-24" value="0"/>
       <!-- "Android Auto DPI": the gauge's text ("Android Auto DPI: 150", texts 164 .. 174, plugin) and its value -->
       <textIdModel id="1106" textId="169" preinst="false"/>
       <raGaugeModel id="1107" increment="10" max="200" min="100" value="150"/>
@@ -296,8 +298,8 @@
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
           <button id="910" action="911" model="912" text="Open when connected: At startup"/>
-          <!-- a gauge (user 2026-12-08): -12 .. +12 dB in 3 dB steps, its text by the value (plugin) -->
-          <gauge action="931" id="930" model="933" textModel="932"/>
+          <!-- a gauge (user 2026-12-08): -24 .. +24 dB in 3 dB steps, live preview via changeAction 1111, text by value -->
+          <gauge action="931" changeAction="1111" id="930" model="933" textModel="932"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <button id="974" action="975" model="976" text="Color scheme: Automatic"/>
           <!-- nbt_decoder's trip box on the right (the default) or the left, clear of the phone's navigation bar -->

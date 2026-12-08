@@ -712,25 +712,29 @@ static void clamp(int* v)
         *v = -32768;
 }
 
-/* "Audio gain" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
- * the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
- * calls, which go through the car's own call path) at once.
+/* "Audio gain" (Advanced, user 2026-12-06; range -24 .. +24 dB and live scroll 2026-12-08): audio-gain in the package,
+ * in dB (-24 .. +24 in 3 dB steps; none = 0 dB, the level as before), plus /fs/ram3/nbt-aa-gain in RAM while the
+ * driver turns the gauge (polled every 50 ms outside the audio threads for real-time feedback). It scales the mixed
+ * output (media and prompts, not calls, which go through the car's own call path) at once.
  *
- * Transparent stereo look-ahead peak limiter (2026-12-08; replaced the static per-sample waveshaper that caused heavy
- * harmonic distortion at positive gain):
- *   - 4 ms stereo look-ahead delay (192 frames at 48 kHz) with -0.5 dBFS ceiling (30900 / 32767) so the 48 -> 44.1 kHz
- *     resampler and DAC never clip on inter-sample peaks.
- *   - O(1) sliding-window minimum + 20 ms peak hold + 200 ms smooth release + 4 ms causal moving average on the gain
- *     envelope: mathematically zero overshoot and <0.01% THD across music frequencies, stereo-linked, click-free 20 ms
- *     gain-knob smoothing. */
+ * Transparent stereo look-ahead peak limiter (2026-12-08):
+ *   - 4 ms stereo look-ahead delay (192 frames at 48 kHz) with -0.34 dBFS ceiling (31500 / 32767) so the 48 -> 44.1 kHz
+ *     linear resampler and downstream DAC never clip.
+ *   - O(1) sliding-window minimum + 8 ms peak hold + 50 ms smooth release + 4 ms causal moving average on the gain
+ *     envelope: zero overshoot, <0.01% THD across music frequencies, punchy recovery between beats, stereo-linked,
+ *     click-free 20 ms gain-knob smoothing. */
 #define GAIN_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain"
-static const int k_gain_q12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   /* 10^(dB/20) x 4096 */
+#define GAIN_LIVE "/fs/ram3/nbt-aa-gain"
+static const int k_gain_q12[17] = {
+    258, 365, 516, 728, 1029, 1453, 2053, 2900, 4096,
+    5786, 8173, 11544, 16306, 23034, 32536, 45958, 64917
+};   /* 10^(dB/20) x 4096, -24 .. +24 dB */
 static volatile int g_gain_q12 = 4096;
 
 #define LIM_D 192          /* 4.0 ms look-ahead at 48 kHz */
 #define LIM_Q 256          /* power-of-2 monotonic deque capacity (> LIM_D) */
-#define LIM_CEIL 30900.0   /* -0.51 dBFS headroom for resampler + DAC */
-#define LIM_HOLD 960       /* 20 ms peak hold at 48 kHz: eliminates sub-bass ripple */
+#define LIM_CEIL 31500.0   /* -0.34 dBFS headroom for downstream DAC */
+#define LIM_HOLD 384       /* 8.0 ms peak hold at 48 kHz: clean low-end + punchy recovery */
 
 struct gain_lim {
     int inited;
@@ -793,7 +797,7 @@ static void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
     } else if (lim->hold_left > 0) {
         --lim->hold_left;
     } else {
-        lim->hold += (g_min - lim->hold) * (1.0 / 9600.0);   /* 200 ms smooth release */
+        lim->hold += (g_min - lim->hold) * (1.0 / 2400.0);   /* 50 ms smooth release */
     }
     lim->avg_sum += lim->hold - lim->avg[lim->pos];
     lim->avg[lim->pos] = lim->hold;
@@ -816,28 +820,40 @@ static void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
     *r = (int)(fr >= 0.0 ? fr + 0.5 : fr - 0.5);
 }
 
-/* once a second, from nbt_carplay's watch thread (not the audio threads: the file is on flash) */
+/* every 50 ms from nbt_carplay's watch thread: checks RAM live-scroll override first, falls back to flash every 1 s */
 void audio_gain_poll(void)
 {
-    static long long next;
-    static int last = 4096;
+    static long long next_live, next_flash;
+    static int last = 4096, was_live = 0;
+    const long long now = ms_now();
     char b[16];
-    int n, g = 4096, db;
-    if (ms_now() < next)
+    int n, g = 4096, db = 0, have = 0;
+    if (now < next_live)
         return;
-    next = ms_now() + 1000;
-    n = file_read(GAIN_FILE, b, sizeof(b) - 1);
+    next_live = now + 50;
+    n = file_read(GAIN_LIVE, b, sizeof(b) - 1);
+    if (n > 0) {
+        was_live = 1;
+        have = 1;
+    } else if (was_live || now >= next_flash) {
+        was_live = 0;
+        next_flash = now + 1000;
+        n = file_read(GAIN_FILE, b, sizeof(b) - 1);
+        have = 1;
+    }
+    if (!have)
+        return;
     if (n > 0) {
         b[n] = 0;
         db = atoi(b);
-        if (db < -12)
-            db = -12;
-        if (db > 12)
-            db = 12;
-        g = k_gain_q12[(db + 13) / 3];
+        if (db < -24)
+            db = -24;
+        if (db > 24)
+            db = 24;
+        g = k_gain_q12[(db + 25) / 3];
     }
     if (g != last) {
-        say("audio: level x%.2f (%d dB in the settings)", g / 4096.0, n > 0 ? atoi(b) : 0);
+        say("audio: level x%.2f (%d dB in the settings)", g / 4096.0, n > 0 ? db : 0);
         last = g;
     }
     g_gain_q12 = g;

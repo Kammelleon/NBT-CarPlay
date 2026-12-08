@@ -158,8 +158,8 @@ unsigned holdText(unsigned text) {
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
 //       each session start), [x] Hold voice button
-//       for Siri / Android assistant (no voice-off, nbt_knob), Audio gain: -12 .. +12 dB (a gauge since 2026-12-08,
-//       see kGain; audio-gain in dB; 0 = no file), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
+//       for Siri / Android assistant (no voice-off, nbt_knob), Audio gain: -24 .. +24 dB (a gauge since 2026-12-08,
+//       see kGain; audio-gain in dB; 0 = no file; live preview on scroll via changeAction 1111), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
 //       Automatic / Day / Night (page 49, color-scheme "day" / "night"), Trip / Vehicle overlay position: Right / Left (page 51,
 //       decoder.altoverlay "left": nbt_decoder's trip box on that side, clear of the phone's navigation bar; a checkbox
@@ -304,7 +304,7 @@ const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
                 const char* const* values; };
 const char* const kOpenValues[]={"never","startup","always"};                       // nbt_knob (openMode)
-const char* const kGainValues[]={"-12","-9","-6","-3","0","3","6","9","12"};        // dB (patch 58: the sound)
+const char* const kGainValues[]={"-24","-21","-18","-15","-12","-9","-6","-3","0","3","6","9","12","15","18","21","24"}; // dB
 const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
 const char* const kSchemeValues[]={"auto","day","night"};                           // patch 57: night mode
 const char* const kOverlayValues[]={"right","left"};                                // nbt_decoder: the trip box
@@ -315,13 +315,14 @@ const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,91
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
 const int kChoiceSlots=3+3+3+2;
 // "Audio gain" (Advanced, user 2026-12-08): a gauge (component 930) in place of the row and its selection page 47.
-// Its raGaugeModel 933 holds the level in dB (-12 .. +12, increment 3, as the XML says); its raAction 931 brings the
-// value the driver set; the plugin snaps it to a step, writes audio-gain as the page did (the same file and values,
-// none for 0 dB) and sets the gauge's text model 932 ("Audio gain: +3 dB", texts 84 .. 92). As a Choice for
-// choiceGet / choiceSet, without actions or option models.
-const Choice kGain={"audio-gain","Audio gain",9,4,0,0,932,84,kGainValues};
-const unsigned kGainAction=931, kGainModel=933;
-const int kGainMin=-12, kGainStep=3;
+// Its raGaugeModel 933 holds the level in dB (-24 .. +24, increment 3, as the XML says); its changeAction 1111 fires
+// on every rotary step so the plugin writes kGainLive in RAM (polled every 50 ms by cp_audio / aa_media_out) and
+// updates text model 932 ("Audio gain: +3 dB", texts 175 .. 191) in real time; raAction 931 commits audio-gain on
+// flash (none for 0 dB) and removes kGainLive. As a Choice for choiceGet / choiceSet, without actions or option models.
+const Choice kGain={"audio-gain","Audio gain",17,8,0,0,932,175,kGainValues};
+const unsigned kGainAction=931, kGainChangeAction=1111, kGainModel=933;
+const int kGainMin=-24, kGainStep=3;
+const char* const kGainLive="/fs/ram3/nbt-aa-gain";
 // "Android Auto DPI" (Advanced, user 2026-12-08; named so it is clear what it does): a gauge (component 1104) as
 // Audio gain's, for Android Auto's DPI (the size of the phone's interface). Android Auto only (user 2026-12-08):
 // CarPlay takes no DPI, only the screen's physical size, and ChairPlay found on iOS 18.6 that 100 or 400 mm wide draw
@@ -372,6 +373,15 @@ void choiceSet(const Choice& c,int i) {
     char b[16];const int n=snprintf(b,sizeof(b),"%s\n",c.values[i]);
     if(write(fd,b,(size_t)n)!=n){}
     close(fd);
+}
+void writeGainLive(int i) {
+    char tmp[64];snprintf(tmp,sizeof(tmp),"%s.tmp",kGainLive);
+    const int fd=open(tmp,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd<0)return;
+    char b[16];const int n=snprintf(b,sizeof(b),"%s\n",kGain.values[i]);
+    if(write(fd,b,(size_t)n)!=n){}
+    close(fd);
+    rename(tmp,kGainLive);
 }
 const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
 // About (Settings > About, user 2026-12-06): its focus, its raDataModels (each slot's version), the button for the
@@ -1127,11 +1137,21 @@ public:
         plog(what,*value);
         return true;
     }
+    static bool gainChangeAction(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        int db;
+        if(!gaugeValue(p,"audio gain change, dB",&db))return true;
+        const int i=gaugeStep(db,kGainMin,kGainStep,kGain.n);
+        writeGainLive(i);
+        bmw::TextID tg(kGain.firstText+i);e->app->updateModel(kGain.rowModel,tg);
+        return true;
+    }
     static bool gainAction(void* self,const bmw::Parcel& p) {
         Entry* e=static_cast<Entry*>(self);
         int db;
         if(!gaugeValue(p,"audio gain gauge, dB",&db))return true;
         choiceSet(kGain,gaugeStep(db,kGainMin,kGainStep,kGain.n));
+        unlink(kGainLive);
         e->shownGain=-1;   // the gauge's value and text again: the snapped step
         e->showModels(false);
         return true;
@@ -1188,6 +1208,7 @@ public:
         for(size_t i=0;i<sizeof(kOldFlags)/sizeof(kOldFlags[0]);++i){pkgPath(kOldFlags[i],path,sizeof(path));unlink(path);}
         for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
         pkgPath(kGain.file,path,sizeof(path));unlink(path);
+        unlink(kGainLive);
         const Choice dpi=dpiChoice();
         const int dpiBefore=choiceGet(dpi);
         pkgPath(kDpi.file,path,sizeof(path));unlink(path);
@@ -2933,6 +2954,8 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kRebootNo,onRebootNo);
     bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
     app->addHandler(kGainAction,onGain);
+    bmw::ActionDelegate onGainChange={&entry,&Entry::gainChangeAction};
+    app->addHandler(kGainChangeAction,onGainChange);
     bmw::ActionDelegate onDpi={&entry,&Entry::dpiAction};
     app->addHandler(kDpiAction,onDpi);
     bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};

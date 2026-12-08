@@ -93,7 +93,7 @@ static void* watch(void* arg)
                 g_stop = 1;
             }
         }
-        sleep_ms(200);
+        sleep_ms(50);
     }
     return 0;
 }

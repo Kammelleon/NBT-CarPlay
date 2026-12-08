@@ -85,15 +85,6 @@ GERMAN = {
     81: 'Bei Verbindung oeffnen: Nie',
     82: 'Bei Verbindung oeffnen: Beim Start',
     83: 'Bei Verbindung oeffnen: Immer',
-    84: 'Lautstaerke: -12 dB',
-    85: 'Lautstaerke: -9 dB',
-    86: 'Lautstaerke: -6 dB',
-    87: 'Lautstaerke: -3 dB',
-    88: 'Lautstaerke: 0 dB',
-    89: 'Lautstaerke: +3 dB',
-    90: 'Lautstaerke: +6 dB',
-    91: 'Lautstaerke: +9 dB',
-    92: 'Lautstaerke: +12 dB',
     93: 'Fahrerseite: Automatisch',
     94: 'Fahrerseite: Links',
     95: 'Fahrerseite: Rechts',
@@ -198,15 +189,6 @@ ENGLISH = {
     81: 'Open when connected: Never',
     82: 'Open when connected: At startup',
     83: 'Open when connected: Always',
-    84: 'Audio gain: -12 dB',
-    85: 'Audio gain: -9 dB',
-    86: 'Audio gain: -6 dB',
-    87: 'Audio gain: -3 dB',
-    88: 'Audio gain: 0 dB',
-    89: 'Audio gain: +3 dB',
-    90: 'Audio gain: +6 dB',
-    91: 'Audio gain: +9 dB',
-    92: 'Audio gain: +12 dB',
     93: 'Driver side: Automatic',
     94: 'Driver side: Left',
     95: 'Driver side: Right',
@@ -256,6 +238,13 @@ DPI_FIRST = 164
 for texts, row in ((ENGLISH, 'Android Auto DPI: %d'), (GERMAN, 'Android Auto DPI: %d')):
     for i in range(11):
         texts[DPI_FIRST + i] = row % (100 + 10 * i)
+# "Audio gain" (Advanced, user 2026-12-08): the gauge's text by its value, -24 .. +24 dB in 3 dB steps
+# (aa_entry_plugin.cpp kGain: GAIN_FIRST + step; 175 .. 191, 183 = 0 dB)
+GAIN_FIRST = 175
+for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
+    for i in range(17):
+        db = -24 + 3 * i
+        texts[GAIN_FIRST + i] = '%s: %s dB' % (prefix, '0' if db == 0 else '%+d' % db)
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
 # order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).
