@@ -164,7 +164,7 @@ int streamFor(uint8_t ch) { return ch == 9 ? S_MEDIA : ch == 8 ? S_GUIDE : ch ==
 
 void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; }
 
-// "Audio level" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
+// "Audio gain" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
 // the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
 // calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
 // clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
@@ -193,7 +193,7 @@ void* gainPoll(void*) {
             if (fgets(b, sizeof(b), f)) g = gainOfDb(atoi(b));
             fclose(f);
         }
-        if (g != last) { printf("AA_MEDIA_OUT audio level: x%.2f (%s)\n", g / 4096.0, b[0] ? b : "0 dB"); last = g; }
+        if (g != last) { printf("AA_MEDIA_OUT audio gain: x%.2f (%s)\n", g / 4096.0, b[0] ? b : "0 dB"); last = g; }
         g_gainQ12 = g;
         for (int i = 0; i < 10 && !g_stop; ++i) usleep(100000);
     }
@@ -587,7 +587,7 @@ bool start(const char* endpoint) {
         g_promptThreadOn = pthread_create(&g_promptThread, 0, promptWriter, 0) == 0;
         printf("AA_MEDIA_OUT prompts while another source plays -> %s over b8: %s\n", p, g_promptThreadOn ? "on" : "FAILED");
     }
-    g_gainThreadOn = pthread_create(&g_gainThread, 0, gainPoll, 0) == 0;   // "Audio level"
+    g_gainThreadOn = pthread_create(&g_gainThread, 0, gainPoll, 0) == 0;   // "Audio gain"
     g_running = true;
     return true;
 }

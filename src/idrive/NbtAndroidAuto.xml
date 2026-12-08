@@ -69,22 +69,15 @@
       <!-- "Hold voice button for Siri / Google Assistant" (Advanced, 2026-12-06): on by default, flag voice-off when
            unticked, used by nbt_knob at each long press; its text by the phone (model 908) -->
       <raAction id="906"/>
-      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46 .. 49); a page's radiobuttons are raActions,
-           the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
+      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46, 48, 49); a page's radiobuttons are
+           raActions, the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
       <hmiAction id="911" target="46"/>
       <raAction id="917"/>
       <raAction id="918"/>
       <raAction id="919"/>
-      <hmiAction id="931" target="47"/>
-      <raAction id="943"/>
-      <raAction id="944"/>
-      <raAction id="945"/>
-      <raAction id="946"/>
-      <raAction id="947"/>
-      <raAction id="948"/>
-      <raAction id="949"/>
-      <raAction id="950"/>
-      <raAction id="951"/>
+      <!-- "Audio gain" (Advanced, user 2026-12-08: a gauge in place of the row and its selection page 47): the gauge's
+           raAction brings its new value, the plugin writes audio-gain in the package (none for 0 dB) and the row's text -->
+      <raAction id="931"/>
       <hmiAction id="962" target="48"/>
       <raAction id="968"/>
       <raAction id="969"/>
@@ -161,7 +154,6 @@
       <textIdModel id="994" textId="112" preinst="false"/>
       <!-- the pages opened from Advanced: their grey question (user 2026-12-06) -->
       <textIdModel id="1002" textId="105" preinst="false"/>
-      <textIdModel id="1004" textId="106" preinst="false"/>
       <textIdModel id="1006" textId="107" preinst="false"/>
       <textIdModel id="1008" textId="108" preinst="false"/>
       <textIdModel id="1010" textId="121" preinst="false"/>
@@ -171,8 +163,10 @@
       <textIdModel id="1015" textId="143" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
+      <!-- "Audio gain": the gauge's text ("Audio gain: +3 dB", texts 84 .. 92, plugin) and its value in dB, as the stock
+           TerminalUIApp's raGaugeModels -->
       <textIdModel id="932" textId="88" preinst="false"/>
-      <textIdModel id="933" textId="106" preinst="false"/>
+      <raGaugeModel id="933" increment="3" max="12" min="-12" value="0"/>
       <textIdModel id="963" textId="93" preinst="false"/>
       <textIdModel id="964" textId="107" preinst="false"/>
       <textIdModel id="976" textId="96" preinst="false"/>
@@ -227,15 +221,6 @@
       <raBoolModel id="920"/>
       <raBoolModel id="921"/>
       <raBoolModel id="922"/>
-      <raBoolModel id="952"/>
-      <raBoolModel id="953"/>
-      <raBoolModel id="954"/>
-      <raBoolModel id="955"/>
-      <raBoolModel id="956"/>
-      <raBoolModel id="957"/>
-      <raBoolModel id="958"/>
-      <raBoolModel id="959"/>
-      <raBoolModel id="960"/>
       <raBoolModel id="971"/>
       <raBoolModel id="972"/>
       <raBoolModel id="973"/>
@@ -299,7 +284,8 @@
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
           <button id="910" action="911" model="912" text="Open when connected: At startup"/>
-          <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
+          <!-- a gauge (user 2026-12-08): -12 .. +12 dB in 3 dB steps, its text by the value (plugin) -->
+          <gauge action="931" id="930" model="933" textModel="932"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <button id="974" action="975" model="976" text="Color scheme: Automatic"/>
           <!-- nbt_decoder's trip box on the right (the default) or the left, clear of the phone's navigation bar -->
@@ -344,21 +330,6 @@
           <radiobutton id="914" action="917" model="920" text="Never"/>
           <radiobutton id="915" action="918" model="921" text="At startup"/>
           <radiobutton id="916" action="919" model="922" text="Always"/>
-        </components>
-      </hmiState>
-      <hmiState id="47" parentId="42" textModel="933" text="Audio level">
-        <components>
-          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1003" model="1004" text="Audio level"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="934" action="943" model="952" text="-12 dB"/>
-          <radiobutton id="935" action="944" model="953" text="-9 dB"/>
-          <radiobutton id="936" action="945" model="954" text="-6 dB"/>
-          <radiobutton id="937" action="946" model="955" text="-3 dB"/>
-          <radiobutton id="938" action="947" model="956" text="0 dB"/>
-          <radiobutton id="939" action="948" model="957" text="+3 dB"/>
-          <radiobutton id="940" action="949" model="958" text="+6 dB"/>
-          <radiobutton id="941" action="950" model="959" text="+9 dB"/>
-          <radiobutton id="942" action="951" model="960" text="+12 dB"/>
         </components>
       </hmiState>
       <hmiState id="48" parentId="42" textModel="964" text="Driver side">

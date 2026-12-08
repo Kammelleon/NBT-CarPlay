@@ -47,7 +47,11 @@ namespace bmw {
 class IDispatcher; class Bundle; class IPluginApp;
 // Parcel (libCoreFramework): 0x14 bytes {data, size, capacity, allocator, position} (Parcel() @0xbd46). Parcel(bool)
 // is only used for setProperty below; those parcels are created once and kept (no exported destructor).
-class Parcel { public: Parcel(bool); bool readBool(bool&) const; private: uint32_t storage_[5]; };
+class Parcel { public: Parcel(bool); bool readBool(bool&) const;
+               // a gauge's action ("Audio gain"): its bytes (_ZNK3bmw6Parcel4sizeEv, _ZNK3bmw6Parcel10getRawDataEv;
+               // a Parcel holds its values big-endian, without tags: readInt32 @0xc02e)
+               unsigned size() const; const unsigned char* getRawData() const;
+               private: uint32_t storage_[5]; };
 template<class R,class A1,class A2,class A3,class A4> struct Delegate {
     void* object;
     R (*stub)(void*,A1);
@@ -151,8 +155,8 @@ unsigned holdText(unsigned text) {
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
 //       each session start), [x] Hold voice button
-//       for Siri / Android assistant (no voice-off, nbt_knob), Audio level: -12 .. +12 dB (page 47,
-//       audio-gain in dB; 0 = no file), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
+//       for Siri / Android assistant (no voice-off, nbt_knob), Audio gain: -12 .. +12 dB (a gauge since 2026-12-08,
+//       see kGain; audio-gain in dB; 0 = no file), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
 //       Automatic / Day / Night (page 49, color-scheme "day" / "night"), Trip / Vehicle overlay position: Right / Left (page 51,
 //       decoder.altoverlay "left": nbt_decoder's trip box on that side, clear of the phone's navigation bar; a checkbox
@@ -299,12 +303,19 @@ const char* const kSideValues[]={"auto","left","right"};                        
 const char* const kSchemeValues[]={"auto","day","night"};                           // patch 57: night mode
 const char* const kOverlayValues[]={"right","left"};                                // nbt_decoder: the trip box
 const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
-                         {"audio-gain","Audio level",9,4,943,952,932,84,kGainValues},
                          {"drive-side","Driver side",3,0,968,971,963,93,kSideValues},
                          {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues},
                          {"decoder.altoverlay","Trip / Vehicle overlay",2,0,1018,1020,1013,140,kOverlayValues}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3+9+3+3+2;
+const int kChoiceSlots=3+3+3+2;
+// "Audio gain" (Advanced, user 2026-12-08): a gauge (component 930) in place of the row and its selection page 47.
+// Its raGaugeModel 933 holds the level in dB (-12 .. +12, increment 3, as the XML says); its raAction 931 brings the
+// value the driver set; the plugin snaps it to a step, writes audio-gain as the page did (the same file and values,
+// none for 0 dB) and sets the gauge's text model 932 ("Audio gain: +3 dB", texts 84 .. 92). As a Choice for
+// choiceGet / choiceSet, without actions or option models.
+const Choice kGain={"audio-gain","Audio gain",9,4,0,0,932,84,kGainValues};
+const unsigned kGainAction=931, kGainModel=933;
+const int kGainMin=-12, kGainStep=3;
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);
@@ -762,6 +773,7 @@ public:
     BoxSlot boxSlots[kBoxCount];
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
+    int shownGain;   // the Audio gain gauge's step as last set (-1: not yet)
     unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
@@ -785,7 +797,7 @@ public:
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownRedirectText=0;shownFavEnabled=-1;
+        shownRedirectText=0;shownFavEnabled=-1;shownGain=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -827,6 +839,7 @@ public:
             shownListenText=shownRedirectText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
+            shownGain=-1;
         }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
@@ -842,6 +855,14 @@ public:
             for(int i=0;i<ch.n;++i)app->updateModel(ch.firstModel+i,i==v);
             bmw::TextID tr(ch.firstText+v);app->updateModel(ch.rowModel,tr);
             shownChoice[c]=v;
+        }
+        {   // "Audio gain": the gauge's value in dB and its text
+            const int v=choiceGet(kGain);
+            if(v!=shownGain){
+                app->updateModel(kGainModel,kGainMin+v*kGainStep);
+                bmw::TextID tg(kGain.firstText+v);app->updateModel(kGain.rowModel,tg);
+                shownGain=v;
+            }
         }
         const int favEn=flagSet(kFlagBtOn)?0:1;   // "Show Favourites before Recents": the CarPlay-only call mode only
         if(favEn!=shownFavEnabled){
@@ -1044,6 +1065,28 @@ public:
         e->backAdvanced.go(300);
         return true;
     }
+    // the Audio gain gauge (see kGain). iDrive's gauge (emulator 2026-12-08): a press starts the change (its bar
+    // turns into steps), the controller moves the value, a second press ends it and only then sends the raAction (BACK
+    // ends it too: the action with the value, then the page goes back). The action's parcel: the action's id (uint16)
+    // and the gauge's value (int32, in dB), big-endian as bmw::Parcel writes them, e.g. "03 a3 00 00 00 09" (action
+    // 931, +9 dB): the value is its last 4 bytes.
+    static bool gainAction(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        const unsigned n=p.size();
+        const unsigned char* d=p.getRawData();
+        if(!d||n<4){plog("audio gain gauge: no value, parcel bytes",(int)n);return true;}
+        const unsigned char* v=d+n-4;
+        int db=(int)((unsigned)v[0]<<24|(unsigned)v[1]<<16|(unsigned)v[2]<<8|(unsigned)v[3]);
+        plog("audio gain gauge, dB",db);
+        const int maxDb=kGainMin+(kGain.n-1)*kGainStep;
+        if(db<kGainMin)db=kGainMin;
+        if(db>maxDb)db=maxDb;
+        const int i=(db-kGainMin+kGainStep/2)/kGainStep;   // the nearest step
+        choiceSet(kGain,i);
+        e->shownGain=-1;   // the gauge's value and text again: the snapped step
+        e->showModels(false);
+        return true;
+    }
     // "Listen to audio": nbt_knob switches the source and starts the music
     static bool listenAction(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
@@ -1073,6 +1116,7 @@ public:
         for(int i=0;i<kFlags;++i){pkgPath(kFlagFile[i],path,sizeof(path));unlink(path);}
         for(size_t i=0;i<sizeof(kOldFlags)/sizeof(kOldFlags[0]);++i){pkgPath(kOldFlags[i],path,sizeof(path));unlink(path);}
         for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
+        pkgPath(kGain.file,path,sizeof(path));unlink(path);
         plog("settings reset to their defaults",0);
         e->showModels(true);
         e->back.go(300);
@@ -2804,6 +2848,8 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     }
     bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
     app->addHandler(kRebootNo,onRebootNo);
+    bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
+    app->addHandler(kGainAction,onGain);
     bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
     app->addHandler(kAboutState,kFocus,onAbout);
     bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};

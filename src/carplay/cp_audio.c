@@ -712,7 +712,7 @@ static void clamp(int* v)
         *v = -32768;
 }
 
-/* "Audio level" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
+/* "Audio gain" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
  * the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
  * calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
  * clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
