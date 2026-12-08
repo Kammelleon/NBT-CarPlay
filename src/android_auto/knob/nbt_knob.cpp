@@ -1892,11 +1892,19 @@ void callState(int call, bool other) {
 // CarPlay; no answer within 1.5 s = not known, nothing done. Another phone as the car's telephone while the iPhone is
 // only on CarPlay counts as "a phone" too: then nothing is done for the iPhone's call (not handled).
 volatile int g_telConn[3] = { -1, -1, -1 };   // per instance 1, 2: -1 no answer yet, -2 error (no such instance), else
+volatile int g_telLive[3] = { -1, -1, -1 };   // latest PhoneConnectionStatus (never cleared by telAsk; for TEL forwarding)
 long long g_telAskMs = 0;
+bool g_telNotifyAsk = true;
+unsigned g_telNotifyUnit = 0;
+long long g_telPollNext = 0;
 // a phone is the car's telephone: any instance non-zero; *known once both instances have answered (or erred)
 bool carPhoneConnected(bool* known) {
     *known = g_telConn[1] != -1 && g_telConn[2] != -1;
     return g_telConn[1] > 0 || g_telConn[2] > 0;
+}
+// latest known telephone connection in iDrive (for "TEL opens Phone app when no telephone in iDrive")
+bool idriveTelephoneConnected() {
+    return g_telLive[1] > 0 || g_telLive[2] > 0;
 }
 // the telephone unit's address, learned as the Bluetooth unit's (g_btUnit): 204E until a server message on 50/xx
 volatile unsigned g_telUnit = 0x204E;
@@ -1906,11 +1914,53 @@ void onTelephone(const nbt::most::View& m, void*) {
         g_telUnit = m.src;
     }
     if (m.src != g_telUnit || m.fkt != 0x700 || m.inst < 1 || m.inst > 2) return;
-    if (m.op == 0xC && m.len >= 1) g_telConn[m.inst] = m.data[0];
-    else if (m.op == 0xF || m.op == 0x9) g_telConn[m.inst] = -2;
+    int val;
+    if (m.op == 0xC && m.len >= 1) val = m.data[0];
+    else if (m.op == 0xF || m.op == 0x9) val = -2;
     else return;
-    printf("[Tel] 50/%02X PhoneConnectionStatus: %s %02x\n", m.inst, m.op == 0xC ? "status" : "error",
-           m.len >= 1 ? m.data[0] : 0);
+    const int prevConn = g_telConn[m.inst];
+    const int prevLive = g_telLive[m.inst];
+    g_telConn[m.inst] = val;
+    g_telLive[m.inst] = val;
+    if (prevConn == -1 || val != prevLive)
+        printf("[Tel] 50/%02X PhoneConnectionStatus: %s %02x\n", m.inst, m.op == 0xC ? "status" : "error",
+               m.len >= 1 ? m.data[0] : 0);
+}
+// main thread: subscribe to 50/01..02 PhoneConnectionStatus on link up (and poll every 10 s while TEL forwarding is on
+// during a session as a fallback if 50/xx does not push notifications), keeping g_telLive fresh without touching g_telConn
+void telStatusIfNeeded(nbt::most::Client& most) {
+    if (most.state() != nbt::most::kUp) { g_telNotifyAsk = true; return; }
+    const unsigned unit = g_telUnit;
+    const uint16_t me = (uint16_t)most.deviceId();
+    if (!me) return;
+    const long long now = nowMs();
+    if (g_telNotifyAsk || unit != g_telNotifyUnit) {
+        g_telNotifyAsk = false;
+        g_telNotifyUnit = unit;
+        g_telPollNext = now + 10000;
+        bool ok = true;
+        for (uint8_t inst = 1; inst <= 2; ++inst) {
+            nbt::most::Msg m;
+            m.txType = 0; m.varTag = 1; m.varVal = 0; m.hdrTag = 0xFFFFu;
+            m.dst = (uint16_t)unit; m.src = me; m.fblock = 0x50; m.inst = inst; m.fkt = 0x001; m.opType = 0x0;
+            const uint8_t reg[5] = { 0x01, (uint8_t)(me >> 8), (uint8_t)me, 0x07, 0x00 };
+            m.data.assign(reg, reg + 5);
+            ok = most.send(m) && ok;
+            m.fkt = 0x700; m.opType = 0x1; m.data.clear();
+            ok = most.send(m) && ok;
+        }
+        printf("[Tel] PhoneConnectionStatus notification + Get to 50/01..02 at %04X: %s\n", unit, ok ? "sent" : "FAILED");
+        return;
+    }
+    if (now >= g_telPollNext && now - g_telAskMs >= 3000 && sessionRunning() && access(kTelToCp, F_OK) == 0) {
+        g_telPollNext = now + 10000;
+        for (uint8_t inst = 1; inst <= 2; ++inst) {
+            nbt::most::Msg m;
+            m.txType = 0; m.varTag = 1; m.varVal = 0; m.hdrTag = 0xFFFFu;
+            m.dst = (uint16_t)unit; m.src = me; m.fblock = 0x50; m.inst = inst; m.fkt = 0x700; m.opType = 0x1;
+            most.send(m);
+        }
+    }
 }
 void telAsk(nbt::most::Client& most) {
     g_telConn[1] = g_telConn[2] = -1;
@@ -2693,13 +2743,20 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         printf("[Knob] %s %s: our own (HMI plugin), not the driver's\n", ev.what, ev.down ? "down" : "up");
         return;
     }
-    // "Redirect these buttons to CarPlay / Android Auto" (see redirectKey): the controller's MEDIA, TEL (bit 40, "MAP"
-    // in ccs_decoder's names; car 2026-12-03: on this controller the key after NAV is TEL, the one called COM is RADIO)
-    // and NAV open the phone's own app instead of the driver leaving for iDrive
+    // "Forward to CarPlay / Android Auto" (see redirectKey): the controller's MEDIA, TEL (bit 40, "MAP" in
+    // ccs_decoder's names; car 2026-12-03: on this controller the key after NAV is TEL, the one called COM is RADIO;
+    // forwarded only when no telephone is connected in iDrive) and NAV open the phone's own app instead of iDrive's
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel) {
         if (!strcmp(ev.what, "MEDIA") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/media-to-phone", F_OK) == 0 &&
             redirectKey("MEDIA", nbt::AAK_MEDIA)) return;
-        if (!strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0 && redirectKey("TEL", nbt::AAK_TEL)) return;
+        if (!strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0) {
+            if (idriveTelephoneConnected()) {
+                printf("[Forward] TEL: telephone connected in iDrive (%d/%d), leaving TEL to iDrive\n",
+                       (int)g_telLive[1], (int)g_telLive[2]);
+            } else if (redirectKey("TEL", nbt::AAK_TEL)) {
+                return;
+            }
+        }
         if (!strcmp(ev.what, "NAV") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/nav-to-phone", F_OK) == 0 &&
             redirectKey("NAV", nbt::AAK_NAVIGATION)) return;
     }
@@ -3555,7 +3612,7 @@ int main(int argc, char** argv) {
         }
         favouritesIfNeeded(most);
         auxPendingIfNeeded(most);
-        if (!trace) { screenIfNeeded(most); redirectIfNeeded(most); }
+        if (!trace) { screenIfNeeded(most); telStatusIfNeeded(most); redirectIfNeeded(most); }
         if (!trace) restoreSourceIfNeeded(most);       // before the play switch: sees the session start first
         playSwitchIfNeeded(most);
         if (!trace) listenIfNeeded(most);

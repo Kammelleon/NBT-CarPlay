@@ -143,11 +143,10 @@ static void line(const char* l)
         if (value)
             airplay_siri();
         break;
-    case 65537:   /* MEDIA (nbt_knob, "Redirect these buttons": MEDIA): the music app, music: (the iPhone's Music app
-                     * URL, music://, as a developer forum names it; no public source gives CarPlay's Now Playing URL:
-                     * carplay.media-url replaces it). Not car-tested. */
+    case 65537:   /* MEDIA (nbt_knob, "Forward to CarPlay / Android Auto": MEDIA): CarPlay's Now Playing screen
+                     * (nowplaying:, the current music / audio app; carplay.media-url replaces it). */
         if (value) {
-            char url[96] = "music:", b[96];
+            char url[96] = "nowplaying:", b[96];
             const int k = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.media-url", b, sizeof(b) - 1);
             if (k > 0) {
                 b[k] = 0;

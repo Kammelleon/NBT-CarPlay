@@ -107,8 +107,8 @@ GERMAN = {
     # the main page, under the OPTION hint (user 2026-12-06): what a long BACK does there
     109: 'BACK halten: zurueck zum',
     110: 'vorherigen iDrive-Bildschirm.',
-    # Advanced (2026-12-06): the row of the redirected buttons and its page's title
-    112: 'Tasten umleiten',
+    # Advanced (2026-12-06): the row of the forwarded buttons and its page's title
+    112: 'Tasten weiterleiten',
     # the trip box's side (2026-12-06): Advanced's row by the choice, its page's title and grey question
     140: 'Position des Trip / Fahrzeug-Overlays: Rechts',
     141: 'Position des Trip / Fahrzeug-Overlays: Links',
@@ -219,7 +219,7 @@ ENGLISH = {
     108: 'Color scheme',
     109: 'Hold BACK to go to',
     110: 'previous screen in iDrive.',
-    112: 'Redirect buttons',
+    112: 'Forward buttons',
     140: 'Trip / Vehicle overlay position: Right',
     141: 'Trip / Vehicle overlay position: Left',
     142: 'Overlay position',
@@ -238,14 +238,14 @@ ENGLISH = {
     162: 'Logging',
     163: '* Applies after a reboot',
 }
-# The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
-# (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122
+# The forwarded buttons' row in Advanced (user 2026-12-06; renamed 2026-12-08): 113 + mask, mask 1 MEDIA, 2 TEL,
+# 4 NAV (aa_entry_plugin.cpp kTxtRedirectFirst); its page's header on two grey lines, 121 and 122
 REDIRECT_FIRST = 113
 for texts, row, none, question in (
-        (ENGLISH, 'Redirect to CarPlay / Android Auto: %s', 'None',
-         ('Pressing the following buttons will launch', 'the appropriate feature in CarPlay / Android Auto:')),
-        (GERMAN, 'Zu CarPlay / Android Auto umleiten: %s', 'Keine',
-         ('Diese Tasten oeffnen die passende Funktion', 'in CarPlay / Android Auto:'))):
+        (ENGLISH, 'Forward to CarPlay / Android Auto: %s', 'None',
+         ('When connected, forward these buttons', 'to CarPlay / Android Auto:')),
+        (GERMAN, 'An CarPlay / Android Auto weiterleiten: %s', 'Keine',
+         ('Bei Verbindung diese Tasten an', 'CarPlay / Android Auto weiterleiten:'))):
     for mask in range(8):
         keys = [name for bit, name in ((1, 'MEDIA'), (2, 'TEL'), (4, 'NAV')) if mask & bit]
         texts[REDIRECT_FIRST + mask] = row % (', '.join(keys) if keys else none)

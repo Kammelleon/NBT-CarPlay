@@ -299,7 +299,7 @@
           <button id="1011" action="1012" model="1013" text="Trip / Vehicle overlay position: Right"/>
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
                2026-12-06); its text says which (plugin: texts 113..120) -->
-          <button id="991" action="992" model="993" text="Redirect to CarPlay / Android Auto: None"/>
+          <button id="991" action="992" model="993" text="Forward to CarPlay / Android Auto: None"/>
           <!-- user 2026-12-07: Logging, the last row before the checkboxes -->
           <!-- Logging (user 2026-12-07): opens page 56, persistent logging -->
           <button id="1088" action="1089" model="1090" text="Logging"/>
@@ -369,15 +369,15 @@
           <radiobutton id="1017" action="1019" model="1021" text="Left"/>
         </components>
       </hmiState>
-      <!-- the redirected buttons (2026-12-06): checkboxes, each its own -->
-      <hmiState id="50" parentId="42" textModel="994" text="Redirect buttons">
+      <!-- the forwarded buttons (2026-12-06; renamed and described 2026-12-08): checkboxes, each its own -->
+      <hmiState id="50" parentId="42" textModel="994" text="Forward buttons">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1009" model="1010" text="Pressing the following buttons will launch"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1023" model="1024" text="the appropriate feature in CarPlay / Android Auto:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <checkbox id="995" action="996" model="997" text="MEDIA"/>
-          <checkbox id="840" action="738" model="781" text="TEL"/>
-          <checkbox id="846" action="740" model="783" text="NAV"/>
+          <label id="1009" model="1010" text="When connected, forward these buttons"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1023" model="1024" text="to CarPlay / Android Auto:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <checkbox id="995" action="996" model="997" text="MEDIA opens current music app"/>
+          <checkbox id="840" action="738" model="781" text="TEL opens Phone app when no telephone in iDrive"/>
+          <checkbox id="846" action="740" model="783" text="NAV opens current navigation app"/>
         </components>
       </hmiState>
       <hmiState id="44" parentId="40" textModel="753" text="Reset">
