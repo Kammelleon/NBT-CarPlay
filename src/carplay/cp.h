@@ -154,7 +154,8 @@ void audio_gain_poll(void);                          /* "Audio gain", live RAM /
 void airplay_key_frame(void);
 int airplay_connected(void);            /* the event channel is up */
 int airplay_sessions(void);             /* sessions (control connections) so far */
-int airplay_active(void);               /* a session is open */
+int airplay_open(void);                 /* control connections currently open */
+int airplay_active(void);               /* a verified session is open */
 const char* airplay_pairing_id(void);
 unsigned long long airplay_features(void);
 void airplay_wireless(const struct iap2_carplay* cp);   /* wireless: the iAP2 tunnel (stream 130) runs iAP2 with cp */
