@@ -35,6 +35,7 @@
 #define SOURCE_FILE "/fs/ram3/nbt-aa-source"
 #define PROMPT_REQUEST "/fs/ram3/nbt-aa-prompt"
 #define PROMPT_READY "/fs/ram3/nbt-aa-prompt-ready"
+#define PROMPT_MUTE_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/prompts-mute"
 
 int a2i_load(struct a2i* a)
 {
@@ -1352,17 +1353,21 @@ static int car_source(void)
 
 static void* prompt_thread(void* arg)
 {
-    int requested = 0, gave_up = 0;
-    long long requested_at = 0, last_prompt = 0, next = 0;
+    int requested = 0, gave_up = 0, mute_on_prompt = 0;
+    long long requested_at = 0, last_prompt = 0, next = 0, next_mute = 0;
     (void)arg;
     raise_priority();
     while (!g_audio_stop) {
         const long long now = ms_now();
         if (now >= next) {
-            const int src = car_source();
-            const int ours = src == -1 || src == (int)g_opt.aux_source;
-            int pending, want;
+            int src, ours, pending, want;
             next = now + 50;
+            if (now >= next_mute) {
+                next_mute = now + 1000;
+                mute_on_prompt = access(PROMPT_MUTE_FILE, F_OK) == 0;
+            }
+            src = car_source();
+            ours = !mute_on_prompt && (src == -1 || src == (int)g_opt.aux_source);
             pthread_mutex_lock(&g_m);
             pending = g_q[Q_PROMPT].count || now - g_q[Q_PROMPT].last_in < 300;
             if (pending)

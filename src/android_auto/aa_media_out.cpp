@@ -151,6 +151,7 @@ void* g_consumedUser = 0;
 const char* const kSourceFile = "/fs/ram3/nbt-aa-source";       // nbt_knob: main source (hex) or "none"
 const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";         // here: a prompt waits, b8 wanted
 const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready"; // nbt_knob: b8 is built
+const char* const kPromptMuteFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/prompts-mute"; // Advanced: always mute via b8
 const long long kPromptWaitMs = 2500, kPromptTailMs = 800;
 unsigned g_aaSource = 0xf3;        // NBT_AUX_SOURCE: Android Auto's source (f6 until 2026-12-06)
 bool g_elsewhere = false;          // prompts go to the prompt output (decided between prompts), under g_mx
@@ -610,17 +611,21 @@ int carSource() {
 // prompt control + prompt output (opened only while a prompt goes over b8)
 void* promptWriter(void*) {
     raisePriority("prompt");
-    bool requested = false, gaveUp = false;
-    long long requestedAt = 0, lastPrompt = 0, nextCheck = 0, lastVoiceMedia = 0;
+    bool requested = false, gaveUp = false, muteOnPrompt = false;
+    long long requestedAt = 0, lastPrompt = 0, nextCheck = 0, nextMuteCheck = 0, lastVoiceMedia = 0;
     while (!g_stop) {
         const long long now = nowMs();
         if (now >= nextCheck) {
             nextCheck = now + 50;
+            if (now >= nextMuteCheck) {
+                nextMuteCheck = now + 1000;
+                muteOnPrompt = access(kPromptMuteFile, F_OK) == 0;
+            }
             const int src = carSource();
-            // the user's choice (2026-11-20; written cleanly 2026-12-06): Android Auto's prompts and the Assistant
-            // always go over b8 to the prompt output, also while its own source plays, so the music is muted during a
-            // prompt rather than turned down. The source is only logged.
-            const bool onAa = false;
+            // Default: when listening to Android Auto (f3), mix prompts over music and duck music to 25% (matching
+            // CarPlay). When "Always mute audio when announcing navigation" (prompts-mute) is ticked, always route
+            // prompts over b8 so music is muted instead.
+            const bool onAa = !muteOnPrompt && (src == -1 || src == (int)g_aaSource);
             const bool voice = access(kVoice, F_OK) == 0;
             pthread_mutex_lock(&g_mx);
             const Stream& g = g_s[S_GUIDE];
