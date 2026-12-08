@@ -2034,6 +2034,7 @@ static int g_oeRetries=0;
 static long long g_oeNextTryMs=0;
 static volatile int g_oeLeaveBack=0;
 static long long g_oeLeaveBackAtMs=0;
+static long long g_oeSrcChangeMs=0;   // last onAudioSourceConnected/Disconnected on tHMI_Main (guards oeHookRequestBestState)
 static int g_oeMacroSavedHold=0;
 static int g_oeAudioCmdSlot=-1;
 static unsigned long g_oeGetAudioCmdFn=0;
@@ -2360,6 +2361,7 @@ static void oeProcessLeaveBack(Entry* e){
 //   clicking Music collection before MOST leaves F3, ticks CarPlay/AA (cmdId 4) only while F3 is active, and always
 //   re-ticks Music collection / CD/DVD / External devices when audio switches back to them (so BACK shows them ticked).
 static void oeHookOnConnSync(void* selfSel,const char* why){
+    g_oeSrcChangeMs=now_ms();
     if(!selfSel||!g_oeModelQ||g_oeCmdId<0||!g_oeGetAudioCmdFn)return;
     const int audioCmd=((int(*)(void*))g_oeGetAudioCmdFn)(selfSel);
     bool isMM=false;
@@ -2475,6 +2477,12 @@ static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int request
         const long long now=now_ms();
         if(!forceStateChange||now-entry.lastFocusMs<600){
             plog("oe hook: requestBestState while hold focused (non-MEDIA/recent), ignored",forceStateChange?1:0);
+            return;
+        }
+        // Switching audio from Radio/HDD to F3 while already on CarPlay / AA makes HmiMain3D invoke
+        // requestBestState(..., force=1) ~4 ms after onAudioSourceConnected(F3); do not mistake that for a MEDIA press.
+        if(now-g_oeSrcChangeMs<1500){
+            plog("oe hook: requestBestState while hold focused (audio source just changed), ignored",(int)(now-g_oeSrcChangeMs));
             return;
         }
         struct stat st;
