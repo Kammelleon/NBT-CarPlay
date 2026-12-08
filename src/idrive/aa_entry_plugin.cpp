@@ -450,6 +450,7 @@ static unsigned statusText(const char* buf, bool* running) {
 int g_phoneKind=0;   // native_service's kind=: 0 unknown, 1 Android, 2 CarPlay
 unsigned readStatus(bool* running) {
     *running=false;
+    g_phoneKind=0;
     struct stat st;
     if(stat(kState,&st)!=0||time(0)-st.st_mtime>8) return kTxtServiceDown;   // rewritten every 2 s while alive
     char buf[160]; int fd=open(kState,O_RDONLY); if(fd<0) return kTxtServiceDown;
@@ -1281,6 +1282,7 @@ void callScreenStep(Entry* e,long long now,bool running) {
 }
 
 static void oeDeferredTick();
+static void oeSyncRowLabel(int kind);
 static void oeProcessLeaveBack(Entry* e);
 
 void TargetPoll::run() {
@@ -1289,6 +1291,7 @@ void TargetPoll::run() {
     oeProcessLeaveBack(e);
     bool running=false;
     readStatus(&running);
+    oeSyncRowLabel(g_phoneKind);
     {
         const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
         if(title!=e->shownTitle){
@@ -1820,11 +1823,11 @@ static int g_oeCmdId=-1;
 
 static unsigned long g_oeSelObj=0,g_oeSvcObj=0,g_oeModelQ=0,g_oeAppMgrObj=0;
 static unsigned long g_oeHoldHmiId=0;       // global HmiId for our hold state 13 (e.g., 70001)
-static unsigned long g_oeTitleHandle=0;     // SHmiResourceHandle for kTxtTitleAny (1, "CarPlay / Android Auto")
+static unsigned long g_oeTitleHandles[3]={0,0,0}; // SHmiResourceHandle for Any(1), Android(58), Apple CarPlay(57)
 static bool g_oeHooked=false;
 static bool g_oeAppMgrHooked=false;
 static bool g_oeRegistered=false;
-static bool g_oeRenamed=false;
+static int g_oeAppliedTitleKind=-1;         // -1 = not yet applied; 0 = Any, 1 = Android Auto, 2 = Apple CarPlay
 static bool g_oeGiveUp=false;
 static int g_oeRetries=0;
 static long long g_oeNextTryMs=0;
@@ -1995,16 +1998,16 @@ static int oeReadHmiString(const OeMap* m,int n,unsigned long sObj,char* out,siz
     return (int)j;
 }
 
-// Resolve our plugin's hold page global HmiId (remote id kHoldState = 13) and SHmiResourceHandle for kTxtTitleAny (1)
-// by locating our integrated CAbstractEntryButton on the heap (after create() returns and HmiGenEngine integrates XML).
+// Resolve our plugin's hold page global HmiId (remote id kHoldState = 13) and SHmiResourceHandles for our title texts
+// (Any / Android Auto / Apple CarPlay) by locating our integrated CAbstractEntryButton on the heap.
 static void oeResolvePluginIdsLocked(){
-    if(g_oeHoldHmiId&&g_oeTitleHandle)return;
+    if(g_oeHoldHmiId&&g_oeTitleHandles[0])return;
     if(!g_oeBtnVt)return;
     static procfs_mapinfo info[2048]; static OeMap maps[1024];
     const int nmaps=oeMaps(info,2048,maps,1024); if(!nmaps)return;
     struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
     if(sigsetjmp(g_oeJump,1)==0){
-        for(int m=0;m<nmaps&&!(g_oeHoldHmiId&&g_oeTitleHandle);++m){
+        for(int m=0;m<nmaps&&!(g_oeHoldHmiId&&g_oeTitleHandles[0]);++m){
             if(!maps[m].w)continue;
             for(unsigned long long p=maps[m].start;p+0x80<=maps[m].end;p+=4){
                 if(*(volatile unsigned int*)p!=(unsigned int)g_oeBtnVt)continue;
@@ -2040,20 +2043,23 @@ static void oeResolvePluginIdsLocked(){
                         plog(msg,0);
                     }
                 }
-                // btn->vt[24] (+96): getResourceProvider(); prov->vt[7] (+28): getTextHandle(kTxtTitleAny, 1)
-                if(!g_oeTitleHandle){
+                // btn->vt[24] (+96): getResourceProvider(); prov->vt[7] (+28): getTextHandle(textId, 1)
+                if(!g_oeTitleHandles[0]){
                     const unsigned long prov=((unsigned long(*)(unsigned long))(*(unsigned int*)(g_oeBtnVt+96)))(btn);
                     if(prov&&oeInMaps(maps,nmaps,prov,0)){
                         const unsigned long provVt=*(volatile unsigned int*)prov;
                         if(oeInRodata(maps,nmaps,provVt)&&oeInRodata(maps,nmaps,provVt+31)){
                             typedef OeResHandle (*GetTextHandleFn)(unsigned long,unsigned,int);
                             const GetTextHandleFn fn=*(const GetTextHandleFn*)(provVt+28);
-                            const OeResHandle h=fn(prov,kTxtTitleAny,1);
-                            if(((h.raw>>24)&0xff)==0x20){
-                                g_oeTitleHandle=h.raw;
-                                char msg[160];
-                                snprintf(msg,sizeof msg,"oe plugin: kTxtTitleAny(%u) -> SHmiResourceHandle 0x%08lx",
-                                         kTxtTitleAny,g_oeTitleHandle);
+                            static const unsigned kTitleIds[3]={kTxtTitleAny,kTxtTitleAndroid,kTxtTitleCarPlay};
+                            for(int k=0;k<3;++k){
+                                const OeResHandle h=fn(prov,kTitleIds[k],1);
+                                if(((h.raw>>24)&0xff)==0x20) g_oeTitleHandles[k]=h.raw;
+                            }
+                            if(g_oeTitleHandles[0]){
+                                char msg[192];
+                                snprintf(msg,sizeof msg,"oe plugin: title handles any=0x%08lx android=0x%08lx carplay=0x%08lx",
+                                         g_oeTitleHandles[0],g_oeTitleHandles[1],g_oeTitleHandles[2]);
                                 plog(msg,0);
                             }
                         }
@@ -2068,9 +2074,12 @@ static void oeResolvePluginIdsLocked(){
 }
 
 // Change the OE row's title cell in Multimedia's table model Q using CHmiGfxVariant + setValue to point at our
-// plugin's SHmiResourceHandle for kTxtTitleAny ("CarPlay / Android Auto", works in all languages).
-static void oeApplyRowLabelLocked(){
-    if(g_oeRenamed||!g_oeModelQ||!g_oeSetVal||!g_oeTitleHandle||g_oeCmdId<0)return;
+// plugin's SHmiResourceHandle for Any ("CarPlay / Android Auto"), Android Auto, or Apple CarPlay.
+static void oeApplyRowLabelLocked(int kind){
+    const int k=(kind==1||kind==2)?kind:0;
+    const volatile int applied=g_oeTitleHandles[k]?k:0;
+    const unsigned long want=g_oeTitleHandles[applied];
+    if(applied==g_oeAppliedTitleKind||!g_oeModelQ||!g_oeSetVal||!want||g_oeCmdId<0)return;
     struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
     if(sigsetjmp(g_oeJump,1)==0){
         const unsigned long qVt=*(volatile unsigned int*)g_oeModelQ;
@@ -2088,12 +2097,12 @@ static void oeApplyRowLabelLocked(){
                 if(!tname||strcmp(tname,"18SHmiResourceHandle")!=0)continue;
                 const unsigned long curHandle=var[1];
                 if(((curHandle>>24)&0xff)!=0x20)continue;   // 0x20 = eTypeString (skip image/icon columns)
-                unsigned long newVar[3]={ (unsigned long)ft, g_oeTitleHandle, 0 };
+                unsigned long newVar[3]={ (unsigned long)ft, want, 0 };
                 ((void(*)(unsigned long,unsigned,unsigned,unsigned long*,int,int))g_oeSetVal)(g_oeModelQ,(unsigned)idx,c,newVar,1,0);
-                g_oeRenamed=true;
+                g_oeAppliedTitleKind=applied;
                 char msg[160];
-                snprintf(msg,sizeof msg,"oe label: row %d col %u handle 0x%08lx -> 0x%08lx (setValue=0x%lx)",
-                         idx,c,curHandle,g_oeTitleHandle,g_oeSetVal);
+                snprintf(msg,sizeof msg,"oe label: row %d col %u kind=%d handle 0x%08lx -> 0x%08lx (setValue=0x%lx)",
+                         idx,c,applied,curHandle,want,g_oeSetVal);
                 plog(msg,0);
                 break;
             }
@@ -2117,8 +2126,10 @@ static void oeEnsureDeferredLocked(){
         snprintf(msg,sizeof msg,"oe register: addMainTableState(cmd=%d, HmiId=%lu) + row visible",g_oeCmdId,g_oeHoldHmiId);
         plog(msg,0);
     }
-    if(!g_oeRenamed&&g_oeTitleHandle)
-        oeApplyRowLabelLocked();
+    const int kind=(g_phoneKind==1||g_phoneKind==2)?g_phoneKind:0;
+    const int useKind=g_oeTitleHandles[kind]?kind:0;
+    if(g_oeAppliedTitleKind!=useKind&&g_oeTitleHandles[useKind])
+        oeApplyRowLabelLocked(useKind);
 }
 
 static void oeProcessLeaveBack(Entry* e){
@@ -2617,10 +2628,19 @@ static void oeRestoreVtables(){
     pthread_mutex_unlock(&g_oeMu);
 }
 
+static void oeSyncRowLabel(int kind){
+    const int k=(kind==1||kind==2)?kind:0;
+    const int want=g_oeTitleHandles[k]?k:0;
+    if(!g_oeHooked||g_oeAppliedTitleKind<0||want==g_oeAppliedTitleKind||!g_oeTitleHandles[want])return;
+    pthread_mutex_lock(&g_oeMu);
+    oeApplyRowLabelLocked(want);
+    pthread_mutex_unlock(&g_oeMu);
+}
+
 static void oeDeferredTick(){
     static const int kOeMaxRetries=20;
     static const long long kOeRetryMs=2000;
-    if((g_oeHooked&&g_oeRegistered&&g_oeRenamed&&(!g_oeAppMgrVt||g_oeAppMgrHooked))||g_oeGiveUp)return;
+    if((g_oeHooked&&g_oeRegistered&&g_oeAppliedTitleKind>=0&&(!g_oeAppMgrVt||g_oeAppMgrHooked))||g_oeGiveUp)return;
     const long long now=now_ms();
     if(g_oeNextTryMs&&now<g_oeNextTryMs)return;
     g_oeNextTryMs=now+kOeRetryMs;
@@ -2628,7 +2648,7 @@ static void oeDeferredTick(){
         g_oeGiveUp=true;
         char msg[160];
         snprintf(msg,sizeof msg,"oe deferred: retry cap (%d) reached (hooked=%d appMgr=%d reg=%d ren=%d), stopping poll",
-                 kOeMaxRetries,g_oeHooked?1:0,g_oeAppMgrHooked?1:0,g_oeRegistered?1:0,g_oeRenamed?1:0);
+                 kOeMaxRetries,g_oeHooked?1:0,g_oeAppMgrHooked?1:0,g_oeRegistered?1:0,g_oeAppliedTitleKind>=0?1:0);
         plog(msg,0);
         return;
     }
