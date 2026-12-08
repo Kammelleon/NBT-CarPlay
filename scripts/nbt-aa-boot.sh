@@ -130,6 +130,9 @@ if test $MODE != classic; then
   if test -f $P/mode.dpi; then DPI=`sed 1q $P/mode.dpi`; fi
 fi
 echo "picture mode $MODE, dpi $DPI"
+# Android Auto's DPI as native_service starts with it: Advanced > Android Auto DPI (user 2026-12-08) shows it while the
+# package has no interface-dpi; native_service takes that file before every session (nbt_native_service.c)
+echo $DPI > /fs/ram3/nbt-aa-dpi-boot
 # Diagnostic logs on PERSISTENT storage (car 2026-11-07: after an Android Auto drop-out SSH only worked again after a
 # restart, and the RAM logs were gone). This start's set in logs, the one before kept as logs.prev; turned over here,
 # before native_service starts, so that persistent logging (below) writes into this start's folder.

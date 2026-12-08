@@ -250,6 +250,12 @@ for texts, row, none, question in (
         keys = [name for bit, name in ((1, 'MEDIA'), (2, 'TEL'), (4, 'NAV')) if mask & bit]
         texts[REDIRECT_FIRST + mask] = row % (', '.join(keys) if keys else none)
     texts[121], texts[122] = question
+# "Android Auto DPI" (Advanced, user 2026-12-08): the gauge's text by its value, 100 .. 200 in 10 DPI steps
+# (aa_entry_plugin.cpp kDpi: DPI_FIRST + step)
+DPI_FIRST = 164
+for texts, row in ((ENGLISH, 'Android Auto DPI: %d'), (GERMAN, 'Android Auto DPI: %d')):
+    for i in range(11):
+        texts[DPI_FIRST + i] = row % (100 + 10 * i)
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
 # order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).

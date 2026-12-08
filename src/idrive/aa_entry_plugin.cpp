@@ -150,7 +150,8 @@ unsigned holdText(unsigned text) {
 //       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
 //     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
 //     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
-//     Advanced -> page 42 (user 2026-12-06: the rows that open a page first, then the checkboxes, Reboot last; the
+//     Advanced -> page 42 (user 2026-12-06: the rows that open a page first, then the checkboxes, Android Auto DPI and
+//       Reboot last (user 2026-12-08); the
 //       pages they open repeat the row's question in grey): a grey note (* = after a reboot, the last entry), then
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
@@ -174,8 +175,9 @@ unsigned holdText(unsigned text) {
 //       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
 //       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
 //       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
-//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
-//       (pages 33 / 34)
+//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28),
+//       Android Auto DPI: 100 .. 200 (a gauge, see kDpi; interface-dpi; boot.sh's DPI = no file; a change reconnects a
+//       running Android Auto session), Reboot (pages 33 / 34)
 //     Reset values -> page 44: Yes / No; Yes removes every flag and selection file below, then both go back to page 40
 //     About -> page 52 (user 2026-12-06, shorter 2026-12-07): in grey the name, the copyright, the link and the
 //       licence, then each slot's version, the one in use marked (raDataModels, aboutModels), then one button, Reboot
@@ -316,6 +318,39 @@ const int kChoiceSlots=3+3+3+2;
 const Choice kGain={"audio-gain","Audio gain",9,4,0,0,932,84,kGainValues};
 const unsigned kGainAction=931, kGainModel=933;
 const int kGainMin=-12, kGainStep=3;
+// "Android Auto DPI" (Advanced, user 2026-12-08; named so it is clear what it does): a gauge (component 1104) as
+// Audio gain's, for Android Auto's DPI (the size of the phone's interface). Android Auto only (user 2026-12-08):
+// CarPlay takes no DPI, only the screen's physical size, and ChairPlay found on iOS 18.6 that 100 or 400 mm wide draw
+// the same picture. raGaugeModel 1107: 100 .. 200 DPI, increment 10; raAction 1105; text model 1106 ("Android Auto DPI: 150", texts 164 .. 174). The package file
+// interface-dpi, none for the DPI boot.sh starts native_service with (/fs/ram3/nbt-aa-dpi-boot: 150, 140 in the classic
+// picture mode, or mode.dpi / vid.dpi by hand), which is the gauge's default (kDpiBoot); native_service gives it to every
+// Android Auto session (NBT_VID_DPI). The phone takes a DPI only when it connects, so a change during an Android Auto
+// session asks native_service to connect it again (kReconnectFile, user 2026-12-08: right away): ByeBye, a USB reset of
+// the phone, a new session with the new DPI (a few seconds without picture and sound).
+const char* const kDpiValues[]={"100","110","120","130","140","150","160","170","180","190","200"};
+const Choice kDpi={"interface-dpi","Android Auto DPI",11,5,0,0,1106,164,kDpiValues};   // def: dpiChoice()
+const unsigned kDpiAction=1105, kDpiModel=1107;
+const int kDpiMin=100, kDpiStep=10;
+const char* const kDpiBoot="/fs/ram3/nbt-aa-dpi-boot";
+const char* const kReconnectFile="/fs/ram3/nbt-aa-reconnect";   // native_service: end the session, connect again
+// a gauge's value to its step: clamped to the gauge, then the nearest step
+int gaugeStep(int v,int min,int step,int n) {
+    const int max=min+(n-1)*step;
+    if(v<min)v=min;
+    if(v>max)v=max;
+    return (v-min+step/2)/step;
+}
+// kDpi with its default: boot.sh's DPI (its nearest step), 150 when unknown (the service not started yet)
+Choice dpiChoice() {
+    Choice c=kDpi;
+    char b[16]={0};const int fd=open(kDpiBoot,O_RDONLY);
+    if(fd>=0){
+        const int n=read(fd,b,sizeof(b)-1);close(fd);
+        const int dpi=n>0?atoi(b):0;
+        if(dpi>0)c.def=gaugeStep(dpi,kDpiMin,kDpiStep,c.n);
+    }
+    return c;
+}
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);
@@ -774,6 +809,7 @@ public:
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
     int shownGain;   // the Audio gain gauge's step as last set (-1: not yet)
+    int shownDpi;    // the Android Auto DPI gauge's step as last set (-1: not yet)
     unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
@@ -797,7 +833,7 @@ public:
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownRedirectText=0;shownFavEnabled=-1;shownGain=-1;
+        shownRedirectText=0;shownFavEnabled=-1;shownGain=-1;shownDpi=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -839,7 +875,7 @@ public:
             shownListenText=shownRedirectText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
-            shownGain=-1;
+            shownGain=shownDpi=-1;
         }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
@@ -862,6 +898,14 @@ public:
                 app->updateModel(kGainModel,kGainMin+v*kGainStep);
                 bmw::TextID tg(kGain.firstText+v);app->updateModel(kGain.rowModel,tg);
                 shownGain=v;
+            }
+        }
+        {   // "Android Auto DPI": the gauge's value and its text
+            const int v=choiceGet(dpiChoice());
+            if(v!=shownDpi){
+                app->updateModel(kDpiModel,kDpiMin+v*kDpiStep);
+                bmw::TextID td(kDpi.firstText+v);app->updateModel(kDpi.rowModel,td);
+                shownDpi=v;
             }
         }
         const int favEn=flagSet(kFlagBtOn)?0:1;   // "Show Favourites before Recents": the CarPlay-only call mode only
@@ -1065,27 +1109,50 @@ public:
         e->backAdvanced.go(300);
         return true;
     }
-    // the Audio gain gauge (see kGain). iDrive's gauge (emulator 2026-12-08): a press starts the change (its bar
-    // turns into steps), the controller moves the value, a second press ends it and only then sends the raAction (BACK
-    // ends it too: the action with the value, then the page goes back). The action's parcel: the action's id (uint16)
-    // and the gauge's value (int32, in dB), big-endian as bmw::Parcel writes them, e.g. "03 a3 00 00 00 09" (action
-    // 931, +9 dB): the value is its last 4 bytes.
-    static bool gainAction(void* self,const bmw::Parcel& p) {
-        Entry* e=static_cast<Entry*>(self);
+    // The gauges (Audio gain, kGain; Android Auto DPI, kDpi). iDrive's gauge (emulator 2026-12-08): a press starts the
+    // change (its bar turns into steps), the controller moves the value, a second press ends it and only then sends the
+    // raAction (BACK ends it too: the action with the value, then the page goes back). The action's parcel: the action's
+    // id (uint16) and the gauge's value (int32, in the gauge's unit), big-endian as bmw::Parcel writes them, e.g.
+    // "03 a3 00 00 00 09" (action 931, +9 dB): the value is its last 4 bytes.
+    static bool gaugeValue(const bmw::Parcel& p,const char* what,int* value) {
         const unsigned n=p.size();
         const unsigned char* d=p.getRawData();
-        if(!d||n<4){plog("audio gain gauge: no value, parcel bytes",(int)n);return true;}
+        if(!d||n<4){plog("gauge without a value, parcel bytes",(int)n);return false;}
         const unsigned char* v=d+n-4;
-        int db=(int)((unsigned)v[0]<<24|(unsigned)v[1]<<16|(unsigned)v[2]<<8|(unsigned)v[3]);
-        plog("audio gain gauge, dB",db);
-        const int maxDb=kGainMin+(kGain.n-1)*kGainStep;
-        if(db<kGainMin)db=kGainMin;
-        if(db>maxDb)db=maxDb;
-        const int i=(db-kGainMin+kGainStep/2)/kGainStep;   // the nearest step
-        choiceSet(kGain,i);
+        *value=(int)((unsigned)v[0]<<24|(unsigned)v[1]<<16|(unsigned)v[2]<<8|(unsigned)v[3]);
+        plog(what,*value);
+        return true;
+    }
+    static bool gainAction(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        int db;
+        if(!gaugeValue(p,"audio gain gauge, dB",&db))return true;
+        choiceSet(kGain,gaugeStep(db,kGainMin,kGainStep,kGain.n));
         e->shownGain=-1;   // the gauge's value and text again: the snapped step
         e->showModels(false);
         return true;
+    }
+    // the Android Auto DPI gauge (see kDpi), as Audio gain's; a new DPI during an Android Auto session: the phone again
+    static bool dpiAction(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        int dpi;
+        if(!gaugeValue(p,"Android Auto DPI gauge",&dpi))return true;
+        const Choice c=dpiChoice();
+        const int before=choiceGet(c), i=gaugeStep(dpi,kDpiMin,kDpiStep,c.n);
+        choiceSet(c,i);
+        e->shownDpi=-1;
+        e->showModels(false);
+        if(i!=before)e->reconnectForDpi(kDpiMin+i*kDpiStep);
+        return true;
+    }
+    // Android Auto's DPI changed (the gauge, Reset): during an Android Auto session native_service connects the phone
+    // again, which takes the DPI then (see kDpi); otherwise the next session takes it
+    void reconnectForDpi(int dpi) {
+        readStatus(&running);
+        if(running&&g_phoneKind==1){
+            touch(kReconnectFile);
+            plog("Android Auto DPI changed during an Android Auto session: reconnect requested",dpi);
+        }else plog("Android Auto DPI changed: for the next Android Auto session",dpi);
     }
     // "Listen to audio": nbt_knob switches the source and starts the music
     static bool listenAction(void* self,const bmw::Parcel&) {
@@ -1117,7 +1184,11 @@ public:
         for(size_t i=0;i<sizeof(kOldFlags)/sizeof(kOldFlags[0]);++i){pkgPath(kOldFlags[i],path,sizeof(path));unlink(path);}
         for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
         pkgPath(kGain.file,path,sizeof(path));unlink(path);
+        const Choice dpi=dpiChoice();
+        const int dpiBefore=choiceGet(dpi);
+        pkgPath(kDpi.file,path,sizeof(path));unlink(path);
         plog("settings reset to their defaults",0);
+        if(dpiBefore!=dpi.def)e->reconnectForDpi(kDpiMin+dpi.def*kDpiStep);
         e->showModels(true);
         e->back.go(300);
         return true;
@@ -2850,6 +2921,8 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kRebootNo,onRebootNo);
     bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
     app->addHandler(kGainAction,onGain);
+    bmw::ActionDelegate onDpi={&entry,&Entry::dpiAction};
+    app->addHandler(kDpiAction,onDpi);
     bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
     app->addHandler(kAboutState,kFocus,onAbout);
     bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};

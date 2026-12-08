@@ -78,6 +78,10 @@
       <!-- "Audio gain" (Advanced, user 2026-12-08: a gauge in place of the row and its selection page 47): the gauge's
            raAction brings its new value, the plugin writes audio-gain in the package (none for 0 dB) and the row's text -->
       <raAction id="931"/>
+      <!-- "Android Auto DPI" (Advanced, user 2026-12-08): a gauge as Audio gain's; the plugin writes
+           interface-dpi in the package (none for boot.sh's DPI) and the row's text, and during an Android Auto session
+           has native_service connect the phone again -->
+      <raAction id="1105"/>
       <hmiAction id="962" target="48"/>
       <raAction id="968"/>
       <raAction id="969"/>
@@ -167,6 +171,9 @@
            TerminalUIApp's raGaugeModels -->
       <textIdModel id="932" textId="88" preinst="false"/>
       <raGaugeModel id="933" increment="3" max="12" min="-12" value="0"/>
+      <!-- "Android Auto DPI": the gauge's text ("Android Auto DPI: 150", texts 164 .. 174, plugin) and its value -->
+      <textIdModel id="1106" textId="169" preinst="false"/>
+      <raGaugeModel id="1107" increment="10" max="200" min="100" value="150"/>
       <textIdModel id="963" textId="93" preinst="false"/>
       <textIdModel id="964" textId="107" preinst="false"/>
       <textIdModel id="976" textId="96" preinst="false"/>
@@ -278,8 +285,8 @@
       <hmiState id="42" parentId="40" textModel="752" text="Advanced">
         <components>
           <!-- user 2026-12-06: the rows that open a page first (Logging the last of them, user 2026-12-07), then the
-               checkboxes, Reboot last (the first selectable row gets the focus when the page opens, and the plugin
-               XML has no attribute for another one) -->
+               checkboxes, Android Auto DPI and Reboot last (user 2026-12-08; the first selectable row gets the focus
+               when the page opens, and the plugin XML has no attribute for another one) -->
           <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
@@ -318,6 +325,9 @@
           <checkbox id="836" action="733" model="786" text="Restore audio source when disconnected"/>
           <!-- the picture stays hidden (nbt_decoder), to watch what iDrive does on our pages -->
           <checkbox id="835" action="725" model="789" text="Hide CarPlay / Android Auto picture (debug)"/>
+          <!-- a gauge (user 2026-12-08): Android Auto's DPI, 100 .. 200 in 10 DPI steps, 150 (the default) at the centre;
+               its text by the value (plugin); right above Reboot, the last row (user 2026-12-08) -->
+          <gauge action="1105" id="1104" model="1107" textModel="1106"/>
           <button id="86" action="80" model="82" text="Reboot"/>
         </components>
       </hmiState>

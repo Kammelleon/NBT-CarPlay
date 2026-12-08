@@ -501,7 +501,10 @@ static void reset_phone(int bus, int device, int type, int n)
         setenv("NBT_PHONE_ID", id, 1);
         unsetenv("NBT_RESET_AOA");
     }
-    printf("native_service: failed attempt, USB reset %d of 3 (bus %d device %d)\n", n, bus, device);
+    if (n)
+        printf("native_service: failed attempt, USB reset %d of 3 (bus %d device %d)\n", n, bus, device);
+    else   /* a new connection for a setting (reconnect) */
+        printf("native_service: USB reset for a new connection (bus %d device %d)\n", bus, device);
     c = spawn(args, 0, "reset.log");
     limit = ms() + 10000;
     while (alive(&c) && ms() < limit)
@@ -753,6 +756,46 @@ static void drive_side(void)
     }
 }
 
+/* ---- "Android Auto DPI" (Advanced, user 2026-12-08) ------------------------------------------------------------------ */
+
+/* The size of the phone's interface: the density in the service discovery (NBT_VID_DPI for the core, its fields 5 and
+ * 9: patches/nbt-aad-sdr_builder-pixel-aspect.patch). Decided before every Android Auto session: the package file
+ * interface-dpi (the plugin's gauge, 100 .. 200), else the DPI boot.sh started native_service with (150, 140 in the
+ * classic picture mode, or mode.dpi / vid.dpi). The phone takes it only when it connects, so a change during an Android
+ * Auto session comes with RECONNECT_FILE (the plugin): the session ends and the phone connects again (see main). CarPlay
+ * takes no DPI (user 2026-12-08: Android Auto only). */
+#define DPI_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/interface-dpi"
+#define RECONNECT_FILE "/fs/ram3/nbt-aa-reconnect"
+static char g_dpi_env[16];   /* NBT_VID_DPI as native_service was started with it (read once: we set it after) */
+
+static void interface_dpi(void)
+{
+    static char last[16];
+    char b[32];
+    int dpi = 0;
+    FILE* f = fopen(DPI_PKG, "r");
+    if (f) {
+        if (fgets(b, sizeof(b), f))
+            dpi = atoi(b);
+        fclose(f);
+    }
+    if (dpi >= 60 && dpi <= 400)
+        snprintf(b, sizeof(b), "%d", dpi);
+    else {
+        dpi = 0;
+        snprintf(b, sizeof(b), "%s", g_dpi_env);
+    }
+    if (b[0])
+        setenv("NBT_VID_DPI", b, 1);
+    else
+        unsetenv("NBT_VID_DPI");
+    if (strcmp(b, last)) {
+        printf("[native] Android Auto DPI: %s (%s)\n", b[0] ? b : "the core's default",
+               dpi ? "package file interface-dpi" : "as native_service was started");
+        snprintf(last, sizeof(last), "%s", b);
+    }
+}
+
 /* ---- main ------------------------------------------------------------------------------------------------------------ */
 
 int main(int argc, char** argv)
@@ -769,6 +812,7 @@ int main(int argc, char** argv)
     int carplay_failures = 0;
     int kept = 0; /* nbt_decoder left running for the next service run */
     int sess_bus = -1, sess_device = -1; /* the accessory-mode device of the last Android Auto session */
+    int reconnect = 0; /* the session ended for a new DPI (RECONNECT_FILE): the phone again, not a failed attempt */
     (void)argv;
     int guard = -1, lock = -1, bus, device, type, attempts = 0, resets = 0;
     long long absent_since = 0;
@@ -849,6 +893,7 @@ int main(int argc, char** argv)
     setenv("NBT_HU_MODEL", "HU_NBT", 1);
     g_side_env = side_word(getenv("NBT_DRIVE_SIDE"));
     drive_side();
+    snprintf(g_dpi_env, sizeof(g_dpi_env), "%s", getenv("NBT_VID_DPI") ? getenv("NBT_VID_DPI") : "");
     /* Android Auto sound in the car (2026-11-18, aa_media_out.hpp): the media channel (9) is offered to the phone, its
      * sound goes into io-amp input input_multich_0, which plays as main source f3, iDrive's Online Entertainment 1
      * (since 2026-12-06, user, OrpheeGT's finding: 8 channels at 44.1 kHz; f6 with input_stereo_1 until then, which cars
@@ -1324,6 +1369,8 @@ int main(int argc, char** argv)
                 snprintf(capname, sizeof(capname), "capture-%u.log", session);
                 unlink("/fs/ram3/nbt-aa-media"); /* the phone's media state, written anew by this session */
                 unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (patches/nbt-aad-aa_session-media-title) */
+                unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
+                interface_dpi();
                 drive_side();
                 step("Android Auto: connecting");   /* oneplus_native goes on (aa_video_capture.cpp, the core) */
                 capture = spawn(args, 0, capname);
@@ -1331,10 +1378,17 @@ int main(int argc, char** argv)
             report("running", session);
             {
                 long long began = ms();
+                reconnect = 0;
                 while (!stopping && alive(&capture) && (dmode ? alive(&ndec) : alive(&http)) &&
                        (live || dmode || (alive(&decoder) && (hw || alive(&frames))))) {
                     usleep(200000);
                     keep_reported(session);
+                    if (access(RECONNECT_FILE, F_OK) == 0) {
+                        unlink(RECONNECT_FILE);
+                        reconnect = 1;
+                        printf("[native] a new DPI for session %u: it ends, the phone connects again\n", session);
+                        break;
+                    }
                 }
                 /* a session that ran for a minute was a good one: its end is not a failed attempt (review 2026-11-09:
                  * the counter was only reset by unplugging, so the third normal session end of a drive showed
@@ -1375,6 +1429,18 @@ int main(int argc, char** argv)
                 drain(fd);
                 close(fd);
             }
+        }
+        /* A new DPI (reconnect): not a failed attempt. The phone, still in accessory mode at the same address, gets the
+         * USB reset (the software version of pulling the cable): it comes back in normal mode, step 2 switches it and the
+         * next session gives it the new DPI. A device that left by itself (a wireless adapter) comes back alone. */
+        if (reconnect) {
+            int b2 = -1, d2 = -1;
+            reconnect = 0;
+            attempts = resets = 0;
+            if (find_phone(&b2, &d2) == PHONE_ACCESSORY && b2 == sess_bus && d2 == sess_device)
+                reset_phone(sess_bus, sess_device, PHONE_ACCESSORY, 0);
+            else
+                printf("[native] reconnect: the device left the bus by itself, no USB reset\n");
         }
         /* The device left the bus by itself (gone, back in normal mode or at another address): not a stuck phone, so
          * no USB reset and no "Reconnect the phone" (car 2026-11-24: a wireless Android Auto adapter drops off and
