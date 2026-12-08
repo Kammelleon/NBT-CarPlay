@@ -629,6 +629,8 @@ void audio_feedback(struct bp* streams, unsigned long long ntp)
 #define MULTI_RATE 44100
 #define MULTI_CHANNELS 8
 #define OUT_OPEN_FLAG "/fs/ram3/nbt-aa-out-open"   /* the main output is open: nbt_knob asks for f3 after it */
+#define OUT_WANT_FLAG "/fs/ram3/nbt-aa-out-want"   /* nbt_knob asks us to open input_multich_0 before switching to f3 */
+#define AUX_SOURCE_FILE "/fs/ram3/nbt-aa-aux-source"
 
 struct out {
     const char* name;
@@ -893,14 +895,58 @@ static void fill_multi(short* o, unsigned frames)
     }
 }
 
+static int car_source(void);
+
+/* input_multich_0 is shared with Music Collection (HDD) / CD / USB and io-amp only plays the first client to open it.
+ * Keep it open only while f3 is active or nbt_knob is switching to f3 (OUT_WANT_FLAG), so HDD playback is never muted. */
+static int main_wanted(void)
+{
+    int src;
+    if (!g_main.multich)
+        return 1;
+    if (access(OUT_WANT_FLAG, F_OK) == 0)
+        return 1;
+    src = car_source();
+    if (src == (int)g_opt.aux_source)
+        return 1;
+    if (src == -1 && access(AUX_SOURCE_FILE, F_OK) != 0)
+        return 1;   /* standalone run without nbt_knob */
+    return 0;
+}
+
 static void* main_thread(void* arg)
 {
-    long long next = ms_now() + 30000;
+    long long next = ms_now() + 30000, next_want = 0, retry_open = 0;
     void (*fill)(short*, unsigned) = g_main.multich ? fill_multi : mix_main;
+    static short discard[2 * 960];
     (void)arg;
     raise_priority();
     while (!g_audio_stop) {
-        pump(&g_main, fill);
+        const long long now = ms_now();
+        if (g_main.multich && now >= next_want) {
+            const int want = main_wanted();
+            next_want = now + 20;
+            if (want && !g_main.h && now >= retry_open) {
+                memset(&g_rs, 0, sizeof(g_rs));
+                if (out_open(&g_main) == 0) {
+                    flag_set(OUT_OPEN_FLAG, g_main.endpoint);
+                    say("audio: main output opened on demand (f3 active/requested)");
+                } else {
+                    retry_open = now + 250;
+                }
+            } else if (!want && g_main.h) {
+                flag_clear(OUT_OPEN_FLAG);
+                out_close(&g_main);
+                memset(&g_rs, 0, sizeof(g_rs));
+                say("audio: main output closed (another car source active)");
+            }
+        }
+        if (g_main.h) {
+            pump(&g_main, fill);
+        } else {
+            mix_main(discard, 960);   /* 20 ms at 48 kHz: drain queues so media never backs up */
+            sleep_ms(20);
+        }
         if (ms_now() >= next) {
             int i;
             next = ms_now() + 30000;
@@ -1009,9 +1055,14 @@ int audio_start(void)
         return -1;
     }
     snprintf(g_main.endpoint, sizeof(g_main.endpoint), "%s", g_opt.media_out);
-    if (out_open(&g_main))
-        return -1;
-    flag_set(OUT_OPEN_FLAG, g_main.endpoint);   /* nbt_knob: f3 may be built now */
+    g_main.multich = strstr(g_main.endpoint, "multich") != 0;
+    if (g_main.multich) {
+        flag_clear(OUT_OPEN_FLAG);   /* main_thread opens input_multich_0 on demand for f3 */
+    } else {
+        if (out_open(&g_main))
+            return -1;
+        flag_set(OUT_OPEN_FLAG, g_main.endpoint);
+    }
     g_audio_stop = 0;
     if (pthread_create(&g_main_thread, 0, main_thread, 0)) {
         out_close(&g_main);

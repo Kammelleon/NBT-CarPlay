@@ -464,28 +464,63 @@ unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
 }
 
 // asks the source master 100E to switch to `source` (ConnectionMaster 053, see the header). Our own source f3 (since
-// 2026-12-06) only once the sound writer's output is open (kOutOpen: only the first program to open input_multich_0 is
-// heard), else the request waits for it (auxPendingIfNeeded, at most 3 s).
+// 2026-12-06) shares io-amp input_multich_0 with Music Collection (HDD) / CD / USB, so the sound writer only opens
+// input_multich_0 while f3 is active or kOutWant exists. Asking for f3 touches kOutWant and waits for kOutOpen (at most
+// 3 s) before sending 053, then clears kOutWant once C03 confirms f3 (or leaves f3 / times out).
 const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";
+const char* const kOutWant = "/fs/ram3/nbt-aa-out-want";
+pthread_mutex_t g_outWantMx = PTHREAD_MUTEX_INITIALIZER;
 long long g_auxPendingSince = 0;
+long long g_outWantSince = 0;
 bool requestSourceNow(nbt::most::Client& most, unsigned source);
+void clearOutWant() {
+    pthread_mutex_lock(&g_outWantMx);
+    const bool had = g_auxPendingSince != 0 || g_outWantSince != 0;
+    g_auxPendingSince = 0;
+    g_outWantSince = 0;
+    pthread_mutex_unlock(&g_outWantMx);
+    if (had || access(kOutWant, F_OK) == 0) unlink(kOutWant);
+}
 bool requestSource(nbt::most::Client& most, unsigned source) {
-    if (source == g_auxSource && g_auxSource == 0xF3 && access(kOutOpen, F_OK) != 0) {
-        if (!g_auxPendingSince) {
-            g_auxPendingSince = nowMs();
-            printf("[Source] switch to %02X waits for the sound output to open\n", source);
+    if (source == g_auxSource && g_auxSource == 0xF3) {
+        if (FILE* f = fopen(kOutWant, "w")) fclose(f);
+        pthread_mutex_lock(&g_outWantMx);
+        g_outWantSince = nowMs();
+        if (access(kOutOpen, F_OK) != 0) {
+            const bool first = g_auxPendingSince == 0;
+            if (first) g_auxPendingSince = g_outWantSince;
+            pthread_mutex_unlock(&g_outWantMx);
+            if (first) printf("[Source] switch to %02X waits for the sound output to open\n", source);
+            return true;
         }
-        return true;
+        g_auxPendingSince = 0;
+        pthread_mutex_unlock(&g_outWantMx);
+        return requestSourceNow(most, source);
     }
+    clearOutWant();
     return requestSourceNow(most, source);
 }
 void auxPendingIfNeeded(nbt::most::Client& most) {
-    if (!g_auxPendingSince) return;
-    const bool open = access(kOutOpen, F_OK) == 0;
-    if (!open && nowMs() - g_auxPendingSince < 3000) return;
-    g_auxPendingSince = 0;
-    if (!open) printf("[Source] the sound output did not open within 3 s: asking for %02X anyway\n", g_auxSource);
-    requestSourceNow(most, g_auxSource);
+    const long long now = nowMs();
+    bool fire = false, open = false, expireWant = false;
+    pthread_mutex_lock(&g_outWantMx);
+    if (g_auxPendingSince) {
+        open = access(kOutOpen, F_OK) == 0;
+        if (open || now - g_auxPendingSince >= 3000) {
+            g_auxPendingSince = 0;
+            fire = true;
+        }
+    }
+    if (g_outWantSince && now - g_outWantSince >= 3000) {
+        g_outWantSince = 0;
+        expireWant = true;
+    }
+    pthread_mutex_unlock(&g_outWantMx);
+    if (fire) {
+        if (!open) printf("[Source] the sound output did not open within 3 s: asking for %02X anyway\n", g_auxSource);
+        requestSourceNow(most, g_auxSource);
+    }
+    if (expireWant) unlink(kOutWant);
 }
 bool requestSourceNow(nbt::most::Client& most, unsigned source) {
     g_ourSourceRequestMs = nowMs();
@@ -2068,6 +2103,9 @@ void onSource(const nbt::most::View& m, void*) {
         if (s >= 0) fprintf(f, "%04x\n", s); else fputs("none\n", f);
         fclose(f);
     }
+    // Clear kOutWant once C03 confirms f3 (kSourceFile now keeps input_multich_0 open), leaves f3, or picks another source.
+    if (s == (int)g_auxSource || (prev == (int)g_auxSource && s != (int)g_auxSource) || (s >= 0 && s != (int)g_auxSource))
+        clearOutWant();
     const int prevMain = g_prevMain;
     if (s >= 0) g_prevMain = s;
     // AUX chosen in iDrive (user 2026-11-17: the AUX page is the phone's audio, show Android Auto instead): the driver
@@ -3453,6 +3491,7 @@ int main(int argc, char** argv) {
             printf("[Tel] no DSI client for the audio manager: the calls play in CarPlay's sound\n");
     }
     unlink(kSourceFile);
+    unlink(kOutWant);
     if (!trace) if (FILE* f = fopen(kAuxSourceFile, "w")) { fprintf(f, "%04x\n", g_auxSource); fclose(f); }
     if (!trace) unlink("/fs/ram3/nbt-aa-call");
     if (trace && !most.setTap(&onTap, NULL)) return 3;
@@ -3544,6 +3583,7 @@ int main(int argc, char** argv) {
             pthread_mutex_unlock(&g_mx);
         }
     }
+    unlink(kOutWant);
     if (g_promptBuilt) { connectionCmd(most, 0x054, g_promptConn); unlink(kPromptReady); usleep(200000); }
     if (subscribed) { sourceNotification(most, false); usleep(200000); }
     if (trace && g_notify_n) { notifyAll(most, false); usleep(200000); }

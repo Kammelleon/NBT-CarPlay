@@ -33,6 +33,8 @@ const int kNoBuffer = 0x14;        // GetBuffer: no free buffer yet
 const unsigned kRate = 48000;      // the mix's rate (frames per second); a multichannel output plays kMultiRate
 const unsigned kMultiRate = 44100, kMultiChannels = 8;
 const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";   // the main output is open (nbt_knob asks for f3 after it)
+const char* const kOutWant = "/fs/ram3/nbt-aa-out-want";   // nbt_knob asks us to open input_multich_0 before switching to f3
+const char* const kAuxSourceFile = "/fs/ram3/nbt-aa-aux-source";
 
 long long nowMs() {
     struct timespec ts;
@@ -395,13 +397,52 @@ void fillMulti(int16_t* o, size_t frames) {
     }
 }
 
+int carSource();
+
+// input_multich_0 is shared with Music Collection (HDD) / CD / USB and io-amp only plays the first client to open it.
+// Keep it open only while f3 is active or nbt_knob is switching to f3 (kOutWant), so HDD playback is never muted.
+bool mainWanted() {
+    if (!g_main.multich) return true;
+    if (access(kOutWant, F_OK) == 0) return true;
+    const int src = carSource();
+    if (src == (int)g_aaSource) return true;
+    if (src == -1 && access(kAuxSourceFile, F_OK) != 0) return true;   // standalone run without nbt_knob
+    return false;
+}
+
 void* mainWriter(void*) {
     raisePriority("main");
     unsigned long long writes = 0;
-    long long nextLog = nowMs() + 10000;
+    long long nextLog = nowMs() + 10000, nextWant = 0, retryOpen = 0;
     void (*fill)(int16_t*, size_t) = g_main.multich ? fillMulti : mixMain;
+    static int16_t discard[2 * 960];
     while (!g_stop) {
-        if (pump(g_main, fill)) ++writes;
+        const long long now = nowMs();
+        if (g_main.multich && now >= nextWant) {
+            const bool want = mainWanted();
+            nextWant = now + 20;
+            if (want && !g_main.h && now >= retryOpen) {
+                memset(&g_rs, 0, sizeof(g_rs));
+                if (openOut(g_main)) {
+                    if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }
+                    printf("AA_MEDIA_OUT main: opened on demand (f3 active/requested)\n");
+                } else {
+                    retryOpen = now + 250;
+                }
+            } else if (!want && g_main.h) {
+                unlink(kOutOpen);
+                closeOut(g_main);
+                memset(&g_rs, 0, sizeof(g_rs));
+                printf("AA_MEDIA_OUT main: closed (another car source active)\n");
+            }
+        }
+        if (g_main.h) {
+            if (pump(g_main, fill)) ++writes;
+        } else {
+            mixMain(discard, 960);   // 20 ms at 48 kHz: drain streams and keep Android Auto audio acks flowing
+            reportConsumed();
+            usleep(20000);
+        }
         if (nowMs() >= nextLog) { nextLog = nowMs() + 30000; logStats(); }
     }
     printf("AA_MEDIA_OUT main writer ended after %llu buffers\n", writes);
@@ -520,8 +561,13 @@ bool start(const char* endpoint) {
     if (const char* q = getenv("NBT_A2I_PRIO")) if (*q) g_prio = atoi(q);
     if (g_prio > 60) g_prio = 60;
     snprintf(g_main.endpoint, sizeof(g_main.endpoint), "%s", endpoint);
-    if (!openOut(g_main)) return false;
-    if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }   // nbt_knob: f3 may be built
+    g_main.multich = strstr(g_main.endpoint, "multich") != 0;
+    if (g_main.multich) {
+        unlink(kOutOpen);   // mainWriter opens input_multich_0 on demand for f3
+    } else {
+        if (!openOut(g_main)) return false;
+        if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }
+    }
     // reserve before playing / queue limit / level after a cut (frames at 48 kHz). Prompts may wait up to ~2 s for b8.
     g_s[S_MEDIA].init("media", 48000, 2, 4800, 24000, 9600);     // 100 ms / 500 ms / 200 ms
     g_s[S_GUIDE].init("guidance", 48000, 1, 2400, 92000, 48000); // 50 ms / ~1.9 s
