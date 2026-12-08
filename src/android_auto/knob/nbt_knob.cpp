@@ -400,6 +400,8 @@ void wheelLongIfNeeded() {
 // --- pause / resume Android Auto when the audio source leaves / returns to AUX (see the header) ---
 bool g_auxPause = true, g_auxResume = true;
 bool g_wePaused = false;        // the last pause came from us (resume only then)
+long long g_auxLeftMs = -100000; // when onSource paused on source leave (under g_auxMx)
+pthread_mutex_t g_auxMx = PTHREAD_MUTEX_INITIALIZER;
 
 bool sessionRunning() {
     char buf[160];
@@ -2170,16 +2172,26 @@ void onSource(const nbt::most::View& m, void*) {
     if (nowMs() - g_callBackMs < 3000) return;            // our own switch back after a CarPlay call: no pause
     if (prev == (int)g_auxSource && s != (int)g_auxSource) {
         const int st = mediaState();
-        g_wePaused = sessionRunning() && st != 3;          // already paused: nothing to do, nothing to resume
+        const bool paused = sessionRunning() && st != 3;   // already paused: nothing to do, nothing to resume
+        pthread_mutex_lock(&g_auxMx);
+        g_wePaused = paused;
+        if (paused) g_auxLeftMs = nowMs();
+        pthread_mutex_unlock(&g_auxMx);
         printf("[Source] Android Auto source %02X left, phone media state %d\n", g_auxSource, st);
-        if (g_wePaused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
-    } else if (s == (int)g_auxSource && g_wePaused) {
+        if (paused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
+    } else if (s == (int)g_auxSource) {
+        pthread_mutex_lock(&g_auxMx);
+        const bool wasPaused = g_wePaused;
         g_wePaused = false;
-        const int st = mediaState();
-        printf("[Source] back on the Android Auto source %02X, phone media state %d\n", g_auxSource, st);
-        if (g_auxResume && sessionRunning() && st != 2 && !noPlayInCall("AUX_BACK_PLAY")) {
-            wheelKeyLine(85, 1, "AUX_BACK_PLAY");
-            wheelKeyLine(85, 0, "AUX_BACK_PLAY");
+        pthread_mutex_unlock(&g_auxMx);
+        if (wasPaused) {
+            const int st = mediaState();
+            printf("[Source] back on the Android Auto source %02X, phone media state %d\n", g_auxSource, st);
+            if (g_auxResume && sessionRunning() && st != 2 && !noPlayInCall("AUX_BACK_PLAY")) {
+                const unsigned key = carPlaySession() ? 126 : 85;
+                wheelKeyLine(key, 1, "AUX_BACK_PLAY");
+                wheelKeyLine(key, 0, "AUX_BACK_PLAY");
+            }
         }
     }
 }
@@ -2431,6 +2443,62 @@ void listenIfNeeded(nbt::most::Client& most) {
     if (noPlayInCall("LISTEN_PLAY")) return;
     wheelKeyLine(key, 1, "LISTEN_PLAY");
     wheelKeyLine(key, 0, "LISTEN_PLAY");
+}
+
+// "Resume playback when coming back" (Settings, below "Listen to", ticked unless resume-back-off; user 2026-12-08):
+// when leaving CarPlay / Android Auto (nbt-aa-hidden created), remember whether the phone was playing on our audio
+// source; when coming back (nbt-aa-hidden removed), if it was playing when we left and is no longer playing (for
+// example because the driver listened to FM Radio / HDD while in iDrive), switch the car's audio source back to ours
+// and resume playback. Not while a call is up, and never resumes a manual pause if the audio source never left ours.
+const char* const kResumeBackOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/resume-back-off";
+bool g_wasVisible = false;
+bool g_playingWhenLeft = false;
+void resumeBackIfNeeded(nbt::most::Client& most) {
+    const bool running = sessionRunning();
+    if (!running) { g_wasVisible = false; g_playingWhenLeft = false; return; }
+    const bool visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+    if (visible == g_wasVisible) return;
+    g_wasVisible = visible;
+    const long long now = nowMs();
+    pthread_mutex_lock(&g_auxMx);
+    const bool wePaused = g_wePaused;
+    const long long auxLeftMs = g_auxLeftMs;
+    pthread_mutex_unlock(&g_auxMx);
+    if (!visible) {
+        const int st = mediaState();
+        g_playingWhenLeft = (g_lastSource == (int)g_auxSource && st == 2) || (wePaused && now - auxLeftMs < 3000);
+        return;
+    }
+    const bool wasPlaying = g_playingWhenLeft;
+    g_playingWhenLeft = false;
+    if (!wasPlaying || access(kResumeBackOff, F_OK) == 0) return;
+    const int st = mediaState();
+    const bool onAux = g_lastSource == (int)g_auxSource;
+    if (onAux && st == 2) return;
+    if (noPlayInCall("RESUME_BACK")) return;
+    if (!onAux) {
+        printf("[Source] back in %s (was playing when left, source %02X, media %d): resuming\n",
+               carPlaySession() ? "CarPlay" : "Android Auto", g_lastSource < 0 ? 0xFF : g_lastSource, st);
+        requestSource(most, g_auxSource);
+        if (st == 2) return;
+        if (wePaused && g_auxResume) return;   // onSource (AUX_BACK_PLAY) starts it once our source is up
+        g_prevMedia = 2;
+        g_mediaNextCheck = now + 3000;
+        const unsigned key = carPlaySession() ? 126 : 85;
+        wheelKeyLine(key, 1, "RESUME_BACK");
+        wheelKeyLine(key, 0, "RESUME_BACK");
+    } else if (wePaused) {
+        pthread_mutex_lock(&g_auxMx);
+        const bool stillPaused = g_wePaused;
+        g_wePaused = false;
+        pthread_mutex_unlock(&g_auxMx);
+        if (!stillPaused) return;
+        printf("[Source] back in %s (was playing when left, media %d): resuming\n",
+               carPlaySession() ? "CarPlay" : "Android Auto", st);
+        const unsigned key = carPlaySession() ? 126 : 85;
+        wheelKeyLine(key, 1, "RESUME_BACK");
+        wheelKeyLine(key, 0, "RESUME_BACK");
+    }
 }
 
 // "Open when connected": 0 never, 1 at startup (the default), 2 always
@@ -3616,6 +3684,7 @@ int main(int argc, char** argv) {
         if (!trace) restoreSourceIfNeeded(most);       // before the play switch: sees the session start first
         playSwitchIfNeeded(most);
         if (!trace) listenIfNeeded(most);
+        if (!trace) resumeBackIfNeeded(most);
         if (!trace) oemIfNeeded(most);
         if (!trace) tuiKeysIfNeeded(most);
         if (!trace) { wheelLongIfNeeded(); tripIfNeeded(most); kl::step(most); }

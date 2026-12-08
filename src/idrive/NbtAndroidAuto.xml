@@ -66,6 +66,9 @@
       <!-- "Resume playback when connected" (Advanced, 2026-12-06): on by default, flag resume-off when unticked, used by
            nbt_knob at each session start (the phone plays when the car's source is already its own) -->
       <raAction id="903"/>
+      <!-- "Resume playback when coming back" (Settings, user 2026-12-08): on by default, flag resume-back-off when
+           unticked, used by nbt_knob when returning to CarPlay / Android Auto if it was playing when we left it -->
+      <raAction id="1108"/>
       <!-- "Hold voice button for Siri / Google Assistant" (Advanced, 2026-12-06): on by default, flag voice-off when
            unticked, used by nbt_knob at each long press; its text by the phone (model 908) -->
       <raAction id="906"/>
@@ -224,6 +227,7 @@
       <raBoolModel id="799"/>
       <raBoolModel id="997"/>
       <raBoolModel id="904"/>
+      <raBoolModel id="1109"/>
       <raBoolModel id="907"/>
       <raBoolModel id="920"/>
       <raBoolModel id="921"/>
@@ -273,10 +277,11 @@
           <!-- its text by the phone (model 757: "Listen to CarPlay" / "Listen to Android Auto"; user 2026-12-06: the only
                setting whose text follows the phone, as it changes while the driver uses the system) -->
           <checkbox id="828" action="703" model="791" textModel="757" text="Listen to CarPlay / Android Auto"/>
+          <!-- user 2026-12-08: resume playback when returning to CarPlay / Android Auto if it was playing when left -->
+          <checkbox id="1110" action="1108" model="1109" text="Resume playback when coming back"/>
           <!-- also without a session (2026-12-06): with no menu entry, this is the way in -->
           <checkbox id="822" action="712" model="793" text="Hold BACK button to open CarPlay / Android Auto"/>
           <checkbox id="823" action="713" model="794" text="Display Trip / Vehicle overlay"/>
-          <button id="826" action="716" model="753" text="Reset"/>
           <button id="825" action="715" model="752" text="Advanced"/>
           <!-- page 52 (user 2026-12-06) -->
           <button id="1025" action="1026" model="1027" text="About"/>
@@ -326,8 +331,9 @@
           <!-- the picture stays hidden (nbt_decoder), to watch what iDrive does on our pages -->
           <checkbox id="835" action="725" model="789" text="Hide CarPlay / Android Auto picture (debug)"/>
           <!-- a gauge (user 2026-12-08): Android Auto's DPI, 100 .. 200 in 10 DPI steps, 150 (the default) at the centre;
-               its text by the value (plugin); right above Reboot, the last row (user 2026-12-08) -->
+               its text by the value (plugin); right above Reset and Reboot (user 2026-12-08) -->
           <gauge action="1105" id="1104" model="1107" textModel="1106"/>
+          <button id="826" action="716" model="753" text="Reset"/>
           <button id="86" action="80" model="82" text="Reboot"/>
         </components>
       </hmiState>
@@ -380,7 +386,7 @@
           <checkbox id="846" action="740" model="783" text="NAV opens current navigation app"/>
         </components>
       </hmiState>
-      <hmiState id="44" parentId="40" textModel="753" text="Reset">
+      <hmiState id="44" parentId="42" textModel="753" text="Reset">
         <components>
           <!-- grey, as iDrive's own question texts: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
           <label id="841" model="754" text="Reset all values?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
