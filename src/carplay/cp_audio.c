@@ -232,8 +232,14 @@ void audio_media_skip(void)
         b[n] = 0;
         ms = atoi(b);
     }
-    g_quiet.skip_ms = ms >= 100 && ms <= 3000 ? (unsigned)ms : 1000;
+    /* carplay-1.log: only ~34-36 packets (~800 ms) arrive before the new track starts, followed by a ~320 ms gap.
+     * Keep the quiet window at 800 ms so the new track's initial burst is captured, and arm the same 500 ms one-shot
+     * startup preroll as fresh SETUP so the post-skip gap never causes underrun stutters. */
+    g_quiet.skip_ms = ms >= 100 && ms <= 3000 ? (unsigned)ms : 800;
     quiet_start(QUIET_SKIP, "next / previous");
+    pthread_mutex_lock(&g_m);
+    g_q[Q_MEDIA].start_reserve = RATE / 2;
+    pthread_mutex_unlock(&g_m);
 }
 
 void audio_media_resume(void)
