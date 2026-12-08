@@ -34,7 +34,7 @@ const unsigned kRate = 48000;      // the mix's rate (frames per second); a mult
 const unsigned kMultiRate = 44100, kMultiChannels = 8;
 const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";   // the main output is open (nbt_knob asks for f3 after it)
 const char* const kOutWant = "/fs/ram3/nbt-aa-out-want";   // nbt_knob asks us to open input_multich_0 before switching to f3
-const char* const kAuxSourceFile = "/fs/ram3/nbt-aa-aux-source";
+const char* const kAuxSourceFile = "/fs/ram3/nbt-aa-auxsource";
 
 long long nowMs() {
     struct timespec ts;

@@ -1282,11 +1282,13 @@ void callScreenStep(Entry* e,long long now,bool running) {
 
 static void oeDeferredTick();
 static void oeProcessLeaveBack(Entry* e);
+static void oeSyncCheckmark();
 
 void TargetPoll::run() {
     if(!app||!e||e->stopping){active=false;return;}
     oeDeferredTick();   // deferred OE hold-state registration & text-id row label once integration finishes
     oeProcessLeaveBack(e);
+    oeSyncCheckmark();
     bool running=false;
     readStatus(&running);
     {
@@ -1812,15 +1814,17 @@ static int oeFindSlot(const unsigned long* vtSlots,int cnt,unsigned long target,
 static unsigned long g_oeSelVt=0,g_oeSelTi=0;
 static unsigned long g_oeSvcVt=0,g_oeSvcTi=0;
 static unsigned long g_oeBtnVt=0,g_oeBtnTi=0;
+static unsigned long g_oeAppMgrVt=0;
 static unsigned long g_oeAdd=0,g_oeRowVis=0,g_oeRowVisCmd=0,g_oeSetVal=0;
 static long g_oeSelBase=-1,g_oeSelEnd=-1,g_oeSelProvOff=-1;
 static long g_oeSvcBspOff=-1,g_oeSvcProvOff=-1,g_oeSvcCtxOff=-1;
 static int g_oeCmdId=-1;
 
-static unsigned long g_oeSelObj=0,g_oeSvcObj=0,g_oeModelQ=0;
+static unsigned long g_oeSelObj=0,g_oeSvcObj=0,g_oeModelQ=0,g_oeAppMgrObj=0;
 static unsigned long g_oeHoldHmiId=0;       // global HmiId for our hold state 13 (e.g., 70001)
 static unsigned long g_oeTitleHandle=0;     // SHmiResourceHandle for kTxtTitleAny (1, "CarPlay / Android Auto")
 static bool g_oeHooked=false;
+static bool g_oeAppMgrHooked=false;
 static bool g_oeRegistered=false;
 static bool g_oeRenamed=false;
 static bool g_oeGiveUp=false;
@@ -1828,6 +1832,8 @@ static int g_oeRetries=0;
 static long long g_oeNextTryMs=0;
 static volatile int g_oeLeaveBack=0;
 static long long g_oeLeaveBackAtMs=0;
+static int g_oeMacroSavedHold=0;
+static int g_oeLastTickF3=-1;
 
 // Replacement vtables in writable .data (each starts with [0]=offset_to_top, [1]=type_info*, [2..]=slots)
 static unsigned long g_oeSvcVtNew[2+64];
@@ -1835,10 +1841,13 @@ static unsigned long g_oeSvcBspVtNew[2+32];
 static unsigned long g_oeSvcProvVtNew[2+16];
 static unsigned long g_oeSelVtNew[2+128];
 static unsigned long g_oeSelProvVtNew[2+16];
+static unsigned long g_oeAppMgrVtNew[2+16];
 static unsigned long g_oeSvcVtOrig=0,g_oeSvcBspVtOrig=0,g_oeSvcProvVtOrig=0;
-static unsigned long g_oeSelVtOrig=0,g_oeSelProvVtOrig=0;
+static unsigned long g_oeSelVtOrig=0,g_oeSelProvVtOrig=0,g_oeAppMgrVtOrig=0;
 static unsigned long g_oeOrigGetBestState=0;
 static unsigned long g_oeOrigGetBestStateImpl=0;
+static unsigned long g_oeOrigGetActiveApp=0;
+static unsigned long g_oeOrigActivateMacroApp=0;
 
 static int oeIsTableModel(const OeMap* m,int n,unsigned long x){
     if(!oeClassTi(m,n,x))return 0;
@@ -1875,6 +1884,7 @@ static int oeResolve(){
         const unsigned long sSel=oeFindStr(maps,n,"28CMultimediaActivitySelection");
         const unsigned long sSvc=oeFindStr(maps,n,"20CMultimediaOEService");
         const unsigned long sBtn=oeFindStr(maps,n,"20CAbstractEntryButton");
+        const unsigned long sAppMgr=oeFindStr(maps,n,"22CHmiApplicationManager");
 
         const unsigned long add=sAdd?oeFuncByPushRef(maps,n,sAdd):0;
         const unsigned long rowVis=sRow?oeFuncByPushRef(maps,n,sRow):0;
@@ -1883,6 +1893,7 @@ static int oeResolve(){
         const unsigned long selVt=sSel?oeVtableByRtti(maps,n,sSel):0;
         const unsigned long svcVt=sSvc?oeVtableByRtti(maps,n,sSvc):0;
         const unsigned long btnVt=sBtn?oeVtableByRtti(maps,n,sBtn):0;
+        const unsigned long appMgrVt=sAppMgr?oeVtableByRtti(maps,n,sAppMgr):0;
         const unsigned long selTi=selVt?*(unsigned int*)(selVt-4):0;
         const unsigned long svcTi=svcVt?*(unsigned int*)(svcVt-4):0;
         const unsigned long btnTi=btnVt?*(unsigned int*)(btnVt-4):0;
@@ -1908,14 +1919,15 @@ static int oeResolve(){
             g_oeSelVt=selVt; g_oeSelTi=selTi;
             g_oeSvcVt=svcVt; g_oeSvcTi=svcTi;
             g_oeBtnVt=btnVt; g_oeBtnTi=btnTi;
+            g_oeAppMgrVt=appMgrVt;
             g_oeAdd=add; g_oeRowVis=rowVis; g_oeRowVisCmd=rowVisCmd; g_oeSetVal=setVal;
             g_oeSelBase=selBase; g_oeSelEnd=selEnd; g_oeSelProvOff=selProv;
             g_oeSvcBspOff=svcBsp; g_oeSvcProvOff=svcProv; g_oeSvcCtxOff=svcCtx;
             g_oeCmdId=cmdId;
             ok=1;
         }
-        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d -> %s",
-                 selVt,svcVt,btnVt,add,setVal,cmdId,ok?"OK":"FAIL");
+        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx appMgrVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d -> %s",
+                 selVt,svcVt,btnVt,appMgrVt,add,setVal,cmdId,ok?"OK":"FAIL");
         plog(msg,0);
         snprintf(msg,sizeof msg,"oe offsets: selBase=+0x%lx..+0x%lx selProv=+0x%lx svcBsp=+0x%lx svcProv=+0x%lx svcCtx=+0x%lx",
                  selBase,selEnd,selProv,svcBsp,svcProv,svcCtx);
@@ -2101,24 +2113,112 @@ static void oeProcessLeaveBack(Entry* e){
     plog("oe hook: MEDIA while on hold page -> normal view + BACK to iDrive",0);
 }
 
-// --- Replacement virtual methods for CMultimediaOEService & CMultimediaActivitySelection ------------------------------
+// Keep Multimedia's table model Q checkmark in sync with audio source F3 (Entry::onAaSource()):
+// - When F3 is active: ensure our taken-over row (g_oeCmdId = 4) is ticked and all other rows are unticked
+//   (CHmiActivityEntertainmentSelection::updateSelectionMark skips Q->setRowSelected whenever Multimedia's
+//   lastMainState is a media source like Music collection, relying on mainStateChanged which never sees app 16).
+// - When F3 is inactive: ensure our row (g_oeCmdId = 4) is unticked.
+// Q->vt+0x54 (setRowSelected) is a no-op internally when the row already has the requested state.
+static void oeSyncCheckmark(){
+    if(!g_oeHooked||!g_oeModelQ||g_oeCmdId<0)return;
+    const bool f3=Entry::onAaSource();
+    const unsigned long qVt=*(volatile unsigned int*)g_oeModelQ;
+    const int oeIdx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x20)))(g_oeModelQ,g_oeCmdId);
+    if(oeIdx<0)return;
+    typedef void (*SetSelFn)(unsigned long,int,bool);
+    const SetSelFn setSel=*(const SetSelFn*)(qVt+0x54);
+    if(f3){
+        const int rows=((int(*)(unsigned long))(*(unsigned int*)(qVt+0x40)))(g_oeModelQ);
+        for(int r=0;r<rows&&r<64;++r) setSel(g_oeModelQ,r,r==oeIdx);
+    } else {
+        setSel(g_oeModelQ,oeIdx,false);
+    }
+    const int st=f3?1:0;
+    if(st!=g_oeLastTickF3){
+        g_oeLastTickF3=st;
+        plog(f3?"oe checkmark: F3 active -> ticked cmdId":"oe checkmark: F3 inactive -> unticked cmdId",g_oeCmdId);
+    }
+}
+
+// --- Replacement virtual methods for CMultimediaOEService, CMultimediaActivitySelection & CHmiApplicationManager ------
+// Hook CHmiApplicationManager::activateMacroApplication(int macroApp, bool open) (slot 6) so that if our hold page
+// (CarPlay / Android Auto) was on screen when PDC / SideView / NightVision opened, closing it always returns directly
+// to our hold page regardless of which audio source is active. All other screens keep stock BMW behavior.
+// Note: on close (open == false), CMacroKeysController already verifies PDC is active (curApp == 10 or state 0x8cab)
+// before calling activateMacroApplication, and curApp is not always 10 when state 0x8cab is active, so we do NOT gate
+// close on inMacro.
+static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
+    const int curApp=g_oeOrigGetActiveApp?((int(*)(void*))g_oeOrigGetActiveApp)(self):-1;
+    const bool inMacro=(curApp==10||curApp==11||curApp==12);
+    if(open){
+        if(!inMacro){
+            g_oeMacroSavedHold=entry.holdFocused()?1:0;
+            char msg[160];
+            snprintf(msg,sizeof msg,"oe hook: activateMacroApplication(app=%d, open=1) curApp=%d holdFocused=%d",
+                     macroApp,curApp,g_oeMacroSavedHold);
+            plog(msg,0);
+        }
+        if(g_oeOrigActivateMacroApp)
+            ((void(*)(void*,int,bool))g_oeOrigActivateMacroApp)(self,macroApp,open);
+        return;
+    }
+    const bool returnToHold=(g_oeMacroSavedHold!=0);
+    g_oeMacroSavedHold=0;
+    {
+        char msg[160];
+        snprintf(msg,sizeof msg,"oe hook: activateMacroApplication(app=%d, open=0) curApp=%d savedHold=%d",
+                 macroApp,curApp,returnToHold?1:0);
+        plog(msg,0);
+    }
+    if(returnToHold){
+        pthread_mutex_lock(&g_oeMu);
+        oeEnsureDeferredLocked();
+        const unsigned long holdId=g_oeHoldHmiId;
+        const unsigned long svcObj=g_oeSvcObj;
+        const long ctxOff=g_oeSvcCtxOff;
+        pthread_mutex_unlock(&g_oeMu);
+        if(holdId&&svcObj&&ctxOff>=0){
+            g_pdcActive=false;
+            g_pdcFromAa=false;
+            g_pdcBack=false;
+            g_pdcReturnUntil=0;
+            const unsigned long ctx=svcObj+(unsigned long)ctxOff;
+            const unsigned long ctxVt=*(unsigned int*)ctx;
+            void* const sm=((void*(*)(unsigned long,int))(*(unsigned int*)(ctxVt+16)))(ctx,10);
+            if(sm){
+                const unsigned long smVt=*(unsigned int*)sm;
+                ((void(*)(void*,unsigned long))(*(unsigned int*)(smVt+52)))(sm,holdId);
+                plog("oe hook: PDC close -> switched directly to hold HmiId",(int)holdId);
+                return;
+            }
+        }
+    }
+    if(g_oeOrigActivateMacroApp)
+        ((void(*)(void*,int,bool))g_oeOrigActivateMacroApp)(self,macroApp,open);
+}
+
 static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int requestFocus,int forceStateChange){
     // Pressing MEDIA while already on our hold page (CarPlay / AA) invokes requestBestState(..., force=1) because
     // HmiMain3D sees f3 as the active audio source. Re-opening holdId would leave us on the TerminalUI screen while
     // nbt_knob has hidden the picture; instead exit fullscreen and send BACK in iDrive to return to Multimedia.
-    // Skip if nbt_knob just redirected MEDIA to the phone (media-to-phone writes kRedirect).
+    // Ignore non-MEDIA row clicks (force=0, which HmiMain3D can fire twice ~5 ms apart), focus transitions that just
+    // happened (<600 ms, e.g. PDC return), and MEDIA presses redirected to the phone (fresh kRedirect).
     if(entry.holdFocused()){
+        const long long now=now_ms();
+        if(!forceStateChange||now-entry.lastFocusMs<600){
+            plog("oe hook: requestBestState while hold focused (non-MEDIA/recent), ignored",forceStateChange?1:0);
+            return;
+        }
         struct stat st;
         const bool redirected=(stat(kRedirect,&st)==0&&time(0)-st.st_mtime<=3);
         if(redirected){
             plog("oe hook: requestBestState while hold focused (redirected MEDIA), ignored",0);
             return;
         }
-        const long long now=now_ms();
         if(now-g_oeLeaveBackAtMs>=1000){
             g_oeLeaveBackAtMs=now;
             g_oeLeaveBack=1;
-            plog("oe hook: requestBestState while hold focused -> BACK to Multimedia",forceStateChange?1:0);
+            plog("oe hook: MEDIA while hold focused -> BACK to Multimedia",1);
         }
         return;
     }
@@ -2210,11 +2310,67 @@ static void oeHookSelProvChangedThunk(void* selfProv){
     oeHookSelProvChanged((char*)selfProv-g_oeSelProvOff);
 }
 
+// Hook live CHmiApplicationManager singleton (Meyers singleton in .bss, initialized via `movl $vt, addr` = c7 05 addr vt)
+// so activateMacroApplication returns to our hold page after PDC when CarPlay / Android Auto was on screen.
+// Safe to call under g_oeMu + SIGSEGV guard.
+static void oeHookAppMgrLocked(const OeMap* maps,int nmaps){
+    if(g_oeAppMgrHooked||!g_oeAppMgrVt)return;
+    const unsigned char vtPat[4]={
+        (unsigned char)g_oeAppMgrVt,(unsigned char)(g_oeAppMgrVt>>8),
+        (unsigned char)(g_oeAppMgrVt>>16),(unsigned char)(g_oeAppMgrVt>>24)
+    };
+    unsigned long mgrObj=0; int hits=0;
+    for(int m=0;m<nmaps;++m){
+        if(!maps[m].x)continue;
+        const unsigned char* s=(const unsigned char*)(unsigned long)maps[m].start;
+        const unsigned char* e=(const unsigned char*)(unsigned long)maps[m].end;
+        for(const unsigned char* p=s+6;p+4<=e;++p){
+            if(memcmp(p,vtPat,4)!=0)continue;
+            if(p[-6]==0xc7&&p[-5]==0x05){
+                const unsigned long addr=*(const unsigned int*)(p-4);
+                if(addr!=mgrObj){ mgrObj=addr; ++hits; }
+            }
+        }
+    }
+    char msg[160];
+    if(hits!=1||!mgrObj){
+        snprintf(msg,sizeof msg,"oe appMgr: %d singleton site(s) for vt=0x%lx",hits,g_oeAppMgrVt);
+        plog(msg,0);
+        return;
+    }
+    int writable=0;
+    for(int m=0;m<nmaps;++m){
+        if(maps[m].w&&mgrObj>=maps[m].start&&mgrObj+0x20<=maps[m].end){ writable=1; break; }
+    }
+    if(!writable||*(volatile unsigned int*)mgrObj!=(unsigned int)g_oeAppMgrVt){
+        snprintf(msg,sizeof msg,"oe appMgr: singleton 0x%lx not ready (w=%d cur=0x%x)",
+                 mgrObj,writable,writable?*(volatile unsigned int*)mgrObj:0u);
+        plog(msg,0);
+        return;
+    }
+    const int nMgr=oeCopyVtable(maps,nmaps,g_oeAppMgrVt,g_oeAppMgrVtNew,16);
+    if(nMgr<7){
+        snprintf(msg,sizeof msg,"oe appMgr: unexpected vtable size %d",nMgr);
+        plog(msg,0);
+        return;
+    }
+    g_oeOrigGetActiveApp=g_oeAppMgrVtNew[2+3];
+    g_oeOrigActivateMacroApp=g_oeAppMgrVtNew[2+6];
+    g_oeAppMgrVtNew[2+6]=(unsigned long)&oeHookActivateMacroApplication;
+    g_oeAppMgrObj=mgrObj;
+    g_oeAppMgrVtOrig=g_oeAppMgrVt;
+    *(volatile unsigned int*)mgrObj=(unsigned int)(unsigned long)&g_oeAppMgrVtNew[2];
+    g_oeAppMgrHooked=true;
+    snprintf(msg,sizeof msg,"oe appMgr: hooked obj=0x%lx (slots=%d, getActive=0x%lx, activateMacro=0x%lx)",
+             mgrObj,nMgr,g_oeOrigGetActiveApp,g_oeOrigActivateMacroApp);
+    plog(msg,0);
+}
+
 // Find live CMultimediaActivitySelection & CMultimediaOEService on the heap, swap their vtable pointers to our .data
 // vtables, and show the OE row immediately. Safe to retry until both objects exist.
 static void oeTakeoverAttempt(){
     pthread_mutex_lock(&g_oeMu);
-    if(g_oeHooked){ pthread_mutex_unlock(&g_oeMu); return; }
+    if(g_oeHooked&&(!g_oeAppMgrVt||g_oeAppMgrHooked)){ pthread_mutex_unlock(&g_oeMu); return; }
     if(!oeResolve()){ pthread_mutex_unlock(&g_oeMu); return; }
     static procfs_mapinfo info[2048]; static OeMap maps[1024];
     const int nmaps=oeMaps(info,2048,maps,1024);
@@ -2222,10 +2378,11 @@ static void oeTakeoverAttempt(){
     char msg[240];
     struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
     if(sigsetjmp(g_oeJump,1)==0){
+        if(!g_oeAppMgrHooked&&g_oeAppMgrVt) oeHookAppMgrLocked(maps,nmaps);
         unsigned long selObj=0,svcObj=0;
         const unsigned long selNeed=(unsigned long)(g_oeSelProvOff+4>g_oeSelEnd?g_oeSelProvOff+4:g_oeSelEnd);
         const unsigned long svcNeed=(unsigned long)(g_oeSvcProvOff+4>g_oeSvcBspOff+4?g_oeSvcProvOff+4:g_oeSvcBspOff+4);
-        for(int m=0;m<nmaps&&(!selObj||!svcObj);++m){
+        for(int m=0;m<nmaps&&!g_oeHooked&&(!selObj||!svcObj);++m){
             if(!maps[m].w)continue;
             for(unsigned long long p=maps[m].start;p+4<=maps[m].end;p+=4){
                 const unsigned int w=*(volatile unsigned int*)p;
@@ -2250,9 +2407,11 @@ static void oeTakeoverAttempt(){
                 }
             }
         }
-        snprintf(msg,sizeof msg,"oe takeover: selObj=0x%lx svcObj=0x%lx",selObj,svcObj);
-        plog(msg,0);
-        if(selObj&&svcObj){
+        if(!g_oeHooked){
+            snprintf(msg,sizeof msg,"oe takeover: selObj=0x%lx svcObj=0x%lx",selObj,svcObj);
+            plog(msg,0);
+        }
+        if(!g_oeHooked&&selObj&&svcObj){
             // Locate Multimedia list widget P and its CHmiDefaultTableModel Q inside CHmiSelectionActivityBase
             static const int kWindow=64;
             unsigned long Q=0; long pAt=-1,qAt=-1; int pHits=0;
@@ -2341,7 +2500,7 @@ static void oeTakeoverAttempt(){
 
 static void oeRestoreVtables(){
     pthread_mutex_lock(&g_oeMu);
-    if(g_oeHooked){
+    if(g_oeHooked||g_oeAppMgrHooked){
         struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
         if(sigsetjmp(g_oeJump,1)==0){
             if(g_oeSvcObj&&g_oeSvcVtOrig&&*(volatile unsigned int*)g_oeSvcObj==(unsigned int)(unsigned long)&g_oeSvcVtNew[2])
@@ -2357,12 +2516,15 @@ static void oeRestoreVtables(){
             if(g_oeSelObj&&g_oeSelProvOff>=0&&g_oeSelProvVtOrig&&
                *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)==(unsigned int)(unsigned long)&g_oeSelProvVtNew[2])
                 *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)=(unsigned int)g_oeSelProvVtOrig;
+            if(g_oeAppMgrObj&&g_oeAppMgrVtOrig&&*(volatile unsigned int*)g_oeAppMgrObj==(unsigned int)(unsigned long)&g_oeAppMgrVtNew[2])
+                *(volatile unsigned int*)g_oeAppMgrObj=(unsigned int)g_oeAppMgrVtOrig;
             plog("oe takeover: original vtables restored on destroy()",0);
         } else {
             plog("oe takeover: fault while restoring vtables on destroy()",0);
         }
         sigaction(SIGSEGV,&old,NULL);
         g_oeHooked=false;
+        g_oeAppMgrHooked=false;
     }
     pthread_mutex_unlock(&g_oeMu);
 }
@@ -2370,19 +2532,19 @@ static void oeRestoreVtables(){
 static void oeDeferredTick(){
     static const int kOeMaxRetries=20;
     static const long long kOeRetryMs=2000;
-    if((g_oeHooked&&g_oeRegistered&&g_oeRenamed)||g_oeGiveUp)return;
+    if((g_oeHooked&&g_oeRegistered&&g_oeRenamed&&(!g_oeAppMgrVt||g_oeAppMgrHooked))||g_oeGiveUp)return;
     const long long now=now_ms();
     if(g_oeNextTryMs&&now<g_oeNextTryMs)return;
     g_oeNextTryMs=now+kOeRetryMs;
     if(++g_oeRetries>kOeMaxRetries){
         g_oeGiveUp=true;
         char msg[160];
-        snprintf(msg,sizeof msg,"oe deferred: retry cap (%d) reached (hooked=%d reg=%d ren=%d), stopping poll",
-                 kOeMaxRetries,g_oeHooked?1:0,g_oeRegistered?1:0,g_oeRenamed?1:0);
+        snprintf(msg,sizeof msg,"oe deferred: retry cap (%d) reached (hooked=%d appMgr=%d reg=%d ren=%d), stopping poll",
+                 kOeMaxRetries,g_oeHooked?1:0,g_oeAppMgrHooked?1:0,g_oeRegistered?1:0,g_oeRenamed?1:0);
         plog(msg,0);
         return;
     }
-    if(!g_oeHooked) oeTakeoverAttempt();
+    if(!g_oeHooked||(g_oeAppMgrVt&&!g_oeAppMgrHooked)) oeTakeoverAttempt();
     if(!g_oeHooked)return;
     pthread_mutex_lock(&g_oeMu);
     oeEnsureDeferredLocked();

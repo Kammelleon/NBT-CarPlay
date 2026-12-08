@@ -630,7 +630,7 @@ void audio_feedback(struct bp* streams, unsigned long long ntp)
 #define MULTI_CHANNELS 8
 #define OUT_OPEN_FLAG "/fs/ram3/nbt-aa-out-open"   /* the main output is open: nbt_knob asks for f3 after it */
 #define OUT_WANT_FLAG "/fs/ram3/nbt-aa-out-want"   /* nbt_knob asks us to open input_multich_0 before switching to f3 */
-#define AUX_SOURCE_FILE "/fs/ram3/nbt-aa-aux-source"
+#define AUX_SOURCE_FILE "/fs/ram3/nbt-aa-auxsource"
 
 struct out {
     const char* name;
