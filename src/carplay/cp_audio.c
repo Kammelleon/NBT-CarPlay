@@ -254,17 +254,8 @@ void audio_main_audio_active(void)
 
 void audio_track_changed(void)
 {
-    pthread_mutex_lock(&g_m);
     if (g_quiet.on == QUIET_SKIP)
         say("audio: new track reported (%lld ms after the key)", ms_now() - g_quiet.since);
-    else if (g_opt.wireless && !g_quiet.on && g_q[Q_MEDIA].count > RATE / 4) {
-        const unsigned drop = g_q[Q_MEDIA].count - RATE / 4;
-        g_q[Q_MEDIA].rd = (g_q[Q_MEDIA].rd + drop) % g_q[Q_MEDIA].cap;
-        g_q[Q_MEDIA].count -= drop;
-        g_media_cut = 1;
-        say("audio: new track on iPhone / screen: trimmed %u stale media frames", drop);
-    }
-    pthread_mutex_unlock(&g_m);
 }
 
 void audio_set_playing(int playing)
