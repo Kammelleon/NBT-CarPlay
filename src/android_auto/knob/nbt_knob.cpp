@@ -1954,7 +1954,8 @@ void telStatusIfNeeded(nbt::most::Client& most) {
         printf("[Tel] PhoneConnectionStatus notification + Get to 50/01..02 at %04X: %s\n", unit, ok ? "sent" : "FAILED");
         return;
     }
-    if (now >= g_telPollNext && now - g_telAskMs >= 3000 && sessionRunning() && access(kTelToCp, F_OK) == 0) {
+    if (now >= g_telPollNext && now - g_telAskMs >= 3000 && sessionRunning() && access(kTelToCp, F_OK) == 0 &&
+        access("/fs/ram3/nbt-aa-hmi-down", F_OK) != 0) {
         g_telPollNext = now + 10000;
         for (uint8_t inst = 1; inst <= 2; ++inst) {
             nbt::most::Msg m;
@@ -2394,7 +2395,10 @@ void onVolume(const nbt::most::View& m, void*) {
 void tripIfNeeded(nbt::most::Client& most) {
     if (!g_trip || most.state() != nbt::most::kUp) return;
     const long long now = nowMs();
-    if (now >= g_tripNextGet) {
+    // Poll KOMBI (0x0101) only while CarPlay / Android Auto is on screen, the trip overlay is enabled, and the HMI
+    // plugin is up; unconditional MOST Get polling while idle / locked can keep KOMBI and the MOST ring awake.
+    if (now >= g_tripNextGet && aaActive() && access("/fs/ram3/nbt-aa-panel-off", F_OK) != 0 &&
+        access("/fs/ram3/nbt-aa-hmi-down", F_OK) != 0) {
         g_tripNextGet = now + 30000;
         static const uint16_t fkts[] = { 0x509, 0x510, 0x511 };
         for (size_t i = 0; i < 3; ++i) {
