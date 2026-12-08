@@ -166,24 +166,86 @@ void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; 
 
 // "Audio gain" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
 // the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
-// calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
-// clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
-// with slope 1 and never reaches full scale (T = 0.7 FS, R = FS - T). Not car-tested.
+// calls, which go through the car's own call path) at once.
+//
+// Transparent stereo look-ahead peak limiter (2026-12-08; replaced the static per-sample waveshaper that caused heavy
+// harmonic distortion at positive gain): 4 ms look-ahead (192 frames at 48 kHz), -0.5 dBFS ceiling (30900 / 32767),
+// O(1) sliding-window minimum + 20 ms peak hold + 200 ms smooth release + 4 ms moving average envelope, click-free
+// 20 ms gain-knob smoothing.
 const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
 const int kGainQ12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   // 10^(dB/20) x 4096, -12 .. +12
 volatile int g_gainQ12 = 4096;
 pthread_t g_gainThread;
 bool g_gainThreadOn = false;
 int gainOfDb(int db) { if (db < -12) db = -12; if (db > 12) db = 12; return kGainQ12[(db + 13) / 3]; }
-int gainApply(int v, int g) {
-    const long long x = (long long)v * g / 4096;
-    if (g <= 4096) return (int)x;   // cut or unity: no limiter (clamp follows)
-    const long long T = 22937, R = 32767 - T;
-    const long long a = x < 0 ? -x : x;
-    if (a <= T) return (int)x;
-    const long long y = T + R * (a - T) / (R + (a - T));
-    return (int)(x < 0 ? -y : y);
-}
+
+struct GainLimiter {
+    enum { kDelay = 192, kQ = 256, kHold = 960 };   // 4 ms look-ahead, 20 ms peak hold at 48 kHz
+    bool inited;
+    int dl[kDelay], dr[kDelay];
+    double avg[kDelay];
+    double avgSum;
+    unsigned long long dqI[kQ];
+    double dqV[kQ];
+    unsigned qh, qt, pos;
+    unsigned long long n;
+    double hold;
+    int holdLeft;
+    double gainSmooth;
+
+    void reset(double initGain) {
+        memset(this, 0, sizeof(*this));
+        for (int i = 0; i < kDelay; ++i) avg[i] = 1.0;
+        avgSum = (double)kDelay;
+        hold = 1.0;
+        gainSmooth = initGain > 0.0 ? initGain : 1.0;
+        inited = true;
+    }
+
+    void process(int& l, int& r, int gainQ12) {
+        const double targetG = (double)gainQ12 / 4096.0;
+        if (!inited) reset(targetG);
+        gainSmooth += (targetG - gainSmooth) * (1.0 / 960.0);
+        const double effG = gainSmooth > targetG ? gainSmooth : targetG;
+        const int inL = l, inR = r;
+        const int outL = dl[pos], outR = dr[pos];
+        dl[pos] = inL; dr[pos] = inR;
+        const int al = inL < 0 ? -inL : inL, ar = inR < 0 ? -inR : inR;
+        const double pk = (double)(al > ar ? al : ar) * effG;
+        const double kCeil = 30900.0;
+        const double gReq = pk > kCeil ? (kCeil / pk) : 1.0;
+        while (qh != qt && dqI[qh & (kQ - 1)] + kDelay <= n) ++qh;
+        while (qh != qt && dqV[(qt - 1) & (kQ - 1)] >= gReq) --qt;
+        dqI[qt & (kQ - 1)] = n;
+        dqV[qt & (kQ - 1)] = gReq;
+        ++qt;
+        const double gMin = dqV[qh & (kQ - 1)];
+        if (gMin < hold) {
+            hold = gMin;
+            holdLeft = kHold;
+        } else if (holdLeft > 0) {
+            --holdLeft;
+        } else {
+            hold += (gMin - hold) * (1.0 / 9600.0);   // 200 ms smooth release
+        }
+        avgSum += hold - avg[pos];
+        avg[pos] = hold;
+        if ((n & 4095) == 0) {
+            double s = 0.0;
+            for (int i = 0; i < kDelay; ++i) s += avg[i];
+            avgSum = s;
+        }
+        double gEnv = avgSum * (1.0 / kDelay);
+        if (gEnv > 1.0) gEnv = 1.0;
+        if (++pos == kDelay) pos = 0;
+        ++n;
+        const double fl = (double)outL * gainSmooth * gEnv;
+        const double fr = (double)outR * gainSmooth * gEnv;
+        l = (int)(fl >= 0.0 ? fl + 0.5 : fl - 0.5);
+        r = (int)(fr >= 0.0 ? fr + 0.5 : fr - 0.5);
+    }
+};
+GainLimiter g_mainLim, g_promptLim;
 void* gainPoll(void*) {
     int last = 4096;
     while (!g_stop) {
@@ -212,8 +274,9 @@ void mixMain(int16_t* o, size_t frames) {
         const bool prompt = !g_elsewhere && (g || s || !g_s[S_GUIDE].waiting || !g_s[S_SYSTEM].waiting);
         if (prompt && g_duck > kDuck) g_duck -= kDuckStep;
         else if (!prompt && g_duck < 1.0) g_duck += kDuckStep / 10;   // slower back up (0.5 s)
-        int l = gainApply((m ? (int)(ml * g_duck) : 0) + gl + sl, gain);
-        int r = gainApply((m ? (int)(mr * g_duck) : 0) + gr + sr, gain);
+        int l = (m ? (int)(ml * g_duck) : 0) + gl + sl;
+        int r = (m ? (int)(mr * g_duck) : 0) + gr + sr;
+        g_mainLim.process(l, r, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -231,7 +294,8 @@ void mixPrompt(int16_t* o, size_t frames) {
             g_s[S_GUIDE].take(gl, gr); g_s[S_SYSTEM].take(sl, sr);
             if (g_voiceMedia) g_s[S_MEDIA].take(ml, mr);
         }
-        int l = gainApply(gl + sl + ml, gain), r = gainApply(gr + sr + mr, gain);
+        int l = gl + sl + ml, r = gr + sr + mr;
+        g_promptLim.process(l, r, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -423,6 +487,7 @@ void* mainWriter(void*) {
             nextWant = now + 20;
             if (want && !g_main.h && now >= retryOpen) {
                 memset(&g_rs, 0, sizeof(g_rs));
+                g_mainLim.reset((double)g_gainQ12 / 4096.0);
                 if (openOut(g_main)) {
                     if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }
                     printf("AA_MEDIA_OUT main: opened on demand (f3 active/requested)\n");
@@ -433,6 +498,7 @@ void* mainWriter(void*) {
                 unlink(kOutOpen);
                 closeOut(g_main);
                 memset(&g_rs, 0, sizeof(g_rs));
+                g_mainLim.reset((double)g_gainQ12 / 4096.0);
                 printf("AA_MEDIA_OUT main: closed (another car source active)\n");
             }
         }
