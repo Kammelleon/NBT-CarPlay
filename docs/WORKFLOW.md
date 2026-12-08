@@ -11,8 +11,8 @@ Set this once per `cmd` window; every car command below starts with `%CAR%`:
 set CAR=ssh -oHostKeyAlgorithms=+ssh-rsa -oPubkeyAcceptedAlgorithms=+ssh-rsa -oMACs=+hmac-sha1 -oPreferredAuthentications=password,keyboard-interactive -oPubkeyAuthentication=no -oIdentitiesOnly=yes root@169.254.199.99
 ```
 
-The default root password is `ts&SK412`. SSH has to be enabled once first: see
-[Getting SSH access](../README.md#getting-ssh-access) or the free serial method in
+For the root password see "First: SSH access" in the [installer README](../installer/README.md#first-ssh-access). SSH has to be enabled once first: see
+[First: SSH access](../installer/README.md#first-ssh-access) or the free serial method in
 [SSH-ACCESS-SERIAL.md](SSH-ACCESS-SERIAL.md).
 
 The head unit's shell has no `head`: use `sed 3q` instead (`tail` exists). Its `grep` has no `-A` / `-B`.

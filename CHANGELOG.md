@@ -17,6 +17,19 @@ Versions are named after the build date of the installer payload.
   `ctx-log.off` leaves it out). The logs are also copied when reverse gear or the hidden picture changes, and with
   `logs.fast` every 5 s for a minute after a change and once a minute during a session. See
   [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+- **JayJay3071's nbt-android-auto 2026.12.08 merged**
+  ([JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto), its changelog has the details):
+  - its installer, with this fork's confirmation page: **Restart NBT** goes from the laptop straight to the car's
+    gateway, the installer refuses to write on top of its package of 2026.11.28 or older, *Install / Update* resets the
+    restart guard, *Credits / licenses* shows who wrote what; every file is written again on an update;
+  - the start script's restart guard: after three starts of the head unit in a row that each ended within three
+    minutes of the service's start, the next start goes without the service;
+  - CarPlay navigation in the instrument cluster with roundabout exits and lanes; the radio panel's skip keys; the
+    call screen again on a turn of the roller;
+  - its earlier sound path and experiments, in source only (not built or installed).
+
+  The licenses are described in [LICENSE.md](LICENSE.md) and [NOTICE.md](NOTICE.md); Valentin Radu's permission for
+  JayJay3071's binary releases does not apply to this fork.
 
 ## Unreleased (fork valinet/nbt-android-auto)
 

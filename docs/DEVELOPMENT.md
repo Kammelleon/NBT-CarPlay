@@ -91,9 +91,10 @@ tar -xf local\jayjay.zip -C local\pem --strip-components=3 NBT-AndroidAuto-Pytho
 
 ### `password.txt`: the car's SSH password
 
-For `--install`, which installs on the car without asking. The first line is the root password, usually `ts&SK412`:
+For `--install`, which installs on the car without asking. The first line of the file is the root password
+(see "First: SSH access" in the [installer README](../installer/README.md#first-ssh-access)):
 ```
-echo ts^&SK412>local\password.txt
+echo YOUR-PASSWORD>local\password.txt
 ```
 
 ### Fetched by the build itself
@@ -195,6 +196,13 @@ What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 | `nbt_knob`, `nbt_hwvideo`, `nbt_cluster` | C++ `-O1`, with the MOST/DSI client from `knob/ref/` |
 | `libNbtAndroidAuto.so` | C++ shared library without exceptions/RTTI, linked against the two HMI libraries |
 
+**Verified on 2026-12-08** (release 2026.12.08 of JayJay3071/nbt-android-auto, built from the merged tree with the
+commands of `build_all.py` run by the QNX 6.5 toolchain inside a QNX VM) against the fork's release 2026.12.04.13:
+`native_service`, `decode_runner`, `fifo_http`, `accessory_window`, `nbt_hwvideo`, `nbt_hmi_peek` and `nbt_reset` are
+byte-identical; `libNbtAndroidAuto.so`, `libnbt_a2i_shim.so` and `oneplus_native` have identical code and data
+sections; `nbt_decoder` differs only in the build paths it contains. `nbt_knob`, `nbt_cluster` and `nbt_carplay`
+differ because that release adds to them (see the CHANGELOG).
+
 **Verified on 2026-11-11** against installer 2026.11.10.2: `native_service`, `decode_runner`, `fifo_http`,
 `accessory_window`, `nbt_knob`, `nbt_cluster` and `libNbtAndroidAuto.so` are byte-identical, `oneplus_native` is
 identical apart from the symbol table (file names). `nbt_hwvideo` differs on purpose: the source has one more
@@ -239,7 +247,10 @@ Pin the NBT host key in `local/nbt_known_hosts` first. The NBT shell lacks many 
 - **No standalone EGL experiments** on the car; one crashed it. Never copy VM-only libraries to the car.
 - Write files as `.tmp`, compare, then rename. Do not blindly repeat a command whose result is unknown.
 - Test new things in RAM (`/fs/ram3/...`) first; it is gone after a restart.
-- If the head unit hangs: hold the power button for about 30 s to restart the iDrive.
+- **NEVER run `/sbin/shutdown` on the head unit**, including through scripts or automation. It causes a boot lock that
+  can only be cleared by disconnecting the vehicle battery. A diagnostic reset must go through the vehicle's ZGW
+  (central gateway); see the [NBT reset guide](../src/idrive/reboot/README.md).
+- For an ordinary hang (not the `/sbin/shutdown` boot lock), hold the power button for about 30 s to restart iDrive.
 
 ## Open topics
 

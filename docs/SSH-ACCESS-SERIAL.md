@@ -34,7 +34,7 @@ store
 exit
 ```
 
-After that, SSH answers on the ENET cable (usually `169.254.199.99`). The default root password is `ts&SK412`.
+After that, SSH answers on the ENET cable (usually `169.254.199.99`). For the root password see "First: SSH access" in the [installer README](../installer/README.md#first-ssh-access).
 
 ## ISTA fault after the change
 

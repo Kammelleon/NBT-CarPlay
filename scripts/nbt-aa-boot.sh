@@ -9,6 +9,49 @@ R=/fs/ram3/nbt-aa-native
 LOG=/fs/ram3/nbt-aa-boot.log
 exec >> $LOG 2>&1
 echo "=== boot.sh `date`"
+# The restart guard runs before everything else of this script, also before the hands-free library link
+# below (a head unit that restarts again and again must not get that link either); not while the package is
+# disabled.
+if test ! -e $P/disabled; then
+# Restart guard (2026-12-07; GitHub #82: a head unit that restarted about 6 s after every CarPlay session start, every
+# 40 s with the iPhone plugged in while it started; nobody gets a command in by SSH in between). Counted per start of
+# the head unit (/fs/ram3 is empty then), not per run of this script, which also runs for "Restart Android Auto" and
+# when the page is opened. A start is "fast" until the service has been started for 3 minutes. After 3 fast starts in
+# a row the next start goes without the service, so the phone can be unplugged in peace; the start after that tries
+# again. If that happens twice with no good start in between, the service stays off until boot.guard is removed:
+# "Install / Update" in the installer does that, or  rm $P/boot.guard
+# boot.guard: "<fast starts in a row> <starts skipped>". boot.guard.log: one line per skipped start.
+G=$P/boot.guard
+GR=/fs/ram3/nbt-aa-guard
+if test -e $GR; then
+  if test "`cat $GR`" = blocked; then echo 'restart guard: no service in this start of the head unit'; exit 0; fi
+else
+  fast=0; skipped=0
+  if test -f $G; then read fast skipped < $G; fi
+  case "$fast" in ''|*[!0-9]*) fast=0 ;; esac
+  case "$skipped" in ''|*[!0-9]*) skipped=0 ;; esac
+  if test $skipped -ge 2; then
+    echo blocked > $GR
+    echo "restart guard: the head unit kept restarting right after the service started, also after a start without it. The service stays off. Unplug the phone. On again: \"Install / Update\" in the installer, or rm $G"
+    exit 0
+  fi
+  if test $fast -ge 3; then
+    skipped=$((skipped+1))
+    echo "0 $skipped" > $G.tmp && mv $G.tmp $G
+    echo blocked > $GR
+    echo "`date` 3 starts of the head unit in a row ended within 3 minutes of the service's start: one start without the service (number $skipped)" >> $P/boot.guard.log
+    echo 'restart guard: 3 starts of the head unit in a row ended within 3 minutes of the service start. This start goes without the service; unplug the phone. The next start tries again.'
+    exit 0
+  fi
+  fast=$((fast+1))
+  echo "$fast $skipped" > $G.tmp && mv $G.tmp $G
+  echo ok > $GR
+  echo "restart guard: fast starts in a row $fast, skipped $skipped"
+  # up for 3 minutes: a good start, all forgotten
+  ( sleep 180; echo '0 0' > $G.tmp && mv $G.tmp $G ) </dev/null >/dev/null 2>&1 &
+fi
+# end of the restart guard
+fi
 # CarPlay calls in the car's call audio (docs/CARPLAY.md): at every boot the shim is linked as natp's liba2i_client.so
 # (process manager link, memory only) before the starter launches natp, which waits for the HMI. Guard: a2i-shim.trying
 # is written before the link and removed once natp has run 60 s with the shim; still there at a boot (that boot did not

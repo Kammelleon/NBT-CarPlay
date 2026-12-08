@@ -12,13 +12,18 @@ head unit reset when shifting into reverse and keeps more diagnostic logs.
 
 ## What this fork changes
 
-Everything else is valinet's release `2026.12.04.13-fbab094a` unchanged.
+On top of valinet's release `2026.12.04.13-fbab094a`:
 
 - **Reset when shifting into reverse:** the CarPlay picture now goes as soon as reverse is engaged or the parking
   assistant comes on, not about half a second later. Before, BMW's window server could stop when the camera closed and
   the head unit restarted, usually from the second reverse of a boot on ([docs/DECODER.md](docs/DECODER.md)).
 - **Logging:** more diagnostic entries for USB, the iPhone's authentication, the screen stream and the parking
   assistant, and the logs are kept on flash so they survive a reset ([docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)).
+- **JayJay3071's changes up to his version 2026.12.08** (merged): his installer, with this fork's confirmation page;
+  the start script's restart guard (a head unit that restarts three times in a row shortly after the service starts
+  gets its next start without it); CarPlay navigation in the instrument cluster with roundabout exits and lanes; the
+  radio panel's skip keys; the call screen again on a turn of the roller. Releases of this fork up to 2026.12.07.1 do
+  not contain them yet.
 
 Per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -83,7 +88,7 @@ Installers of this fork will be published under [Releases](../../releases). Unti
 
 1. Connect the ENET cable, ignition on, start the installer, enter the IP address and root password, click
    **Install / Update**.
-2. Restart iDrive.
+2. Restart the head unit: answer the installer's question with yes, or click **Restart NBT**.
 3. Plug in the phone and open **ConnectedDrive → CarPlay / Android Auto**.
 
 The installer writes only its own two folders, checks every file it copies, never stores the password and can remove
@@ -124,17 +129,18 @@ This fork stands on the work of others:
 - [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) by **Valentin Radu (valinet)**: the project
   this fork is based on, including the decoder, CarPlay and most of the current code.
 - [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto) by **JayJay3071**: the original
-  project.
+  project, the installer, the instrument cluster navigation and the restart guard.
 - **NBT-AAD** by nanaisu ([Sq00ky/Supra-iDrive6-Android-Auto](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)):
   the Android Auto protocol core and parts of the controller code.
 - [xcertplay](https://github.com/shilapi/xcertplay): the CarPlay USB route.
 
 ## License
 
-Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for private and other noncommercial use,
-**no commercial use**. CarPlay (`nbt_carplay`), the decoder (`nbt_decoder`) and the other files listed in
-[NOTICE.md](NOTICE.md#gplv3-parts) are licensed under the [GNU GPL version 3](LICENSE-GPL-3.0.txt). The changes made
-in this fork are under the same licenses as the files they change. Third-party notices (Mbed TLS, FFmpeg, lwIP,
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE-PolyForm-Noncommercial-1.0.0.md): free for private
+and other noncommercial use, **no commercial use**. CarPlay (`nbt_carplay`), the decoder (`nbt_decoder`), the
+installer and the other files listed in [NOTICE.md](NOTICE.md#gplv3-parts-by-valentin-radu) are licensed under the
+[GNU GPL version 3](LICENSE-GPL-3.0.txt). The changes made in this fork are under the same licenses as the files they
+change. Overview: [LICENSE.md](LICENSE.md). Third-party notices (Mbed TLS, FFmpeg, lwIP,
 Monocypher): [NOTICE.md](NOTICE.md).
 
 Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)

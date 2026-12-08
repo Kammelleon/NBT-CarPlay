@@ -25,16 +25,24 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
    - macOS: `NBT-AndroidAuto-Installer.app`; the first time open it with right-click → Open (the app is not signed).
 3. Read the safety warnings and the disclaimer on the first page, tick both boxes if they apply, click **Continue**.
    Without both ticks the installer does nothing.
-4. Enter the IP address and the password, click **Install / Update**. The **Gateway** field (for **Restart system** on
-   the iDrive page) can stay empty: the installer then looks up the car's gateway itself, or keeps the one already
-   stored. **Search** fills the field from the car; an address typed in replaces the stored one. If nothing is found,
-   the log says so and the page answers "Gateway not reachable": type the gateway's IP address (shown e.g. by ISTA or
-   E-Sys) into the field and install again.
-5. Restart iDrive.
+4. Enter the IP address and the password, click **Install / Update**. The **Gateway** field (for **Restart NBT** here
+   and **Restart system** on the iDrive page) can stay empty: the installer then looks up the car's gateway itself, or
+   keeps the one already stored. **Search** fills the field from the car; an address typed in replaces the stored one.
+   If nothing is found, the log says so and the page answers "Gateway not reachable": type the gateway's IP address
+   (shown e.g. by ISTA or E-Sys) into the field and install again.
+   - A package of JayJay3071's nbt-android-auto 2026.11.28 or older on the head unit (it has other files and another
+     menu place): the installer writes nothing and says so. Click **Uninstall** first, restart the NBT, then install.
+5. Restart the NBT: answer the installer's question with yes, or click **Restart NBT**. Without a restart the menu entry
+   does not appear.
 6. Plug in the phone and open **ConnectedDrive → CarPlay / Android Auto**.
 
-**Update:** run the installer of the new release the same way; settings are kept. **Uninstall** removes exactly the
-two installed folders. **Save diagnostic logs** downloads the logs as a zip, e.g. for a bug report.
+**Update:** run the installer of the new release the same way; settings are kept. Every file of the package is written
+again. **Install / Update** also resets the start script's restart guard and says in the log if the guard had switched
+the service off. **Uninstall** removes exactly the two installed folders. **Save diagnostic logs** downloads the logs as
+a zip, e.g. for a bug report. **Credits / licenses** shows who wrote what and under which license.
+
+**Restart NBT** sends the reset from the laptop straight to the car's gateway (UDS hard reset of the head unit through
+port 6801, as `nbt_reset` does on the head unit); it needs no login and nothing installed.
 
 ## What is written to the NBT
 
@@ -61,8 +69,8 @@ python3 nbt_aa_installer.py --cli install
 The first line installs paramiko (version 4 no longer supports the NBT's old `ssh-rsa`), the second opens the window,
 the third installs from the terminal (`--gateway <ip>` sets the gateway address, otherwise it is searched). Install and
 uninstall in the terminal show the safety warnings and the disclaimer first and go on only after "yes";
-`--accept-warnings` confirms them without asking (for scripts);
-`--cli reboot` reboots the head unit (`nbt_reset` through the gateway, as "Restart system"). The `payload/` folder must be next to the script.
+`--accept-warnings` confirms them without asking (for scripts). Other commands without a window: `--cli uninstall`,
+`--cli logs`, `--cli restart` (Restart NBT), `--cli credits`. The `payload/` folder must be next to the script.
 
 ## For developers
 
