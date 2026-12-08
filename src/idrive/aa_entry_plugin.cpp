@@ -1653,13 +1653,43 @@ static int oeInRodata(const OeMap* m,int n,unsigned long a){
     for(int i=0;i<n;++i) if(a>=m[i].start&&a<m[i].end) return !m[i].w;
     return 0;
 }
+static const unsigned char* oeFindBytes(const unsigned char* s,const unsigned char* e,const unsigned char* pat,size_t L){
+    if(!L||s+L>e)return 0;
+    const unsigned char first=pat[0];
+    const unsigned char* p=s;
+    while(p+L<=e){
+        const unsigned char* hit=(const unsigned char*)memchr(p,first,(size_t)(e-L-p+1));
+        if(!hit)return 0;
+        if(L==1||memcmp(hit+1,pat+1,L-1)==0)return hit;
+        p=hit+1;
+    }
+    return 0;
+}
 static unsigned long oeFindStr(const OeMap* m,int n,const char* s){
+    static const unsigned long long kTail=8ULL*1024*1024;
     const size_t L=strlen(s)+1;
-    for(int i=0;i<n;++i){
-        if(m[i].w)continue;   // name/assert/RTTI strings live in read-only image segments
-        unsigned char* p=(unsigned char*)(unsigned long)m[i].start;
-        unsigned char* e=(unsigned char*)(unsigned long)m[i].end;
-        for(;p+L<=e;++p) if(memcmp(p,s,L)==0) return (unsigned long)p;
+    const unsigned char* pat=(const unsigned char*)s;
+    // Scan HmiMain3D's own image (< 0x10000000) first, checking the tail (.rodata) of large segments before .text;
+    // fall back to remaining non-writable maps if not found.
+    for(int pass=0;pass<2;++pass){
+        for(int i=0;i<n;++i){
+            if(m[i].w)continue;   // name/assert/RTTI strings live in read-only image segments
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* b=(const unsigned char*)(unsigned long)m[i].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
+            if((unsigned long long)(e-b)>kTail){
+                const unsigned char* mid=e-kTail;
+                const unsigned char* hit=oeFindBytes(mid,e,pat,L);
+                if(hit)return (unsigned long)hit;
+                const unsigned char* e1=(mid+L<=e)?(mid+L):e;
+                hit=oeFindBytes(b,e1,pat,L);
+                if(hit)return (unsigned long)hit;
+            } else {
+                const unsigned char* hit=oeFindBytes(b,e,pat,L);
+                if(hit)return (unsigned long)hit;
+            }
+        }
     }
     return 0;
 }
@@ -1668,15 +1698,24 @@ static int oeIsFunc(unsigned long f){
 }
 // find `68 <imm>` (push imm32) in executable maps; walk back to the nearest 55 89 e5; returns the function entry or 0
 static unsigned long oeFuncByPushRef(const OeMap* m,int n,unsigned long imm){
-    unsigned char pat[5]={0x68,(unsigned char)imm,(unsigned char)(imm>>8),(unsigned char)(imm>>16),(unsigned char)(imm>>24)};
-    for(int i=0;i<n;++i){
-        if(!m[i].x)continue;
-        unsigned char* s=(unsigned char*)(unsigned long)m[i].start;
-        unsigned char* e=(unsigned char*)(unsigned long)m[i].end;
-        for(unsigned char* p=s;p+5<=e;++p){
-            if(memcmp(p,pat,5)!=0)continue;
-            for(int b=0;b<0x600&&p-b>=s;++b)
-                if(p[-b]==0x55&&p[-b+1]==0x89&&p[-b+2]==0xe5) return (unsigned long)(p-b);
+    const unsigned int want=(unsigned int)imm;
+    for(int pass=0;pass<2;++pass){
+        for(int i=0;i<n;++i){
+            if(!m[i].x)continue;
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* s=(const unsigned char*)(unsigned long)m[i].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
+            const unsigned char* p=s;
+            while(p+5<=e){
+                const unsigned char* hit=(const unsigned char*)memchr(p,0x68,(size_t)(e-5-p+1));
+                if(!hit)break;
+                if(*(const unsigned int*)(hit+1)==want){
+                    for(int b=0;b<0x600&&hit-b>=s;++b)
+                        if(hit[-b]==0x55&&hit[-b+1]==0x89&&hit[-b+2]==0xe5) return (unsigned long)(hit-b);
+                }
+                p=hit+1;
+            }
         }
     }
     return 0;
@@ -1687,23 +1726,64 @@ static int oeVtableValid(const OeMap* m,int n,unsigned long vt){
     const unsigned long f=*(unsigned int*)vt;
     return oeInMaps(m,n,f,1)&&oeInMaps(m,n,f+2,1)&&oeIsFunc(f);
 }
+static unsigned long oeFindVtableInRange(const OeMap* m,int n,unsigned long ti,
+                                         unsigned long long start,unsigned long long end){
+    const unsigned long long a=(start+3ULL)&~3ULL;
+    if(a+4ULL>end)return 0;
+    const unsigned int* p=(const unsigned int*)(unsigned long)a;
+    const unsigned int* e=(const unsigned int*)(unsigned long)(end&~3ULL);
+    const unsigned int want=(unsigned int)ti;
+    for(;p<e;++p){
+        if(*p!=want)continue;
+        const unsigned long vt=(unsigned long)p+4;
+        if(oeVtableValid(m,n,vt))return vt;
+    }
+    return 0;
+}
+static unsigned long oeVtableForTi(const OeMap* m,int n,unsigned long ti,int preferMap){
+    static const unsigned long long kTail=8ULL*1024*1024;
+    if(preferMap>=0&&!m[preferMap].w){
+        const unsigned long long tail=(m[preferMap].end-m[preferMap].start>kTail)?(m[preferMap].end-kTail):m[preferMap].start;
+        const unsigned long vt=oeFindVtableInRange(m,n,ti,tail,m[preferMap].end);
+        if(vt)return vt;
+    }
+    for(int pass=0;pass<2;++pass){
+        for(int j=0;j<n;++j){
+            if(m[j].w)continue;
+            const int mainImg=(m[j].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned long long tail=(m[j].end-m[j].start>kTail)?(m[j].end-kTail):m[j].start;
+            unsigned long vt=oeFindVtableInRange(m,n,ti,tail,m[j].end);
+            if(vt)return vt;
+            if(tail>m[j].start){
+                vt=oeFindVtableInRange(m,n,ti,m[j].start,tail);
+                if(vt)return vt;
+            }
+        }
+    }
+    return 0;
+}
 // RTTI: mangled name string -> type_info (+4 == nameAddr) -> primary vtable (-4 == typeInfo, -8 == 0)
 static unsigned long oeVtableByRtti(const OeMap* m,int n,unsigned long nameAddr){
-    for(int i=0;i<n;++i){
-        if(m[i].w)continue;
-        unsigned char* s=(unsigned char*)(unsigned long)m[i].start;
-        unsigned char* e=(unsigned char*)(unsigned long)m[i].end;
-        for(unsigned char* p=s;p+4<=e;p+=4){
-            if(*(unsigned int*)p!=(unsigned int)nameAddr)continue;
-            const unsigned long ti=(unsigned long)p-4;
-            for(int j=0;j<n;++j){
-                if(m[j].w)continue;
-                unsigned char* s2=(unsigned char*)(unsigned long)m[j].start;
-                unsigned char* e2=(unsigned char*)(unsigned long)m[j].end;
-                for(unsigned char* q=s2;q+4<=e2;q+=4){
-                    if(*(unsigned int*)q!=(unsigned int)ti)continue;
-                    const unsigned long vt=(unsigned long)q+4;
-                    if(oeVtableValid(m,n,vt))return vt;
+    static const unsigned long long kTail=8ULL*1024*1024;
+    const unsigned int want=(unsigned int)nameAddr;
+    for(int pass=0;pass<2;++pass){
+        for(int i=0;i<n;++i){
+            if(m[i].w)continue;
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned long long tail=(m[i].end-m[i].start>kTail)?(m[i].end-kTail):m[i].start;
+            for(int half=0;half<2;++half){
+                const unsigned long long rs=(half==0)?tail:m[i].start;
+                const unsigned long long re=(half==0)?m[i].end:tail;
+                if(rs>=re)continue;
+                const unsigned int* p=(const unsigned int*)(unsigned long)((rs+3ULL)&~3ULL);
+                const unsigned int* e=(const unsigned int*)(unsigned long)(re&~3ULL);
+                for(;p<e;++p){
+                    if(*p!=want)continue;
+                    const unsigned long ti=(unsigned long)p-4;
+                    const unsigned long vt=oeVtableForTi(m,n,ti,i);
+                    if(vt)return vt;
                 }
             }
         }
@@ -1746,18 +1826,28 @@ static long oeBaseOffset(const OeMap* m,int n,unsigned long ti,const char* want,
 static int oeCmdIdByTrace(const OeMap* m,int n,const char* fmt,int* sites){
     *sites=0;
     const unsigned long s=oeFindStr(m,n,fmt); if(!s)return -1;
-    const unsigned char pat[5]={0x68,(unsigned char)s,(unsigned char)(s>>8),(unsigned char)(s>>16),(unsigned char)(s>>24)};
+    const unsigned int want=(unsigned int)s;
     int id=-1;
-    for(int i=0;i<n;++i){
-        if(!m[i].x)continue;
-        const unsigned char* b=(const unsigned char*)(unsigned long)m[i].start;
-        const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
-        for(const unsigned char* p=b+10;p+5<=e;++p){
-            if(memcmp(p,pat,5)!=0)continue;
-            ++*sites; id=-1;
-            if(p[-5]!=0x68)continue;
-            if(p[-7]==0x6a)id=(signed char)p[-6];
-            else if(p[-10]==0x68)id=(int)(p[-9]|(p[-8]<<8)|(p[-7]<<16)|((unsigned)p[-6]<<24));
+    for(int pass=0;pass<2&&*sites==0;++pass){
+        for(int i=0;i<n;++i){
+            if(!m[i].x)continue;
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* b=(const unsigned char*)(unsigned long)m[i].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
+            const unsigned char* p=b+10;
+            while(p+5<=e){
+                const unsigned char* hit=(const unsigned char*)memchr(p,0x68,(size_t)(e-5-p+1));
+                if(!hit)break;
+                if(*(const unsigned int*)(hit+1)==want){
+                    ++*sites; id=-1;
+                    if(hit[-5]==0x68){
+                        if(hit[-7]==0x6a)id=(signed char)hit[-6];
+                        else if(hit[-10]==0x68)id=(int)(hit[-9]|(hit[-8]<<8)|(hit[-7]<<16)|((unsigned)hit[-6]<<24));
+                    }
+                }
+                p=hit+1;
+            }
         }
     }
     return *sites==1?id:-1;
@@ -1869,6 +1959,7 @@ static int oeResolve(){
     if(g_oeSelVt&&g_oeSvcVt&&g_oeBtnVt&&g_oeAdd&&g_oeRowVis&&g_oeRowVisCmd&&g_oeSetVal&&
        g_oeSelBase>=0&&g_oeSelProvOff>=0&&g_oeSvcBspOff>=0&&g_oeSvcProvOff>=0&&g_oeSvcCtxOff>=0&&g_oeCmdId>=0)
         return 1;
+    const long long t0=now_ms();
     static procfs_mapinfo info[2048]; static OeMap maps[1024];
     const int n=oeMaps(info,2048,maps,1024); if(!n)return 0;
     char msg[240]; int ok=0;
@@ -1943,8 +2034,8 @@ static int oeResolve(){
             g_oeAudioCmdSlot=audioCmdSlot;
             ok=1;
         }
-        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx appMgrVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d audioSlot=%d -> %s",
-                 selVt,svcVt,btnVt,appMgrVt,add,setVal,cmdId,audioCmdSlot,ok?"OK":"FAIL");
+        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx appMgrVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d audioSlot=%d -> %s (%lld ms)",
+                 selVt,svcVt,btnVt,appMgrVt,add,setVal,cmdId,audioCmdSlot,ok?"OK":"FAIL",now_ms()-t0);
         plog(msg,0);
         snprintf(msg,sizeof msg,"oe offsets: selBase=+0x%lx..+0x%lx selProv=+0x%lx selConn=+0x%lx selCtx=+0x%lx svcBsp=+0x%lx svcProv=+0x%lx svcCtx=+0x%lx",
                  selBase,selEnd,selProv,selConn,selCtx,svcBsp,svcProv,svcCtx);
@@ -1999,10 +2090,14 @@ static void oeResolvePluginIdsLocked(){
     const int nmaps=oeMaps(info,2048,maps,1024); if(!nmaps)return;
     struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
     if(sigsetjmp(g_oeJump,1)==0){
+        const unsigned int btnVt=(unsigned int)g_oeBtnVt;
         for(int m=0;m<nmaps&&!(g_oeHoldHmiId&&g_oeTitleHandles[0]);++m){
-            if(!maps[m].w)continue;
-            for(unsigned long long p=maps[m].start;p+0x80<=maps[m].end;p+=4){
-                if(*(volatile unsigned int*)p!=(unsigned int)g_oeBtnVt)continue;
+            if(!maps[m].w||maps[m].end-maps[m].start<0x80)continue;
+            const unsigned int* cur=(const unsigned int*)(unsigned long)maps[m].start;
+            const unsigned int* end=(const unsigned int*)(unsigned long)((maps[m].end-0x80+4)&~3ULL);
+            for(;cur<end&&!(g_oeHoldHmiId&&g_oeTitleHandles[0]);++cur){
+                if(*cur!=btnVt)continue;
+                const unsigned long p=(unsigned long)cur;
                 // Secondary vtable at +4 must share CAbstractEntryButton's type_info with offset-to-top == -4
                 const unsigned long v2=*(volatile unsigned int*)(p+4);
                 if(!oeInRodata(maps,nmaps,v2)||!oeInRodata(maps,nmaps,v2-8))continue;
@@ -2369,20 +2464,24 @@ static void oeHookSelProvChangedThunk(void* selfProv){
 // Safe to call under g_oeMu + SIGSEGV guard.
 static void oeHookAppMgrLocked(const OeMap* maps,int nmaps){
     if(g_oeAppMgrHooked||!g_oeAppMgrVt)return;
-    const unsigned char vtPat[4]={
-        (unsigned char)g_oeAppMgrVt,(unsigned char)(g_oeAppMgrVt>>8),
-        (unsigned char)(g_oeAppMgrVt>>16),(unsigned char)(g_oeAppMgrVt>>24)
-    };
+    const unsigned int wantVt=(unsigned int)g_oeAppMgrVt;
     unsigned long mgrObj=0; int hits=0;
-    for(int m=0;m<nmaps;++m){
-        if(!maps[m].x)continue;
-        const unsigned char* s=(const unsigned char*)(unsigned long)maps[m].start;
-        const unsigned char* e=(const unsigned char*)(unsigned long)maps[m].end;
-        for(const unsigned char* p=s+6;p+4<=e;++p){
-            if(memcmp(p,vtPat,4)!=0)continue;
-            if(p[-6]==0xc7&&p[-5]==0x05){
-                const unsigned long addr=*(const unsigned int*)(p-4);
-                if(addr!=mgrObj){ mgrObj=addr; ++hits; }
+    for(int pass=0;pass<2&&hits==0;++pass){
+        for(int m=0;m<nmaps;++m){
+            if(!maps[m].x)continue;
+            const int mainImg=(maps[m].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* s=(const unsigned char*)(unsigned long)maps[m].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)maps[m].end;
+            const unsigned char* p=s;
+            while(p+10<=e){
+                const unsigned char* hit=(const unsigned char*)memchr(p,0xc7,(size_t)(e-10-p+1));
+                if(!hit)break;
+                if(hit[1]==0x05&&*(const unsigned int*)(hit+6)==wantVt){
+                    const unsigned long addr=*(const unsigned int*)(hit+2);
+                    if(addr!=mgrObj){ mgrObj=addr; ++hits; }
+                }
+                p=hit+1;
             }
         }
     }
@@ -2425,6 +2524,7 @@ static void oeHookAppMgrLocked(const OeMap* maps,int nmaps){
 static void oeTakeoverAttempt(){
     pthread_mutex_lock(&g_oeMu);
     if(g_oeHooked&&(!g_oeAppMgrVt||g_oeAppMgrHooked)){ pthread_mutex_unlock(&g_oeMu); return; }
+    const long long t0=now_ms();
     if(!oeResolve()){ pthread_mutex_unlock(&g_oeMu); return; }
     static procfs_mapinfo info[2048]; static OeMap maps[1024];
     const int nmaps=oeMaps(info,2048,maps,1024);
@@ -2436,11 +2536,17 @@ static void oeTakeoverAttempt(){
         unsigned long selObj=0,svcObj=0;
         const unsigned long selNeed=(unsigned long)(g_oeSelProvOff+4>g_oeSelEnd?g_oeSelProvOff+4:g_oeSelEnd);
         const unsigned long svcNeed=(unsigned long)(g_oeSvcProvOff+4>g_oeSvcBspOff+4?g_oeSvcProvOff+4:g_oeSvcBspOff+4);
+        const unsigned int selVt=(unsigned int)g_oeSelVt;
+        const unsigned int svcVt=(unsigned int)g_oeSvcVt;
         for(int m=0;m<nmaps&&!g_oeHooked&&(!selObj||!svcObj);++m){
             if(!maps[m].w)continue;
-            for(unsigned long long p=maps[m].start;p+4<=maps[m].end;p+=4){
-                const unsigned int w=*(volatile unsigned int*)p;
-                if(!selObj&&w==(unsigned int)g_oeSelVt&&p+selNeed<=maps[m].end){
+            const unsigned int* cur=(const unsigned int*)(unsigned long)maps[m].start;
+            const unsigned int* end=(const unsigned int*)(unsigned long)(maps[m].end&~3ULL);
+            for(;cur<end&&(!selObj||!svcObj);++cur){
+                const unsigned int w=*cur;
+                if(w!=selVt&&w!=svcVt)continue;
+                const unsigned long long p=(unsigned long long)(unsigned long)cur;
+                if(!selObj&&w==selVt&&p+selNeed<=maps[m].end){
                     const unsigned long vBase=*(volatile unsigned int*)(p+(unsigned long)g_oeSelBase);
                     const unsigned long vProv=*(volatile unsigned int*)(p+(unsigned long)g_oeSelProvOff);
                     if(oeInRodata(maps,nmaps,vBase)&&oeInRodata(maps,nmaps,vBase-8)&&
@@ -2449,7 +2555,7 @@ static void oeTakeoverAttempt(){
                        *(unsigned int*)(vProv-4)==g_oeSelTi&&*(int*)(vProv-8)==-(int)g_oeSelProvOff){
                         selObj=(unsigned long)p;
                     }
-                } else if(!svcObj&&w==(unsigned int)g_oeSvcVt&&p+svcNeed<=maps[m].end){
+                } else if(!svcObj&&w==svcVt&&p+svcNeed<=maps[m].end){
                     const unsigned long vBsp=*(volatile unsigned int*)(p+(unsigned long)g_oeSvcBspOff);
                     const unsigned long vProv=*(volatile unsigned int*)(p+(unsigned long)g_oeSvcProvOff);
                     if(oeInRodata(maps,nmaps,vBsp)&&oeInRodata(maps,nmaps,vBsp-8)&&
@@ -2569,8 +2675,8 @@ static void oeTakeoverAttempt(){
 
                     // Show the OE row immediately (command id 4 stays intact for native audio-source tick)
                     ((void(*)(unsigned long,int,int))g_oeRowVisCmd)(Q,g_oeCmdId,1);
-                    snprintf(msg,sizeof msg,"oe takeover: vtables swapped (svc=%d bsp=%d prov=%d sel=%d selProv=%d conn=%d slots=%d,%d,%d,%d connSlots=%d,%d audioFn=0x%lx), row visible",
-                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,nSelConn,sReq,sBest,sSvcProv,sSelProv,sSelConn0,sSelConn1,g_oeGetAudioCmdFn);
+                    snprintf(msg,sizeof msg,"oe takeover: vtables swapped (svc=%d bsp=%d prov=%d sel=%d selProv=%d conn=%d slots=%d,%d,%d,%d connSlots=%d,%d audioFn=0x%lx), row visible (%lld ms)",
+                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,nSelConn,sReq,sBest,sSvcProv,sSelProv,sSelConn0,sSelConn1,g_oeGetAudioCmdFn,now_ms()-t0);
                     plog(msg,0);
                 } else {
                     snprintf(msg,sizeof msg,"oe takeover: unexpected vtable sizes (%d,%d,%d,%d,%d) slots (%d,%d,%d,%d)",
@@ -2651,12 +2757,18 @@ static void oeDeferredTick(){
     pthread_mutex_unlock(&g_oeMu);
 }
 
+// Run the first OE takeover attempt asynchronously on PluginApp's thread so create() returns immediately and never
+// stalls HmiMain3D startup or boot.sh launch.
+class OeStart : public bmw::Runnable {
+public:
+    void run() { if(!entry.stopping) oeDeferredTick(); }
+};
+static OeStart g_oeStart;
+
 bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
     if(created)return 0;
     g_startTime=time(0);
     slotFind();
-    plog("oe takeover: attempt from create()",0);
-    oeTakeoverAttempt();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
@@ -2715,6 +2827,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start
     plog("app start at create",app->start()?1:0);
+    app->post(&g_oeStart,200);   // run OE takeover off the plugin-load thread so HmiMain3D & boot.sh start without delay
     entry.target.active=true;app->post(&entry.target,5000);   // show requests (Start at boot) before the page is opened
     g_cds.app=app;app->post(&g_cds,3000);
     {
