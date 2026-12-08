@@ -1143,6 +1143,9 @@ public:
         if(!gaugeValue(p,"audio gain change, dB",&db))return true;
         const int i=gaugeStep(db,kGainMin,kGainStep,kGain.n);
         writeGainLive(i);
+        // CAbstractGauge::onModelChanged refreshes both the gauge bar (raGaugeModel) and label (textModel) whenever
+        // either model changes; update raGaugeModel first so updating textModel does not snap the bar back to 0.
+        e->app->updateModel(kGainModel,kGainMin+i*kGainStep);
         bmw::TextID tg(kGain.firstText+i);e->app->updateModel(kGain.rowModel,tg);
         return true;
     }
