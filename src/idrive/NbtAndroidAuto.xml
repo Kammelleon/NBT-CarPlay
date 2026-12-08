@@ -83,6 +83,10 @@
            (none for 0 dB) -->
       <raAction id="931"/>
       <raAction id="1111"/>
+      <!-- "Use legacy 480p video in CarPlay *" (Advanced, user 2026-12-08): off by default, flag carplay.480 when ticked,
+           read by boot.sh / native_service on boot (asks nbt_carplay for 1280x480; switching between 480p CarPlay and
+           720p Android Auto requires a reboot instead of falling back to software decoding) -->
+      <raAction id="1112"/>
       <!-- "Android Auto DPI" (Advanced, user 2026-12-08): a gauge as Audio gain's; the plugin writes
            interface-dpi in the package (none for boot.sh's DPI) and the row's text, and during an Android Auto session
            has native_service connect the phone again -->
@@ -208,6 +212,7 @@
       <raDataModel id="1101"/>
       <textIdModel id="1103" textId="163" preinst="false"/>
       <raBoolModel id="789"/>
+      <raBoolModel id="1113"/>
       <raBoolModel id="786"/>
       <raBoolModel id="1020"/>
       <raBoolModel id="1021"/>
@@ -332,6 +337,8 @@
           <checkbox id="836" action="733" model="786" text="Restore audio source when disconnected"/>
           <!-- the picture stays hidden (nbt_decoder), to watch what iDrive does on our pages -->
           <checkbox id="835" action="725" model="789" text="Hide CarPlay / Android Auto picture (debug)"/>
+          <!-- legacy native 1280x480 CarPlay video (user 2026-12-08): unticked = 1280x720 shared with Android Auto -->
+          <checkbox id="1114" action="1112" model="1113" text="Use legacy 480p video in CarPlay *"/>
           <!-- a gauge (user 2026-12-08): Android Auto's DPI, 100 .. 200 in 10 DPI steps, 150 (the default) at the centre;
                its text by the value (plugin); right above Reset and Reboot (user 2026-12-08) -->
           <gauge action="1105" id="1104" model="1107" textModel="1106"/>

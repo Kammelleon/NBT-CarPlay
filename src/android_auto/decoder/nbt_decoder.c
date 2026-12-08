@@ -197,6 +197,7 @@ static AVFrame* g_frame;
 static struct {
     int active;                       /* this stream is decoded by the car */
     int failed;                       /* not for this program any more: the CPU path */
+    int size_mismatch;                /* logged once per session if a stream does not match the locked car stream */
     AVVDPAUContext* ctx;
     void* surf[HW_HANDLES + 1];       /* the car's surface for each handle, 0 = none yet */
     void* table[2 * (HW_HANDLES + 1)];/* reference table for VideoDecode: row = handle */
@@ -338,6 +339,13 @@ static int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, co
         const int fd = open("decoder.streamed", O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0)
             close(fd);
+    }
+    if (decoder) {
+        FILE* sf = fopen("decoder.hwshape", "w");
+        if (sf) {
+            fprintf(sf, "%dx%d\n", w, h);
+            fclose(sf);
+        }
     }
     say("video: stream %dx%d (buffers %dx%d) at %d fps, id %d, %s (window %lu, %dx%d on the display)", w, h, w, out_h,
         g_opt.fps, STREAM_ID, decoder ? "decoded by the car" : "pictures from the CPU", g_car.window, g_opt.width,
@@ -2102,8 +2110,12 @@ static enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixe
     if (*f == AV_PIX_FMT_VDPAU && !g_hw.failed && !g_opt.bench) {
         const int w = avctx->coded_width, h = avctx->coded_height;
         if (g_car.ready && g_hw.active && (w != g_car.w || h != g_car.h)) {
-            say("hw: the stream changed to %dx%d (the car decodes %dx%d)", w, h, g_car.w, g_car.h);
-            hw_give_up("picture size changed");
+            if (!g_hw.size_mismatch) {
+                say("hw: refusing %dx%d stream (the car decodes %dx%d; reboot head unit to switch mode)",
+                    w, h, g_car.w, g_car.h);
+                g_hw.size_mismatch = 1;
+            }
+            return AV_PIX_FMT_NONE;
         }
         if (!g_car.ready) {
             const int rows = shown_rows(avctx->height);
@@ -2180,6 +2192,7 @@ static void decoder_reset(void)
     if (g_hw.ctx)
         av_freep(&g_hw.ctx);
     g_hw.in_a_row = 0;
+    g_hw.size_mismatch = 0;
 }
 
 /* I420 -> NV12 into the picture being written */

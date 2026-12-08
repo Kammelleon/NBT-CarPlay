@@ -118,6 +118,8 @@ GERMAN = {
     # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
     162: 'Protokollierung',
     163: '* Gilt nach einem Neustart',
+    # Switching between legacy 480p CarPlay and 720p Android Auto in hardware-decode mode (user 2026-12-08)
+    192: 'Head Unit zum Wechsel neu starten',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -219,6 +221,8 @@ ENGLISH = {
     # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
     162: 'Logging',
     163: '* Applies after a reboot',
+    # Switching between legacy 480p CarPlay and 720p Android Auto in hardware-decode mode (user 2026-12-08)
+    192: 'Reboot head unit to switch mode',
 }
 # The forwarded buttons' row in Advanced (user 2026-12-06; renamed 2026-12-08): 113 + mask, mask 1 MEDIA, 2 TEL,
 # 4 NAV (aa_entry_plugin.cpp kTxtRedirectFirst); its page's header on two grey lines, 121 and 122
@@ -254,6 +258,7 @@ HOLD_STATUS = (2, 3, 4, 5, 6, 7, 8, 9, 46)
 for texts in (GERMAN, ENGLISH):
     for i, base in enumerate(HOLD_STATUS):
         texts[HOLD_FIRST + i] = ' ' * HOLD_PAD + texts[base].strip() if texts[base].strip() else texts[base]
+    texts[193] = ' ' * HOLD_PAD + texts[192]
     # the two lines under the status, where the settings are (user 2026-12-04): "Press OPTION for" (67), then
     # "Settings." (79; 68 / 69 kept as aliases); under them what a long BACK does (109 / 110, user 2026-12-06); padded alike
     for i in (67, 68, 69, 79, 109, 110):
