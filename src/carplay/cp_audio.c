@@ -59,7 +59,7 @@ int a2i_load(struct a2i* a)
 struct queue {
     const char* name;
     short* buf;
-    unsigned cap, rd, count, reserve;
+    unsigned cap, rd, count, reserve, max_q, cut_to;
     int waiting;
     unsigned long long in, out, dry, dropped;
     long long last_in;
@@ -68,6 +68,8 @@ struct queue {
 enum { Q_MEDIA, Q_PROMPT, Q_N };
 static struct queue g_q[Q_N];
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;
+static int g_media_cut;
+static double g_m_fade, g_m_last_l, g_m_last_r, g_m_tail_l, g_m_tail_r;
 
 static void q_init(struct queue* q, const char* name, unsigned cap, unsigned reserve)
 {
@@ -75,6 +77,8 @@ static void q_init(struct queue* q, const char* name, unsigned cap, unsigned res
     q->buf = (short*)calloc(cap * 2, sizeof(short));
     q->cap = q->buf ? cap : 0;
     q->reserve = reserve;
+    q->max_q = 0;
+    q->cut_to = 0;
     q->waiting = 1;
 }
 
@@ -94,6 +98,17 @@ static void q_push(struct queue* q, int l, int r)
     }
     ++q->count;
     ++q->in;
+}
+
+static void q_trim(struct queue* q)
+{
+    if (q->max_q && q->count > q->max_q) {
+        const unsigned drop = q->count - q->cut_to;
+        q->rd = (q->rd + drop) % q->cap;
+        q->count -= drop;
+        q->dropped += drop;
+        g_media_cut = 1;
+    }
 }
 
 static int q_take(struct queue* q, int* l, int* r)
@@ -130,7 +145,7 @@ struct stream {
     volatile int closing;
     /* resampling */
     int prev_l, prev_r;
-    unsigned pos;
+    unsigned pos, quiet_gen;
     /* timestamps: the jumps mark a new track (and are logged) */
     unsigned last_ts, last_seq;
     int last_delta, have_last, jumps_logged, control_logged;
@@ -170,7 +185,7 @@ enum { QUIET_PAUSE = 1, QUIET_SKIP };
 static struct {
     int on, saw_paused;
     long long since;
-    unsigned ignored, skip_ms;
+    unsigned ignored, skip_ms, gen;
 } g_quiet;
 
 static void quiet_end(const char* why)   /* with g_m held */
@@ -190,6 +205,7 @@ static void quiet_start(int kind, const char* why)
     g_quiet.saw_paused = !audio_playing;
     g_quiet.since = ms_now();
     g_quiet.ignored = 0;
+    ++g_quiet.gen;
     pthread_mutex_unlock(&g_m);
     say("audio: %s key: %u queued media frames dropped", why, n);
 }
@@ -327,6 +343,137 @@ static void resample(struct stream* s, struct queue* q, int l, int r)
     s->prev_r = r;
 }
 
+static void raise_priority_to(int prio)
+{
+    struct sched_param p;
+    int policy;
+    pthread_getschedparam(pthread_self(), &policy, &p);
+    p.sched_priority = prio;
+    pthread_setschedparam(pthread_self(), SCHED_RR, &p);
+}
+
+/* Wireless stream 102 (buffered AAC-LC over Wi-Fi) frequently delivers UDP RTP packets out of order by 1..12 packets
+ * (car 2026-12-08, carplay-2.log: seq 59952 -> 59941 arriving 6..76 ms late). Without a sequence reorder buffer,
+ * late packets were fed backwards into FAAD2 and played scrambled. Hold missing gaps up to 200 ms before advancing
+ * (or flush early if the decoded queue runs low) so packets are decoded in exact sequence order. */
+#define REORDER_N 64
+#define REORDER_MAX_PKT 2048
+#define REORDER_WAIT_MS 200
+
+struct reorder_slot {
+    int have;
+    unsigned short seq;
+    unsigned ts;
+    int marker;
+    unsigned len;
+    long long rx_ms;
+    unsigned char data[REORDER_MAX_PKT];
+};
+
+static int seq_diff(unsigned a, unsigned b)
+{
+    return (int)(int16_t)((a - b) & 0xffffu);
+}
+
+static void process_audio_packet(struct stream* s, short* dec, unsigned char* pcm, unsigned m, unsigned ts,
+                                 unsigned seq, int marker, unsigned payload_type)
+{
+    unsigned i, frames;
+    if (g_opt.wireless) {
+        if (s->have_last) {
+            const unsigned step = (seq - s->last_seq) & 0xffffu;
+            const int d = (int)(ts - s->last_ts);
+            if (step > 1 && step < 100 && s->last_delta && d == s->last_delta * (int)step) {
+                if (s->jumps_logged++ < 200)
+                    say("audio %d: %u packet(s) lost", s->type, step - 1);
+            } else if ((s->last_delta && d != s->last_delta * (int)step) || marker) {
+                if (s->jumps_logged++ < 200)
+                    say("audio %d: timestamp %u -> %u (%+d, usual %+d), sequence %u -> %u%s", s->type, s->last_ts, ts,
+                        d, s->last_delta, s->last_seq, seq, marker ? ", marker" : "");
+                if (s->queue == Q_MEDIA && s->last_delta && d != s->last_delta * (int)step && step < 32768u) {
+                    pthread_mutex_lock(&g_m);
+                    if (g_quiet.on == QUIET_SKIP)
+                        quiet_end("timestamp jump (the new track)");
+                    pthread_mutex_unlock(&g_m);
+                }
+            } else if (!s->last_delta && step == 1 && d > 0)
+                s->last_delta = d;
+        }
+        s->last_ts = ts;
+        s->last_seq = seq;
+        s->have_last = 1;
+    }
+    if (!s->started) {
+        s->started = 1;
+        s->first_sample = ts;
+        s->origin_ms = ms_now();
+        say("audio %d (%s): first packet, %s %u Hz %u channel(s), %u bytes, RTP payload type %u", s->type,
+            s->audio_type, codec_name(s->codec), s->rate, s->channels, m, payload_type);
+    }
+    if (s->dec) {   /* AAC-LC / Opus: s->rate and s->channels become the decoder's output */
+        const int k = decoder_run(s->dec, pcm, m, dec, 5760);
+        if (k <= 0) {
+            if (k < 0 && !s->bad++)
+                say("audio %d: %s packet not decoded", s->type, codec_name(s->codec));
+            return;
+        }
+        s->rate = decoder_rate(s->dec);
+        s->channels = decoder_channels(s->dec);
+        frames = (unsigned)k;
+        m = frames * 2u * (unsigned)s->channels;
+    } else {
+        for (i = 0; i + 1 < m; i += 2) {   /* big-endian samples */
+            const unsigned char t = pcm[i];
+            pcm[i] = pcm[i + 1];
+            pcm[i + 1] = t;
+        }
+        frames = m / (2u * (unsigned)s->channels);
+    }
+    if (s->wav) {
+        fwrite(s->dec ? (const void*)dec : (const void*)pcm, 1, m & ~1u, s->wav);
+        s->wav_bytes += m & ~1u;
+    }
+    if (s->type == 100) {   /* the CarPlay-only call mode: the ringtone / the voice to their paths (cp_tel.c) */
+        const int route = tel_route(s->audio_type);
+        const short* in = s->dec ? dec : (const short*)pcm;
+        if (route == CP_ROUTE_RING)
+            tel_ring_pcm(in, frames, (unsigned)s->channels, (unsigned)s->rate);
+        else if (route == CP_ROUTE_CALL)
+            tel_call_pcm(in, frames, (unsigned)s->channels, (unsigned)s->rate);
+        if (route != CP_ROUTE_MIX)
+            frames = 0;   /* on its path, or dropped while the path comes up: never in the media mix */
+    }
+    pthread_mutex_lock(&g_m);
+    if (s->queue == Q_MEDIA) {
+        if (s->quiet_gen != g_quiet.gen) {
+            s->quiet_gen = g_quiet.gen;
+            s->pos = 0;
+            s->prev_l = 0;
+            s->prev_r = 0;
+        }
+        if (media_quiet())
+            frames = 0;   /* sent around and after the pause */
+    }
+    for (i = 0; i < frames; ++i) {
+        const short* f = s->dec ? dec + i * s->channels : (const short*)(pcm + i * 2 * s->channels);
+        resample(s, &g_q[s->queue], f[0], s->channels > 1 ? f[1] : f[0]);
+    }
+    if (s->queue == Q_MEDIA)
+        q_trim(&g_q[Q_MEDIA]);
+    g_q[s->queue].last_in = ms_now();
+    pthread_mutex_unlock(&g_m);
+}
+
+static long long ro_earliest(const struct reorder_slot* ro)
+{
+    int i;
+    long long best = 0;
+    for (i = 0; i < REORDER_N; ++i)
+        if (ro[i].have && (!best || ro[i].rx_ms < best))
+            best = ro[i].rx_ms;
+    return best;
+}
+
 static void* stream_thread(void* arg)
 {
     struct stream* s = (struct stream*)arg;
@@ -335,106 +482,136 @@ static void* stream_thread(void* arg)
     short* dec = decoded[s->type - 100];
     struct net_addr from;
     long long last_log = ms_now();
+    struct reorder_slot* ro = 0;
+    int ro_have = 0;
+    unsigned ro_next = 0, ro_count = 0, ro_reordered = 0, ro_late = 0, last_pt = 0;
+    long long ro_gap_since = 0;
+    if (g_opt.wireless && s->queue == Q_MEDIA)
+        ro = (struct reorder_slot*)calloc(REORDER_N, sizeof(*ro));
+    raise_priority_to(18);   /* above normal apps / video bursts, below the 21 SCHED_RR A2I writers */
     while (!s->closing && !g_stop) {
-        const int n = net_recvfrom(s->data, p, sizeof(p), 500, &from);
-        unsigned m, i, frames;
-        if (n == -2)
-            continue;
-        if (n < 0)
-            break;
-        if (n < 12 + 16 + 8)
-            continue;
-        memset(nonce, 0, 4);
-        memcpy(nonce + 4, p + n - 8, 8);
-        m = (unsigned)n - 12 - 8;
-        if (aead_open(s->key, nonce, p + 4, 8, p + 12, m, pcm)) {
-            if (!s->bad++)
-                say("audio %d: packet not authentic", s->type);
-            continue;
-        }
-        m -= 16;
-        ++s->packets;
-        if (g_opt.wireless) {   /* timestamp jumps, the marker bit, the control port */
-            const unsigned ts = get32(p + 4), seq = get16(p + 2);
-            const int d = (int)(ts - s->last_ts), marker = p[1] & 0x80;
-            const unsigned lost = (seq - s->last_seq) & 0xffff;   /* 1 = the next packet */
-            unsigned char c[256];
-            int cn;
-            if (s->have_last && lost > 1 && lost < 100 && d == s->last_delta * (int)lost) {
-                if (s->jumps_logged++ < 200)
-                    say("audio %d: %u packet(s) lost", s->type, lost - 1);
-            } else if (s->have_last && ((s->last_delta && d != s->last_delta) || marker)) {
-                if (s->jumps_logged++ < 200)
-                    say("audio %d: timestamp %u -> %u (%+d, usual %+d), sequence %u -> %u%s", s->type, s->last_ts, ts, d,
-                        s->last_delta, s->last_seq, seq, marker ? ", marker" : "");
-                if (s->queue == Q_MEDIA && d != s->last_delta) {
-                    pthread_mutex_lock(&g_m);
-                    if (g_quiet.on == QUIET_SKIP)
-                        quiet_end("timestamp jump (the new track)");
-                    pthread_mutex_unlock(&g_m);
+        const int n = net_recvfrom(s->data, p, sizeof(p), ro && ro_count ? 20 : 500, &from);
+        const long long now = ms_now();
+        if (n >= 12 + 16 + 8) {
+            unsigned m = (unsigned)n - 12 - 8;
+            memset(nonce, 0, 4);
+            memcpy(nonce + 4, p + n - 8, 8);
+            if (aead_open(s->key, nonce, p + 4, 8, p + 12, m, pcm)) {
+                if (!s->bad++)
+                    say("audio %d: packet not authentic", s->type);
+            } else {
+                const unsigned ts = get32(p + 4), seq = get16(p + 2);
+                const int marker = p[1] & 0x80;
+                const unsigned pt = p[1] & 0x7fu;
+                m -= 16;
+                ++s->packets;
+                last_pt = pt;
+                if (!ro || m > REORDER_MAX_PKT) {
+                    process_audio_packet(s, dec, pcm, m, ts, seq, marker, pt);
+                } else {
+                    int diff;
+                    if (!ro_have) {
+                        ro_next = seq;
+                        ro_have = 1;
+                    }
+                    diff = seq_diff(seq, ro_next);
+                    if (diff < -500 || diff > 500) {   /* stream sequence reset: drain buffered slots then re-sync */
+                        unsigned k;
+                        for (k = 0; k < REORDER_N && ro_count; ++k) {
+                            struct reorder_slot* sl = &ro[(ro_next + k) & (REORDER_N - 1)];
+                            if (sl->have) {
+                                process_audio_packet(s, dec, sl->data, sl->len, sl->ts, sl->seq, sl->marker, last_pt);
+                                sl->have = 0;
+                                --ro_count;
+                            }
+                        }
+                        ro_next = seq;
+                        ro_gap_since = 0;
+                        diff = 0;
+                    }
+                    if (diff < 0) {
+                        ++ro_late;   /* late duplicate / already played: never feed backwards into FAAD2 */
+                    } else {
+                        struct reorder_slot* sl;
+                        if (diff >= REORDER_N) {
+                            const unsigned target = (seq - (REORDER_N - 1)) & 0xffffu;
+                            while (seq_diff(ro_next, target) < 0) {
+                                struct reorder_slot* old = &ro[ro_next & (REORDER_N - 1)];
+                                if (old->have) {
+                                    process_audio_packet(s, dec, old->data, old->len, old->ts, old->seq, old->marker,
+                                                         last_pt);
+                                    old->have = 0;
+                                    --ro_count;
+                                }
+                                ro_next = (ro_next + 1) & 0xffffu;
+                            }
+                            ro_gap_since = ro_count ? ro_earliest(ro) : 0;
+                        }
+                        sl = &ro[seq & (REORDER_N - 1)];
+                        if (!sl->have) {
+                            sl->have = 1;
+                            sl->seq = (unsigned short)seq;
+                            sl->ts = ts;
+                            sl->marker = marker;
+                            sl->len = m;
+                            sl->rx_ms = now;
+                            memcpy(sl->data, pcm, m);
+                            ++ro_count;
+                            if (seq == ro_next && ro_count > 1)
+                                ++ro_reordered;
+                        }
+                        if (ro_count && !ro[ro_next & (REORDER_N - 1)].have && !ro_gap_since)
+                            ro_gap_since = now;
+                    }
                 }
-            } else if (s->have_last && !s->last_delta)
-                s->last_delta = d;
-            s->last_ts = ts;
-            s->last_seq = seq;
-            s->have_last = 1;
-            if ((cn = net_recvfrom(s->control, c, sizeof(c), 1, &from)) > 0 && s->control_logged++ < 30)
-                say("audio %d: control packet %02x %02x, %d bytes", s->type, c[0], c[1], cn);
-        }
-        if (!s->started) {
-            s->started = 1;
-            s->first_sample = get32(p + 4);
-            s->origin_ms = ms_now();
-            say("audio %d (%s): first packet, %s %u Hz %u channel(s), %u bytes, RTP payload type %u", s->type,
-                s->audio_type, codec_name(s->codec), s->rate, s->channels, m, p[1] & 0x7fu);
-        }
-        if (s->dec) {   /* AAC-LC / Opus: s->rate and s->channels become the decoder's output */
-            const int k = decoder_run(s->dec, pcm, m, dec, 5760);
-            if (k <= 0) {
-                if (k < 0 && !s->bad++)
-                    say("audio %d: %s packet not decoded", s->type, codec_name(s->codec));
-                continue;
             }
-            s->rate = decoder_rate(s->dec);
-            s->channels = decoder_channels(s->dec);
-            frames = (unsigned)k;
-            m = frames * 2u * (unsigned)s->channels;
-        } else {
-            for (i = 0; i + 1 < m; i += 2) {   /* big-endian samples */
-                const unsigned char t = pcm[i];
-                pcm[i] = pcm[i + 1];
-                pcm[i + 1] = t;
+        } else if (n < 0 && n != -2) {
+            break;
+        }
+        if (ro && ro_count) {
+            while (ro[ro_next & (REORDER_N - 1)].have) {
+                struct reorder_slot* sl = &ro[ro_next & (REORDER_N - 1)];
+                process_audio_packet(s, dec, sl->data, sl->len, sl->ts, sl->seq, sl->marker, last_pt);
+                sl->have = 0;
+                --ro_count;
+                ro_next = (ro_next + 1) & 0xffffu;
             }
-            frames = m / (2u * (unsigned)s->channels);
+            if (!ro_count) {
+                ro_gap_since = 0;
+            } else {
+                unsigned q_cnt;
+                int q_wait;
+                pthread_mutex_lock(&g_m);
+                q_cnt = g_q[Q_MEDIA].count;
+                q_wait = g_q[Q_MEDIA].waiting;
+                pthread_mutex_unlock(&g_m);
+                if (!ro_gap_since)
+                    ro_gap_since = ro_earliest(ro);
+                if (now - ro_gap_since >= REORDER_WAIT_MS ||
+                    (!q_wait && q_cnt < RATE / 8 && now - ro_gap_since >= 40)) {
+                    while (ro_count && !ro[ro_next & (REORDER_N - 1)].have)
+                        ro_next = (ro_next + 1) & 0xffffu;
+                    while (ro[ro_next & (REORDER_N - 1)].have) {
+                        struct reorder_slot* sl = &ro[ro_next & (REORDER_N - 1)];
+                        process_audio_packet(s, dec, sl->data, sl->len, sl->ts, sl->seq, sl->marker, last_pt);
+                        sl->have = 0;
+                        --ro_count;
+                        ro_next = (ro_next + 1) & 0xffffu;
+                    }
+                    ro_gap_since = ro_count ? ro_earliest(ro) : 0;
+                }
+            }
         }
-        if (s->wav) {
-            fwrite(s->dec ? (const void*)dec : (const void*)pcm, 1, m & ~1u, s->wav);
-            s->wav_bytes += m & ~1u;
-        }
-        if (s->type == 100) {   /* the CarPlay-only call mode: the ringtone / the voice to their paths (cp_tel.c) */
-            const int route = tel_route(s->audio_type);
-            const short* in = s->dec ? dec : (const short*)pcm;
-            if (route == CP_ROUTE_RING)
-                tel_ring_pcm(in, frames, (unsigned)s->channels, (unsigned)s->rate);
-            else if (route == CP_ROUTE_CALL)
-                tel_call_pcm(in, frames, (unsigned)s->channels, (unsigned)s->rate);
-            if (route != CP_ROUTE_MIX)
-                frames = 0;   /* on its path, or dropped while the path comes up: never in the media mix */
-        }
-        pthread_mutex_lock(&g_m);
-        if (s->queue == Q_MEDIA && media_quiet())
-            frames = 0;   /* sent around and after the pause */
-        for (i = 0; i < frames; ++i) {
-            const short* f = s->dec ? dec + i * s->channels : (const short*)(pcm + i * 2 * s->channels);
-            resample(s, &g_q[s->queue], f[0], s->channels > 1 ? f[1] : f[0]);
-        }
-        g_q[s->queue].last_in = ms_now();
-        pthread_mutex_unlock(&g_m);
-        if (ms_now() - last_log > 30000) {
-            last_log = ms_now();
-            say("audio %d: %llu packets, %llu not authentic", s->type, s->packets, s->bad);
+        if (now - last_log > 30000) {
+            last_log = now;
+            if (ro)
+                say("audio %d: %llu packets, %llu not authentic, %u reordered, %u late", s->type, s->packets, s->bad,
+                    ro_reordered, ro_late);
+            else
+                say("audio %d: %llu packets, %llu not authentic", s->type, s->packets, s->bad);
         }
     }
+    free(ro);
     return 0;
 }
 
@@ -899,8 +1076,33 @@ static void mix_main(short* o, unsigned frames)
             g_duck -= 1.0 / 2400;
         else if (!p && g_duck < 1.0)
             g_duck += 1.0 / 24000;
-        l = (m && !g_calls ? (int)(ml * g_duck) : 0) + pl;
-        r = (m && !g_calls ? (int)(mr * g_duck) : 0) + pr;
+        if (m && !g_calls) {
+            if (g_media_cut) {
+                g_media_cut = 0;
+                g_m_fade = 0.0;
+                g_m_tail_l = g_m_last_l;
+                g_m_tail_r = g_m_last_r;
+            }
+            if (g_m_fade < 1.0) {
+                g_m_fade += 1.0 / 192.0;   /* 4 ms click-free fade-in / crossfade */
+                if (g_m_fade > 1.0)
+                    g_m_fade = 1.0;
+            }
+            g_m_last_l = (double)ml * g_m_fade + g_m_tail_l * (1.0 - g_m_fade);
+            g_m_last_r = (double)mr * g_m_fade + g_m_tail_r * (1.0 - g_m_fade);
+        } else {
+            g_m_fade = 0.0;
+            g_m_last_l *= 0.985;   /* smooth ~1.4 ms decay on underrun / skip instead of a step click */
+            g_m_last_r *= 0.985;
+            if (fabs(g_m_last_l) < 1.0)
+                g_m_last_l = 0.0;
+            if (fabs(g_m_last_r) < 1.0)
+                g_m_last_r = 0.0;
+            g_m_tail_l = g_m_last_l;
+            g_m_tail_r = g_m_last_r;
+        }
+        l = (int)(g_m_last_l * g_duck) + pl;
+        r = (int)(g_m_last_r * g_duck) + pr;
         lim_process(&g_main_lim, &l, &r, gain);
         clamp(&l);
         clamp(&r);
@@ -965,11 +1167,7 @@ static int pump(struct out* o, void (*fill)(short*, unsigned))
 
 static void raise_priority(void)
 {
-    struct sched_param p;
-    int policy;
-    pthread_getschedparam(pthread_self(), &policy, &p);
-    p.sched_priority = 21;   /* above the normal applications, as aa_media_out */
-    pthread_setschedparam(pthread_self(), SCHED_RR, &p);
+    raise_priority_to(21);   /* above the normal applications, as aa_media_out */
 }
 
 /* the main output on input_multich_0 (f3): the 48 kHz stereo mix, linearly to 44.1 kHz, as 8 channels (L, R, 6
@@ -1053,6 +1251,10 @@ static void* main_thread(void* arg)
             if (want && !g_main.h && now >= retry_open) {
                 memset(&g_rs, 0, sizeof(g_rs));
                 lim_reset(&g_main_lim, (double)g_gain_q12 / 4096.0);
+                g_m_fade = g_m_last_l = g_m_last_r = g_m_tail_l = g_m_tail_r = 0.0;
+                pthread_mutex_lock(&g_m);
+                g_media_cut = 0;
+                pthread_mutex_unlock(&g_m);
                 if (out_open(&g_main) == 0) {
                     flag_set(OUT_OPEN_FLAG, g_main.endpoint);
                     say("audio: main output opened on demand (f3 active/requested)");
@@ -1064,6 +1266,10 @@ static void* main_thread(void* arg)
                 out_close(&g_main);
                 memset(&g_rs, 0, sizeof(g_rs));
                 lim_reset(&g_main_lim, (double)g_gain_q12 / 4096.0);
+                g_m_fade = g_m_last_l = g_m_last_r = g_m_tail_l = g_m_tail_r = 0.0;
+                pthread_mutex_lock(&g_m);
+                g_media_cut = 0;
+                pthread_mutex_unlock(&g_m);
                 say("audio: main output closed (another car source active)");
             }
         }
@@ -1169,7 +1375,11 @@ int audio_start(void)
 {
     if (g_running)
         return 0;
-    q_init(&g_q[Q_MEDIA], "media", RATE * 2, RATE / 10);
+    /* Wireless stream 102 has 140..180 ms Wi-Fi / track-load jitter after song changes: 250 ms prebuffer prevents
+     * post-skip underrun chatter, 4 s cap + 3.5 -> 1.5 s hysteresis prevents per-packet ring overflow. */
+    q_init(&g_q[Q_MEDIA], "media", RATE * 4, g_opt.wireless ? RATE / 4 : RATE / 10);
+    g_q[Q_MEDIA].max_q = RATE * 7 / 2;
+    g_q[Q_MEDIA].cut_to = RATE * 3 / 2;
     q_init(&g_q[Q_PROMPT], "prompts", RATE * 3, RATE / 20);
     callshm_open();
     if (a2i_load(&g_a2i)) {

@@ -66,7 +66,7 @@ struct Stream {
         buf = (int16_t*)calloc(cap, 4);
         rd = count = 0; waiting = true; active = false; pos = 0; havePrev = false; prevL = prevR = 0;
         in = out = dry = cut = 0;
-        reported = 0; carry = 0;
+        reported = 0; carry = 0; cutFlag = false;
     }
     void put(int16_t l, int16_t r) {
         if (count == cap) { rd = (rd + 1) % cap; --count; ++cut; }
@@ -100,8 +100,10 @@ struct Stream {
         if (count > maxQueue) {     // the phone ran ahead: keep the delay short
             const unsigned drop = count - cutTo;
             rd = (rd + drop) % cap; count -= drop; cut += drop;
+            cutFlag = true;
         }
     }
+    bool cutFlag;
     // one frame for the mixer; false while collecting the reserve or dry
     bool take(int& l, int& r) {
         if (waiting) {
@@ -314,6 +316,8 @@ void* gainPoll(void*) {
     return 0;
 }
 
+double g_mFade = 0.0, g_mLastL = 0.0, g_mLastR = 0.0, g_mTailL = 0.0, g_mTailR = 0.0;
+
 // main output: media, plus guidance / system unless they go elsewhere
 void mixMain(int16_t* o, size_t frames) {
     const int gain = g_gainQ12;
@@ -326,8 +330,30 @@ void mixMain(int16_t* o, size_t frames) {
         const bool prompt = !g_elsewhere && (g || s || !g_s[S_GUIDE].waiting || !g_s[S_SYSTEM].waiting);
         if (prompt && g_duck > kDuck) g_duck -= kDuckStep;
         else if (!prompt && g_duck < 1.0) g_duck += kDuckStep / 10;   // slower back up (0.5 s)
-        int l = (m ? (int)(ml * g_duck) : 0) + gl + sl;
-        int r = (m ? (int)(mr * g_duck) : 0) + gr + sr;
+        if (m) {
+            if (g_s[S_MEDIA].cutFlag) {
+                g_s[S_MEDIA].cutFlag = false;
+                g_mFade = 0.0;
+                g_mTailL = g_mLastL;
+                g_mTailR = g_mLastR;
+            }
+            if (g_mFade < 1.0) {
+                g_mFade += 1.0 / 192.0;   // 4 ms click-free fade-in / crossfade on underrun or cut
+                if (g_mFade > 1.0) g_mFade = 1.0;
+            }
+            g_mLastL = (double)ml * g_mFade + g_mTailL * (1.0 - g_mFade);
+            g_mLastR = (double)mr * g_mFade + g_mTailR * (1.0 - g_mFade);
+        } else {
+            g_mFade = 0.0;
+            g_mLastL *= 0.985;   // smooth ~1.4 ms decay on underrun instead of a step click
+            g_mLastR *= 0.985;
+            if (fabs(g_mLastL) < 1.0) g_mLastL = 0.0;
+            if (fabs(g_mLastR) < 1.0) g_mLastR = 0.0;
+            g_mTailL = g_mLastL;
+            g_mTailR = g_mLastR;
+        }
+        int l = (int)(g_mLastL * g_duck) + gl + sl;
+        int r = (int)(g_mLastR * g_duck) + gr + sr;
         g_mainLim.process(l, r, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
@@ -540,6 +566,7 @@ void* mainWriter(void*) {
             if (want && !g_main.h && now >= retryOpen) {
                 memset(&g_rs, 0, sizeof(g_rs));
                 g_mainLim.reset((double)g_gainQ12 / 4096.0);
+                g_mFade = g_mLastL = g_mLastR = g_mTailL = g_mTailR = 0.0;
                 if (openOut(g_main)) {
                     if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }
                     printf("AA_MEDIA_OUT main: opened on demand (f3 active/requested)\n");
@@ -551,6 +578,7 @@ void* mainWriter(void*) {
                 closeOut(g_main);
                 memset(&g_rs, 0, sizeof(g_rs));
                 g_mainLim.reset((double)g_gainQ12 / 4096.0);
+                g_mFade = g_mLastL = g_mLastR = g_mTailL = g_mTailR = 0.0;
                 printf("AA_MEDIA_OUT main: closed (another car source active)\n");
             }
         }
