@@ -295,8 +295,7 @@ static void report(const char* state, unsigned session)
     snprintf(g_last_state, sizeof(g_last_state), "%s", state);
     g_last_report = ms();
     /* the session's stage (step below) belongs to a session: gone when there is none */
-    if (strcmp(state, "connecting") && strcmp(state, "starting_decoder") && strcmp(state, "running") &&
-        strcmp(state, "switch_reboot"))
+    if (strcmp(state, "connecting") && strcmp(state, "starting_decoder") && strcmp(state, "running"))
         unlink(HMI_STEP_FILE);
 }
 
@@ -680,27 +679,6 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
     return !access("http.ready", F_OK) && alive(ndec);
 }
 
-/* hardware decoder stream shape lock (user 2026-12-08): once nbt_decoder opens a hardware H.264 stream (decoder.hwshape,
- * e.g. "1280x480" or "1280x720"), switching to a different coded resolution requires a head-unit reboot rather than
- * falling back to software decoding. 1 = compatible (or no hardware stream opened yet), 0 = mismatch. */
-static int hw_shape_ok(const char* want)
-{
-    FILE* f = fopen("decoder.hwshape", "r");
-    char have[32];
-    size_t n;
-    if (!f)
-        return 1;
-    if (!fgets(have, sizeof(have), f)) {
-        fclose(f);
-        return 1;
-    }
-    fclose(f);
-    n = strlen(have);
-    while (n && (have[n - 1] == '\n' || have[n - 1] == '\r'))
-        have[--n] = 0;
-    return !have[0] || strcmp(have, want) == 0;
-}
-
 /* ---- the car's driving side (2026-12-03, not car-tested) --------------------------------------------------------- */
 
 /* CarPlay's dock and Android Auto's rail are on the driver's side. Decided before every session; the first one found
@@ -839,7 +817,7 @@ int main(int argc, char** argv)
     int guard = -1, lock = -1, bus, device, type, attempts = 0, resets = 0;
     long long absent_since = 0;
     int live = 0, wal = 0, gate = 0, hw = 0, res720 = 0, center = 0, ana = 0, right = 0, dmode = 0; /* mode switches */
-    int dmode_sharp = 1, dmode_want60 = 1, dmode_cp480 = 0; /* decoder mode stream shape shared by Android Auto and CarPlay */
+    int dmode_sharp = 1, dmode_want60 = 1; /* decoder mode display shape and frame rate */
     unsigned session = 0;
     char bus_text[16], device_text[16], shadow[200], walargs[160], *wargv[16], ndecargs[160], *ndargv[24];
 
@@ -1049,9 +1027,6 @@ int main(int argc, char** argv)
         const int sharp = !gsplit && access("decoder.720", F_OK) == 0;
         dmode_sharp = sharp;
         dmode_want60 = want60;
-        dmode_cp480 = sharp && access("carplay.480", F_OK) == 0;
-        if (dmode_cp480)
-            printf("[native] CarPlay legacy 480p video enabled (carplay.480)\n");
         center = right = res720 = 0;
         ana = !gsplit && !sharp;
         setenv("NBT_VID_RES", sharp ? "2" : "1", 1);
@@ -1205,21 +1180,10 @@ int main(int argc, char** argv)
          * and writes the picture into annexb.fifo for nbt_decoder, as oneplus_native does; it ends when the iPhone is
          * unplugged or the session fails. Three short runs in a row: the iPhone is left alone until it is unplugged. */
         if (type == PHONE_CARPLAY || type == PHONE_BRIDGE) {
-            const char* want = !dmode_sharp ? "800x480" : dmode_cp480 ? "1280x480" : "1280x720";
             char* args[8];
             int na = 0;
             char cpname[40];
             long long began;
-            if (dmode && !hw_shape_ok(want)) {
-                if (strcmp(g_last_state, "switch_reboot") != 0) {
-                    printf("[native] CarPlay wants %s but hardware decoder is locked to another mode: reboot required\n",
-                           want);
-                    step("Reboot head unit to switch mode");
-                }
-                report("switch_reboot", session);
-                sleep(1);
-                continue;
-            }
             ++session;
             report("starting_decoder", session);
             step(type == PHONE_BRIDGE ? "Wireless: starting the picture decoder"
@@ -1236,9 +1200,6 @@ int main(int argc, char** argv)
             if (!dmode_sharp) {   /* split800 / decoder.800: match Android Auto's 800x480 stream */
                 args[na++] = "--size";
                 args[na++] = "800x480";
-            } else if (dmode_cp480) {   /* legacy 480p CarPlay (carplay.480) */
-                args[na++] = "--size";
-                args[na++] = "1280x480";
             }
             if (!dmode_want60) {
                 args[na++] = "--fps";
@@ -1328,19 +1289,6 @@ int main(int argc, char** argv)
         }
 
         /* step 3: the video chain for this session */
-        {
-            const char* want = dmode_sharp ? "1280x720" : "800x480";
-            if (dmode && !hw_shape_ok(want)) {
-                if (strcmp(g_last_state, "switch_reboot") != 0) {
-                    printf("[native] Android Auto wants %s but hardware decoder is locked to another mode: reboot required\n",
-                           want);
-                    step("Reboot head unit to switch mode");
-                }
-                report("switch_reboot", session);
-                sleep(1);
-                continue;
-            }
-        }
         report("connecting", session);
         ++attempts;
         ++session;
