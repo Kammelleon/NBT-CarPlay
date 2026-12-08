@@ -53,7 +53,7 @@ void flag_clear(const char* path);
 enum { STOP_NONE, STOP_USB, STOP_IAP2, STOP_NET, STOP_AIRPLAY, STOP_VIDEO };
 
 struct cp_options {
-    int width, height, fps;            /* the screen offered to the iPhone */
+    int width, height, view_height, fps; /* the screen stream and visible view area offered to the iPhone */
     int width_mm, height_mm;
     int stop_after;                    /* STOP_*: debugging, step by step */
     int seconds;                       /* with stop_after: how long that step runs */

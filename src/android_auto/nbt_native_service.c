@@ -773,6 +773,7 @@ int main(int argc, char** argv)
     int guard = -1, lock = -1, bus, device, type, attempts = 0, resets = 0;
     long long absent_since = 0;
     int live = 0, wal = 0, gate = 0, hw = 0, res720 = 0, center = 0, ana = 0, right = 0, dmode = 0; /* mode switches */
+    int dmode_sharp = 1, dmode_want60 = 1; /* decoder mode stream shape shared by Android Auto and CarPlay */
     unsigned session = 0;
     char bus_text[16], device_text[16], shadow[200], walargs[160], *wargv[16], ndecargs[160], *ndargv[24];
 
@@ -979,6 +980,8 @@ int main(int argc, char** argv)
          * 480 rows (inset 0,240,0,0, as NBT-AAD's own default for this panel) and nbt_decoder shows those rows 1:1:
          * sharp, instead of 800x480 stretched 1.6x horizontally. 2.4x the pixels to decode on the CPU. */
         const int sharp = !gsplit && access("decoder.720", F_OK) == 0;
+        dmode_sharp = sharp;
+        dmode_want60 = want60;
         center = right = res720 = 0;
         ana = !gsplit && !sharp;
         setenv("NBT_VID_RES", sharp ? "2" : "1", 1);
@@ -1132,7 +1135,8 @@ int main(int argc, char** argv)
          * and writes the picture into annexb.fifo for nbt_decoder, as oneplus_native does; it ends when the iPhone is
          * unplugged or the session fails. Three short runs in a row: the iPhone is left alone until it is unplugged. */
         if (type == PHONE_CARPLAY || type == PHONE_BRIDGE) {
-            char* args[] = {"./nbt_carplay", 0, 0};
+            char* args[8];
+            int na = 0;
             char cpname[40];
             long long began;
             ++session;
@@ -1145,8 +1149,18 @@ int main(int argc, char** argv)
                 continue;
             }
             snprintf(cpname, sizeof(cpname), "carplay-%u.log", session);
+            args[na++] = "./nbt_carplay";
             if (type == PHONE_BRIDGE)   /* waits for iPhones over the board, one session per run */
-                args[1] = "--wireless";
+                args[na++] = "--wireless";
+            if (!dmode_sharp) {   /* split800 / decoder.800: match Android Auto's 800x480 stream */
+                args[na++] = "--size";
+                args[na++] = "800x480";
+            }
+            if (!dmode_want60) {
+                args[na++] = "--fps";
+                args[na++] = "30";
+            }
+            args[na] = 0;
             unlink("/fs/ram3/nbt-aa-media");
             unlink("/fs/ram3/nbt-aa-nowplaying");   /* an Android Auto session's title (nbt_knob's track list) */
             drive_side();

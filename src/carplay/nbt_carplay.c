@@ -370,7 +370,7 @@ static int carkit_read(void* ctx, unsigned char* b, unsigned n, unsigned ms)
 static int usage(void)
 {
     fprintf(stderr, "usage: nbt_carplay [--wireless] [--stop-after usb|iap2|net|airplay|video [--seconds N]] [--pcap FILE] "
-                    "[--dump FILE] [--audio-dump DIR] [--no-audio] [--no-mic] [--fps N] [--knob-invert] "
+                    "[--dump FILE] [--audio-dump DIR] [--no-audio] [--no-mic] [--size WxH] [--fps N] [--knob-invert] "
                     "[--state DIR] [--fifo PATH|none] [--input PATH]\n");
     return 2;
 }
@@ -385,10 +385,11 @@ int main(int argc, char** argv)
     int i, r;
     setvbuf(stdout, 0, _IOLBF, 0);
     g_opt.width = 1280;
-    g_opt.height = 480;
+    g_opt.height = 720;       /* matches Android Auto's 1280x720 stream so nbt_decoder keeps one stream per boot */
+    g_opt.view_height = 480;  /* UI in rows 0..479; nbt_decoder crops with --rows 480 */
     g_opt.fps = 60;
-    g_opt.width_mm = 243;   /* 10.25 inch, 8:3 */
-    g_opt.height_mm = 91;
+    g_opt.width_mm = 243;     /* 10.25 inch panel: 243x91 mm for 1280x480 -> 243x137 mm for 1280x720 (square pixels) */
+    g_opt.height_mm = 137;
     g_opt.seconds = 15;
     g_opt.state_dir = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay";
     g_opt.fifo = "/fs/ram3/nbt-aa-native/annexb.fifo";
@@ -434,6 +435,13 @@ int main(int argc, char** argv)
         } else if (!strcmp(a, "--input") && v) {
             g_opt.input = v;
             ++i;
+        } else if (!strcmp(a, "--size") && v) {
+            if (sscanf(v, "%dx%d", &g_opt.width, &g_opt.height) != 2 || g_opt.width < 320 || g_opt.height < 240)
+                return usage();
+            g_opt.view_height = g_opt.height < 480 ? g_opt.height : 480;
+            g_opt.width_mm = (243 * g_opt.width + 640) / 1280;
+            g_opt.height_mm = (91 * g_opt.height + 240) / 480;
+            ++i;
         } else if (!strcmp(a, "--fps") && v) {
             g_opt.fps = atoi(v);
             ++i;
@@ -457,7 +465,8 @@ int main(int argc, char** argv)
     signal(SIGTERM, stopped);
     signal(SIGINT, stopped);
     signal(SIGPIPE, SIG_IGN);
-    say("nbt_carplay: %dx%d at %d fps, state in %s%s%s%s", g_opt.width, g_opt.height, g_opt.fps, g_opt.state_dir,
+    say("nbt_carplay: %dx%d (view %dx%d, %dx%d mm) at %d fps, state in %s%s%s%s", g_opt.width, g_opt.height,
+        g_opt.width, g_opt.view_height, g_opt.width_mm, g_opt.height_mm, g_opt.fps, g_opt.state_dir,
         g_opt.wireless ? ", wireless" : "", g_opt.stop_after ? ", stop after " : "",
         g_opt.stop_after ? steps[g_opt.stop_after] : "");
     tel_init();   /* "Maintain Bluetooth" unticked: the CarPlay-only call mode (cp_tel.c); after the options (--wireless) */

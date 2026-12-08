@@ -2157,7 +2157,7 @@ static int decoder_open(void)
         g_dec->get_buffer2 = hw_get_buffer;
         g_dec->refcounted_frames = 1;   /* the frames we hold keep their surface (decode() unrefs g_frame) */
         for (int i = 0; i < 3; ++i)
-            if (!(g_box.pic[i].hw = av_frame_alloc()))
+            if (!g_box.pic[i].hw && !(g_box.pic[i].hw = av_frame_alloc()))
                 return -1;
     }
     if (avcodec_open2(g_dec, codec, 0) < 0)
@@ -2166,6 +2166,20 @@ static int decoder_open(void)
     say("decoder: FFmpeg %s H.264, SIMD%s%s%s", av_version_info(), cpu & AV_CPU_FLAG_SSE2 ? " SSE2" : "",
         cpu & AV_CPU_FLAG_SSSE3 ? " SSSE3" : "", cpu & AV_CPU_FLAG_SSE4 ? " SSE4.1" : "");
     return 0;
+}
+
+static void decoder_reset(void)
+{
+    /* Reopen only FFmpeg's H.264 parser between sessions so switching between CarPlay (Apple VideoToolbox) and
+     * Android Auto (MediaCodec) starts with clean SPS/PPS/DPB state while keeping the car's INvVideo stream and
+     * hardware surfaces alive for the whole boot. */
+    if (g_dec)
+        avcodec_free_context(&g_dec);
+    if (g_frame)
+        av_frame_free(&g_frame);
+    if (g_hw.ctx)
+        av_freep(&g_hw.ctx);
+    g_hw.in_a_row = 0;
 }
 
 /* I420 -> NV12 into the picture being written */
@@ -2445,8 +2459,7 @@ static int run(void)
         g_win.shown = 0;
         g_win.last_picture = 0;
         g_win.stale_said = 0;
-        if (g_dec)
-            avcodec_flush_buffers(g_dec);
+        decoder_reset();
     }
     say("stopping: window hidden, stream closed");
     car_close();
