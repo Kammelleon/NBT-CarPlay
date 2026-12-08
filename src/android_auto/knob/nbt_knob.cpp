@@ -2575,7 +2575,7 @@ void oemIfNeeded(nbt::most::Client& most) {
         return;
     }
     pthread_mutex_lock(&g_backMx);
-    leaveForIdrive(0x01, "MENU");
+    leaveForIdrive(0x02, "BACK");
     pthread_mutex_unlock(&g_backMx);
     printf("[Knob] car icon: MENU (iDrive's menu)\n");
 }
