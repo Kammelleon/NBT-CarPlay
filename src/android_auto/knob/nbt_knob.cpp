@@ -3220,7 +3220,7 @@ void onLong(nbt::most::Client& most) {
     if (g_cur.kind == kRecents || g_cur.kind == kFavs) { phoneList(g_cur.kind == kRecents); show(most, "long push"); return; }
     if (g_cur.kind == kRing || g_cur.kind == kDial) return;
     if (g_cur.kind == kMenu) { close(most, "long push"); return; }
-    if (!sessionRunning() || !wheelAllowed("WHEEL_LONG")) return;
+    if (!sessionRunning()) return;
     menuList(1);
     show(most, "long push");
 }
