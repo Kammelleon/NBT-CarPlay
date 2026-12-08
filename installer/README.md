@@ -24,7 +24,7 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
    - Windows: `NBT-AndroidAuto-Installer.exe`
    - macOS: `NBT-AndroidAuto-Installer.app`; the first time open it with right-click → Open (the app is not signed).
 3. Enter the IP address and the password, click **Install / Update**.
-4. Restart iDrive.
+4. Restart iDrive — click **Reboot head unit** or hold the power button for about 30 s.
 5. Plug in the phone: it comes up by itself at the first connection after the car starts; later hold BACK.
 
 **Update:** run the installer of the new release the same way; settings are kept. **Uninstall** removes exactly the
@@ -76,7 +76,7 @@ python3 nbt_aa_installer.py --cli install
 
 The first line installs paramiko (version 4 no longer supports the NBT's old `ssh-rsa`), the second opens the window,
 the third installs from the terminal (`--slot a` / `--slot b` the slot);
-`--cli reboot` reboots the head unit (`nbt_reset`, as Advanced > Reboot). The `payload/` folder must be next to the script.
+`--cli reboot` reboots the head unit (over SSH via `nbt_reset`, clearing the running slot's `unproven` mark; if no password is given or `nbt_reset` is not installed yet, it falls back to a direct HSFZ UDS 11 01 reset over ENET). The `payload/` folder must be next to the script.
 
 ## For developers
 
