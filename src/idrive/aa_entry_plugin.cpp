@@ -1282,13 +1282,11 @@ void callScreenStep(Entry* e,long long now,bool running) {
 
 static void oeDeferredTick();
 static void oeProcessLeaveBack(Entry* e);
-static void oeSyncCheckmark();
 
 void TargetPoll::run() {
     if(!app||!e||e->stopping){active=false;return;}
     oeDeferredTick();   // deferred OE hold-state registration & text-id row label once integration finishes
     oeProcessLeaveBack(e);
-    oeSyncCheckmark();
     bool running=false;
     readStatus(&running);
     {
@@ -1816,7 +1814,7 @@ static unsigned long g_oeSvcVt=0,g_oeSvcTi=0;
 static unsigned long g_oeBtnVt=0,g_oeBtnTi=0;
 static unsigned long g_oeAppMgrVt=0;
 static unsigned long g_oeAdd=0,g_oeRowVis=0,g_oeRowVisCmd=0,g_oeSetVal=0;
-static long g_oeSelBase=-1,g_oeSelEnd=-1,g_oeSelProvOff=-1;
+static long g_oeSelBase=-1,g_oeSelEnd=-1,g_oeSelProvOff=-1,g_oeSelConnOff=-1,g_oeSelCtxOff=-1;
 static long g_oeSvcBspOff=-1,g_oeSvcProvOff=-1,g_oeSvcCtxOff=-1;
 static int g_oeCmdId=-1;
 
@@ -1833,7 +1831,9 @@ static long long g_oeNextTryMs=0;
 static volatile int g_oeLeaveBack=0;
 static long long g_oeLeaveBackAtMs=0;
 static int g_oeMacroSavedHold=0;
-static int g_oeLastTickF3=-1;
+static int g_oeAudioCmdSlot=-1;
+static unsigned long g_oeGetAudioCmdFn=0;
+static unsigned long g_oeGetAudioDevFn=0,g_oeGetActiveSrcFn=0,g_oeIsMmSrcFn=0;
 
 // Replacement vtables in writable .data (each starts with [0]=offset_to_top, [1]=type_info*, [2..]=slots)
 static unsigned long g_oeSvcVtNew[2+64];
@@ -1841,11 +1841,13 @@ static unsigned long g_oeSvcBspVtNew[2+32];
 static unsigned long g_oeSvcProvVtNew[2+16];
 static unsigned long g_oeSelVtNew[2+128];
 static unsigned long g_oeSelProvVtNew[2+16];
+static unsigned long g_oeSelConnVtNew[2+8];
 static unsigned long g_oeAppMgrVtNew[2+16];
 static unsigned long g_oeSvcVtOrig=0,g_oeSvcBspVtOrig=0,g_oeSvcProvVtOrig=0;
-static unsigned long g_oeSelVtOrig=0,g_oeSelProvVtOrig=0,g_oeAppMgrVtOrig=0;
+static unsigned long g_oeSelVtOrig=0,g_oeSelProvVtOrig=0,g_oeSelConnVtOrig=0,g_oeAppMgrVtOrig=0;
 static unsigned long g_oeOrigGetBestState=0;
 static unsigned long g_oeOrigGetBestStateImpl=0;
+static unsigned long g_oeOrigOnConn0=0,g_oeOrigOnConn1=0;
 static unsigned long g_oeOrigGetActiveApp=0;
 static unsigned long g_oeOrigActivateMacroApp=0;
 
@@ -1901,6 +1903,8 @@ static int oeResolve(){
         long selEnd=-1;
         const long selBase=selTi?oeBaseOffset(maps,n,selTi,"25CHmiSelectionActivityBase",0,0,-1,&selEnd):-1;
         const long selProv=selTi?oeBaseOffset(maps,n,selTi,"43IDevOnlineEntertainmentProvisioningListener",0,0,-1,NULL):-1;
+        const long selConn=selTi?oeBaseOffset(maps,n,selTi,"28IDevConnectionMasterListener",0,0,-1,NULL):-1;
+        const long selCtx=selTi?oeBaseOffset(maps,n,selTi,"18CHmiContextWrapper",0,0,-1,NULL):-1;
         long svcBsp=svcTi?oeBaseOffset(maps,n,svcTi,"26CBestStateProviderAbstract",0,0,-1,NULL):-1;
         if(svcBsp<0&&svcTi) svcBsp=oeBaseOffset(maps,n,svcTi,"18IBestStateProvider",0,0,-1,NULL);
         const long svcProv=svcTi?oeBaseOffset(maps,n,svcTi,"43IDevOnlineEntertainmentProvisioningListener",0,0,-1,NULL):-1;
@@ -1913,6 +1917,22 @@ static int oeResolve(){
                                       "removeMainTableState(%d) and setRowVisible(%d)",&rmSites);
         const int cmdId=(idAdd>=0&&idAdd==idRm)?idAdd:-1;
 
+        // Resolve CMultimediaActivitySelection::getCommandIdForCurrentAudioSource() vtable slot (slot 66, +0x108)
+        // from CHmiActivityEntertainmentSelection::updateSelectionMark's first `call *disp32(%eax)` (ff 90 <disp32>).
+        int audioCmdSlot=-1;
+        const unsigned long sUpdSel=oeFindStr(maps,n,"[CHmiActivityEntertainmentSelection::%s] %s: "
+                                              "Command id from audio is %d, last opened main state [StateId] %d");
+        const unsigned long updSel=sUpdSel?oeFuncByPushRef(maps,n,sUpdSel):0;
+        if(oeIsFunc(updSel)&&oeInMaps(maps,n,updSel+63,1)){
+            const unsigned char* p=(const unsigned char*)updSel;
+            for(int k=0;k<56;++k){
+                if(p[k]==0xff&&p[k+1]==0x90){
+                    const unsigned int disp=*(const unsigned int*)(p+k+2);
+                    if((disp&3)==0&&disp>=0x80&&disp<0x200){ audioCmdSlot=(int)(disp>>2); break; }
+                }
+            }
+        }
+
         if(oeIsFunc(add)&&oeIsFunc(rowVis)&&oeIsFunc(rowVisCmd)&&oeIsFunc(setVal)&&
            selVt&&svcVt&&btnVt&&selBase>=0&&selEnd>selBase&&selProv>=0&&
            svcBsp>=0&&svcProv>=0&&svcCtx>=0&&cmdId>=0){
@@ -1922,15 +1942,17 @@ static int oeResolve(){
             g_oeAppMgrVt=appMgrVt;
             g_oeAdd=add; g_oeRowVis=rowVis; g_oeRowVisCmd=rowVisCmd; g_oeSetVal=setVal;
             g_oeSelBase=selBase; g_oeSelEnd=selEnd; g_oeSelProvOff=selProv;
+            g_oeSelConnOff=selConn; g_oeSelCtxOff=selCtx;
             g_oeSvcBspOff=svcBsp; g_oeSvcProvOff=svcProv; g_oeSvcCtxOff=svcCtx;
             g_oeCmdId=cmdId;
+            g_oeAudioCmdSlot=audioCmdSlot;
             ok=1;
         }
-        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx appMgrVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d -> %s",
-                 selVt,svcVt,btnVt,appMgrVt,add,setVal,cmdId,ok?"OK":"FAIL");
+        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx appMgrVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d audioSlot=%d -> %s",
+                 selVt,svcVt,btnVt,appMgrVt,add,setVal,cmdId,audioCmdSlot,ok?"OK":"FAIL");
         plog(msg,0);
-        snprintf(msg,sizeof msg,"oe offsets: selBase=+0x%lx..+0x%lx selProv=+0x%lx svcBsp=+0x%lx svcProv=+0x%lx svcCtx=+0x%lx",
-                 selBase,selEnd,selProv,svcBsp,svcProv,svcCtx);
+        snprintf(msg,sizeof msg,"oe offsets: selBase=+0x%lx..+0x%lx selProv=+0x%lx selConn=+0x%lx selCtx=+0x%lx svcBsp=+0x%lx svcProv=+0x%lx svcCtx=+0x%lx",
+                 selBase,selEnd,selProv,selConn,selCtx,svcBsp,svcProv,svcCtx);
         plog(msg,0);
     } else {
         plog("oe resolve: fault during resolution",0);
@@ -2113,31 +2135,60 @@ static void oeProcessLeaveBack(Entry* e){
     plog("oe hook: MEDIA while on hold page -> normal view + BACK to iDrive",0);
 }
 
-// Keep Multimedia's table model Q checkmark in sync with audio source F3 (Entry::onAaSource()):
-// - When F3 is active: ensure our taken-over row (g_oeCmdId = 4) is ticked and all other rows are unticked
-//   (CHmiActivityEntertainmentSelection::updateSelectionMark skips Q->setRowSelected whenever Multimedia's
-//   lastMainState is a media source like Music collection, relying on mainStateChanged which never sees app 16).
-// - When F3 is inactive: ensure our row (g_oeCmdId = 4) is unticked.
-// Q->vt+0x54 (setRowSelected) is a no-op internally when the row already has the requested state.
-static void oeSyncCheckmark(){
-    if(!g_oeHooked||!g_oeModelQ||g_oeCmdId<0)return;
-    const bool f3=Entry::onAaSource();
+// Sync Multimedia's table model Q checkmark on HmiMain3D's own tHMI_Main thread whenever CDevConnectionMaster
+// notifies CMultimediaActivitySelection (IDevConnectionMasterListener::onAudioSourceConnected / Disconnected).
+// - HmiMain3D's own updateSelectionMark() skips Q->setRowSelected() whenever Multimedia's lastMainState is a media
+//   source (e.g. Music collection), relying on mainStateChanged() which never sees our app 16 (CarSharing) hold page.
+// - Running on tHMI_Main on actual audio-source changes has zero polling lag, never races with mainStateChanged() when
+//   clicking Music collection before MOST leaves F3, ticks CarPlay/AA (cmdId 4) only while F3 is active, and always
+//   re-ticks Music collection / CD/DVD / External devices when audio switches back to them (so BACK shows them ticked).
+static void oeHookOnConnSync(void* selfSel,const char* why){
+    if(!selfSel||!g_oeModelQ||g_oeCmdId<0||!g_oeGetAudioCmdFn)return;
+    const int audioCmd=((int(*)(void*))g_oeGetAudioCmdFn)(selfSel);
+    bool isMM=false;
+    if(g_oeSelCtxOff>=0&&g_oeGetAudioDevFn&&g_oeGetActiveSrcFn&&g_oeIsMmSrcFn){
+        void* const dev=((void*(*)(unsigned long))g_oeGetAudioDevFn)((unsigned long)selfSel+(unsigned long)g_oeSelCtxOff);
+        if(dev){
+            const int src=((int(*)(void*,int))g_oeGetActiveSrcFn)(dev,0);
+            isMM=(((unsigned char(*)(void*,int))g_oeIsMmSrcFn)(dev,src)!=0);
+        }
+    } else {
+        isMM=(audioCmd==g_oeCmdId)?Entry::onAaSource():(audioCmd>0);
+    }
     const unsigned long qVt=*(volatile unsigned int*)g_oeModelQ;
-    const int oeIdx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x20)))(g_oeModelQ,g_oeCmdId);
-    if(oeIdx<0)return;
     typedef void (*SetSelFn)(unsigned long,int,bool);
     const SetSelFn setSel=*(const SetSelFn*)(qVt+0x54);
-    if(f3){
-        const int rows=((int(*)(unsigned long))(*(unsigned int*)(qVt+0x40)))(g_oeModelQ);
-        for(int r=0;r<rows&&r<64;++r) setSel(g_oeModelQ,r,r==oeIdx);
-    } else {
-        setSel(g_oeModelQ,oeIdx,false);
+    if(isMM&&audioCmd>0){
+        const int targetIdx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x20)))(g_oeModelQ,audioCmd);
+        if(targetIdx>=0){
+            const int rows=((int(*)(unsigned long))(*(unsigned int*)(qVt+0x40)))(g_oeModelQ);
+            for(int r=0;r<rows&&r<64;++r){
+                const int cmd=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x1c)))(g_oeModelQ,r);
+                if(cmd==100||cmd==101)continue;   // skip Sound / Tone (matches updateSelectionMark)
+                setSel(g_oeModelQ,r,r==targetIdx);
+            }
+        }
+    } else if(audioCmd==g_oeCmdId){
+        const int oeIdx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x20)))(g_oeModelQ,g_oeCmdId);
+        if(oeIdx>=0) setSel(g_oeModelQ,oeIdx,false);
     }
-    const int st=f3?1:0;
-    if(st!=g_oeLastTickF3){
-        g_oeLastTickF3=st;
-        plog(f3?"oe checkmark: F3 active -> ticked cmdId":"oe checkmark: F3 inactive -> unticked cmdId",g_oeCmdId);
-    }
+    char msg[128];
+    snprintf(msg,sizeof msg,"oe checkmark (%s): isMM=%d audioCmd=%d",why,isMM?1:0,audioCmd);
+    plog(msg,0);
+}
+static void oeHookOnConn0(void* selfSel){
+    if(g_oeOrigOnConn0) ((void(*)(void*))g_oeOrigOnConn0)(selfSel);
+    oeHookOnConnSync(selfSel,"conn");
+}
+static void oeHookOnConn0Thunk(void* selfConn){
+    oeHookOnConn0((char*)selfConn-g_oeSelConnOff);
+}
+static void oeHookOnConn1(void* selfSel){
+    if(g_oeOrigOnConn1) ((void(*)(void*))g_oeOrigOnConn1)(selfSel);
+    oeHookOnConnSync(selfSel,"disc");
+}
+static void oeHookOnConn1Thunk(void* selfConn){
+    oeHookOnConn1((char*)selfConn-g_oeSelConnOff);
 }
 
 // --- Replacement virtual methods for CMultimediaOEService, CMultimediaActivitySelection & CHmiApplicationManager ------
@@ -2430,23 +2481,46 @@ static void oeTakeoverAttempt(){
                 const unsigned long svcBspOrig=*(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcBspOff);
                 const unsigned long svcProvOrig=*(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcProvOff);
                 const unsigned long selProvOrig=*(volatile unsigned int*)(selObj+(unsigned long)g_oeSelProvOff);
+                const unsigned long selConnOrig=(g_oeSelConnOff>=0)?*(volatile unsigned int*)(selObj+(unsigned long)g_oeSelConnOff):0;
 
                 const int nSvc=oeCopyVtable(maps,nmaps,g_oeSvcVt,g_oeSvcVtNew,64);
                 const int nSvcBsp=oeCopyVtable(maps,nmaps,svcBspOrig,g_oeSvcBspVtNew,32);
                 const int nSvcProv=oeCopyVtable(maps,nmaps,svcProvOrig,g_oeSvcProvVtNew,16);
                 const int nSel=oeCopyVtable(maps,nmaps,g_oeSelVt,g_oeSelVtNew,128);
                 const int nSelProv=oeCopyVtable(maps,nmaps,selProvOrig,g_oeSelProvVtNew,16);
+                const int nSelConn=selConnOrig?oeCopyVtable(maps,nmaps,selConnOrig,g_oeSelConnVtNew,8):0;
 
                 // Match primary slots from secondary thunks (fallback to verified ABI slots 3, 24, 19, 78)
                 const int sReq=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcBspVtNew[2+3]),3);
                 const int sBest=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcBspVtNew[2+8]),24);
                 const int sSvcProv=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcProvVtNew[2+0]),19);
                 const int sSelProv=oeFindSlot(&g_oeSelVtNew[2],nSel,oeThunkTarget(maps,nmaps,g_oeSelProvVtNew[2+0]),78);
+                const int sSelConn0=(nSelConn>=2)?oeFindSlot(&g_oeSelVtNew[2],nSel,oeThunkTarget(maps,nmaps,g_oeSelConnVtNew[2+0]),-1):-1;
+                const int sSelConn1=(nSelConn>=2)?oeFindSlot(&g_oeSelVtNew[2],nSel,oeThunkTarget(maps,nmaps,g_oeSelConnVtNew[2+1]),-1):-1;
 
                 if(nSvc>sBest&&nSvcBsp>8&&nSvcProv>=1&&nSel>sSelProv&&nSelProv>=1&&
                    sReq>=0&&sBest>=0&&sSvcProv>=0&&sSelProv>=0){
                     g_oeOrigGetBestState=g_oeSvcBspVtNew[2+0];
                     g_oeOrigGetBestStateImpl=g_oeSvcVtNew[2+sBest];
+                    const int sAudioCmd=(g_oeAudioCmdSlot>=0&&g_oeAudioCmdSlot<nSel)?g_oeAudioCmdSlot:(nSel>66?66:-1);
+                    const unsigned long audioFn=(sAudioCmd>=0)?g_oeSelVtNew[2+sAudioCmd]:0;
+                    g_oeGetAudioCmdFn=(audioFn&&oeIsFunc(audioFn))?audioFn:0;
+                    // Extract first 3 direct calls from getCommandIdForCurrentAudioSource:
+                    //   getAudioDev(selObj + selCtxOff), getActiveAudioSource(dev, 0), isMultimediaAudioSource(dev, src)
+                    if(g_oeGetAudioCmdFn&&oeInMaps(maps,nmaps,g_oeGetAudioCmdFn+63,1)){
+                        unsigned long f[3]={0,0,0}; int fi=0;
+                        const unsigned char* cp=(const unsigned char*)g_oeGetAudioCmdFn;
+                        for(int k=0;k<58&&fi<3;){
+                            if(cp[k]==0xe8){
+                                const unsigned long tgt=(unsigned long)(cp+k+5)+(unsigned long)(*(const int*)(cp+k+1));
+                                if(oeInMaps(maps,nmaps,tgt,1)&&oeInMaps(maps,nmaps,tgt+2,1)&&oeIsFunc(tgt)){
+                                    f[fi++]=tgt; k+=5; continue;
+                                }
+                            }
+                            ++k;
+                        }
+                        if(fi==3){ g_oeGetAudioDevFn=f[0]; g_oeGetActiveSrcFn=f[1]; g_oeIsMmSrcFn=f[2]; }
+                    }
 
                     // Patch replacement vtables in our .data section
                     g_oeSvcVtNew[2+sReq]=(unsigned long)&oeHookRequestBestState;
@@ -2461,6 +2535,15 @@ static void oeTakeoverAttempt(){
 
                     g_oeSelVtNew[2+sSelProv]=(unsigned long)&oeHookSelProvChanged;
                     g_oeSelProvVtNew[2+0]=(unsigned long)&oeHookSelProvChangedThunk;
+                    if(nSelConn>=2&&sSelConn0>=0&&sSelConn1>=0){
+                        g_oeOrigOnConn0=g_oeSelVtNew[2+sSelConn0];
+                        g_oeOrigOnConn1=g_oeSelVtNew[2+sSelConn1];
+                        g_oeSelVtNew[2+sSelConn0]=(unsigned long)&oeHookOnConn0;
+                        g_oeSelVtNew[2+sSelConn1]=(unsigned long)&oeHookOnConn1;
+                        g_oeSelConnVtNew[2+0]=(unsigned long)&oeHookOnConn0Thunk;
+                        g_oeSelConnVtNew[2+1]=(unsigned long)&oeHookOnConn1Thunk;
+                        g_oeSelConnVtOrig=selConnOrig;
+                    }
 
                     g_oeSelObj=selObj;
                     g_oeSvcObj=svcObj;
@@ -2477,12 +2560,14 @@ static void oeTakeoverAttempt(){
                     *(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcProvOff)=(unsigned int)(unsigned long)&g_oeSvcProvVtNew[2];
                     *(volatile unsigned int*)selObj=(unsigned int)(unsigned long)&g_oeSelVtNew[2];
                     *(volatile unsigned int*)(selObj+(unsigned long)g_oeSelProvOff)=(unsigned int)(unsigned long)&g_oeSelProvVtNew[2];
+                    if(g_oeSelConnVtOrig)
+                        *(volatile unsigned int*)(selObj+(unsigned long)g_oeSelConnOff)=(unsigned int)(unsigned long)&g_oeSelConnVtNew[2];
                     g_oeHooked=true;
 
                     // Show the OE row immediately (command id 4 stays intact for native audio-source tick)
                     ((void(*)(unsigned long,int,int))g_oeRowVisCmd)(Q,g_oeCmdId,1);
-                    snprintf(msg,sizeof msg,"oe takeover: vtables swapped (svc=%d bsp=%d prov=%d sel=%d selProv=%d slots=%d,%d,%d,%d), row visible",
-                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,sReq,sBest,sSvcProv,sSelProv);
+                    snprintf(msg,sizeof msg,"oe takeover: vtables swapped (svc=%d bsp=%d prov=%d sel=%d selProv=%d conn=%d slots=%d,%d,%d,%d connSlots=%d,%d audioFn=0x%lx), row visible",
+                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,nSelConn,sReq,sBest,sSvcProv,sSelProv,sSelConn0,sSelConn1,g_oeGetAudioCmdFn);
                     plog(msg,0);
                 } else {
                     snprintf(msg,sizeof msg,"oe takeover: unexpected vtable sizes (%d,%d,%d,%d,%d) slots (%d,%d,%d,%d)",
@@ -2516,6 +2601,9 @@ static void oeRestoreVtables(){
             if(g_oeSelObj&&g_oeSelProvOff>=0&&g_oeSelProvVtOrig&&
                *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)==(unsigned int)(unsigned long)&g_oeSelProvVtNew[2])
                 *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)=(unsigned int)g_oeSelProvVtOrig;
+            if(g_oeSelObj&&g_oeSelConnOff>=0&&g_oeSelConnVtOrig&&
+               *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelConnOff)==(unsigned int)(unsigned long)&g_oeSelConnVtNew[2])
+                *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelConnOff)=(unsigned int)g_oeSelConnVtOrig;
             if(g_oeAppMgrObj&&g_oeAppMgrVtOrig&&*(volatile unsigned int*)g_oeAppMgrObj==(unsigned int)(unsigned long)&g_oeAppMgrVtNew[2])
                 *(volatile unsigned int*)g_oeAppMgrObj=(unsigned int)g_oeAppMgrVtOrig;
             plog("oe takeover: original vtables restored on destroy()",0);
