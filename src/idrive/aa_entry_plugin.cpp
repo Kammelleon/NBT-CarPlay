@@ -26,6 +26,7 @@
 // TextID(unsigned) = ID(id, 0x28) (libCoreFramework.A.so); focusEvent/parentId are known to this HmiMain3D.
 #include "nbt_image_abi.hpp"
 #include <fcntl.h>
+#include <errno.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,9 +34,12 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/mman.h>
+#include <sys/procfs.h>
 #include <dirent.h>
 #include <spawn.h>
 #include <signal.h>
+#include <setjmp.h>
 #include <pthread.h>
 #include <new>
 extern char** environ;
@@ -424,7 +428,9 @@ void plog(const char* what,int a=0) {
     int fd=open(path,flags,0644);
     if(fd<0)return;
     struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
-    char line[96]; int n=snprintf(line,sizeof(line),"%ld.%03ld %s %d\n",(long)t.tv_sec,t.tv_nsec/1000000,what,a);
+    /* snprintf returns the untruncated length: clamp to buffer size and keep the trailing newline */
+    char line[256]; int n=snprintf(line,sizeof(line),"%ld.%03ld %s %d\n",(long)t.tv_sec,t.tv_nsec/1000000,what,a);
+    if(n>=(int)sizeof(line)){n=(int)sizeof(line)-1;line[n-1]='\n';}
     if(n>0)write(fd,line,(size_t)n);
     close(fd);
 }
@@ -1274,8 +1280,13 @@ void callScreenStep(Entry* e,long long now,bool running) {
     if(g_cs.endStep==2&&now-g_cs.actMs>=1500)g_cs.on=false;
 }
 
+static void oeDeferredTick();
+static void oeProcessLeaveBack(Entry* e);
+
 void TargetPoll::run() {
     if(!app||!e||e->stopping){active=false;return;}
+    oeDeferredTick();   // deferred OE hold-state registration & text-id row label once integration finishes
+    oeProcessLeaveBack(e);
     bool running=false;
     readStatus(&running);
     {
@@ -1451,6 +1462,7 @@ void KeyWatch::start() { if(!pending&&e&&e->app&&!e->stopping){pending=true;e->a
 void KeyWatch::run() {
     pending=false;
     if(!e||e->stopping||!e->app||!e->holdFocused())return;
+    oeProcessLeaveBack(e);
     if(unlink(kTuiKey)==0){
         static bmw::Parcel* off=new bmw::Parcel(false);
         e->app->setProperty(kHoldState,kTuiFullscreenProperty,*off);
@@ -1609,10 +1621,780 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
 
 Entry entry;
 bool created=false;
+
+// --- Online Entertainment (OE) service takeover -----------------------------------------------------------------------
+// Takes over BMW's Online Entertainment row in Multimedia (command id 4, audio source f3) so it becomes
+// "CarPlay / Android Auto" (translated via text id kTxtTitleAny = 1), opens our hold state (remote id 13, global HmiId
+// resolved dynamically from CRemoteApplicationIds), keeps native command id 4 so updateSelectionMark ticks it when f3
+// is active, and handles MEDIA presses via our replaced CMultimediaOEService::requestBestState. Works identically
+// whether OE is provisioned or not. No BMW binary is modified on disk; only vtable pointers in writable heap objects
+// are swapped to replacement vtables in our .data section. All addresses and offsets are resolved at runtime by name
+// strings and Itanium C++ ABI RTTI (no hardcoded build addresses).
+static sigjmp_buf g_oeJump;
+static void oeSegvGuard(int) { siglongjmp(g_oeJump,1); }
+static pthread_mutex_t g_oeMu=PTHREAD_MUTEX_INITIALIZER;
+
+struct OeMap { unsigned long long start,end; int x,w; };
+static int oeMaps(procfs_mapinfo* info,int cap,OeMap* out,int omax){
+    int as=open("/proc/self/as",O_RDONLY); if(as<0)return 0;
+    int total=0; if(devctl(as,DCMD_PROC_MAPINFO,NULL,0,&total)!=EOK||total<=0){close(as);return 0;}
+    if(total>cap)total=cap; int got=0;
+    if(devctl(as,DCMD_PROC_MAPINFO,info,total*sizeof(info[0]),&got)!=EOK){close(as);return 0;}
+    close(as);
+    int n=0;
+    for(int i=0;i<got&&n<omax;++i){
+        if(info[i].vaddr>=0xc0000000ULL)continue;
+        if(!(info[i].flags&PROT_READ))continue;
+        out[n].start=info[i].vaddr; out[n].end=info[i].vaddr+info[i].size;
+        out[n].x=(info[i].flags&PROT_EXEC)?1:0; out[n].w=(info[i].flags&PROT_WRITE)?1:0; ++n;
+    }
+    return n;
+}
+static int oeInMaps(const OeMap* m,int n,unsigned long a,int needExec){
+    for(int i=0;i<n;++i) if(a>=m[i].start&&a<m[i].end&&(!needExec||m[i].x))return 1;
+    return 0;
+}
+static int oeInRodata(const OeMap* m,int n,unsigned long a){
+    for(int i=0;i<n;++i) if(a>=m[i].start&&a<m[i].end) return !m[i].w;
+    return 0;
+}
+static unsigned long oeFindStr(const OeMap* m,int n,const char* s){
+    const size_t L=strlen(s)+1;
+    for(int i=0;i<n;++i){
+        if(m[i].w)continue;   // name/assert/RTTI strings live in read-only image segments
+        unsigned char* p=(unsigned char*)(unsigned long)m[i].start;
+        unsigned char* e=(unsigned char*)(unsigned long)m[i].end;
+        for(;p+L<=e;++p) if(memcmp(p,s,L)==0) return (unsigned long)p;
+    }
+    return 0;
+}
+static int oeIsFunc(unsigned long f){
+    return f&&*(unsigned char*)f==0x55&&*(unsigned char*)(f+1)==0x89&&*(unsigned char*)(f+2)==0xe5;
+}
+// find `68 <imm>` (push imm32) in executable maps; walk back to the nearest 55 89 e5; returns the function entry or 0
+static unsigned long oeFuncByPushRef(const OeMap* m,int n,unsigned long imm){
+    unsigned char pat[5]={0x68,(unsigned char)imm,(unsigned char)(imm>>8),(unsigned char)(imm>>16),(unsigned char)(imm>>24)};
+    for(int i=0;i<n;++i){
+        if(!m[i].x)continue;
+        unsigned char* s=(unsigned char*)(unsigned long)m[i].start;
+        unsigned char* e=(unsigned char*)(unsigned long)m[i].end;
+        for(unsigned char* p=s;p+5<=e;++p){
+            if(memcmp(p,pat,5)!=0)continue;
+            for(int b=0;b<0x600&&p-b>=s;++b)
+                if(p[-b]==0x55&&p[-b+1]==0x89&&p[-b+2]==0xe5) return (unsigned long)(p-b);
+        }
+    }
+    return 0;
+}
+static int oeVtableValid(const OeMap* m,int n,unsigned long vt){
+    if(!vt||!oeInRodata(m,n,vt)||!oeInRodata(m,n,vt-8))return 0;
+    if(*(int*)(vt-8)!=0)return 0;
+    const unsigned long f=*(unsigned int*)vt;
+    return oeInMaps(m,n,f,1)&&oeInMaps(m,n,f+2,1)&&oeIsFunc(f);
+}
+// RTTI: mangled name string -> type_info (+4 == nameAddr) -> primary vtable (-4 == typeInfo, -8 == 0)
+static unsigned long oeVtableByRtti(const OeMap* m,int n,unsigned long nameAddr){
+    for(int i=0;i<n;++i){
+        if(m[i].w)continue;
+        unsigned char* s=(unsigned char*)(unsigned long)m[i].start;
+        unsigned char* e=(unsigned char*)(unsigned long)m[i].end;
+        for(unsigned char* p=s;p+4<=e;p+=4){
+            if(*(unsigned int*)p!=(unsigned int)nameAddr)continue;
+            const unsigned long ti=(unsigned long)p-4;
+            for(int j=0;j<n;++j){
+                if(m[j].w)continue;
+                unsigned char* s2=(unsigned char*)(unsigned long)m[j].start;
+                unsigned char* e2=(unsigned char*)(unsigned long)m[j].end;
+                for(unsigned char* q=s2;q+4<=e2;q+=4){
+                    if(*(unsigned int*)q!=(unsigned int)ti)continue;
+                    const unsigned long vt=(unsigned long)q+4;
+                    if(oeVtableValid(m,n,vt))return vt;
+                }
+            }
+        }
+    }
+    return 0;
+}
+static const char* oeTiName(const OeMap* m,int n,unsigned long ti){
+    if(!oeInMaps(m,n,ti,0)||!oeInMaps(m,n,ti+11,0))return 0;
+    const unsigned long nm=*(unsigned int*)(ti+4);
+    if(!oeInMaps(m,n,nm,0))return 0;
+    const char c=*(const char*)nm;
+    return (c>='1'&&c<='9')||c=='N'?(const char*)nm:0;
+}
+// Walk Itanium C++ ABI __si_class_type_info / __vmi_class_type_info base tree for base class `want`.
+static long oeBaseOffset(const OeMap* m,int n,unsigned long ti,const char* want,long off,int depth,
+                         long parentEnd,long* end){
+    const char* nm=oeTiName(m,n,ti);
+    if(!nm||depth>8)return -1;
+    if(strcmp(nm,want)==0){ if(end)*end=parentEnd; return off; }
+    const unsigned flags=*(unsigned int*)(ti+8),cnt=*(unsigned int*)(ti+12);
+    if(flags<16&&cnt>0&&cnt<16&&oeInMaps(m,n,ti+16+8*cnt-1,0)){
+        int ok=1;
+        for(unsigned k=0;k<cnt&&ok;++k) if(!oeTiName(m,n,*(unsigned int*)(ti+16+8*k)))ok=0;
+        if(ok){
+            for(unsigned k=0;k<cnt;++k){
+                const long of=*(long*)(ti+20+8*k);
+                if(of&1)continue;   // virtual base
+                long kEnd=parentEnd;
+                for(unsigned j=k+1;j<cnt;++j){ const long oj=*(long*)(ti+20+8*j); if(!(oj&1)){kEnd=off+(oj>>8);break;} }
+                const long r=oeBaseOffset(m,n,*(unsigned int*)(ti+16+8*k),want,off+(of>>8),depth+1,kEnd,end);
+                if(r>=0)return r;
+            }
+            return -1;
+        }
+    }
+    const unsigned long b=*(unsigned int*)(ti+8);
+    return oeTiName(m,n,b)?oeBaseOffset(m,n,b,want,off,depth+1,parentEnd,end):-1;
+}
+// Extract the first %d pushed before a unique OTF trace format string "[CMultimediaActivitySelection::%s] ...(%d..."
+static int oeCmdIdByTrace(const OeMap* m,int n,const char* fmt,int* sites){
+    *sites=0;
+    const unsigned long s=oeFindStr(m,n,fmt); if(!s)return -1;
+    const unsigned char pat[5]={0x68,(unsigned char)s,(unsigned char)(s>>8),(unsigned char)(s>>16),(unsigned char)(s>>24)};
+    int id=-1;
+    for(int i=0;i<n;++i){
+        if(!m[i].x)continue;
+        const unsigned char* b=(const unsigned char*)(unsigned long)m[i].start;
+        const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
+        for(const unsigned char* p=b+10;p+5<=e;++p){
+            if(memcmp(p,pat,5)!=0)continue;
+            ++*sites; id=-1;
+            if(p[-5]!=0x68)continue;
+            if(p[-7]==0x6a)id=(signed char)p[-6];
+            else if(p[-10]==0x68)id=(int)(p[-9]|(p[-8]<<8)|(p[-7]<<16)|((unsigned)p[-6]<<24));
+        }
+    }
+    return *sites==1?id:-1;
+}
+static unsigned long oeClassTi(const OeMap* m,int n,unsigned long x){
+    if(!oeInMaps(m,n,x,0)||!oeInMaps(m,n,x+3,0))return 0;
+    const unsigned long vt=*(volatile unsigned int*)x;
+    if(!oeInRodata(m,n,vt)||!oeInRodata(m,n,vt-4))return 0;
+    const unsigned long ti=*(unsigned int*)(vt-4);
+    return oeTiName(m,n,ti)?ti:0;
+}
+// Decode an x86 GCC non-virtual this-adjustment thunk (`addl $imm, 4(%esp)` + jmp/fallthrough) to its target function.
+static unsigned long oeThunkTarget(const OeMap* m,int n,unsigned long thk){
+    if(!oeInMaps(m,n,thk,1)||!oeInMaps(m,n,thk+15,1))return 0;
+    const unsigned char* p=(const unsigned char*)thk;
+    if(p[0]==0x81&&p[1]==0x44&&p[2]==0x24&&p[3]==0x04) p+=8;      // addl $imm32, 4(%esp)
+    else if(p[0]==0x83&&p[1]==0x44&&p[2]==0x24&&p[3]==0x04) p+=5; // addl $imm8, 4(%esp)
+    else return 0;
+    if(p[0]==0xeb) p+=2+(signed char)p[1];                        // jmp rel8
+    else if(p[0]==0xe9) p+=5+*(const int*)(p+1);                  // jmp rel32
+    else while(p[0]==0x90) ++p;                                   // nop padding before fallthrough
+    const unsigned long tgt=(unsigned long)p;
+    return (oeInMaps(m,n,tgt,1)&&oeInMaps(m,n,tgt+2,1)&&oeIsFunc(tgt))?tgt:0;
+}
+// Copy a vtable plus its 2-dword Itanium header (offset_to_top, type_info*) into `dst`; returns slot count.
+static int oeCopyVtable(const OeMap* m,int n,unsigned long origVt,unsigned long* dst,int maxSlots){
+    if(!oeInRodata(m,n,origVt-8)||!oeInRodata(m,n,origVt))return 0;
+    dst[0]=*(unsigned int*)(origVt-8);
+    dst[1]=*(unsigned int*)(origVt-4);
+    int cnt=0;
+    for(;cnt<maxSlots;++cnt){
+        if(!oeInRodata(m,n,origVt+4*(unsigned long)cnt+3))break;
+        const unsigned long f=*(unsigned int*)(origVt+4*(unsigned long)cnt);
+        if(!oeInMaps(m,n,f,1))break;
+        dst[2+cnt]=f;
+    }
+    return cnt;
+}
+static int oeFindSlot(const unsigned long* vtSlots,int cnt,unsigned long target,int fallback){
+    if(target){
+        for(int i=0;i<cnt;++i) if(vtSlots[i]==target)return i;
+    }
+    return (fallback>=0&&fallback<cnt)?fallback:-1;
+}
+
+// Resolved build-independent symbols, RTTI offsets, live heap objects, and replacement vtables
+static unsigned long g_oeSelVt=0,g_oeSelTi=0;
+static unsigned long g_oeSvcVt=0,g_oeSvcTi=0;
+static unsigned long g_oeBtnVt=0,g_oeBtnTi=0;
+static unsigned long g_oeAdd=0,g_oeRowVis=0,g_oeRowVisCmd=0,g_oeSetVal=0;
+static long g_oeSelBase=-1,g_oeSelEnd=-1,g_oeSelProvOff=-1;
+static long g_oeSvcBspOff=-1,g_oeSvcProvOff=-1,g_oeSvcCtxOff=-1;
+static int g_oeCmdId=-1;
+
+static unsigned long g_oeSelObj=0,g_oeSvcObj=0,g_oeModelQ=0;
+static unsigned long g_oeHoldHmiId=0;       // global HmiId for our hold state 13 (e.g., 70001)
+static unsigned long g_oeTitleHandle=0;     // SHmiResourceHandle for kTxtTitleAny (1, "CarPlay / Android Auto")
+static bool g_oeHooked=false;
+static bool g_oeRegistered=false;
+static bool g_oeRenamed=false;
+static bool g_oeGiveUp=false;
+static int g_oeRetries=0;
+static long long g_oeNextTryMs=0;
+static volatile int g_oeLeaveBack=0;
+static long long g_oeLeaveBackAtMs=0;
+
+// Replacement vtables in writable .data (each starts with [0]=offset_to_top, [1]=type_info*, [2..]=slots)
+static unsigned long g_oeSvcVtNew[2+64];
+static unsigned long g_oeSvcBspVtNew[2+32];
+static unsigned long g_oeSvcProvVtNew[2+16];
+static unsigned long g_oeSelVtNew[2+128];
+static unsigned long g_oeSelProvVtNew[2+16];
+static unsigned long g_oeSvcVtOrig=0,g_oeSvcBspVtOrig=0,g_oeSvcProvVtOrig=0;
+static unsigned long g_oeSelVtOrig=0,g_oeSelProvVtOrig=0;
+static unsigned long g_oeOrigGetBestState=0;
+static unsigned long g_oeOrigGetBestStateImpl=0;
+
+static int oeIsTableModel(const OeMap* m,int n,unsigned long x){
+    if(!oeClassTi(m,n,x))return 0;
+    for(unsigned long a=*(volatile unsigned int*)x;oeInRodata(m,n,a)&&oeInRodata(m,n,a+3);a+=4){
+        const unsigned long f=*(unsigned int*)a;
+        if(f==g_oeRowVis)return 1;
+        if(!oeInMaps(m,n,f,1))return 0;
+    }
+    return 0;
+}
+static unsigned long oeModelIn(const OeMap* m,int n,unsigned long x,int words,long* at){
+    unsigned long model=0; int hits=0;
+    for(int i=0;i<words;++i){
+        if(!oeInMaps(m,n,x+4*(unsigned long)i,0)||!oeInMaps(m,n,x+4*(unsigned long)i+3,0))break;
+        const unsigned long y=*(volatile unsigned int*)(x+4*(unsigned long)i);
+        if(y&&y!=model&&oeIsTableModel(m,n,y)){ model=y; *at=4*i; ++hits; }
+    }
+    return hits==1?model:0;
+}
+
+static int oeResolve(){
+    if(g_oeSelVt&&g_oeSvcVt&&g_oeBtnVt&&g_oeAdd&&g_oeRowVis&&g_oeRowVisCmd&&g_oeSetVal&&
+       g_oeSelBase>=0&&g_oeSelProvOff>=0&&g_oeSvcBspOff>=0&&g_oeSvcProvOff>=0&&g_oeSvcCtxOff>=0&&g_oeCmdId>=0)
+        return 1;
+    static procfs_mapinfo info[2048]; static OeMap maps[1024];
+    const int n=oeMaps(info,2048,maps,1024); if(!n)return 0;
+    char msg[240]; int ok=0;
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        const unsigned long sAdd=oeFindStr(maps,n,"addMainTableState");
+        const unsigned long sRow=oeFindStr(maps,n,"setRowVisible");
+        const unsigned long sCmd=oeFindStr(maps,n,"setRowVisibleForCommandID");
+        const unsigned long sSetVal=oeFindStr(maps,n,"Cached Model but row not in cache: %u");
+        const unsigned long sSel=oeFindStr(maps,n,"28CMultimediaActivitySelection");
+        const unsigned long sSvc=oeFindStr(maps,n,"20CMultimediaOEService");
+        const unsigned long sBtn=oeFindStr(maps,n,"20CAbstractEntryButton");
+
+        const unsigned long add=sAdd?oeFuncByPushRef(maps,n,sAdd):0;
+        const unsigned long rowVis=sRow?oeFuncByPushRef(maps,n,sRow):0;
+        const unsigned long rowVisCmd=sCmd?oeFuncByPushRef(maps,n,sCmd):0;
+        const unsigned long setVal=sSetVal?oeFuncByPushRef(maps,n,sSetVal):0;
+        const unsigned long selVt=sSel?oeVtableByRtti(maps,n,sSel):0;
+        const unsigned long svcVt=sSvc?oeVtableByRtti(maps,n,sSvc):0;
+        const unsigned long btnVt=sBtn?oeVtableByRtti(maps,n,sBtn):0;
+        const unsigned long selTi=selVt?*(unsigned int*)(selVt-4):0;
+        const unsigned long svcTi=svcVt?*(unsigned int*)(svcVt-4):0;
+        const unsigned long btnTi=btnVt?*(unsigned int*)(btnVt-4):0;
+
+        long selEnd=-1;
+        const long selBase=selTi?oeBaseOffset(maps,n,selTi,"25CHmiSelectionActivityBase",0,0,-1,&selEnd):-1;
+        const long selProv=selTi?oeBaseOffset(maps,n,selTi,"43IDevOnlineEntertainmentProvisioningListener",0,0,-1,NULL):-1;
+        long svcBsp=svcTi?oeBaseOffset(maps,n,svcTi,"26CBestStateProviderAbstract",0,0,-1,NULL):-1;
+        if(svcBsp<0&&svcTi) svcBsp=oeBaseOffset(maps,n,svcTi,"18IBestStateProvider",0,0,-1,NULL);
+        const long svcProv=svcTi?oeBaseOffset(maps,n,svcTi,"43IDevOnlineEntertainmentProvisioningListener",0,0,-1,NULL):-1;
+        const long svcCtx=svcTi?oeBaseOffset(maps,n,svcTi,"18CHmiContextWrapper",0,0,-1,NULL):-1;
+
+        int addSites=0,rmSites=0;
+        const int idAdd=oeCmdIdByTrace(maps,n,"[CMultimediaActivitySelection::%s] OE provisioned -> "
+                                       "addMainTableState(%d, [StateId] %d) and setRowVisible(%d)",&addSites);
+        const int idRm=oeCmdIdByTrace(maps,n,"[CMultimediaActivitySelection::%s] OE NOT provisioned -> "
+                                      "removeMainTableState(%d) and setRowVisible(%d)",&rmSites);
+        const int cmdId=(idAdd>=0&&idAdd==idRm)?idAdd:-1;
+
+        if(oeIsFunc(add)&&oeIsFunc(rowVis)&&oeIsFunc(rowVisCmd)&&oeIsFunc(setVal)&&
+           selVt&&svcVt&&btnVt&&selBase>=0&&selEnd>selBase&&selProv>=0&&
+           svcBsp>=0&&svcProv>=0&&svcCtx>=0&&cmdId>=0){
+            g_oeSelVt=selVt; g_oeSelTi=selTi;
+            g_oeSvcVt=svcVt; g_oeSvcTi=svcTi;
+            g_oeBtnVt=btnVt; g_oeBtnTi=btnTi;
+            g_oeAdd=add; g_oeRowVis=rowVis; g_oeRowVisCmd=rowVisCmd; g_oeSetVal=setVal;
+            g_oeSelBase=selBase; g_oeSelEnd=selEnd; g_oeSelProvOff=selProv;
+            g_oeSvcBspOff=svcBsp; g_oeSvcProvOff=svcProv; g_oeSvcCtxOff=svcCtx;
+            g_oeCmdId=cmdId;
+            ok=1;
+        }
+        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d -> %s",
+                 selVt,svcVt,btnVt,add,setVal,cmdId,ok?"OK":"FAIL");
+        plog(msg,0);
+        snprintf(msg,sizeof msg,"oe offsets: selBase=+0x%lx..+0x%lx selProv=+0x%lx svcBsp=+0x%lx svcProv=+0x%lx svcCtx=+0x%lx",
+                 selBase,selEnd,selProv,svcBsp,svcProv,svcCtx);
+        plog(msg,0);
+    } else {
+        plog("oe resolve: fault during resolution",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+    return ok;
+}
+
+// SHmiResourceHandle returned by value from IHmiResourceProvider::getTextHandle (i386 SysV ABI: hidden sret + ret $4)
+struct OeResHandle { uint32_t raw; };
+
+// Walk THmiMap<uint32_t, uint32_t> binary search tree (CRemoteApplicationIds + 128) for key -> value.
+static unsigned long oeBstLookup(const OeMap* m,int n,unsigned long root,unsigned long key){
+    unsigned long cur=root;
+    for(int steps=0;cur&&steps<128;++steps){
+        if(!oeInMaps(m,n,cur,0)||!oeInMaps(m,n,cur+19,0))return 0;
+        const unsigned long k=*(volatile unsigned int*)(cur+12);
+        if(k==key) return *(volatile unsigned int*)(cur+16);
+        cur=*(volatile unsigned int*)(cur+(key<k?0:4));
+    }
+    return 0;
+}
+
+// Read ASCII subset of a UTF-16 CHmiString (len at +20, cap at +24, inline/ptr buffer at +4) into `out`.
+static int oeReadHmiString(const OeMap* m,int n,unsigned long sObj,char* out,size_t cap){
+    if(!cap)return 0;
+    out[0]=0;
+    if(!oeInMaps(m,n,sObj,0)||!oeInMaps(m,n,sObj+27,0))return 0;
+    const unsigned long len=*(volatile unsigned int*)(sObj+20);
+    const unsigned long scap=*(volatile unsigned int*)(sObj+24);
+    if(len==0||len>256)return 0;
+    const unsigned long buf=(scap>7)?*(volatile unsigned int*)(sObj+4):(sObj+4);
+    if(!oeInMaps(m,n,buf,0)||!oeInMaps(m,n,buf+2*len-1,0))return 0;
+    size_t j=0;
+    for(unsigned long i=0;i<len&&j+1<cap;++i){
+        const unsigned short ch=*(volatile unsigned short*)(buf+2*i);
+        out[j++]=(ch>=32&&ch<127)?(char)ch:'?';
+    }
+    out[j]=0;
+    return (int)j;
+}
+
+// Resolve our plugin's hold page global HmiId (remote id kHoldState = 13) and SHmiResourceHandle for kTxtTitleAny (1)
+// by locating our integrated CAbstractEntryButton on the heap (after create() returns and HmiGenEngine integrates XML).
+static void oeResolvePluginIdsLocked(){
+    if(g_oeHoldHmiId&&g_oeTitleHandle)return;
+    if(!g_oeBtnVt)return;
+    static procfs_mapinfo info[2048]; static OeMap maps[1024];
+    const int nmaps=oeMaps(info,2048,maps,1024); if(!nmaps)return;
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        for(int m=0;m<nmaps&&!(g_oeHoldHmiId&&g_oeTitleHandle);++m){
+            if(!maps[m].w)continue;
+            for(unsigned long long p=maps[m].start;p+0x80<=maps[m].end;p+=4){
+                if(*(volatile unsigned int*)p!=(unsigned int)g_oeBtnVt)continue;
+                // Secondary vtable at +4 must share CAbstractEntryButton's type_info with offset-to-top == -4
+                const unsigned long v2=*(volatile unsigned int*)(p+4);
+                if(!oeInRodata(maps,nmaps,v2)||!oeInRodata(maps,nmaps,v2-8))continue;
+                if(*(unsigned int*)(v2-4)!=g_oeBtnTi||*(int*)(v2-8)!=-4)continue;
+
+                const unsigned long btn=(unsigned long)p;
+                // btn->vt[23] (+92): getApplication(); app->vt[30] (+120): getRemoteApplication()
+                const unsigned long app=((unsigned long(*)(unsigned long))(*(unsigned int*)(g_oeBtnVt+92)))(btn);
+                if(!app||!oeInMaps(maps,nmaps,app,0))continue;
+                const unsigned long appVt=*(volatile unsigned int*)app;
+                if(!oeInRodata(maps,nmaps,appVt)||!oeInRodata(maps,nmaps,appVt+123))continue;
+                const unsigned long appDesc=((unsigned long(*)(unsigned long))(*(unsigned int*)(appVt+120)))(app);
+                if(!appDesc||!oeInMaps(maps,nmaps,appDesc,0)||!oeInMaps(maps,nmaps,appDesc+155,0))continue;
+                const unsigned long descVt=*(volatile unsigned int*)appDesc;
+                if(!oeInRodata(maps,nmaps,descVt)||!oeInRodata(maps,nmaps,descVt+15))continue;
+                const unsigned long nameStr=((unsigned long(*)(unsigned long))(*(unsigned int*)(descVt+12)))(appDesc);
+                char appName[64];
+                if(!oeReadHmiString(maps,nmaps,nameStr,appName,sizeof appName))continue;
+                if(!strstr(appName,"NbtAndroidAuto"))continue;
+
+                // CRemoteApplicationIds is at *(appDesc + 152); its +128 BST maps remoteId -> global HmiId
+                const unsigned long remIds=*(volatile unsigned int*)(appDesc+152);
+                if(remIds&&oeInMaps(maps,nmaps,remIds+128,0)&&!g_oeHoldHmiId){
+                    const unsigned long root=*(volatile unsigned int*)(remIds+128);
+                    const unsigned long hmiId=oeBstLookup(maps,nmaps,root,kHoldState);
+                    if(hmiId){
+                        g_oeHoldHmiId=hmiId;
+                        char msg[160];
+                        snprintf(msg,sizeof msg,"oe plugin: app='%s' hold state %u -> HmiId %lu",appName,kHoldState,hmiId);
+                        plog(msg,0);
+                    }
+                }
+                // btn->vt[24] (+96): getResourceProvider(); prov->vt[7] (+28): getTextHandle(kTxtTitleAny, 1)
+                if(!g_oeTitleHandle){
+                    const unsigned long prov=((unsigned long(*)(unsigned long))(*(unsigned int*)(g_oeBtnVt+96)))(btn);
+                    if(prov&&oeInMaps(maps,nmaps,prov,0)){
+                        const unsigned long provVt=*(volatile unsigned int*)prov;
+                        if(oeInRodata(maps,nmaps,provVt)&&oeInRodata(maps,nmaps,provVt+31)){
+                            typedef OeResHandle (*GetTextHandleFn)(unsigned long,unsigned,int);
+                            const GetTextHandleFn fn=*(const GetTextHandleFn*)(provVt+28);
+                            const OeResHandle h=fn(prov,kTxtTitleAny,1);
+                            if(((h.raw>>24)&0xff)==0x20){
+                                g_oeTitleHandle=h.raw;
+                                char msg[160];
+                                snprintf(msg,sizeof msg,"oe plugin: kTxtTitleAny(%u) -> SHmiResourceHandle 0x%08lx",
+                                         kTxtTitleAny,g_oeTitleHandle);
+                                plog(msg,0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        plog("oe plugin: fault while resolving plugin ids",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+}
+
+// Change the OE row's title cell in Multimedia's table model Q using CHmiGfxVariant + setValue to point at our
+// plugin's SHmiResourceHandle for kTxtTitleAny ("CarPlay / Android Auto", works in all languages).
+static void oeApplyRowLabelLocked(){
+    if(g_oeRenamed||!g_oeModelQ||!g_oeSetVal||!g_oeTitleHandle||g_oeCmdId<0)return;
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        const unsigned long qVt=*(volatile unsigned int*)g_oeModelQ;
+        // Q->vt[8] (+32) = getIndexForCommandID(Q, cmdId); Q->vt[17] (+68) = getColCount(Q); Q->vt[3] (+12) = getValue
+        const int idx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+32)))(g_oeModelQ,g_oeCmdId);
+        if(idx>=0){
+            const unsigned cols=((unsigned(*)(unsigned long))(*(unsigned int*)(qVt+68)))(g_oeModelQ);
+            for(unsigned c=0;c<cols&&c<16;++c){
+                unsigned long* cellPtr=((unsigned long*(*)(unsigned long,int,unsigned))(*(unsigned int*)(qVt+12)))(g_oeModelQ,idx,c);
+                if(!cellPtr||!*cellPtr)continue;
+                unsigned long* var=(unsigned long*)(*cellPtr);
+                unsigned long* ft=(unsigned long*)var[0];
+                if(!ft||!ft[4])continue;
+                const char* tname=*(const char**)(ft[4]+4);
+                if(!tname||strcmp(tname,"18SHmiResourceHandle")!=0)continue;
+                const unsigned long curHandle=var[1];
+                if(((curHandle>>24)&0xff)!=0x20)continue;   // 0x20 = eTypeString (skip image/icon columns)
+                unsigned long newVar[3]={ (unsigned long)ft, g_oeTitleHandle, 0 };
+                ((void(*)(unsigned long,unsigned,unsigned,unsigned long*,int,int))g_oeSetVal)(g_oeModelQ,(unsigned)idx,c,newVar,1,0);
+                g_oeRenamed=true;
+                char msg[160];
+                snprintf(msg,sizeof msg,"oe label: row %d col %u handle 0x%08lx -> 0x%08lx (setValue=0x%lx)",
+                         idx,c,curHandle,g_oeTitleHandle,g_oeSetVal);
+                plog(msg,0);
+                break;
+            }
+        }
+    } else {
+        plog("oe label: fault during setValue",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+}
+
+// Deferred registration + row label update (runs once integration has assigned our hold state's global HmiId).
+static void oeEnsureDeferredLocked(){
+    if(!g_oeHooked)return;
+    oeResolvePluginIdsLocked();
+    if(!g_oeRegistered&&g_oeHoldHmiId&&g_oeSelObj&&g_oeAdd&&g_oeCmdId>=0){
+        ((void(*)(unsigned long,int,unsigned long,int))g_oeAdd)(g_oeSelObj+(unsigned long)g_oeSelBase,g_oeCmdId,g_oeHoldHmiId,0);
+        if(g_oeModelQ&&g_oeRowVisCmd)
+            ((void(*)(unsigned long,int,int))g_oeRowVisCmd)(g_oeModelQ,g_oeCmdId,1);
+        g_oeRegistered=true;
+        char msg[160];
+        snprintf(msg,sizeof msg,"oe register: addMainTableState(cmd=%d, HmiId=%lu) + row visible",g_oeCmdId,g_oeHoldHmiId);
+        plog(msg,0);
+    }
+    if(!g_oeRenamed&&g_oeTitleHandle)
+        oeApplyRowLabelLocked();
+}
+
+static void oeProcessLeaveBack(Entry* e){
+    if(!g_oeLeaveBack||!e||e->stopping||!e->app)return;
+    g_oeLeaveBack=0;
+    if(e->holdFocused()){
+        static bmw::Parcel* off=new bmw::Parcel(false);
+        e->app->setProperty(kHoldState,kTuiFullscreenProperty,*off);   // full screen keeps BACK from iDrive
+        g_backKeyAtMs=now_ms()+300;
+    } else {
+        g_backKeyAtMs=now_ms();
+    }
+    e->showUntilMs=0;
+    plog("oe hook: MEDIA while on hold page -> normal view + BACK to iDrive",0);
+}
+
+// --- Replacement virtual methods for CMultimediaOEService & CMultimediaActivitySelection ------------------------------
+static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int requestFocus,int forceStateChange){
+    // Pressing MEDIA while already on our hold page (CarPlay / AA) invokes requestBestState(..., force=1) because
+    // HmiMain3D sees f3 as the active audio source. Re-opening holdId would leave us on the TerminalUI screen while
+    // nbt_knob has hidden the picture; instead exit fullscreen and send BACK in iDrive to return to Multimedia.
+    // Skip if nbt_knob just redirected MEDIA to the phone (media-to-phone writes kRedirect).
+    if(entry.holdFocused()){
+        struct stat st;
+        const bool redirected=(stat(kRedirect,&st)==0&&time(0)-st.st_mtime<=3);
+        if(redirected){
+            plog("oe hook: requestBestState while hold focused (redirected MEDIA), ignored",0);
+            return;
+        }
+        const long long now=now_ms();
+        if(now-g_oeLeaveBackAtMs>=1000){
+            g_oeLeaveBackAtMs=now;
+            g_oeLeaveBack=1;
+            plog("oe hook: requestBestState while hold focused -> BACK to Multimedia",forceStateChange?1:0);
+        }
+        return;
+    }
+
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long selObj=g_oeSelObj;
+    const unsigned long addFn=g_oeAdd;
+    const long selBase=g_oeSelBase;
+    const long ctxOff=g_oeSvcCtxOff;
+    const int cmdId=g_oeCmdId;
+    pthread_mutex_unlock(&g_oeMu);
+
+    char msg[160];
+    snprintf(msg,sizeof msg,"oe hook: requestBestState(focus=%d, force=%d) -> HmiId %lu",
+             requestFocus?1:0,forceStateChange?1:0,holdId);
+    plog(msg,0);
+    if(!holdId)return;
+    if(selObj&&addFn&&selBase>=0&&cmdId>=0)
+        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,holdId,0);
+    // Navigate via IHmiStateManager, identical to CEntertainmentOEServiceAbstract::requestBestState:
+    //   sm = (self + ctxOff)->vt[4](10);
+    //   force ? sm->vt[13](holdId) : sm->vt[11](holdId, requestFocus);
+    if(self&&ctxOff>=0){
+        const unsigned long ctx=(unsigned long)self+(unsigned long)ctxOff;
+        const unsigned long ctxVt=*(unsigned int*)ctx;
+        void* const sm=((void*(*)(unsigned long,int))(*(unsigned int*)(ctxVt+16)))(ctx,10);
+        if(sm){
+            const unsigned long smVt=*(unsigned int*)sm;
+            if(forceStateChange)
+                ((void(*)(void*,unsigned long))(*(unsigned int*)(smVt+52)))(sm,holdId);
+            else
+                ((void(*)(void*,unsigned long,int))(*(unsigned int*)(smVt+44)))(sm,holdId,requestFocus?1:0);
+        }
+    }
+}
+static void oeHookRequestBestStateBsp(void* selfBsp,unsigned userParam,int requestFocus,int forceStateChange){
+    oeHookRequestBestState((char*)selfBsp-g_oeSvcBspOff,userParam,requestFocus,forceStateChange);
+}
+static unsigned long oeHookGetBestState(void* selfBsp,unsigned userParam,int ignoreZone,int trace){
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    pthread_mutex_unlock(&g_oeMu);
+    if(holdId)return holdId;
+    if(g_oeOrigGetBestState)
+        return ((unsigned long(*)(void*,unsigned,int,int))g_oeOrigGetBestState)(selfBsp,userParam,ignoreZone,trace);
+    return 0;
+}
+static unsigned long oeHookGetBestStateImpl(void* self,unsigned userParam){
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    pthread_mutex_unlock(&g_oeMu);
+    if(holdId)return holdId;
+    if(g_oeOrigGetBestStateImpl)
+        return ((unsigned long(*)(void*,unsigned))g_oeOrigGetBestStateImpl)(self,userParam);
+    return 0;
+}
+static unsigned long oeHookGetBestStateImplBsp(void* selfBsp,unsigned userParam){
+    return oeHookGetBestStateImpl((char*)selfBsp-g_oeSvcBspOff,userParam);
+}
+static void oeHookSvcProvChanged(void*){
+    plog("oe hook: CMultimediaOEService::onProvisioningChanged suppressed",0);
+}
+static void oeHookSvcProvChangedThunk(void* selfProv){
+    oeHookSvcProvChanged((char*)selfProv-g_oeSvcProvOff);
+}
+static void oeHookSelProvChanged(void*){
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long selObj=g_oeSelObj;
+    const unsigned long modelQ=g_oeModelQ;
+    const unsigned long addFn=g_oeAdd;
+    const unsigned long visCmd=g_oeRowVisCmd;
+    const long selBase=g_oeSelBase;
+    const int cmdId=g_oeCmdId;
+    pthread_mutex_unlock(&g_oeMu);
+
+    plog("oe hook: CMultimediaActivitySelection::onProvisioningChanged -> provisioned branch",0);
+    if(selObj&&addFn&&selBase>=0&&cmdId>=0&&holdId)
+        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,holdId,0);
+    if(modelQ&&visCmd&&cmdId>=0)
+        ((void(*)(unsigned long,int,int))visCmd)(modelQ,cmdId,1);
+}
+static void oeHookSelProvChangedThunk(void* selfProv){
+    oeHookSelProvChanged((char*)selfProv-g_oeSelProvOff);
+}
+
+// Find live CMultimediaActivitySelection & CMultimediaOEService on the heap, swap their vtable pointers to our .data
+// vtables, and show the OE row immediately. Safe to retry until both objects exist.
+static void oeTakeoverAttempt(){
+    pthread_mutex_lock(&g_oeMu);
+    if(g_oeHooked){ pthread_mutex_unlock(&g_oeMu); return; }
+    if(!oeResolve()){ pthread_mutex_unlock(&g_oeMu); return; }
+    static procfs_mapinfo info[2048]; static OeMap maps[1024];
+    const int nmaps=oeMaps(info,2048,maps,1024);
+    if(!nmaps){ pthread_mutex_unlock(&g_oeMu); return; }
+    char msg[240];
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        unsigned long selObj=0,svcObj=0;
+        const unsigned long selNeed=(unsigned long)(g_oeSelProvOff+4>g_oeSelEnd?g_oeSelProvOff+4:g_oeSelEnd);
+        const unsigned long svcNeed=(unsigned long)(g_oeSvcProvOff+4>g_oeSvcBspOff+4?g_oeSvcProvOff+4:g_oeSvcBspOff+4);
+        for(int m=0;m<nmaps&&(!selObj||!svcObj);++m){
+            if(!maps[m].w)continue;
+            for(unsigned long long p=maps[m].start;p+4<=maps[m].end;p+=4){
+                const unsigned int w=*(volatile unsigned int*)p;
+                if(!selObj&&w==(unsigned int)g_oeSelVt&&p+selNeed<=maps[m].end){
+                    const unsigned long vBase=*(volatile unsigned int*)(p+(unsigned long)g_oeSelBase);
+                    const unsigned long vProv=*(volatile unsigned int*)(p+(unsigned long)g_oeSelProvOff);
+                    if(oeInRodata(maps,nmaps,vBase)&&oeInRodata(maps,nmaps,vBase-8)&&
+                       *(unsigned int*)(vBase-4)==g_oeSelTi&&*(int*)(vBase-8)==-(int)g_oeSelBase&&
+                       oeInRodata(maps,nmaps,vProv)&&oeInRodata(maps,nmaps,vProv-8)&&
+                       *(unsigned int*)(vProv-4)==g_oeSelTi&&*(int*)(vProv-8)==-(int)g_oeSelProvOff){
+                        selObj=(unsigned long)p;
+                    }
+                } else if(!svcObj&&w==(unsigned int)g_oeSvcVt&&p+svcNeed<=maps[m].end){
+                    const unsigned long vBsp=*(volatile unsigned int*)(p+(unsigned long)g_oeSvcBspOff);
+                    const unsigned long vProv=*(volatile unsigned int*)(p+(unsigned long)g_oeSvcProvOff);
+                    if(oeInRodata(maps,nmaps,vBsp)&&oeInRodata(maps,nmaps,vBsp-8)&&
+                       *(unsigned int*)(vBsp-4)==g_oeSvcTi&&*(int*)(vBsp-8)==-(int)g_oeSvcBspOff&&
+                       oeInRodata(maps,nmaps,vProv)&&oeInRodata(maps,nmaps,vProv-8)&&
+                       *(unsigned int*)(vProv-4)==g_oeSvcTi&&*(int*)(vProv-8)==-(int)g_oeSvcProvOff){
+                        svcObj=(unsigned long)p;
+                    }
+                }
+            }
+        }
+        snprintf(msg,sizeof msg,"oe takeover: selObj=0x%lx svcObj=0x%lx",selObj,svcObj);
+        plog(msg,0);
+        if(selObj&&svcObj){
+            // Locate Multimedia list widget P and its CHmiDefaultTableModel Q inside CHmiSelectionActivityBase
+            static const int kWindow=64;
+            unsigned long Q=0; long pAt=-1,qAt=-1; int pHits=0;
+            for(long o=g_oeSelBase;o<g_oeSelEnd;o+=4){
+                const unsigned long x=*(volatile unsigned int*)(selObj+(unsigned long)o);
+                const unsigned long xti=oeClassTi(maps,nmaps,x);
+                if(!xti||oeBaseOffset(maps,nmaps,xti,"12CHmiUIObject",0,0,-1,NULL)<0)continue;
+                long at=-1;
+                const unsigned long y=oeModelIn(maps,nmaps,x,kWindow,&at);
+                if(!y)continue;
+                ++pHits; Q=y; pAt=o; qAt=at;
+            }
+            snprintf(msg,sizeof msg,"oe takeover: list P=+0x%lx (%d hit(s)) model Q=0x%lx (P+0x%lx)",pAt,pHits,Q,qAt);
+            plog(msg,0);
+            if(pHits==1&&Q){
+                const unsigned long svcBspOrig=*(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcBspOff);
+                const unsigned long svcProvOrig=*(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcProvOff);
+                const unsigned long selProvOrig=*(volatile unsigned int*)(selObj+(unsigned long)g_oeSelProvOff);
+
+                const int nSvc=oeCopyVtable(maps,nmaps,g_oeSvcVt,g_oeSvcVtNew,64);
+                const int nSvcBsp=oeCopyVtable(maps,nmaps,svcBspOrig,g_oeSvcBspVtNew,32);
+                const int nSvcProv=oeCopyVtable(maps,nmaps,svcProvOrig,g_oeSvcProvVtNew,16);
+                const int nSel=oeCopyVtable(maps,nmaps,g_oeSelVt,g_oeSelVtNew,128);
+                const int nSelProv=oeCopyVtable(maps,nmaps,selProvOrig,g_oeSelProvVtNew,16);
+
+                // Match primary slots from secondary thunks (fallback to verified ABI slots 3, 24, 19, 78)
+                const int sReq=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcBspVtNew[2+3]),3);
+                const int sBest=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcBspVtNew[2+8]),24);
+                const int sSvcProv=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcProvVtNew[2+0]),19);
+                const int sSelProv=oeFindSlot(&g_oeSelVtNew[2],nSel,oeThunkTarget(maps,nmaps,g_oeSelProvVtNew[2+0]),78);
+
+                if(nSvc>sBest&&nSvcBsp>8&&nSvcProv>=1&&nSel>sSelProv&&nSelProv>=1&&
+                   sReq>=0&&sBest>=0&&sSvcProv>=0&&sSelProv>=0){
+                    g_oeOrigGetBestState=g_oeSvcBspVtNew[2+0];
+                    g_oeOrigGetBestStateImpl=g_oeSvcVtNew[2+sBest];
+
+                    // Patch replacement vtables in our .data section
+                    g_oeSvcVtNew[2+sReq]=(unsigned long)&oeHookRequestBestState;
+                    g_oeSvcVtNew[2+sBest]=(unsigned long)&oeHookGetBestStateImpl;
+                    g_oeSvcVtNew[2+sSvcProv]=(unsigned long)&oeHookSvcProvChanged;
+
+                    g_oeSvcBspVtNew[2+0]=(unsigned long)&oeHookGetBestState;
+                    g_oeSvcBspVtNew[2+3]=(unsigned long)&oeHookRequestBestStateBsp;
+                    g_oeSvcBspVtNew[2+8]=(unsigned long)&oeHookGetBestStateImplBsp;
+
+                    g_oeSvcProvVtNew[2+0]=(unsigned long)&oeHookSvcProvChangedThunk;
+
+                    g_oeSelVtNew[2+sSelProv]=(unsigned long)&oeHookSelProvChanged;
+                    g_oeSelProvVtNew[2+0]=(unsigned long)&oeHookSelProvChangedThunk;
+
+                    g_oeSelObj=selObj;
+                    g_oeSvcObj=svcObj;
+                    g_oeModelQ=Q;
+                    g_oeSvcVtOrig=g_oeSvcVt;
+                    g_oeSvcBspVtOrig=svcBspOrig;
+                    g_oeSvcProvVtOrig=svcProvOrig;
+                    g_oeSelVtOrig=g_oeSelVt;
+                    g_oeSelProvVtOrig=selProvOrig;
+
+                    // Swap vtable pointers on the live heap objects
+                    *(volatile unsigned int*)svcObj=(unsigned int)(unsigned long)&g_oeSvcVtNew[2];
+                    *(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcBspOff)=(unsigned int)(unsigned long)&g_oeSvcBspVtNew[2];
+                    *(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcProvOff)=(unsigned int)(unsigned long)&g_oeSvcProvVtNew[2];
+                    *(volatile unsigned int*)selObj=(unsigned int)(unsigned long)&g_oeSelVtNew[2];
+                    *(volatile unsigned int*)(selObj+(unsigned long)g_oeSelProvOff)=(unsigned int)(unsigned long)&g_oeSelProvVtNew[2];
+                    g_oeHooked=true;
+
+                    // Show the OE row immediately (command id 4 stays intact for native audio-source tick)
+                    ((void(*)(unsigned long,int,int))g_oeRowVisCmd)(Q,g_oeCmdId,1);
+                    snprintf(msg,sizeof msg,"oe takeover: vtables swapped (svc=%d bsp=%d prov=%d sel=%d selProv=%d slots=%d,%d,%d,%d), row visible",
+                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,sReq,sBest,sSvcProv,sSelProv);
+                    plog(msg,0);
+                } else {
+                    snprintf(msg,sizeof msg,"oe takeover: unexpected vtable sizes (%d,%d,%d,%d,%d) slots (%d,%d,%d,%d)",
+                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,sReq,sBest,sSvcProv,sSelProv);
+                    plog(msg,0);
+                }
+            }
+        }
+    } else {
+        plog("oe takeover: fault while scanning/swapping",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+    pthread_mutex_unlock(&g_oeMu);
+}
+
+static void oeRestoreVtables(){
+    pthread_mutex_lock(&g_oeMu);
+    if(g_oeHooked){
+        struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+        if(sigsetjmp(g_oeJump,1)==0){
+            if(g_oeSvcObj&&g_oeSvcVtOrig&&*(volatile unsigned int*)g_oeSvcObj==(unsigned int)(unsigned long)&g_oeSvcVtNew[2])
+                *(volatile unsigned int*)g_oeSvcObj=(unsigned int)g_oeSvcVtOrig;
+            if(g_oeSvcObj&&g_oeSvcBspOff>=0&&g_oeSvcBspVtOrig&&
+               *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcBspOff)==(unsigned int)(unsigned long)&g_oeSvcBspVtNew[2])
+                *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcBspOff)=(unsigned int)g_oeSvcBspVtOrig;
+            if(g_oeSvcObj&&g_oeSvcProvOff>=0&&g_oeSvcProvVtOrig&&
+               *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcProvOff)==(unsigned int)(unsigned long)&g_oeSvcProvVtNew[2])
+                *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcProvOff)=(unsigned int)g_oeSvcProvVtOrig;
+            if(g_oeSelObj&&g_oeSelVtOrig&&*(volatile unsigned int*)g_oeSelObj==(unsigned int)(unsigned long)&g_oeSelVtNew[2])
+                *(volatile unsigned int*)g_oeSelObj=(unsigned int)g_oeSelVtOrig;
+            if(g_oeSelObj&&g_oeSelProvOff>=0&&g_oeSelProvVtOrig&&
+               *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)==(unsigned int)(unsigned long)&g_oeSelProvVtNew[2])
+                *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)=(unsigned int)g_oeSelProvVtOrig;
+            plog("oe takeover: original vtables restored on destroy()",0);
+        } else {
+            plog("oe takeover: fault while restoring vtables on destroy()",0);
+        }
+        sigaction(SIGSEGV,&old,NULL);
+        g_oeHooked=false;
+    }
+    pthread_mutex_unlock(&g_oeMu);
+}
+
+static void oeDeferredTick(){
+    static const int kOeMaxRetries=20;
+    static const long long kOeRetryMs=2000;
+    if((g_oeHooked&&g_oeRegistered&&g_oeRenamed)||g_oeGiveUp)return;
+    const long long now=now_ms();
+    if(g_oeNextTryMs&&now<g_oeNextTryMs)return;
+    g_oeNextTryMs=now+kOeRetryMs;
+    if(++g_oeRetries>kOeMaxRetries){
+        g_oeGiveUp=true;
+        char msg[160];
+        snprintf(msg,sizeof msg,"oe deferred: retry cap (%d) reached (hooked=%d reg=%d ren=%d), stopping poll",
+                 kOeMaxRetries,g_oeHooked?1:0,g_oeRegistered?1:0,g_oeRenamed?1:0);
+        plog(msg,0);
+        return;
+    }
+    if(!g_oeHooked) oeTakeoverAttempt();
+    if(!g_oeHooked)return;
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    pthread_mutex_unlock(&g_oeMu);
+}
+
 bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
     if(created)return 0;
     g_startTime=time(0);
     slotFind();
+    plog("oe takeover: attempt from create()",0);
+    oeTakeoverAttempt();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
@@ -1686,6 +2468,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
 void destroy(bmw::IPluginApp* p) {
     if(!created)return;
     entry.stopping=true;
+    oeRestoreVtables();
     touch(kHidden);
     entry.checker.e=0;entry.verifier.e=0;entry.back.app=0;entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.app=0;g_sysApp=0;
     delete reinterpret_cast<bmw::PluginApp*>(p);   // native handler drops the queued runnable (entry is static)
