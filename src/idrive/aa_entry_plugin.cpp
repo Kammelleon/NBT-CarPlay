@@ -83,7 +83,11 @@ public:
     // this car's libAppFramework.A.so (2026-11-17): start() = state 0/4 -> 1 + PluginAppHandler::start() (the queue of
     // post()ed runnables is served from then on); the HMI calls it only when the page is first opened.
     bool start();
+    // _ZN3bmw9PluginApp4stopEv: deactivates if active, finalizes, stops PluginAppHandler, waits for its semaphore, and
+    // unregisters from the dispatcher (~PluginApp only calls deactivate() in state 2 and skips stop()).
+    void stop();
     void cdsAddPropertyChangedEventHandler(BasicString<char>&,unsigned,const CdsDelegate&);
+    void cdsRemovePropertyChangedEventHandler(BasicString<char>&);
     // _ZN3bmw9PluginApp11setPropertyEjjRKNS_6ParcelE: component, RHMI property id (1 enabled, 2 selectable, 3 visible,
     // as in BimmerGestalt's RHMIProperty), value
     void setProperty(unsigned,unsigned,const Parcel&);
@@ -94,6 +98,7 @@ private:
 namespace {
 const char* const kRequest="/fs/ram3/nbt-aa-request";
 const char* const kHidden="/fs/ram3/nbt-aa-hidden";
+const char* const kHmiDown="/fs/ram3/nbt-aa-hmi-down";
 const char* const kState="/fs/ram3/nbt-aa-state";
 const char* const kLeave="/fs/ram3/nbt-aa-leave";
 // BACK (car 2026-11-17): iDrive's BACK goes back in iDrive's history, also from the deepest hold level (log: "hold focus
@@ -138,7 +143,6 @@ const char* const kStepFile="/fs/ram3/nbt-aa-step";
 const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
 unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
-    if(text==192)return 193;
     return text;
 }
 // --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
@@ -181,8 +185,6 @@ unsigned holdText(unsigned text) {
 //       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
 //       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
 //       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28),
-//       [ ] Use legacy 480p video in CarPlay * (carplay.480: native 1280x480 CarPlay video instead of 1280x720;
-//       switching between 480p CarPlay and 720p Android Auto requires a reboot, no software fallback),
 //       Android Auto DPI: 100 .. 200 (a gauge, see kDpi; interface-dpi; boot.sh's DPI = no file; a change reconnects a
 //       running Android Auto session), Reset -> page 44: Yes / No (removes every flag and selection file, then both go
 //       back to page 42), Reboot (pages 33 / 34)
@@ -260,18 +262,19 @@ const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telep
 enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
             kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs,
-            kFlagResumeBackOff, kFlagCarPlay480, kFlagPromptsMute, kFlags };
+            kFlagResumeBackOff, kFlagPromptsMute, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
                                      "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
-                                     "voice-off","media-to-phone","session-logs","resume-back-off","carplay.480",
+                                     "voice-off","media-to-phone","session-logs","resume-back-off",
                                      "prompts-mute"};
 // the files "Reset values" removes besides kFlagFile (older settings; maintain-bt-off: Maintain Bluetooth until
 // 2026-12-03, when it was on by default; call-to-carplay: "CALL to CarPlay when BT off" until 2026-12-03;
-// decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob)
+// decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob;
+// carplay.480: legacy 480p option before in-place hardware decoder reconfiguration made 480p CarPlay the default)
 const char* const kOldFlags[]={"anamorph","center800","classic","decoder.hw","start-at-boot.off","nav-off","maintain-bt-off",
-                               "call-to-carplay","decoder.panelpage2"};
+                               "call-to-carplay","decoder.panelpage2","carplay.480"};
 void pkgPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",kPkgDir,name); }
 bool flagSet(Flag f) {
     char path[128];pkgPath(kFlagFile[f],path,sizeof(path));
@@ -299,7 +302,7 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
                     {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true},
-                    {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBackOff,false},{1112,1113,kFlagCarPlay480,true},
+                    {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBackOff,false},
                     {1115,1116,kFlagPromptsMute,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
@@ -428,7 +431,7 @@ char g_pendingSlot=0;   // "Reboot and use slot B / A": set by page 53's focus, 
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
        kTxtServiceDown=8, kTxtSeveral=9, kTxt169=11, kTxtWide=12, kTxt169On=16, kTxtWideOn=17,
-       kTxtReboot=46, kTxtSwitchReboot=192, kTxtSwitchRebootPad=193,
+       kTxtReboot=46,
        kTxtTitleAny=1, kTxtTitleCarPlay=57, kTxtTitleAndroid=58,
        kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61 };
 // By the phone that is connected (user 2026-11-28): the page titles (model 759, TargetPoll) and the "Listen to ..."
@@ -471,8 +474,13 @@ void* autostartThread(void*) { launchService(); return 0; }
 // A mark newer than this start is the installer's, writing into this very slot (--slot): it stays, the installer
 // removes it when the slot is complete.
 time_t g_startTime=0;
+volatile sig_atomic_t g_stopping=0;
 void* provenThread(void*) {
-    sleep(120);
+    for(int i=0;i<120;++i){
+        if(g_stopping)return 0;
+        sleep(1);
+    }
+    if(g_stopping)return 0;
     char mark[160];slotPath(kSlotMark,mark,sizeof(mark));
     struct stat st;
     if(stat(mark,&st)==0&&st.st_mtime>g_startTime+5){plog("slot ran 2 minutes, its mark is newer (an install): kept",0);return 0;}
@@ -502,7 +510,6 @@ static unsigned statusText(const char* buf, bool* running) {
     if(strstr(buf,"state=running")){*running=true;return kTxtRunning;}
     if(strstr(buf,"state=connecting")||strstr(buf,"state=starting_decoder")||strstr(buf,"state=draining")) return kTxtStarting;
     if(strstr(buf,"state=replug_required")) return kTxtReplug;
-    if(strstr(buf,"state=switch_reboot")) return kTxtSwitchReboot;
     if(strstr(buf,"state=unsupported_device")) return kTxtUnsupported;
     if(strstr(buf,"state=several_devices")) return kTxtSeveral;
     if(strstr(buf,"state=waiting_for_hmi")) return phone?kTxtStarting:kTxtNoPhone;   // request just written
@@ -814,9 +821,11 @@ bool (*const kTripFns[kTrips])(void*,const bmw::BasicString<unsigned short>&)={&
 class CdsSubscribe : public bmw::Runnable {
 public:
     bmw::PluginApp* app;
-    CdsSubscribe():app(0) {}
+    bool registered;
+    bool ctxLog;   // the log-only handler for hmi.graphicalContext is registered
+    CdsSubscribe():app(0),registered(false),ctxLog(false) {}
     void run() {
-        if(!app)return;
+        if(!app||g_stopping)return;
         bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),c("communication.currentCallInfo");
         bmw::BasicString<char> kp("driving.keyPosition"),hd("hmi.display");
         bmw::CdsDelegate dg={app,&onGear},dp={app,&onPdc},dd={app,&onHeadlights},dc={app,&onCallInfo};
@@ -837,9 +846,32 @@ public:
             bmw::BasicString<char> gc("hmi.graphicalContext");
             bmw::CdsDelegate dgc={app,&onGraphicalContext};
             app->cdsAddPropertyChangedEventHandler(gc,0,dgc);
+            ctxLog=true;
             plog("CDS handler for hmi.graphicalContext registered (log only)",0);
         }
+        registered=true;
         plog("CDS handlers for driving.gear, sensors.PDCStatus, controls.headlights, communication.currentCallInfo, driving.keyPosition, hmi.display and the trip computer registered",0);
+    }
+    void unsubscribe() {
+        if(!app||!registered)return;
+        registered=false;
+        bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),c("communication.currentCallInfo");
+        bmw::BasicString<char> kp("driving.keyPosition"),hd("hmi.display");
+        app->cdsRemovePropertyChangedEventHandler(g);
+        app->cdsRemovePropertyChangedEventHandler(p);
+        app->cdsRemovePropertyChangedEventHandler(d);
+        app->cdsRemovePropertyChangedEventHandler(c);
+        app->cdsRemovePropertyChangedEventHandler(kp);
+        app->cdsRemovePropertyChangedEventHandler(hd);
+        for(int i=0;i<kTrips;++i){
+            bmw::BasicString<char> t(kTripNames[i]);
+            app->cdsRemovePropertyChangedEventHandler(t);
+        }
+        if(ctxLog){   // ours, as the others
+            ctxLog=false;
+            bmw::BasicString<char> gc("hmi.graphicalContext");
+            app->cdsRemovePropertyChangedEventHandler(gc);
+        }
     }
 };
 CdsSubscribe g_cds;
@@ -1010,7 +1042,7 @@ public:
     void showStep(unsigned text) {
         char step[160],line1[96],line2[96];
         step[0]=0;
-        if(text==kTxtRunning||text==kTxtStarting||text==kTxtSwitchReboot){
+        if(text==kTxtRunning||text==kTxtStarting){
             int fd=open(kStepFile,O_RDONLY);
             if(fd>=0){
                 ssize_t n=read(fd,step,sizeof(step)-1);close(fd);
@@ -2960,7 +2992,9 @@ static OeStart g_oeStart;
 
 bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
     if(created)return 0;
+    g_stopping=0;
     g_startTime=time(0);
+    unlink(kHmiDown);
     slotFind();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
@@ -3028,7 +3062,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     plog("app start at create",app->start()?1:0);
     app->post(&g_oeStart,200);   // run OE takeover off the plugin-load thread so HmiMain3D & boot.sh start without delay
     entry.target.active=true;app->post(&entry.target,5000);   // show requests (Start at boot) before the page is opened
-    g_cds.app=app;app->post(&g_cds,3000);
+    g_cds.registered=false;g_cds.app=app;app->post(&g_cds,3000);
     {
         pthread_attr_t at; pthread_t th;
         pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
@@ -3041,11 +3075,21 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
 }
 void destroy(bmw::IPluginApp* p) {
     if(!created)return;
+    plog("destroy()",0);
+    g_stopping=1;
     entry.stopping=true;
     oeRestoreVtables();
     touch(kHidden);
-    entry.checker.e=0;entry.verifier.e=0;entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.app=0;g_sysApp=0;
-    delete reinterpret_cast<bmw::PluginApp*>(p);   // native handler drops the queued runnable (entry is static)
+    touch(kHmiDown);
+    g_cds.unsubscribe();
+    g_cds.app=0;
+    entry.checker.e=0;entry.verifier.e=0;entry.redirectCheck.e=0;entry.keyWatch.e=0;
+    entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.active=false;entry.target.app=0;g_sysApp=0;
+    bmw::PluginApp* app=reinterpret_cast<bmw::PluginApp*>(p);
+    // BMW's PluginApp::~PluginApp() only calls deactivate() in state 2 (active) and skips stop(); call stop()
+    // explicitly so PluginAppHandler drains and dispatcher->unregister() always runs (no-op if already stopped).
+    app->stop();
+    delete app;
     entry.app=0;
     created=false;
 }

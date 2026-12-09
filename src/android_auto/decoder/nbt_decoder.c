@@ -151,7 +151,7 @@ static struct {
     void* nv;
     void* stream;
     void* buffers[BUFFERS];
-    int w, h, out_h, ready;
+    int w, h, buf_w, out_h, ready;
     void* wal;
     wal_place_fn place;
     wal_order_fn order;
@@ -171,9 +171,12 @@ struct picture {
 static struct {
     struct picture pic[3];
     int writing, newest, showing, fresh;
+    int pause_req, paused, clear_have;
     pthread_mutex_t lock;
     pthread_cond_t posted;
-} g_box = {.writing = 0, .newest = 1, .showing = 2, .lock = PTHREAD_MUTEX_INITIALIZER};
+    pthread_cond_t state;
+} g_box = {.writing = 0, .newest = 1, .showing = 2, .lock = PTHREAD_MUTEX_INITIALIZER,
+           .state = PTHREAD_COND_INITIALIZER};
 /* g_box.posted is made in main(): it waits on CLOCK_MONOTONIC (the display thread's timed wait) */
 static clockid_t g_wait_clock = CLOCK_MONOTONIC;   /* the clock that wait really counts on (main()) */
 
@@ -205,7 +208,7 @@ static AVFrame* g_frame;
 static struct {
     int active;                       /* this stream is decoded by the car */
     int failed;                       /* not for this program any more: the CPU path */
-    int size_mismatch;                /* logged once per session if a stream does not match the locked car stream */
+    int reconf_first;                 /* log the first picture decoded after an in-place stream reconfigure */
     AVVDPAUContext* ctx;
     void* surf[HW_HANDLES + 1];       /* the car's surface for each handle, 0 = none yet */
     void* table[2 * (HW_HANDLES + 1)];/* reference table for VideoDecode: row = handle */
@@ -293,8 +296,11 @@ static int car_open(void)
 }
 
 static void panel_open(void);
-static void sub_mixer(int w, int h, int out_h);
+static void panel_reset_for_reconfigure(void);
+static void sub_mixer(int w, int h, int buf_w, int out_h);
 static void vol_base(int muted, int type);
+static void display_pause(void);
+static void display_resume(void);
 
 /* the stream, sized like the first picture: decoder 0 = pictures from VideoFrame, DECODER_H264 = from VideoDecode;
  * source = the part of the picture shown, destination = where it goes in the stream's buffers (both 0 = the whole
@@ -321,7 +327,7 @@ static int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, co
         car_release(0);
         return -1;
     }
-    sub_mixer(w, h, out_h);
+    sub_mixer(w, h, w, out_h);
     for (int i = 0; i < BUFFERS; ++i) {
         r = ((nv_buffer_fn)nv_method(nv, NV_BUFFER))(nv, &g_car.buffers[i], (uint32_t)w, (uint32_t)out_h, 0.0f, 0);
         if (r < 0) {
@@ -341,19 +347,13 @@ static int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, co
     ((nv_rect_fn)nv_method(nv, NV_DEST))(nv, g_car.stream, destination ? destination : &all);
     g_car.w = w;
     g_car.h = h;
+    g_car.buf_w = w;
     g_car.out_h = out_h;
     g_car.ready = 1;
     {   /* for native_service: a car stream was set up in this boot (another nbt_decoder would need a reboot) */
         const int fd = open("decoder.streamed", O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0)
             close(fd);
-    }
-    if (decoder) {
-        FILE* sf = fopen("decoder.hwshape", "w");
-        if (sf) {
-            fprintf(sf, "%dx%d\n", w, h);
-            fclose(sf);
-        }
     }
     say("video: stream %dx%d (buffers %dx%d) at %d fps, id %d, %s (window %lu, %dx%d on the display)", w, h, w, out_h,
         g_opt.fps, STREAM_ID, decoder ? "decoded by the car" : "pictures from the CPU", g_car.window, g_opt.width,
@@ -1137,10 +1137,10 @@ static int panel_possible(int w, int out_h)
     return g_opt.width >= PANEL_X + PANEL_W && w == g_opt.width && out_h == g_opt.height;
 }
 
-static void sub_mixer(int w, int h, int out_h)
+static void sub_mixer(int w, int h, int buf_w, int out_h)
 {
     g_sub_mixer = 0;
-    if (!panel_possible(w, out_h))
+    if (!panel_possible(buf_w, out_h))
         return;
     nvva_mixer_create_fn create = (nvva_mixer_create_fn)dlsym(g_car.lib, "NVVAVideoMixerCreate");
     nvva_destroy_fn destroy = (nvva_destroy_fn)dlsym(g_car.lib, "NVVADeviceObjectDestroy");
@@ -1191,6 +1191,19 @@ static void panel_geometry(void)
     corner_mask();
 }
 
+static void panel_reset_for_reconfigure(void)
+{
+    if (g_sub.live) {
+        const int r = ((nv_sub_abort_fn)nv_method(g_car.nv, NV_SUB_ABORT))(g_car.nv, g_car.stream);
+        say("panel: aborting subpicture for reconfigure (0x%08x)", r);
+    }
+    g_sub.stream = 0;
+    g_sub.live = 0;
+    g_sub_live = 0;
+    g_panel.ok = 0;
+    g_panel.shown = 0;
+}
+
 /* after a stream is set up: the subpicture as large as its buffers, the palette, the box's settings */
 static void panel_open(void)
 {
@@ -1202,6 +1215,7 @@ static void panel_open(void)
     g_sub_live = g_sub_failed = 0;
     g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.live = g_sub.upload = 0;
     g_fps.on = 0;
+    g_fps.at = 0;
     g_fps.value = -1;
     g_fps.w = g_fps.h = 0;
     g_vol.seq = -1;
@@ -1209,8 +1223,8 @@ static void panel_open(void)
         say("panel: window only %d wide (split screen), no box", g_opt.width);
         return;
     }
-    if (!panel_possible(g_car.w, g_car.out_h)) {   /* the box would be scaled with the picture */
-        say("panel: stream buffers %dx%d, window %dx%d: no box", g_car.w, g_car.out_h, g_opt.width, g_opt.height);
+    if (!panel_possible(g_car.buf_w, g_car.out_h)) {   /* the box would be scaled with the picture */
+        say("panel: stream buffers %dx%d, window %dx%d: no box", g_car.buf_w, g_car.out_h, g_opt.width, g_opt.height);
         return;
     }
     if (!g_sub_mixer)
@@ -1231,7 +1245,7 @@ static void panel_open(void)
         }
     }
     free(g_sub.frame);
-    g_sub.fw = g_car.w;
+    g_sub.fw = g_car.buf_w;
     g_sub.fh = g_car.out_h;
     g_sub.frame = (uint8_t*)calloc((size_t)g_sub.fw * g_sub.fh, 1);
     if (!g_sub.frame) {
@@ -1834,6 +1848,30 @@ static void panel_policy(void)
 /* the newest picture; with nothing new for repeat_ms while the window is shown, the last one again: the car fades the
  * window out when no picture comes for a short while (car 2026-11-19: YouTube Music, ~6 pictures/s, the picture and
  * iDrive's page alternating about twice a second; Waze at ~30/s was steady) */
+static void display_pause(void)
+{
+    if (!g_display_started)
+        return;
+    pthread_mutex_lock(&g_box.lock);
+    g_box.pause_req = 1;
+    g_box.clear_have = 1;
+    g_box.fresh = 0;
+    pthread_cond_broadcast(&g_box.posted);
+    while (!g_box.paused && !g_quit)
+        pthread_cond_wait(&g_box.state, &g_box.lock);
+    pthread_mutex_unlock(&g_box.lock);
+}
+
+static void display_resume(void)
+{
+    if (!g_display_started)
+        return;
+    pthread_mutex_lock(&g_box.lock);
+    g_box.pause_req = 0;
+    pthread_cond_broadcast(&g_box.posted);
+    pthread_mutex_unlock(&g_box.lock);
+}
+
 static void* display_thread(void* arg)
 {
     (void)arg;
@@ -1841,7 +1879,25 @@ static void* display_thread(void* arg)
     for (;;) {
         pthread_mutex_lock(&g_box.lock);
         int repeat = 0;
-        while (!g_box.fresh && !g_quit && !repeat) {
+        for (;;) {
+            if (g_quit) {
+                pthread_cond_broadcast(&g_box.state);
+                pthread_mutex_unlock(&g_box.lock);
+                return 0;
+            }
+            if (g_box.clear_have) {
+                have = 0;
+                g_box.clear_have = 0;
+            }
+            if (g_box.pause_req) {
+                g_box.paused = 1;
+                pthread_cond_broadcast(&g_box.state);
+                pthread_cond_wait(&g_box.posted, &g_box.lock);
+                continue;
+            }
+            g_box.paused = 0;
+            if (g_box.fresh || repeat)
+                break;
             if (!have || g_win.shown != 1 || g_opt.repeat_ms <= 0) {
                 pthread_cond_wait(&g_box.posted, &g_box.lock);
                 continue;
@@ -1854,12 +1910,9 @@ static void* display_thread(void* arg)
             until.tv_nsec += g_opt.repeat_ms % 1000 * 1000000;
             until.tv_sec += g_opt.repeat_ms / 1000 + until.tv_nsec / 1000000000;
             until.tv_nsec %= 1000000000;
-            if (pthread_cond_timedwait(&g_box.posted, &g_box.lock, &until) == ETIMEDOUT && !g_box.fresh)
+            if (pthread_cond_timedwait(&g_box.posted, &g_box.lock, &until) == ETIMEDOUT && !g_box.fresh &&
+                !g_box.pause_req)
                 repeat = 1;
-        }
-        if (g_quit) {
-            pthread_mutex_unlock(&g_box.lock);
-            return 0;
         }
         if (!repeat) {
             const int take = g_box.newest;
@@ -2131,9 +2184,12 @@ static VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictur
                 dt / 1000, g_hw.pictures, (unsigned)target, (unsigned)count, (int)pic->slice_count);
         return hw_failed(VDP_STATUS_ERROR);
     }
-    if (!g_hw.pictures)
-        say("hw: first picture decoded by the car in %lld ms (surface %p, %d slices, frame_num %u, %s)", dt / 1000,
-            surface, (int)pic->slice_count, (unsigned)pic->frame_num, pic->is_reference ? "reference" : "not a reference");
+    if (!g_hw.pictures || g_hw.reconf_first) {
+        say("hw: first picture%s decoded by the car in %lld ms (surface %p, %d slices, frame_num %u, %s)",
+            g_hw.reconf_first ? " after reconfigure" : "", dt / 1000, surface, (int)pic->slice_count,
+            (unsigned)pic->frame_num, pic->is_reference ? "reference" : "not a reference");
+        g_hw.reconf_first = 0;
+    }
     if (!g_hw.surf[target])
         say("hw: handle %u = surface %p", (unsigned)target, surface);
     g_hw.surf[target] = surface;
@@ -2166,6 +2222,70 @@ static int hw_get_buffer(AVCodecContext* avctx, AVFrame* frame, int flags)
     return AVERROR(ENOMEM);
 }
 
+/* Reconfigure the already-open hardware INvVideo stream in-place for a new coded resolution (e.g. CarPlay 1280x480
+ * <-> Android Auto 1280x720) without touching the KD/WAL stream or its RGB output buffers.
+ * Verified in libnmsdk.so (2014): CNvVideoKDWM::OnVideoConfigure calls CVideo::Destroy() when already configured,
+ * cleanly freeing the old NVVADecoder, mixer, 20 NV24 surfaces and subpicture surface while leaving the KD stream
+ * (CVideo + 0x130), buffer map (+0x140), m_streamCreated (+0x158) and output buffers intact. OnVideoConfigure resets
+ * the 8-bit KD frame sequence counter at CVideo + 0x15c (used by OnVideoRenderFrame's _NVVAOffsetAcquireRelease), so
+ * we preserve it around VideoConfigure to avoid "buffer increment mismatch" in nvkdserver. */
+enum { CVIDEO_SEQ_AT = 0x15c };
+
+static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
+{
+    const int rows = shown_rows(pic_h);
+    const struct rect source = {0, 0, (uint32_t)pic_w, (uint32_t)rows};
+    const struct rect destination = {0, 0, (uint32_t)g_car.buf_w, (uint32_t)g_car.out_h};
+    const struct conf_video conf = {(uint32_t)w, (uint32_t)h, 1.0f, (float)g_opt.fps, 0, DECODER_H264, 0, 0, 0,
+                                    50000000u, 0, HW_HANDLES, STREAM_ID};
+    void* nv = g_car.nv;
+    uint32_t* const seq_slot = (uint32_t*)((uint8_t*)g_car.stream + CVIDEO_SEQ_AT);
+
+    display_pause();
+    for (int i = 0; i < 3; ++i) {
+        if (g_box.pic[i].hw)
+            av_frame_unref(g_box.pic[i].hw);
+        g_box.pic[i].surface = 0;
+    }
+    memset(g_hw.surf, 0, sizeof(g_hw.surf));
+    memset(g_hw.table, 0, sizeof(g_hw.table));
+    g_hw.in_a_row = 0;
+    {
+        int busy = 0;
+        for (int i = 1; i <= HW_HANDLES; ++i)
+            busy += g_hw.in_use[i] != 0;
+        if (busy)
+            say("hw: note: %d handle(s) still marked in_use before reconfigure", busy);
+    }
+
+    panel_reset_for_reconfigure();
+
+    const uint32_t saved_seq = *seq_slot;
+    say("hw: reconfiguring stream %dx%d -> %dx%d (picture %dx%d, %d rows shown, buffers %dx%d, seq %u)", g_car.w,
+        g_car.h, w, h, pic_w, pic_h, rows, g_car.buf_w, g_car.out_h, (unsigned)saved_seq);
+
+    const int r = ((nv_configure_fn)nv_method(nv, NV_CONFIGURE))(nv, g_car.stream, &conf);
+    *seq_slot = saved_seq;
+    if (r < 0) {
+        say("hw: VideoConfigure reconfigure %dx%d -> %dx%d failed 0x%08x", g_car.w, g_car.h, w, h, r);
+        g_car.ready = 0;
+        g_hw.active = 0;
+        display_resume();
+        return -1;
+    }
+    sub_mixer(w, h, g_car.buf_w, g_car.out_h);
+    const int rs = ((nv_rect_fn)nv_method(nv, NV_SOURCE))(nv, g_car.stream, &source);
+    const int rd = ((nv_rect_fn)nv_method(nv, NV_DEST))(nv, g_car.stream, &destination);
+    g_car.w = w;
+    g_car.h = h;
+    panel_open();
+    g_hw.reconf_first = 1;
+    display_resume();
+    say("hw: stream reconfigured to %dx%d (buffers %dx%d, src 0x%08x, dst 0x%08x, seq %u restored)", w, h, g_car.buf_w,
+        g_car.out_h, rs, rd, (unsigned)*seq_slot);
+    return 0;
+}
+
 /* FFmpeg asks for the output format once it knows the stream (SPS): the car decodes it if it takes the decoder */
 static enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixelFormat* formats)
 {
@@ -2175,12 +2295,8 @@ static enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixe
     if (*f == AV_PIX_FMT_VDPAU && !g_hw.failed && !g_opt.bench) {
         const int w = avctx->coded_width, h = avctx->coded_height;
         if (g_car.ready && g_hw.active && (w != g_car.w || h != g_car.h)) {
-            if (!g_hw.size_mismatch) {
-                say("hw: refusing %dx%d stream (the car decodes %dx%d; reboot head unit to switch mode)",
-                    w, h, g_car.w, g_car.h);
-                g_hw.size_mismatch = 1;
-            }
-            return AV_PIX_FMT_NONE;
+            if (car_reconfigure_hw(w, h, avctx->width, avctx->height) != 0)
+                return AV_PIX_FMT_NONE;
         }
         if (!g_car.ready) {
             const int rows = shown_rows(avctx->height);
@@ -2257,7 +2373,6 @@ static void decoder_reset(void)
     if (g_hw.ctx)
         av_freep(&g_hw.ctx);
     g_hw.in_a_row = 0;
-    g_hw.size_mismatch = 0;
     pthread_mutex_lock(&g_box.lock);
     g_fps_w = g_fps_h = 0;
     pthread_mutex_unlock(&g_box.lock);

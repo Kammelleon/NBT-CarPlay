@@ -184,6 +184,8 @@ def main():
     parser.add_argument("--install", action="store_true",
                         help="then install the payload on the car and reboot the head unit")
     parser.add_argument("--car", default="169.254.199.99", help="--install: the head unit's IP address")
+    parser.add_argument("--slot", type=str.lower, choices=["a", "b"],
+                        help="--install: into this slot (default: the one not running; the other keeps its version)")
     parser.add_argument("--force", action="store_true", help="--install: write every file, also the unchanged ones")
     parser.add_argument("--dry-run", action="store_true",
                         help="--install: send only the commands that read and print the others; no reboot")
@@ -215,7 +217,7 @@ def main():
     subprocess.run([sys.executable, str(ROOT / "installer/make_payload.py"), version, "--built", str(out),
                     "--pem-dir", str(local_setup.AA_PEM)], check=True)
     if car:
-        install_on_car(*car, force=args.force, dry_run=args.dry_run)
+        install_on_car(*car, force=args.force, dry_run=args.dry_run, slot=args.slot)
     if args.emulator:
         emulator.deploy(args.emulator, ROOT / "installer/payload", local_setup.LOCAL / "emulator",
                         phone=args.phone)
@@ -244,7 +246,7 @@ def car_login(host):
     return host, password
 
 
-def install_on_car(host, password, force=False, dry_run=False):
+def install_on_car(host, password, force=False, dry_run=False, slot=None):
     """The fresh installer/payload onto the car (as installer --cli install), then the reboot. dry_run: only the
     commands that read are sent, the others printed, no reboot (the installer's safety net, user 2026-12-07)."""
     tool = installer()
@@ -253,7 +255,7 @@ def install_on_car(host, password, force=False, dry_run=False):
         try:
             if dry_run:
                 print("DRY RUN: only commands that read are sent; everything else is printed")
-            tool.install(nbt, print, force=force)
+            tool.install(nbt, print, force=force, slot=slot)
             if dry_run:
                 print("  dry run, no reboot")
             else:

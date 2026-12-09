@@ -149,6 +149,13 @@ its parameters (offset 0x0c) without any copy on the CPU. With `--hw`:
   destination is the whole 1280x720 buffer instead (the rows scaled up 1.5x, then down again by the window); `--hw-scale`
   (in `decoder.args`) asks for that from the start, to compare. Car 2026-11-23: the 1280x480 buffers are accepted
   (`video: stream 1280x720 (buffers 1280x480)`), 1,471 pictures in 45 s, 0 errors.
+- **In-place resolution switching (CarPlay 1280x480 <-> Android Auto 1280x720):** when a new session's coded size differs
+  from the already-open hardware stream, `nbt_decoder` pauses the display thread, releases held frame references, aborts
+  the subpicture, saves `CVideo + 0x15c` (the 8-bit KD frame sequence counter), calls `VideoConfigure` again on the
+  existing `g_car.stream` (`CNvVideoKDWM::OnVideoConfigure` runs `CVideo::Destroy()` to replace the `NVVADecoder`,
+  20 NV24 surfaces, mixer and subpicture without touching the `kdCreateStreamNV` stream or the 1280x480 output buffers),
+  restores `CVideo + 0x15c`, replaces the 1-layer mixer, re-applies `SetVideoSource`/`SetVideoDestination`, and reopens
+  the subpicture overlay. No head-unit reboot is needed.
 - If the car refuses the decoder at the start, the CPU path takes over in the same run. If decoding never works
   (10 pictures) or keeps failing (100 in a row), `nbt_decoder` writes `decoder.hwfail` (in `/fs/ram3/nbt-aa-native`)
   and ends; the session ends with it, and `native_service` starts it again without `--hw`: the CPU decodes until

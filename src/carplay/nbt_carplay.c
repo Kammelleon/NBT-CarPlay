@@ -86,8 +86,8 @@ static void* watch(void* arg)
             cp_fail(CP_R_PHONE_SILENT);
             g_stop = 1;
         }
-        if (g_opt.wireless && g_relay_up) {   /* the session is over 5 s after the AirPlay session ended */
-            if (airplay_active()) {
+        if (g_opt.wireless && g_relay_up) {   /* the session is over 5 s after all AirPlay connections ended */
+            if (airplay_open() || airplay_active()) {
                 seen = 1;
                 idle_since = 0;
             } else if (seen && !idle_since)
@@ -413,11 +413,11 @@ int main(int argc, char** argv)
     setvbuf(stdout, 0, _IOLBF, 0);
     cp_begin();
     g_opt.width = 1280;
-    g_opt.height = 720;       /* matches Android Auto's 1280x720 stream so nbt_decoder keeps one stream per boot */
-    g_opt.view_height = 480;  /* UI in rows 0..479; nbt_decoder crops with --rows 480 */
+    g_opt.height = 480;       /* native 1280x480; nbt_decoder reconfigures INvVideo in-place when switching with 1280x720 Android Auto */
+    g_opt.view_height = 480;
     g_opt.fps = 60;
-    g_opt.width_mm = 243;     /* 10.25 inch panel: 243x91 mm for 1280x480 -> 243x137 mm for 1280x720 (square pixels) */
-    g_opt.height_mm = 137;
+    g_opt.width_mm = 243;     /* 10.25 inch, 8:3 */
+    g_opt.height_mm = 91;
     g_opt.seconds = 15;
     g_opt.state_dir = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay";
     g_opt.fifo = "/fs/ram3/nbt-aa-native/annexb.fifo";

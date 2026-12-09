@@ -267,6 +267,7 @@ static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;   /* g_cur and event sen
  * OrpheeGT"). Before, an older session's SETUP or end closed the current one's screen and sound. */
 static struct session* g_cur;
 static int g_sessions;
+static int g_open;
 static const struct iap2_carplay* g_wireless;              /* wireless: the iAP2 tunnel's CarPlay parameters */
 
 /* ---- encrypted frames: {u16 LE length, ciphertext, 16-byte tag}, AAD = the length, nonce = counter ---- */
@@ -939,7 +940,15 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
         say("airplay: pair-setup M1 -> M2 (SRP in %lld ms)", ms_now() - t0);
         cp_step(STEP_AIRPLAY_PAIR, "CarPlay: AirPlay pairing");
         tlv_byte(out, &at, T_STATE, 2);
-        tlv_put(out, &at, T_KEY, s->srp.B, sizeof(s->srp.B));
+        {
+            const unsigned char* bp = s->srp.B;
+            unsigned bn = (unsigned)sizeof(s->srp.B);
+            while (bn > 1 && !*bp) {
+                ++bp;
+                --bn;
+            }
+            tlv_put(out, &at, T_KEY, bp, bn);
+        }
         tlv_put(out, &at, T_SALT, s->srp.salt, sizeof(s->srp.salt));
     } else if (st[0] == 3) {   /* M3 -> M4: the proofs */
         unsigned char M2[64];
@@ -947,7 +956,7 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
         const int pn = tlv_get(q->body, q->body_n, T_PROOF, proof, sizeof(proof));
         if (!s->srp_ready || an <= 0 || pn != 64 ||
             srp_verify(&s->srp, A, (unsigned)an, proof, (unsigned)pn, s->K, M2)) {
-            say("airplay: pair-setup M3: wrong proof");
+            say("airplay: pair-setup M3: wrong proof (A %d bytes)", an);
             tlv_error(a, 4);
             return;
         }
@@ -1400,6 +1409,15 @@ int airplay_sessions(void)
     int r;
     pthread_mutex_lock(&g_m);
     r = g_sessions;
+    pthread_mutex_unlock(&g_m);
+    return r;
+}
+
+int airplay_open(void)
+{
+    int r;
+    pthread_mutex_lock(&g_m);
+    r = g_open;
     pthread_mutex_unlock(&g_m);
     return r;
 }
@@ -2050,6 +2068,8 @@ static void session_end(struct session* s)
     int current;
     s->closing = 1;
     pthread_mutex_lock(&g_m);
+    if (g_open > 0)
+        --g_open;
     current = g_cur == s;
     if (current)
         g_cur = 0;
@@ -2086,6 +2106,7 @@ static void* session_thread(void* arg)
     cp_phase(PH_AIRPLAY);
     pthread_mutex_lock(&g_m);
     ++g_sessions;   /* g_cur: at pair-verify */
+    ++g_open;
     pthread_mutex_unlock(&g_m);
     while (!g_stop) {
         struct request q;
