@@ -448,7 +448,7 @@ static void carplay_start(struct link* l)
     l->carplay_sent++;
     cp_phase(PH_CARPLAY_START);
     cp_reached(STOP_IAP2);
-    cp_step(STEP_WIFI, cp->wireless ? "Wireless: iPhone joining the Wi-Fi" : "CarPlay: waiting for the iPhone on USB network");
+    cp_step(STEP_WIFI, cp->wireless ? "Wireless: iPhone joining the Wi-Fi" : "CarPlay: waiting for the iPhone to connect");
 }
 
 /* NowPlayingUpdate: the media item (0: title 1, ...) and the playback (1: status 0, elapsed ms 1, queue index 2).
@@ -1201,7 +1201,8 @@ static void link_in(struct link* l)
                 l->normal = 1;
                 say("%s: link up", l->name);
                 cp_phase(PH_IAP2_LINK);
-                cp_step(STEP_IDENTIFY, "CarPlay: identification and authentication");
+                cp_step(STEP_IDENTIFY, l->mode == IAP2_WIRED ? "CarPlay: the iPhone is checking the car"
+                                                             : "CarPlay: identification and authentication");
             }
             if (control == 0x40 && pn) {
                 if (seq == ((l->last_rx + 1) & 0xff)) {
@@ -1236,7 +1237,9 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
     l->cp = cp;
     l->mode = mode;
     l->name = mode == IAP2_BLUETOOTH ? "iap2-bt" : mode == IAP2_TUNNEL ? "iap2-tunnel" : "iap2";
-    cp_step(STEP_LINK, "CarPlay: iAP2 link");   /* the tunnel's comes after the screen: not shown (cp_step) */
+    /* the tunnel's comes after the screen: not shown (cp_step). Wired: the text of the stage before it again, which
+     * also takes the "Trust" question off the page once it was answered */
+    cp_step(STEP_LINK, mode == IAP2_WIRED ? "CarPlay: connecting to the iPhone" : "CarPlay: iAP2 link");
     l->sent_seq = l->wire_seq = l->acked = 99;
     l->peer_window = 1;
     l->marker_at = t0;

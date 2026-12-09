@@ -6,6 +6,10 @@ Settings > About shows it for each slot.
 
 ## Unreleased (NBT-CarPlay, on valinet/nbt-android-auto `fbab094`)
 
+- **Wired CarPlay, the stages on the page:** worded for the driver ("waiting for the iPhone on USB", "switching the
+  iPhone to CarPlay mode", "the iPhone is checking the car", "securing the connection"); "Tap Trust on the iPhone" only
+  while the iPhone asks; the stages that lasted 0.1 s or never showed are gone. Wireless as before. Built, not in a
+  car yet.
 - **Start history:** the start script keeps a history of the last 40 starts (`boot.history`, in the diagnostic zip).
   Tested on a PC only, not in a car yet.
 - **What a report says by itself (log keeping only; tested on a PC only, not in a car yet):** a journal of sessions

@@ -50,8 +50,8 @@ running; otherwise label 41 shows the status as before and the second line stays
 | Who | Stages |
 |---|---|
 | native_service | iPhone found / Wireless / Android Auto: starting the picture decoder; CarPlay: starting / Wireless: starting CarPlay; Android phone found: switching to Android Auto; Android Auto: connecting |
-| nbt_carplay, wired | checking the authentication chip, USB configuration, pairing (tap Trust on the iPhone if asked), iAP2 link, identification and authentication, waiting for the iPhone on USB network, iPhone connected, AirPlay pairing, setting up the screen, waiting for the picture, ready (first frame) |
-| nbt_carplay, wireless | connecting to the bridge board, waiting for the bridge board, bridge board ready (Wi-Fi "..."), waiting for the iPhone over Bluetooth, iPhone on Bluetooth, then iAP2 as above, iPhone joining the Wi-Fi, then AirPlay as above |
+| nbt_carplay, wired | starting (the authentication chip), waiting for the iPhone on USB, switching the iPhone to CarPlay mode, connecting to the iPhone ("Tap Trust on the iPhone" while the iPhone asks), the iPhone is checking the car (identification and authentication), waiting for the iPhone to connect (over the USB network), securing the connection (AirPlay pairing), waiting for the picture, ready (first frame) |
+| nbt_carplay, wireless | connecting to the bridge board, waiting for the bridge board, bridge board ready (Wi-Fi "..."), waiting for the iPhone over Bluetooth, iPhone on Bluetooth, iAP2 link, identification and authentication, iPhone joining the Wi-Fi, iPhone connected, AirPlay pairing, setting up the screen, waiting for the picture, ready |
 | oneplus_native (Android Auto) | version exchange, TLS handshake, service discovery, opening the channels (the NBT-AAD core: `patches/nbt-aad-session-steps.patch`), waiting for the picture (video configuration), ready (first frame) |
 
 nbt_carplay's stages only go forward (`cp_step` in `src/carplay/cp_util.c`: iAP2 runs again inside the AirPlay tunnel

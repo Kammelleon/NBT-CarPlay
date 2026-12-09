@@ -666,6 +666,7 @@ int usb_open(struct usb* u, unsigned wait_s)
         return -1;
     }
     cp_phase(PH_USB_DEVICE);
+    cp_step(STEP_USB_MODE, "CarPlay: switching the iPhone to CarPlay mode");
     g_att_busy = g_att_gone = g_att_other = 0;
     settle(2000, 15);   /* see g_removed: not while it still re-connects */
     g_busy = 0;

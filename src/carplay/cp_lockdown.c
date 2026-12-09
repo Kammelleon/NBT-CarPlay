@@ -723,6 +723,7 @@ static int pair(void)
     say("pair: asking the iPhone (answer \"Trust\" on it, with the passcode if it asks)");
     flag_set("/fs/ram3/nbt-carplay-trust", 0);
     cp_phase(PH_TRUST_ASKED);
+    cp_step(STEP_TRUST, "Tap Trust on the iPhone");   /* until the link's stage (cp_iap2.c) */
     until = ms_now() + 120000;
     while (ms_now() < until && !g_stop) {
         cp_stuck(ms_now());   /* a line after 30 and 90 s of this wait: iap2_run, which says it otherwise, runs later */
