@@ -274,7 +274,7 @@ const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob;
 // carplay.480: legacy 480p option before in-place hardware decoder reconfiguration made 480p CarPlay the default)
 const char* const kOldFlags[]={"anamorph","center800","classic","decoder.hw","start-at-boot.off","nav-off","maintain-bt-off",
-                               "call-to-carplay","decoder.panelpage2","carplay.480"};
+                               "call-to-carplay","decoder.panelpage2","carplay.480","audio-resample"};
 void pkgPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",kPkgDir,name); }
 bool flagSet(Flag f) {
     char path[128];pkgPath(kFlagFile[f],path,sizeof(path));
