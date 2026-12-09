@@ -87,6 +87,11 @@
            when ticked, read live by aa_media_out and cp_audio (unticked: navigation prompts mix over CarPlay / Android
            Auto music and duck it to 25%; ticked: prompts always route over b8, muting music too) -->
       <raAction id="1115"/>
+      <!-- "Play CarPlay audio without resampling" (Advanced, 2026-12-09): ticked by default, flag audio-resample when
+           unticked, read by nbt_carplay at the start of a session (cp_audio.c, g_rate: ticked, the mix runs at the
+           main output's 44.1 kHz and the iPhone's 44.1 kHz sound is handed on as it came; unticked, the mix at 48 kHz
+           with two linear rate steps, as until then) -->
+      <raAction id="1118"/>
       <!-- "Android Auto DPI" (Advanced, user 2026-12-08): a gauge as Audio gain's; the plugin writes
            interface-dpi in the package (none for boot.sh's DPI) and the row's text, and during an Android Auto session
            has native_service connect the phone again -->
@@ -213,6 +218,7 @@
       <textIdModel id="1103" textId="163" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="1116"/>
+      <raBoolModel id="1119"/>
       <raBoolModel id="786"/>
       <raBoolModel id="1020"/>
       <raBoolModel id="1021"/>
@@ -319,6 +325,7 @@
           <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android assistant"/>
           <checkbox id="834" action="724" model="799" text="Show volume changes in CarPlay / Android Auto"/>
           <checkbox id="1117" action="1115" model="1116" text="Always mute audio when announcing navigation"/>
+          <checkbox id="1120" action="1118" model="1119" text="Play CarPlay audio without resampling"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
           <checkbox id="821" action="711" model="792" text="Use entire display width for CarPlay / Android Auto *"/>
           <checkbox id="831" action="721" model="796" text="Decode picture from device in software *"/>

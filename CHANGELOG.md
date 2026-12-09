@@ -6,6 +6,11 @@ Settings > About shows it for each slot.
 
 ## Unreleased (NBT-CarPlay, on valinet/nbt-android-auto `fbab094`)
 
+- **CarPlay sound, the high notes:** since the sound moved to source f3 (2026-12-06) the iPhone's 44.1 kHz music was
+  converted to 48 kHz and back to 44.1 kHz, both times by linear interpolation: a 15 kHz tone came out 5.5 dB lower
+  with almost as much noise beside it (host test `src/carplay/test_audio_rate_host.c`). The mix now runs at the
+  output's 44.1 kHz and hands the samples on as they came. Advanced > **Play CarPlay audio without resampling**
+  (ticked by default) switches back, from the next session on. Tested on a PC only, not in a car yet.
 - **Wired CarPlay, the stages on the page:** worded for the driver ("waiting for the iPhone on USB", "switching the
   iPhone to CarPlay mode", "the iPhone is checking the car", "securing the connection"); "Tap Trust on the iPhone" only
   while the iPhone asks; the stages that lasted 0.1 s or never showed are gone. Wireless as before. Built, not in a
