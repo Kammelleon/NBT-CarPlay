@@ -20,7 +20,7 @@ echo '##### qdb databases'; ls -l /dev/qdb 2>&1; ls -l /pps 2>&1 | sed 40q
 echo '##### pps media objects'; ls -lR /pps 2>/dev/null | grep -i -e media -e mme -e track -e ipod -e player | sed 60q
 echo '##### mounted file systems'; df -k 2>/dev/null | sed 40q; ls -l /fs
 echo '##### media state of the last session'; cat $R/media.state 2>&1; ls -l $R/media.cover 2>&1
-echo '##### steering wheel keys seen'; grep -e '^.Wheel' $R/knob.log 2>/dev/null | tail -60
+echo '##### steering wheel keys seen'; grep -e '\[Wheel' $R/knob.log 2>/dev/null | tail -60
 echo '##### http.log'; tail -60 $R/http.log 2>&1
 echo '##### player queue'; sloginfo 2>/dev/null | grep 'NmeGraph video' | tail -5
 echo '##### end'

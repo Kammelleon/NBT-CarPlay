@@ -114,6 +114,11 @@
 #include <string>
 #include <vector>
 
+// knob.log: every line begins with the time since the head unit started (log_stamp.hpp). Off for --trace (those lines
+// carry their own time) and for --probe.
+#include "log_stamp.hpp"
+#define printf stamped
+
 namespace {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
@@ -3163,6 +3168,7 @@ int main(int argc, char** argv) {
     }
     if (strncmp(g_fifo, "/fs/ram3/", 9) || strstr(g_fifo, "..") || seconds < 0) return 2;
     setvbuf(stdout, NULL, _IOLBF, 0);
+    g_stamp = !trace;
     signal(SIGTERM, onSignal);
     signal(SIGINT, onSignal);
     signal(SIGPIPE, SIG_IGN);

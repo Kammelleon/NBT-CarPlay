@@ -4,6 +4,26 @@ Versions are named after the build date of the installer payload.
 
 ## Unreleased (NBT-CarPlay, on valinet/nbt-android-auto `fbab094`)
 
+- **Safer installation (tested on a PC only, not in a car yet):** the installer can install in steps (first only the
+  menu entry with the service off), watch the head unit after a restart, and switch the package off on a head unit
+  that restarts again and again (**Emergency: switch package off**); it reports whether the iDrive files the menu
+  entry is built against are the same as in the test car. The start script switches the package off for a USB stick
+  with a file named `NBTAAOFF`, and keeps a history of the last 40 starts (`boot.history`, in the diagnostic zip).
+  See [installer/README.md](installer/README.md).
+- **What a report says by itself (log keeping only; tested on a PC only, not in a car yet):** a journal of sessions
+  on flash (`sessions.log`: every session's start and end, the program's exit status, and for CarPlay how far the
+  connection came and why it ended: `result=` and `phase=`, from the last line of `nbt_carplay`'s log; its exit
+  status is unchanged), a line when a connection stays in one step for 30 s, the time in front of every `knob.log` line, the unit's
+  fingerprint once per start (`logs/fingerprint.txt`), and in the installer's zip a `summary.txt` and a filter that
+  takes addresses, the phone's and the Wi-Fi network's name, dialled numbers, pairing identifiers and serial numbers
+  out (`privacy.txt` says what was changed). No log grows
+  without a limit any more: logs in RAM are cut at 128 KB, old session logs are deleted, a repeating log line is
+  limited, and the copies to flash are limited to 30 in 5 minutes. See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+- **CarPlay, iDrive controller:** a tilt of the controller is sent to the iPhone as a full deflection held for 80 ms
+  (it was sent as 1 of 127, inside the range the iPhone ignores). Not car-tested.
+- **Fixes found by reading the code (tested on a PC only):** two bounds in the screen stream's frame conversion and
+  one in AirPlay's pair-verify (a buffer of 200 bytes for up to 284); `nbt_decoder`'s "show the last picture again"
+  timer waits on the time since start instead of the calendar clock, which the car sets while running.
 - **Reverse:** the CarPlay picture goes as soon as reverse is engaged or the parking assistant comes on, not about
   half a second later, which could reset the head unit from the second reverse of a boot on (see
   [docs/DECODER.md](docs/DECODER.md)).

@@ -32,7 +32,9 @@
  * source plays, e.g. input_stereo_3), NBT_AUX_SOURCE (our main source, default f6), NBT_KNOB_INVERT=1,
  * NBT_AA_BG_FOCUS=1 (no frames to nbt_decoder while the page is not on screen, cp_screen.c), NBT_DRIVE_SIDE=right
  * (right-hand drive: the dock on the right, /info rightHandDrive; native_service decides it).
- * Exit status: 0 after a session, 1 when it could not start, 2 wrong arguments.
+ * Exit status, as always: 0 after a session, 2 wrong arguments, 1 anything else. Why it could not start or ended, and
+ * how far it came, is the log's last line: "summary: result=<CODE> phase=<PHASE> ran_ms=..." (CP_R_* and PH_* in
+ * cp.h); native_service reads it.
  */
 #include <errno.h>
 #include <pthread.h>
@@ -70,6 +72,7 @@ static void* watch(void* arg)
     while (!g_stop) {
         if (g_reached_at && ms_now() - g_reached_at >= g_opt.seconds * 1000LL) {
             say("nbt_carplay: --stop-after: done");
+            cp_fail(CP_R_STOP_AFTER);
             g_stop = 1;
         }
         if (usb_gone())
@@ -77,6 +80,7 @@ static void* watch(void* arg)
         if (g_opt.wireless && g_relay_up && airplay_active() && screen_last_message() &&
             ms_now() - screen_last_message() > 10000) {   /* over Wi-Fi a vanished iPhone closes nothing */
             say("nbt_carplay: nothing from the iPhone for 10 s (out of range?): session over");
+            cp_fail(CP_R_PHONE_SILENT);
             g_stop = 1;
         }
         if (g_opt.wireless && g_relay_up) {   /* the session is over 5 s after the AirPlay session ended */
@@ -87,6 +91,7 @@ static void* watch(void* arg)
                 idle_since = ms_now();
             else if (seen && ms_now() - idle_since > 5000) {
                 say("nbt_carplay: the AirPlay session is over");
+                cp_fail(CP_R_AIRPLAY_OVER);
                 g_stop = 1;
             }
         }
@@ -98,7 +103,16 @@ static void* watch(void* arg)
 static void stopped(int s)
 {
     (void)s;
+    cp_fail(CP_R_STOPPED);   /* a plain store, as g_stop */
     g_stop = 1;
+}
+
+/* The end of the program: the log's last line (cp.h), then the exit status this end has always had (`was`: 0, 1 or
+ * 2). The result is in the log only: the exit status is what other programs may look at, and it stays as it was. */
+static int over(int result, int was)
+{
+    cp_summary(result, cp_phase_now() >= PH_AIRPLAY_SETUP ? (long long)screen_frames() : -1);
+    return was;
 }
 
 static struct usb g_usb;
@@ -149,6 +163,9 @@ static void* ncm_rx(void* arg)
             ncm_counts(&fin, &fout);
             say("ncm: %llu transfers in (%llu bytes), %llu empty, frames %llu in / %llu out, %llu send errors", reads,
                 bytes, empty, fin, fout, g_send_errors);
+            if (ncm_dropped())   /* diagnostic: until now not counted (cp_ncm.c) */
+                say("ncm: %llu frames or blocks in dropped so far (size, no buffer, lwIP's input, a bad frame table)",
+                    ncm_dropped());
         }
     }
     return 0;
@@ -271,6 +288,7 @@ static int wireless(struct iap2_carplay* cp)
     ls = net_tcp_listen(RELAY_PORT, &bound);
     if (ls < 0) {
         say("wireless: port %u not available", RELAY_PORT);
+        cp_fail(CP_R_RELAY_FAIL);
         return 1;
     }
     say("wireless: waiting for the bridge board's relay on port %u", bound);
@@ -288,6 +306,7 @@ static int wireless(struct iap2_carplay* cp)
     say("wireless: relay from %s", net_text(&peer, text, sizeof(text)));
     if (relay_line(line, sizeof(line), 10000) || strncmp(line, "nbt-bridge 1", 12)) {
         say("wireless: not the relay");
+        cp_fail(CP_R_RELAY_FAIL);
         return 1;
     }
     cp->channel = 36;
@@ -313,6 +332,7 @@ static int wireless(struct iap2_carplay* cp)
     }
     if (strcmp(line, "end") || !have_bt || !ssid[0] || !g_opt.device_id[0]) {
         say("wireless: the relay's lines are incomplete");
+        cp_fail(CP_R_RELAY_FAIL);
         return 1;
     }
     memcpy(cp->bt_mac, bt, 6);
@@ -326,23 +346,30 @@ static int wireless(struct iap2_carplay* cp)
     if (relay_printf("deviceid %s\nfeatures 0x%x,0x%x\npk %s\npi %s\nsrcvers %s\nmodel NBT\nname BMW NBT\n"
                      "address %s\nport %u\nend\n",
                      g_opt.device_id, (unsigned)(f & 0xffffffffu), (unsigned)(f >> 32), cp->public_key,
-                     airplay_pairing_id(), cp->source_version, cp->address, cp->port))
+                     airplay_pairing_id(), cp->source_version, cp->address, cp->port)) {
+        say("wireless: our lines could not be sent to the relay");   /* until now without a line */
+        cp_fail(CP_R_RELAY_FAIL);
         return 1;
+    }
     g_relay_up = 1;
     do {
         if (relay_line(line, sizeof(line), -1)) {
             say("wireless: the relay ended before an iPhone came");
+            cp_fail(CP_R_RELAY_ENDED);
             return 1;
         }
     } while (strncmp(line, "iap2", 4));
     say("wireless: iPhone %s over Bluetooth", line + 4);
-    if (iap2_run(&RELAY_IO, cp, IAP2_BLUETOOTH) && !airplay_sessions())
+    if (iap2_run(&RELAY_IO, cp, IAP2_BLUETOOTH) && !airplay_sessions()) {
+        cp_fail(CP_R_IAP2_BT_FAIL);
         return 1;
+    }
     until = ms_now() + 30000;   /* the iPhone on its way over Wi-Fi */
     while (!g_stop && !usb_gone() && !airplay_sessions() && ms_now() < until)
         sleep_ms(200);
     if (!airplay_sessions()) {
         say("wireless: the iPhone did not come over Wi-Fi");
+        cp_fail(CP_R_AIRPLAY_NO_CONNECTION);
         return 1;
     }
     while (!g_stop && !usb_gone())   /* watch() ends us after the AirPlay session */
@@ -365,7 +392,7 @@ static int usage(void)
     fprintf(stderr, "usage: nbt_carplay [--wireless] [--stop-after usb|iap2|net|airplay|video [--seconds N]] [--pcap FILE] "
                     "[--dump FILE] [--audio-dump DIR] [--no-audio] [--no-mic] [--fps N] [--knob-invert] "
                     "[--state DIR] [--fifo PATH|none] [--input PATH]\n");
-    return 2;
+    return over(CP_R_USAGE, 2);
 }
 
 int main(int argc, char** argv)
@@ -377,6 +404,7 @@ int main(int argc, char** argv)
     pthread_t t;
     int i, r;
     setvbuf(stdout, 0, _IOLBF, 0);
+    cp_begin();
     g_opt.width = 1280;
     g_opt.height = 480;
     g_opt.fps = 60;
@@ -456,26 +484,30 @@ int main(int argc, char** argv)
     tel_init();   /* "Maintain Bluetooth" unticked: the CarPlay-only call mode (cp_tel.c); after the options (--wireless) */
     if (cp_random_init() || psa_crypto_init() != PSA_SUCCESS) {
         say("nbt_carplay: no random numbers");
-        return 1;
+        return over(CP_R_NO_RANDOM, 1);
     }
     if (acp_open()) {
         say("nbt_carplay: the authentication chip does not answer");
-        return 1;
+        return over(CP_R_ACP_FAIL, 1);
     }
+    cp_phase(PH_ACP);
     airplay_identity();
     if (pthread_create(&t, 0, watch, 0))
-        return 1;
-    if (usb_open(&g_usb, 60))
-        return 1;
+        return over(CP_R_NO_THREAD, 1);
+    if (usb_open(&g_usb, 60))   /* every way out of it notes its reason (cp_usb.c) */
+        return over(cp_cause(CP_R_UNKNOWN), 1);
+    cp_phase(PH_USB_PIPES);
     if (g_opt.pcap)
         ncm_pcap(g_opt.pcap);
+    /* this end and the next leave without usb_close(), as before: they are only reported now */
     if (net_init() || ncm_start(g_usb.mac, ncm_send, 0) || pthread_create(&t, 0, ncm_rx, 0))
-        return 1;
+        return over(CP_R_NCM_DOWN, 1);
+    cp_phase(PH_NCM);
     if (g_usb.have_int)
         pthread_create(&t, 0, ncm_notify, 0);
     cp_reached(STOP_USB);
     if (airplay_start(AIRPLAY_PORT))
-        return 1;
+        return over(CP_R_AIRPLAY_NO_LISTEN, 1);
     if (g_opt.audio)
         audio_start();
     if (g_opt.audio)
@@ -506,5 +538,5 @@ int main(int argc, char** argv)
     audio_stop();
     usb_close(&g_usb);
     say("nbt_carplay: over");
-    return r ? 1 : 0;
+    return over(cp_cause(CP_R_UNKNOWN), r ? 1 : 0);
 }

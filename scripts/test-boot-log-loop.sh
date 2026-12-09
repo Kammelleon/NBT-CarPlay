@@ -8,10 +8,12 @@ set -e
 SH=${1:-sh}
 HERE=`cd "\`dirname "$0"\`" && pwd`
 SIM=${TMPDIR:-/tmp}/boot-log-loop.$$
-mkdir -p $SIM/bin $SIM/ram3/nbt-aa-native $SIM/pkg/logs
+mkdir -p $SIM/bin $SIM/ram3/nbt-aa-native $SIM/ram3/nbt-aa-start $SIM/pkg/logs
+echo '2026-01-01 10:00:00' > $SIM/ram3/nbt-aa-start/began
 cat > $SIM/bin/sloginfo <<EOF
 #!/bin/sh
 echo x >> $SIM/copies
+echo 'Jan 01 00:00:20    4 10000     0 Application Version: TEST_1'
 echo 'Jan 01 00:27:20    4 20004     2 [wal] visibility changed 1024=EARLYVIDEO: 0 => 0'
 echo 'Jan 01 00:27:21    4 20004     2 [wal] visibility changed 1024=EARLYVIDEO: 0 => 1'
 echo 'Jan 01 00:28:31    2 20001     0 io-fs-media: IPOD:ACP-I2C - ipod_i2c_lock with enum = 1'
@@ -23,8 +25,15 @@ cat > $SIM/bin/pidin <<EOF
 #!/bin/sh
 if test "\$1" = -p; then echo x >> $SIM/watches; fi
 echo "pidin \$*"
+if test \$# = 0; then
+  echo '   12345   1 pkg/native_service  10 r RECEIVE'
+  echo '   12345   2 pkg/native_service  10 r NANOSLEEP'
+  echo '   12350   1 pkg/nbt_knob        10 r RECEIVE'
+fi
 EOF
 printf '#!/bin/sh\necho "df $*"\n' > $SIM/bin/df
+echo 'test-version' > $SIM/pkg/VERSION
+printf '#!/bin/sh\n' > $SIM/pkg/native_service; chmod +x $SIM/pkg/native_service
 chmod +x $SIM/bin/sloginfo $SIM/bin/pidin $SIM/bin/df
 : > $SIM/copies; : > $SIM/watches; : > $SIM/trace
 i=0; while test $i -lt 500; do i=$((i+1)); echo "carplay line $i"; done > $SIM/ram3/nbt-aa-native/carplay-7.log
@@ -101,5 +110,78 @@ check 'slog-usb.txt holds the iPod and Bluetooth lines' "test \`wc -l < $L/slog-
 check 'slog-tail.txt as before' "test \`wc -l < $L/slog-tail.txt\` = 1 && grep -q NVRM $L/slog-tail.txt"
 check 'system-now.txt from the close watch' "grep -q 'pidin -p Connectivity' $L/system-now.txt && grep -q 'pidin info' $L/system-now.txt"
 check 'no system log left in RAM' "test ! -e $SIM/ram3/nbt-aa-native/slog.now"
+check 'the heartbeat file names the last state the loop saw' "grep -q '^began 2026-01-01 10:00:00, seen 20.*state=waiting_for_phone .*reverse=0 hidden=1' $SIM/pkg/alive && test ! -e $SIM/pkg/alive.tmp"
+F=$L/fingerprint.txt
+check 'fingerprint: package, guard, menu entry, clock' "grep -q '^package: test-version' $F && grep -q '^restart guard: none' $F && grep -q '^menu entry: NOT loaded' $F && grep -q '^written: 20' $F"
+check 'fingerprint: the sum of each program in the package folder, not of other files' "grep -q 'pkg/native_service' $F && ! grep -q 'pkg/VERSION$' $F"
+check 'fingerprint: our programs, once, at the first state' "test \`grep -c '^--- our programs at the first state' $F\` = 1 && grep -q '^native_service: 2\$' $F && grep -q '^nbt_knob: 1\$' $F && grep -q '^nbt_carplay: 0\$' $F && test ! -e $SIM/ram3/nbt-aa-native/pidin.now"
+check 'the version line of the system log is kept' "test \`wc -l < $L/slog-version.txt\` = 1 && grep -q 'Application Version: TEST_1' $L/slog-version.txt"
+
+# Second scenario: the state changes at every pass (a session that fails and starts again), without the close watch.
+# 30 copies in 60 passes, then none; one copy when the 60 passes are over; every change still in states.txt.
+rm -r $SIM/pkg/logs $SIM/pkg/logs.fast $SIM/ram3/nbt-aa-state $SIM/ram3/nbt-aa-pdc $SIM/ram3/nbt-aa-gear $SIM/ram3/nbt-aa-hidden 2>/dev/null || true
+mkdir -p $SIM/pkg/logs
+: > $SIM/copies; : > $SIM/watches; : > $SIM/trace
+# a session log that native_service cut a moment ago: 10 new lines, 500 in the part before the cut; and a knob log
+i=0; while test $i -lt 500; do i=$((i+1)); echo "before the cut $i"; done > $SIM/ram3/nbt-aa-native/carplay-9.log.1
+sleep 1
+i=0; while test $i -lt 10; do i=$((i+1)); echo "after the cut $i"; done > $SIM/ram3/nbt-aa-native/carplay-9.log
+echo 'old native line' > $SIM/ram3/nbt-aa-native/native.log.1
+echo 'new native line' > $SIM/ram3/nbt-aa-native/native.log
+echo 'knob line' > $SIM/ram3/nbt-aa-native/knob.log
+# logs after their first cut (only <name>.head is there), one without any part, and a part left on flash by an
+# earlier session's log
+i=0; while test $i -lt 300; do i=$((i+1)); echo "decoder head $i"; done > $SIM/ram3/nbt-aa-native/nbt_decoder-9.log.head
+i=0; while test $i -lt 5; do i=$((i+1)); echo "decoder new $i"; done > $SIM/ram3/nbt-aa-native/nbt_decoder-9.log
+echo 'capture head line' > $SIM/ram3/nbt-aa-native/capture-9.log.head
+echo 'capture new line' > $SIM/ram3/nbt-aa-native/capture-9.log
+echo 'hwvideo new line' > $SIM/ram3/nbt-aa-native/hwvideo-9.log
+echo 'of a session before' > $SIM/pkg/logs/hwvideo-before.log
+: > $SIM/beats
+cat > $SIM/head.sh <<EOF
+P=$SIM/pkg
+R=$SIM/ram3/nbt-aa-native
+L=$SIM/pkg/logs
+PATH=$SIM/bin:\$PATH
+sim=0
+state() { echo "state=\$1 phone=1 session=\$sim reboot=0 kind=carplay" > $SIM/ram3/nbt-aa-state; }
+al=''
+step() {
+  sim=\$((sim+1))
+  echo "\$sim \`wc -l < $SIM/copies | tr -d ' '\` \`wc -l < $SIM/watches | tr -d ' '\`" >> $SIM/trace
+  a=\`cat \$P/alive 2>/dev/null\`
+  if test "\$a" != "\$al"; then al="\$a"; echo x >> $SIM/beats; fi
+  case \$sim in
+    1) : > \$R/service.lock ;;
+    125) rm \$R/service.lock; return ;;
+    140) echo 'the loop did not end' >> $SIM/trace; rm -f \$R/service.lock; exit 1 ;;
+  esac
+  state connecting
+}
+EOF
+{
+  cat $SIM/head.sh
+  sed -n '/^($/,$p' $HERE/nbt-aa-boot.sh | tr -d '\r' |
+    sed -e "s|/fs/ram3|$SIM/ram3|g" -e 's|^    sleep 5$|    step|' -e 's|^) </dev/null >/dev/null 2>&1 &$|)|'
+} > $SIM/run.sh
+$SH $SIM/run.sh
+want 1 0 0 'limit: nothing before the first state'
+want 31 30 0 'limit: a copy at each of the first 30 changes'
+want 32 30 0 'limit: the 31st change gets none'
+want 59 30 0 'limit: none for the rest of the 60 passes'
+want 60 32 0 'limit: the 60 passes are over: one copy for the changes left out, one for the change of this pass'
+want 88 60 0 'limit: the next 60 passes: 30 copies with those two'
+want 89 60 0 'limit: then none again'
+want 119 60 0 'limit: none until these 60 passes are over'
+want 120 62 0 'limit: and the same again'
+check 'limit: every change is in states.txt (124) with two "paused" and two "left out" lines' "test \`grep -c 'state=connecting' $L/states.txt\` = 124 -a \`grep -c 'copies paused: 30 in 5 minutes' $L/states.txt\` = 2 -a \`grep -c 'copy for the changes left out' $L/states.txt\` = 2"
+check 'a log cut by the service: the tail on flash goes across the cut (390 old lines, then the 10 new ones)' "test \`wc -l < $L/carplay-last.log\` = 400 && sed 1q $L/carplay-last.log | grep -q 'before the cut 111\$' && tail -1 $L/carplay-last.log | grep -q 'after the cut 10\$'"
+check 'native.log whole, and the end of its part before the cut' "grep -q 'new native line' $L/native.log && grep -q 'old native line' $L/native-before.log"
+check 'a log without a part before a cut is copied as before' "grep -q 'knob line' $L/knob-tail.log && test \`wc -l < $L/knob-tail.log\` = 1"
+check 'after the first cut of a log (only .head): the tail goes across the cut (195 old lines, then the 5 new ones)' "test \`wc -l < $L/nbt_decoder-last.log\` = 200 && sed 1q $L/nbt_decoder-last.log | grep -q 'decoder head 106\$' && tail -1 $L/nbt_decoder-last.log | grep -q 'decoder new 5'"
+check '  and of a log copied whole the part before the cut is kept' "grep -q 'capture new line' $L/capture-last.log && grep -q 'capture head line' $L/capture-before.log"
+check 'a log without a cut: the part left by an earlier log is removed' "grep -q 'hwvideo new line' $L/hwvideo-last.log && test ! -e $L/hwvideo-before.log"
+check 'limit: the heartbeat file is written with the copies, not at each of the 124 changes' "test \`wc -l < $SIM/beats\` -ge 60 -a \`wc -l < $SIM/beats\` -le 70"
+check 'limit: the fingerprint was written once' "test \`grep -c '^written: ' $L/fingerprint.txt\` = 1 -a \`grep -c '^--- our programs' $L/fingerprint.txt\` = 1"
 rm -r $SIM
 if test $bad = 0; then echo 'ALL OK'; else echo 'FAILED'; exit 1; fi

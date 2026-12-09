@@ -61,7 +61,16 @@ struct link {
     int basic;   /* the identification without the cluster's messages (PHONE_MSGS), after the iPhone rejected them */
     long long lists_at;   /* StartListUpdates once more then (0: done) */
     int lists_seen;       /* a ListUpdate came */
+    unsigned skipped;     /* data packets that were not the next one in sequence: dropped (diagnostic) */
 };
+
+/* why the program is about to end, for the summary line: only the wired link's end is the program's end (the Bluetooth
+ * link ends when the iPhone moves to Wi-Fi, the tunnel with its AirPlay stream) */
+static void end_reason(const struct link* l, int result)
+{
+    if (l->mode == IAP2_WIRED)
+        cp_fail(result);
+}
 
 /* The cluster's messages (2026-12-03): StartListUpdates / ListUpdate (the iPhone's recent calls and favourites),
  * InitiateCall, EndCall and StopListUpdates. In Apple's iAP2 message catalogue (also listed by ChairPlay, GPL-3.0,
@@ -437,6 +446,7 @@ static void carplay_start(struct link* l)
         cp->wireless ? ", over Wi-Fi" : "");
     csm_send(l, 0x4301, b, at);
     l->carplay_sent++;
+    cp_phase(PH_CARPLAY_START);
     cp_reached(STOP_IAP2);
 }
 
@@ -964,6 +974,7 @@ static void on_message(struct link* l, unsigned id, const unsigned char* p, unsi
     case 0x1d02:
         say("%s: identification accepted", l->name);
         l->identified = 1;
+        cp_phase(PH_IAP2_IDENT);
         break;
     case 0x1d03: {
         unsigned a = 0;
@@ -982,6 +993,7 @@ static void on_message(struct link* l, unsigned id, const unsigned char* p, unsi
             break;
         }
         l->failed = 1;
+        end_reason(l, CP_R_IAP2_IDENT_REJECTED);
         break;
     }
     case 0xaa00: {
@@ -992,6 +1004,8 @@ static void on_message(struct link* l, unsigned id, const unsigned char* p, unsi
         r = acp_cert(&cert, &cn);
         pthread_mutex_unlock(&g_chip);
         if (r) {
+            say("%s: authentication: no certificate from the chip: the link is given up", l->name);
+            end_reason(l, CP_R_ACP_FAIL);
             l->failed = 1;
             break;
         }
@@ -1008,6 +1022,9 @@ static void on_message(struct link* l, unsigned id, const unsigned char* p, unsi
             pthread_mutex_unlock(&g_chip);
         }
         if (r) {
+            say("%s: authentication: %s: the link is given up", l->name,
+                v ? "no signature from the chip" : "the iPhone's request has no challenge");
+            end_reason(l, CP_R_ACP_FAIL);
             l->failed = 1;
             break;
         }
@@ -1017,19 +1034,25 @@ static void on_message(struct link* l, unsigned id, const unsigned char* p, unsi
     }
     case 0xaa04:
         say("%s: authentication FAILED", l->name);
+        end_reason(l, CP_R_IAP2_AUTH_FAIL);
         l->failed = 1;
         break;
     case 0xaa05:
         say("%s: authentication succeeded", l->name);
         l->authenticated = 1;
+        cp_phase(PH_IAP2_AUTH);
         if (!l->started)
             start_control(l);
         break;
     case 0x4300: {
         unsigned l2;
         const unsigned char* a;
-        if ((v = prm_find(p, n, 0, &len)) != 0 && (a = prm_find(v, len, 0, &l2)) != 0 && l2)
+        if ((v = prm_find(p, n, 0, &len)) != 0 && (a = prm_find(v, len, 0, &l2)) != 0 && l2) {
             say("%s: CarPlay available over USB: %s", l->name, a[0] ? "yes" : "no");
+            if (!a[0] && !l->cp->wireless)   /* diagnostic: the start is sent whatever the iPhone says here */
+                say("%s: the iPhone says CarPlay is not available over USB: CarPlayStartSession is sent all the same",
+                    l->name);
+        }
         if ((v = prm_find(p, n, 1, &len)) != 0 && (a = prm_find(v, len, 0, &l2)) != 0 && l2)
             say("%s: CarPlay available over Wi-Fi: %s", l->name, a[0] ? "yes" : "no");
         carplay_start(l);
@@ -1153,6 +1176,7 @@ static void link_in(struct link* l)
             say("%s: packet %u with a bad payload checksum (ignored)", l->name, seq);
         else if (control & 0x10) {
             say("%s: the iPhone reset the link", l->name);
+            end_reason(l, CP_R_IAP2_RESET);
             l->failed = 1;
         } else {
             if (control & 0x80) {
@@ -1175,13 +1199,16 @@ static void link_in(struct link* l)
             if ((control & 0x40) && !l->normal && l->synced) {
                 l->normal = 1;
                 say("%s: link up", l->name);
+                cp_phase(PH_IAP2_LINK);
             }
             if (control == 0x40 && pn) {
                 if (seq == ((l->last_rx + 1) & 0xff)) {
                     l->last_rx = seq;
                     if (session == CONTROL)
                         csm_in(l, pl, pn);
-                }
+                } else if (!l->skipped++)   /* diagnostic: the first one said, all counted (iap2_run's last lines) */
+                    say("%s: packet %u is not the next one (%u expected): dropped, as every such packet", l->name, seq,
+                        (l->last_rx + 1) & 0xff);
                 if (l->peer_acks)
                     link_packet(l, 0x40, l->sent_seq, 0, 0, 0);
             }
@@ -1197,8 +1224,12 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
     struct link* l = (struct link*)calloc(1, sizeof(struct link));
     const long long t0 = ms_now();
     int r;
-    if (!l)
+    if (!l) {
+        say("iap2: no memory for the link");
+        if (mode == IAP2_WIRED)
+            cp_fail(CP_R_IAP2_LINK_ENDED);
         return -1;
+    }
     l->io = io;
     l->cp = cp;
     l->mode = mode;
@@ -1207,6 +1238,8 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
     l->peer_window = 1;
     l->marker_at = t0;
     if (wire(l, marker, sizeof(marker)) || (mode != IAP2_BLUETOOTH && send_syn(l))) {
+        say("%s: the marker or the SYN could not be written: no link", l->name);   /* until now without a line */
+        end_reason(l, CP_R_IAP2_LINK_ENDED);
         free(l);
         return -1;
     }
@@ -1216,6 +1249,7 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
         const long long now = ms_now();
         if (n < 0) {
             say("%s: the connection ended", l->name);
+            end_reason(l, CP_R_IAP2_LINK_ENDED);
             break;
         }
         if (n > 0) {
@@ -1247,11 +1281,16 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
             send_syn(l);
             say("%s: SYN again", l->name);
         }
+        if (mode != IAP2_TUNNEL)   /* the main thread's loop: a session that stands still says so (only a line) */
+            cp_stuck(now);
         if (!l->identified && now - t0 > 60000) {
             say("%s: no identification within 60 s", l->name);
+            end_reason(l, CP_R_IAP2_TIMEOUT);
             break;
         }
     }
+    if (l->skipped)
+        say("%s: %u packets were not the next one in sequence and were dropped", l->name, l->skipped);
     say("%s: over (identification %s, authentication %s, %d CarPlay start(s))", l->name,
         l->identified ? "accepted" : "not accepted", l->authenticated ? "succeeded" : "not succeeded",
         l->carplay_sent);

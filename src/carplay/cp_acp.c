@@ -137,8 +137,10 @@ int acp_sign(const unsigned char* challenge, unsigned clen, unsigned char* sig, 
     unsigned i, status = 0, n;
     const long long t0 = ms_now();
     int r = -1;
-    if (clen == 0 || clen > 128 || acp_open())
+    if (clen == 0 || clen > 128 || acp_open()) {
+        say("acp: no signature: a challenge of %u bytes (1 to 128 can be signed), or the chip did not open", clen);
         return -1;
+    }
     pthread_mutex_lock(&g_m);
     put16(b, clen);
     if (reg_write(0x20, b, 2) || reg_write(0x21, challenge, clen))

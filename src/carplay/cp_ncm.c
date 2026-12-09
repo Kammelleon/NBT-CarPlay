@@ -227,21 +227,36 @@ const char* ncm_address(void)
     return g_address;
 }
 
+/* diagnostic: what the receive path drops without a line (a frame of an impossible size, no buffer, lwIP's input
+ * refusing it, a block whose frame table cannot be read); only counted here, said with nbt_carplay.c's "ncm:" line */
+static unsigned long long g_in_dropped;
+
+unsigned long long ncm_dropped(void)
+{
+    return g_in_dropped;
+}
+
 static void frame_in(const unsigned char* f, unsigned n)
 {
     struct pbuf* p;
-    if (n < 14 || n > 1600)
+    if (n < 14 || n > 1600) {
+        ++g_in_dropped;
         return;
+    }
     pcap_frame(f, n);
     if (++g_frames_in == 1)
         say("ncm: first frame in (%u bytes, from %02x:%02x:%02x:%02x:%02x:%02x, type %04x)", n, f[6], f[7], f[8], f[9],
             f[10], f[11], get16(f + 12));
     p = pbuf_alloc(PBUF_RAW, (u16_t)n, PBUF_POOL);
-    if (!p)
+    if (!p) {
+        ++g_in_dropped;
         return;
+    }
     pbuf_take(p, f, (u16_t)n);
-    if (g_netif.input(p, &g_netif) != ERR_OK)
+    if (g_netif.input(p, &g_netif) != ERR_OK) {
+        ++g_in_dropped;
         pbuf_free(p);
+    }
 }
 
 /* the frames of one block */
@@ -250,8 +265,10 @@ static void block_in(const unsigned char* b, unsigned n)
     unsigned ndp = get16le(b + 10), hops = 0;
     while (ndp && hops++ < 16) {
         unsigned len, next, e;
-        if (ndp + 12 > n || (get32le(b + ndp) & 0x00ffffffu) != (NDP16 & 0x00ffffffu))
+        if (ndp + 12 > n || (get32le(b + ndp) & 0x00ffffffu) != (NDP16 & 0x00ffffffu)) {
+            ++g_in_dropped;
             return;
+        }
         len = get16le(b + ndp + 4);
         next = get16le(b + ndp + 6);
         for (e = ndp + 8; e + 4 <= ndp + len && e + 4 <= n; e += 4) {

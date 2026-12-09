@@ -10,7 +10,11 @@
 
 /* ---- cp_util.c: log, time, bytes, random, files ---- */
 
+/* say(): one log line. A call site (its format string) that goes on printing is limited: SAY_BURST lines at once, then
+ * one a second; what is left out is counted, and the site's next printed line ends with " (+N more)". say_always():
+ * without that limit ("summary:", "stuck:"). */
 void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void say_always(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void hexdump(const char* what, const void* b, unsigned n);
 long long ms_now(void);
 void sleep_ms(unsigned ms);
@@ -39,6 +43,120 @@ int state_write(const char* name, const void* data, unsigned n);
 void flag_set(const char* path, const char* text);   /* a RAM flag file (text may be 0: empty) */
 void airplay_request_ui(const char* url);            /* the iPhone shows that CarPlay app (cp_airplay.c) */
 void flag_clear(const char* path);
+
+/* ---- cp_util.c: how far the session came and why it ended, for the log's last line ----
+ *   summary: result=<CODE> phase=<PHASE> ran_ms=<n> usb_ms=<n> link_ms=<n> pair_ms=<n> iap2_ms=<n> setup_ms=<n>
+ *            first_frame_ms=<n> frames=<n>
+ * (one line, ASCII, under 300 characters; a field whose step was not reached is left out). native_service reads what
+ * follows "summary: " from the end of this log. Nothing else is written. */
+
+/* The phase: the last step that was reached (it only goes forward; any thread). */
+enum {
+    PH_START,            /* the program runs: options, random numbers */
+    PH_ACP,              /* the chip answered: its certificate is read (acp_open) */
+    PH_USB_STACK,        /* connected to the USB stack: waiting for the iPhone (wireless: the bridge board) */
+    PH_USB_DEVICE,       /* the USB stack reported it */
+    PH_USB_ATTACHED,     /* attached to one of its interfaces */
+    PH_CARPLAY_CONFIG,   /* the CarPlay configuration is known (wireless: the board's NCM function) */
+    PH_USB_PIPES,        /* usb_open is done: the multiplexor's and NCM's pipes are open */
+    PH_NCM,              /* lwIP and the NCM interface are up, its reader runs */
+    PH_MUX,              /* the multiplexor answered with its version */
+    PH_PAIR_RECORD,      /* a pair record from the state directory is used */
+    PH_TRUST_ASKED,      /* the Pair request is out: "Trust" on the iPhone */
+    PH_PAIRED,           /* the iPhone accepted the pair record */
+    PH_LOCKDOWN,         /* the lockdown session is started (TLS when the iPhone asks for it) */
+    PH_CARKIT,           /* connected to the carkit service: iAP2 starts */
+    PH_IAP2_LINK,        /* iAP2 link up */
+    PH_IAP2_AUTH,        /* iAP2 authentication succeeded */
+    PH_IAP2_IDENT,       /* iAP2 identification accepted */
+    PH_CARPLAY_START,    /* CarPlayStartSession sent: waiting for the iPhone on the AirPlay port */
+    PH_AIRPLAY,          /* the iPhone connected to the AirPlay port */
+    PH_AIRPLAY_VERIFIED, /* pair-verify done: the control connection is encrypted */
+    PH_AIRPLAY_SETUP,    /* SETUP of the screen stream answered */
+    PH_VIDEO,            /* the first frame was written */
+    PH_N
+};
+
+/* The result: why the program ended. Only its name is printed (the log's last line, "summary: result=..."); the
+ * program's exit status stays 0 / 1 / 2 as it always was. */
+enum {
+    CP_R_NONE = 0,                /* nothing noted yet (never printed) */
+    CP_R_UNKNOWN = 1,             /* an end no place below noted */
+    CP_R_USAGE = 2,               /* wrong arguments */
+    CP_R_NO_RANDOM = 3,           /* the random number generator did not start */
+    CP_R_ACP_FAIL = 4,            /* the authentication chip: no answer at the start, or no certificate / signature */
+    CP_R_NO_THREAD = 5,           /* a thread could not be started */
+    CP_R_USB_STACK = 6,           /* no connection to the USB stack */
+    CP_R_NO_DEVICE = 7,           /* no iPhone (bridge board) within the wait */
+    CP_R_USB_HELD = 8,            /* no interface could be attached: held (EBUSY) */
+    CP_R_USB_GONE = 9,            /* no interface could be attached: the device was gone (ENODEV) */
+    CP_R_USB_ATTACH = 10,         /* no interface could be attached: another error */
+    CP_R_NO_CARPLAY_CONFIG = 11,  /* no configuration with the multiplexor and NCM after the CarPlay request
+                                     (bridge board: no NCM function) */
+    CP_R_USB_NOT_REPORTED = 12,   /* after the configuration change the device was not reported again */
+    CP_R_MUX_MISSING = 13,        /* the multiplexor's interface or pipes */
+    CP_R_NCM_DOWN = 14,           /* the NCM data interface, its pipes, or lwIP's interface */
+    CP_R_AIRPLAY_NO_LISTEN = 15,  /* the AirPlay port could not be listened on */
+    CP_R_MUX_NO_VERSION = 16,     /* the multiplexor's version exchange failed */
+    CP_R_MUX_READ_ERROR = 17,     /* a read from the multiplexor failed */
+    CP_R_MUX_BAD_DATA = 18,       /* a multiplexor frame with a bad length, or more than its buffer holds */
+    CP_R_TCP_NO_ANSWER = 19,      /* a port on the iPhone (lockdown 62078, carkit) did not answer within 5 s */
+    CP_R_TCP_REFUSED = 20,        /* ... refused the connection */
+    CP_R_LOCKDOWN_NO_ANSWER = 21, /* a lockdown request was not answered (or its answer not read) */
+    CP_R_LOCKDOWN_ERROR = 22,     /* lockdown answered StartSession with an error */
+    CP_R_PAIR_FAIL = 23,          /* the pair record could not be made (the iPhone's key, our keys, certificates) */
+    CP_R_PAIR_REFUSED = 24,       /* the iPhone answered Pair with an error other than "pending" */
+    CP_R_TRUST_TIMEOUT = 25,      /* "Trust" was not answered within 2 minutes */
+    CP_R_TLS_FAIL = 26,           /* a TLS handshake (lockdown session, carkit), or our identity for it */
+    CP_R_CARKIT_NO_SERVICE = 27,  /* StartService com.apple.carkit.service failed or gave no port */
+    CP_R_IAP2_LINK_ENDED = 28,    /* wired iAP2: the carkit connection ended, or nothing could be written to it */
+    CP_R_IAP2_RESET = 29,         /* wired iAP2: the iPhone reset the link */
+    CP_R_IAP2_TIMEOUT = 30,       /* wired iAP2: no identification within 60 s */
+    CP_R_IAP2_AUTH_FAIL = 31,     /* wired iAP2: the iPhone answered AuthenticationFailed */
+    CP_R_IAP2_IDENT_REJECTED = 32,/* wired iAP2: the identification was rejected twice */
+    CP_R_UNPLUGGED = 33,          /* the USB stack reported the removal of the device in use */
+    CP_R_STOPPED = 34,            /* SIGTERM or SIGINT */
+    CP_R_STOP_AFTER = 35,         /* --stop-after: its step was reached and its seconds are over */
+    CP_R_PHONE_SILENT = 36,       /* wireless: nothing on the screen connection for 10 s */
+    CP_R_AIRPLAY_OVER = 37,       /* wireless: the AirPlay session ended (5 s without one) */
+    CP_R_AIRPLAY_NO_CONNECTION = 38, /* wireless: the iPhone did not come to the AirPlay port within 30 s */
+    CP_R_RELAY_FAIL = 39,         /* wireless: the relay's port, greeting or lines */
+    CP_R_RELAY_ENDED = 40,        /* wireless: the relay ended before an iPhone came */
+    CP_R_IAP2_BT_FAIL = 41,       /* wireless: iAP2 over Bluetooth ended without authentication and AirPlay session */
+    CP_R_RANDOM_FAILED = 42,      /* the random number generator failed while running (the program aborts) */
+    CP_R_MUX_WRITE_ERROR = 43,    /* the multiplexor's version or a connection request could not be sent */
+    CP_R_N
+};
+
+/* what the summary line is made of; a time of -1 and frames of -1 are left out */
+struct cp_summary {
+    int result, phase;
+    long long ran_ms;           /* since the start of the program */
+    long long usb_ms;           /* PH_USB_STACK -> PH_USB_PIPES: the wait for the iPhone, attach, CarPlay request,
+                                   configuration, pipes */
+    long long link_ms;          /* PH_USB_PIPES -> PH_CARKIT: lwIP, multiplexor, lockdown, pairing if any, carkit */
+    long long pair_ms;          /* inside pair() ("Trust"; part of link_ms), when it ran */
+    long long iap2_ms;          /* PH_CARKIT -> PH_CARPLAY_START */
+    long long setup_ms;         /* PH_CARPLAY_START -> PH_AIRPLAY_SETUP: the iPhone's connection, AirPlay pairing,
+                                   auth-setup, SETUP */
+    long long first_frame_ms;   /* start of the program -> PH_VIDEO */
+    long long frames;           /* screen frames written, all screen streams of the run */
+};
+
+const char* cp_result_name(int result);   /* "UNKNOWN" for a number that is not in the list */
+const char* cp_phase_name(int phase);
+void cp_begin(void);                      /* the program starts: the times count from here */
+void cp_phase(int phase);                 /* this step is reached (a lower one than the current is ignored) */
+int cp_phase_now(void);
+void cp_fail(int result);                 /* why the program is about to end; only the first one counts. Only where
+                                             the end is certain. A plain store: also from the signal handler */
+int cp_cause(int otherwise);              /* what cp_fail noted, else `otherwise` */
+void cp_pair_time(long long ms);          /* pair() took that long */
+int cp_summary_text(char* out, unsigned size, const struct cp_summary* s);   /* the line without the time; length */
+void cp_summary(int result, long long frames);   /* the last log line; nothing is logged after it */
+void cp_stuck(long long now);             /* from the session's loop in the main thread: "stuck: phase=<PHASE> for
+                                             <n> s" when the phase is 30 s old and no frame came, then once a
+                                             minute. Only a log line: nothing is ended */
 
 /* ---- options (nbt_carplay.c) ---- */
 
@@ -103,6 +221,7 @@ int ncm_start(const unsigned char mac[6], ncm_send_fn send, void* ctx);
 void ncm_input(const unsigned char* data, unsigned n);   /* bytes from the bulk IN pipe */
 const char* ncm_address(void);                           /* our link-local IPv6 address as text */
 void ncm_counts(unsigned long long* in, unsigned long long* out);   /* frames */
+unsigned long long ncm_dropped(void);                    /* frames in that were not given to lwIP, blocks left */
 void ncm_pcap(const char* path);
 
 /* ---- cp_iap2.c: iAP2 (wired: the carkit service; wireless: Bluetooth through the board, then the AirPlay tunnel) ---- */
@@ -162,6 +281,7 @@ int screen_open(const unsigned char key[32], unsigned short* port);
 void screen_close(void);
 long long screen_last_message(void);   /* ms_now() of the iPhone's last screen message (one comes every second), 0 =
                                           no screen connection */
+unsigned screen_frames(void);          /* frames written in this run, all screen streams */
 
 /* ---- cp_audio.c / cp_mic.c ---- */
 

@@ -1004,7 +1004,9 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
 
 static void pair_verify(struct session* s, const struct request* q, struct response* a)
 {
-    unsigned char st[1], out[600], sub[200], data[300], nonce[12], sig[64], msg[200];
+    /* sub takes what M3's data decrypts to: up to sizeof(data) - 16 bytes (it had 200: a longer one, which no
+     * iPhone sends, was written past it before its tag was checked) */
+    unsigned char st[1], out[600], sub[300], data[300], nonce[12], sig[64], msg[200];
     unsigned at = 0, sn = 0;
     if (tlv_get(q->body, q->body_n, T_STATE, st, 1) != 1) {
         tlv_error(a, 0);
@@ -1074,6 +1076,7 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         pthread_mutex_unlock(&g_m);
         tlv_byte(out, &at, T_STATE, 4);
         say("airplay: pair-verify done: iPhone %s, control connection encrypted from now on", id);
+        cp_phase(PH_AIRPLAY_VERIFIED);
     } else {
         tlv_error(a, st[0] + 1u);
         return;
@@ -1775,8 +1778,10 @@ static void setup_streams(struct session* s, const struct bp* list, struct respo
     }
     log_plist("SETUP streams answer", answer);
     plist_answer(a, answer);
-    if (s->screen)
+    if (s->screen) {
+        cp_phase(PH_AIRPLAY_SETUP);
         cp_reached(STOP_AIRPLAY);
+    }
 }
 
 static void teardown(struct session* s, const struct bp* d)
@@ -1990,6 +1995,7 @@ static void* session_thread(void* arg)
     unsigned rn = 0, pn = 0;
     char peer[80];
     say("airplay: connection from %s", net_text(&s->peer, peer, sizeof(peer)));
+    cp_phase(PH_AIRPLAY);
     pthread_mutex_lock(&g_m);
     ++g_sessions;   /* g_cur: at pair-verify */
     pthread_mutex_unlock(&g_m);

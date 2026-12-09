@@ -36,6 +36,7 @@ static struct {
     unsigned char rx[70000];
     unsigned rxn;
     unsigned seq, ack, next_port;
+    unsigned err_said;   /* the error status of a read the last "read ended with status" line was for (diagnostic) */
 } g_mux;
 
 struct tcpc {
@@ -84,6 +85,7 @@ static int mux_frame(unsigned char* f, unsigned* n, unsigned ms)
             const unsigned len = get32(g_mux.rx + 4);
             if (len < 8 || len > sizeof(g_mux.rx)) {
                 say("mux: bad frame length %u", len);
+                cp_fail(CP_R_MUX_BAD_DATA);
                 return -1;
             }
             if (g_mux.rxn >= len) {
@@ -103,13 +105,25 @@ static int mux_frame(unsigned char* f, unsigned* n, unsigned ms)
             return -1;
         rc = usb_xfer(&g_mux.u->mux_in, b, sizeof(b), left < 200 ? 200 : left > 1000 ? 1000 : (unsigned)left, &actual);
         if (!actual) {
+            /* diagnostic: usb_xfer gives a read that ended with an error status and no data back as "nothing came",
+             * so a failing pipe looked like a silent iPhone here. Said at the first such read and when the status
+             * changes; how many there were is in usb_close's line */
+            if (g_mux.u->mux_in.errs && g_mux.u->mux_in.err_status != g_mux.err_said) {
+                g_mux.err_said = g_mux.u->mux_in.err_status;
+                say("mux: a read ended with status %08x and no data (%u such reads so far): taken as nothing received",
+                    g_mux.u->mux_in.err_status, g_mux.u->mux_in.errs);
+            }
             if (rc == 0 || rc == ETIMEDOUT)
                 continue;
             say("mux: read failed (%d)", rc);
+            cp_fail(CP_R_MUX_READ_ERROR);
             return -1;
         }
-        if (actual > sizeof(g_mux.rx) - g_mux.rxn)
+        if (actual > sizeof(g_mux.rx) - g_mux.rxn) {
+            say("mux: %u bytes more than the receive buffer holds (%u in it)", actual, g_mux.rxn);
+            cp_fail(CP_R_MUX_BAD_DATA);
             return -1;
+        }
         memcpy(g_mux.rx + g_mux.rxn, b, actual);
         g_mux.rxn += actual;
     }
@@ -194,17 +208,26 @@ static struct tcpc* tcp_open(unsigned slot, unsigned port)
 {
     struct tcpc* c = &g_tc[slot];
     long long until;
+    const long long began = ms_now();
     memset(c, 0, sizeof(*c));
     c->sport = g_mux.next_port++;
     c->dport = port;
-    if (tcp_send(c, TCP_SYN, 0, 0))
+    if (tcp_send(c, TCP_SYN, 0, 0)) {
+        say("tcp: port %u: the connection request could not be sent", port);
+        cp_fail(CP_R_MUX_WRITE_ERROR);
         return 0;
+    }
     until = ms_now() + 5000;
     while (!c->connected && !c->closed && ms_now() < until)
-        if (tcp_poll(200) < 0)
+        if (tcp_poll(200) < 0) {
+            say("tcp: port %u: the multiplexor failed %lld ms after the connection request", port, ms_now() - began);
             return 0;
+        }
     if (!c->connected) {
-        say("tcp: port %u %s", port, c->closed ? "refused" : "did not answer");
+        /* diagnostic: how long it took, and whether the multiplexor's reads failed meanwhile (see mux_frame) */
+        say("tcp: port %u %s (after %lld ms; multiplexor reads that ended with an error status: %u)", port,
+            c->closed ? "refused" : "did not answer", ms_now() - began, g_mux.u->mux_in.errs);
+        cp_fail(c->closed ? CP_R_TCP_REFUSED : CP_R_TCP_NO_ANSWER);
         c->closed = 2;
         return 0;
     }
@@ -328,6 +351,7 @@ static int stream_tls(struct stream* s, mbedtls_x509_crt* cert, mbedtls_pk_conte
 {
     if (!stream_tls_setup(s, cert, key))
         return 0;
+    cp_fail(CP_R_TLS_FAIL);
     stream_free(s);
     return -1;
 }
@@ -440,17 +464,20 @@ static int lockdown_request(struct stream* s, const char* body)
                                "version=\"1.0\">\n<dict>\n<key>Label</key>\n<string>nbt</string>\n";
     unsigned char len[4];
     unsigned n;
+    const long long began = ms_now();
     const int m = snprintf(msg + 4, sizeof(msg) - 4, "%s%s</dict>\n</plist>\n", head, body);
     if (m <= 0 || m >= (int)sizeof(msg) - 4)
         return -1;
     put32((unsigned char*)msg, (unsigned)m);
     if (stream_write(s, (const unsigned char*)msg, 4 + (unsigned)m) || stream_read(s, len, 4, 10000)) {
-        say("lockdown: no answer");
+        say("lockdown: no answer (after %lld ms)", ms_now() - began);
+        cp_fail(CP_R_LOCKDOWN_NO_ANSWER);
         return -1;
     }
     n = get32(len);
     if (n >= sizeof(g_answer) || stream_read(s, (unsigned char*)g_answer, n, 10000)) {
-        say("lockdown: answer of %u bytes not read", n);
+        say("lockdown: answer of %u bytes not read (after %lld ms)", n, ms_now() - began);
+        cp_fail(CP_R_LOCKDOWN_NO_ANSWER);
         return -1;
     }
     g_answer[n] = 0;
@@ -654,6 +681,7 @@ static int pair(void)
     static char value[4096], device_pem[2048], body[16384], dev64[3000], host64[3000], root64[3000];
     size_t n = 0;
     long long until;
+    unsigned tries = 0;
     if (!g_pair.buid[0] && (get_text("pair-buid", g_pair.buid, sizeof(g_pair.buid)) || strlen(g_pair.buid) != 36)) {
         uuid(g_pair.buid);
         put_text("pair-buid", g_pair.buid);
@@ -672,13 +700,16 @@ static int pair(void)
         mbedtls_base64_decode((unsigned char*)device_pem, sizeof(device_pem) - 1, &n, (const unsigned char*)value,
                               strlen(value))) {
         say("pair: no DevicePublicKey");
+        cp_fail(CP_R_PAIR_FAIL);
         return -1;
     }
     device_pem[n] = 0;
     tcp_close(s.c);
     say("pair: making the pair record (two RSA-2048 keys, made once and kept)");
-    if (pair_make(device_pem))
+    if (pair_make(device_pem)) {
+        cp_fail(CP_R_PAIR_FAIL);
         return -1;
+    }
     pem_base64(g_pair.device_cert, dev64, sizeof(dev64));
     pem_base64(g_pair.host_cert, host64, sizeof(host64));
     pem_base64(g_pair.root_cert, root64, sizeof(root64));
@@ -691,15 +722,27 @@ static int pair(void)
              dev64, host64, g_pair.host_id, root64, g_pair.buid);
     say("pair: asking the iPhone (answer \"Trust\" on it, with the passcode if it asks)");
     flag_set("/fs/ram3/nbt-carplay-trust", 0);
+    cp_phase(PH_TRUST_ASKED);
     until = ms_now() + 120000;
     while (ms_now() < until && !g_stop) {
-        if (lockdown_connect(&s))
+        cp_stuck(ms_now());   /* a line after 30 and 90 s of this wait: iap2_run, which says it otherwise, runs later */
+        /* diagnostic (the lines of issue #75): one connection or request that fails ends the whole wait, long before
+         * the 2 minutes; until now only the port's own line said so */
+        ++tries;
+        if (lockdown_connect(&s)) {
+            say("pair: the wait for \"Trust\" ends %lld s after the question: port %u could not be opened "
+                "(attempt %u)", (ms_now() - (until - 120000)) / 1000, (unsigned)LOCKDOWN_PORT, tries);
             break;
-        if (lockdown_request(&s, body))
+        }
+        if (lockdown_request(&s, body)) {
+            say("pair: the wait for \"Trust\" ends %lld s after the question: the Pair request got no answer "
+                "(attempt %u)", (ms_now() - (until - 120000)) / 1000, tries);
             break;
+        }
         tcp_close(s.c);
         if (!plist_value(g_answer, "Error", value, sizeof(value))) {
             say("pair: paired");
+            cp_phase(PH_PAIRED);
             flag_clear("/fs/ram3/nbt-carplay-trust");
             put_text("pair-host-id", g_pair.host_id);
             put_text("pair-buid", g_pair.buid);
@@ -717,14 +760,27 @@ static int pair(void)
         }
         if (strcmp(value, "PairingDialogResponsePending")) {
             say("pair: refused: %s", value);
+            cp_fail(CP_R_PAIR_REFUSED);
             break;
         }
         sleep_ms(1000);
     }
     flag_clear("/fs/ram3/nbt-carplay-trust");
-    if (ms_now() >= until)
+    if (ms_now() >= until) {
         say("pair: no answer on the iPhone within 2 minutes");
+        cp_fail(CP_R_TRUST_TIMEOUT);
+    }
     return -1;
+}
+
+/* pair() with how long it took: a line, and pair_ms of the summary */
+static int pair_timed(void)
+{
+    const long long began = ms_now();
+    const int r = pair();
+    cp_pair_time(ms_now() - began);
+    say("pair: %s after %lld ms", r ? "not paired" : "done", ms_now() - began);
+    return r;
 }
 
 static int pair_identity(mbedtls_x509_crt* cert, mbedtls_pk_context* key)
@@ -733,8 +789,10 @@ static int pair_identity(mbedtls_x509_crt* cert, mbedtls_pk_context* key)
     if (!r)
         r = mbedtls_pk_parse_key(key, (const unsigned char*)g_pair.root_key, strlen(g_pair.root_key) + 1, 0, 0, cp_rng,
                                  0);
-    if (r)
+    if (r) {
         tls_error("pair record", r);
+        cp_fail(CP_R_TLS_FAIL);
+    }
     return r ? -1 : 0;
 }
 
@@ -758,6 +816,8 @@ static int start_session(void)
         return -1;
     if (lockdown_error(value, sizeof(value))) {
         tcp_close(g_session.c);
+        if (strcmp(value, "InvalidHostID"))
+            cp_fail(CP_R_LOCKDOWN_ERROR);
         return !strcmp(value, "InvalidHostID") ? -2 : -1;   /* -2: the iPhone forgot us */
     }
     if (plist_value(g_answer, "EnableSessionSSL", value, sizeof(value)) && !strcmp(value, "true")) {
@@ -787,39 +847,53 @@ int carkit_connect(struct usb* u, struct stream** out)
         memset(v, 0, sizeof(v));
         put32(v + 4, 20);
         put32(v + 8, 2);
-        if (mux_send_raw(v, 20))
+        if (mux_send_raw(v, 20)) {
+            cp_fail(CP_R_MUX_WRITE_ERROR);
             return -1;
+        }
         for (;;) {
             r = mux_frame(f, &n, 5000);
             if (r <= 0) {
-                say("mux: no version answer");
+                say("mux: no version answer (%s)", r ? "the multiplexor failed" : "nothing within 5 s");
+                cp_fail(CP_R_MUX_NO_VERSION);
                 return -1;
             }
             if (get32(f) == 0 && n == 20)
                 break;
         }
         say("mux: version %u", get32(f + 8));
+        cp_phase(PH_MUX);
         v[0] = 7;
-        if (mux_send(2, v, 1))
+        if (mux_send(2, v, 1)) {
+            cp_fail(CP_R_MUX_WRITE_ERROR);
             return -1;
+        }
     }
     g_mux.next_port = 1 + (unsigned)(time(0) % 1000) * 16;
-    if (pair_load() == 0)
+    if (pair_load() == 0) {
         say("pair: record from the state directory (HostID %s)", g_pair.host_id);
-    else if (pair())
+        cp_phase(PH_PAIR_RECORD);
+    } else if (pair_timed())
         return -1;
     r = start_session();
     if (r == -2) {
         say("pair: the iPhone does not know this record any more: pairing again");
         memset(&g_pair, 0, sizeof(g_pair));
-        if (pair() || start_session())
+        if (pair_timed() || start_session()) {
+            cp_fail(CP_R_LOCKDOWN_ERROR);   /* when neither noted its own reason: InvalidHostID once more */
             return -1;
+        }
     } else if (r)
         return -1;
+    cp_phase(PH_LOCKDOWN);
     if (lockdown_request(&g_session, "<key>Request</key>\n<string>StartService</string>\n<key>Service</key>\n"
                                      "<string>com.apple.carkit.service</string>\n") ||
-        lockdown_error(value, sizeof(value)) || !plist_value(g_answer, "Port", value, sizeof(value)))
+        lockdown_error(value, sizeof(value)) || !plist_value(g_answer, "Port", value, sizeof(value))) {
+        /* until now no line when the answer was neither an error nor carried a port */
+        say("carkit: the service was not started (the reason above, or no Port in lockdown's answer)");
+        cp_fail(CP_R_CARKIT_NO_SERVICE);
         return -1;
+    }
     port = (unsigned)atoi(value);
     ssl = plist_value(g_answer, "EnableServiceSSL", value, sizeof(value)) && !strcmp(value, "true");
     say("carkit: port %u%s", port, ssl ? ", TLS" : "");
@@ -835,6 +909,7 @@ int carkit_connect(struct usb* u, struct stream** out)
     if (!g_carkit.c || (ssl && stream_tls(&g_carkit, &g_cert, &g_key)))
         return -1;
     say("carkit: connected");
+    cp_phase(PH_CARKIT);
     *out = &g_carkit;
     return 0;
 }

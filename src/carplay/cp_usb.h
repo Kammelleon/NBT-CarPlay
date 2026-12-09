@@ -24,6 +24,8 @@ struct usb_pipe {
     int done;
     int pending;   /* a transfer is with the USB stack (a read that timed out here stays there for the next call) */
     unsigned status, actual;
+    unsigned errs, err_status;   /* reads that ended with an error status and no data (usb_xfer gives them back as
+                                    "nothing came"): how many, and the last such status (diagnostic) */
 };
 
 struct usb {

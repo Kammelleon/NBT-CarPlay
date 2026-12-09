@@ -25,6 +25,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "cp.h"
+#include "cp_annexb.h"
 #include "cp_crypto.h"
 
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;
@@ -41,6 +42,7 @@ static FILE* g_dump;
 static unsigned char g_params[4096];   /* SPS and PPS in Annex B */
 static unsigned g_params_n, g_nal_len = 4;
 static unsigned long long g_frames;
+static volatile unsigned g_frames_run;   /* of all screen streams of this run (the summary line) */
 
 static long long g_fifo_retry;
 
@@ -163,28 +165,6 @@ static void config(const unsigned char* b, unsigned n)
     fifo_write(g_params, g_params_n);
 }
 
-/* length-prefixed NAL units to Annex B (into out, up to 4 bytes per NAL unit longer for 1/2-byte lengths) */
-static unsigned annexb(const unsigned char* in, unsigned n, unsigned char* out, int* key)
-{
-    unsigned at = 0, o = 0;
-    *key = 0;
-    while (at + g_nal_len <= n) {
-        unsigned len = 0, i;
-        for (i = 0; i < g_nal_len; ++i)
-            len = len << 8 | in[at + i];
-        at += g_nal_len;
-        if (!len || at + len > n)
-            break;
-        if ((in[at] & 0x1f) == 5)
-            *key = 1;
-        memcpy(out + o, "\0\0\0\1", 4);
-        memcpy(out + o + 4, in + at, len);
-        o += 4 + len;
-        at += len;
-    }
-    return o;
-}
-
 static int read_all(int s, unsigned char* b, unsigned n)
 {
     while (n) {
@@ -298,7 +278,7 @@ static void* screen_thread(void* arg)
                 frame = plain;
                 fn = size - 16;
             }
-            on = annexb(frame, fn, out, &key);
+            on = annexb_convert(frame, fn, g_nal_len, out, cap * 2, &key);   /* out has cap * 2 bytes */
             if (g_wait_key && !key)
                 continue;
             if (g_wait_key) {
@@ -311,10 +291,12 @@ static void* screen_thread(void* arg)
                 fifo_write(out, on);
             fifo_write(aud, sizeof(aud));
             ++g_frames;
+            ++g_frames_run;
             bytes += on;
             if (!first) {
                 first = ms_now();
                 say("screen: first frame (%u bytes, %s)", on, key ? "key frame" : "not a key frame");
+                cp_phase(PH_VIDEO);
             }
         }
         if (ms_now() - last >= 10000) {
@@ -345,6 +327,11 @@ static void* screen_thread(void* arg)
 long long screen_last_message(void)
 {
     return g_last_message;
+}
+
+unsigned screen_frames(void)
+{
+    return g_frames_run;
 }
 
 int screen_open(const unsigned char key[32], unsigned short* port)

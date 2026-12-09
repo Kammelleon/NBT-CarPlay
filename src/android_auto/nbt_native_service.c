@@ -27,6 +27,8 @@
  *   shadow.path, wal.args   old experimental modes (see experiments/), not used by the installed package
  *
  * Status for the HMI: status.txt (private) and /fs/ram3/nbt-aa-state (world readable), see report().
+ * Logs: the children's logs and native.log in the runtime directory (RAM), kept small by log_guard() and old_logs();
+ * sessions.log in the package folder (flash): one line per session start and end, see journal().
  * Exit status: 2 = wrong arguments, not root, runtime directory missing or service already running; otherwise 0.
  */
 #include <sys/types.h>
@@ -36,10 +38,13 @@
 #include <unistd.h>
 #include <signal.h>
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include "nbt_journal.h"
 
 #define RUNTIME_DIR "/fs/ram3/nbt-aa-native"
 #define HMI_STATE_FILE "/fs/ram3/nbt-aa-state"
@@ -66,12 +71,311 @@ static long long ms(void)
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
+/* ---- session journal on flash ------------------------------------------------------------------------------------ */
+
+/* sessions.log in the package folder (flash): one short line per event, "<seconds since boot> <text>" (nbt_journal.h),
+ * so that a session's start and end survive a reset of the head unit; the RAM logs do not. The installer's "Save
+ * diagnostic logs" collects it and sessions.log.1.
+ * Bounds: a file over 32 KB is renamed to sessions.log.1 before the next line (two files at most), and at most 30
+ * lines are written in any minute (the rest is counted, the next written line says how many).
+ * Opened, written with one write() and closed for every line: no descriptor of it is open across a fork(), and the
+ * rename needs nothing reopened. No fsync(): how long one takes on this flash is not known and the "session N start"
+ * line is written on the way to a connection; the disk drivers write delayed data after 2 s (delwri=2 on the head
+ * unit), and a session's start is written well before its first picture (GitHub #82: a reset about 6 s after that).
+ * How long a line takes to write is NOT measured on the head unit: a write of JOURNAL_SLOW_MS or more is followed by
+ * one line with its length, so the logs from cars show it.
+ * Every failure is ignored: the journal never stops or ends the service. No phone name, serial number, MAC address or
+ * VIN is ever written here. */
+#ifndef JOURNAL_FILE /* a host test writes somewhere else */
+#define JOURNAL_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/sessions.log"
+#endif
+#define JOURNAL_MAX_BYTES 32768
+#define JOURNAL_SLOW_MS 50 /* a line that took this long to write is followed by a line that says so */
+
+static void journal(const char* format, ...) __attribute__((format(printf, 1, 2)));
+
+static void journal(const char* format, ...)
+{
+    static NjLimit limit;
+    static int slow_note;
+    char text[NJ_LINE], line[NJ_LINE];
+    struct stat st;
+    va_list ap;
+    unsigned not_written = 0;
+    long long now = ms(), took;
+    size_t n;
+    int fd;
+    if (!nj_allow(&limit, now, &not_written))
+        return;
+    va_start(ap, format);
+    vsnprintf(text, sizeof(text), format, ap);
+    va_end(ap);
+    n = nj_line(line, sizeof(line), now, text, not_written);
+    if (!n)
+        return;
+    if (stat(JOURNAL_FILE, &st) == 0 && st.st_size > JOURNAL_MAX_BYTES && rename(JOURNAL_FILE, JOURNAL_FILE ".1") != 0)
+        return;   /* over its size and not to be moved away: nothing more is added to it */
+    fd = open(JOURNAL_FILE, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd < 0)
+        return;
+    if (write(fd, line, n) < 0) {
+    }
+    close(fd);
+    took = ms() - now;
+    if (took >= JOURNAL_SLOW_MS && !slow_note) {
+        slow_note = 1;
+        journal("journal: the line before this one took %lld ms to write", took);
+        slow_note = 0;
+    }
+}
+
+/* ---- size guard for the logs in RAM ------------------------------------------------------------------------------ */
+
+/* The runtime directory is a RAM disk shared with the car's own programs, and a program that logs in a loop could fill
+ * it. So every log this service gives a child (spawn) and its own native.log (own_log_appends) is opened with O_APPEND
+ * and looked at every 5 s (log_guard, from report): one over 128 KB is copied to <name>.1 (the first time: to
+ * <name>.head, so a log's beginning is kept) and cut to 0 bytes (open with O_TRUNC, as spawn does). The program that
+ * writes it keeps its descriptor and goes on at the new end.
+ * NOT verified on the head unit's RAM file system: that an O_APPEND writer really goes on at the new end after the
+ * cut. A writer that does not goes on at its old place, and everything before that place is a gap that reads as zero
+ * bytes. So once a cut file has been written again its first byte is read: a zero byte means "not appended", and
+ * that file is never rotated again (one journal line). A log that simply grows fast begins with text and is cut
+ * again and again, which is what the guard is for. The same "never again" after a cut that failed.
+ * RAM comes before the log's text: a copy that cannot be written (RAM disk full) does not stop the cut, and at most
+ * GUARD_COPY_BYTES are copied, however large the file got between two looks (<name>.head: the log's beginning,
+ * <name>.1: its end). What the program writes between the end of the copy and the cut is lost (the copy runs to the
+ * file's end, so that is a moment). A first byte that cannot be read decides nothing: the next look asks again.
+ * One journal line for a log's first cut, for a cut that took GUARD_SLOW_MS or more and for one whose copy failed or
+ * was bounded: GUARD_SAID lines per log at most.
+ * A log whose program is gone is left as it is: it cannot grow, and its end stays where it is looked for.
+ * Logs of one session, "<kind>-<N>.log": when a session starts, those of sessions older than the last two are deleted
+ * with their parts (old_logs). */
+#define GUARD_MAX_BYTES 131072
+#define GUARD_COPY_BYTES (4 * GUARD_MAX_BYTES)
+#define GUARD_SLOW_MS 50
+#define GUARD_SAID 8
+#ifndef GUARD_EVERY_MS /* a host test looks without waiting */
+#define GUARD_EVERY_MS 5000
+#endif
+
+typedef struct {
+    char name[40];      /* in the runtime directory; "" = free entry */
+    pid_t group;        /* process group of the program that writes it (spawn); 0 = this service (native.log) */
+    size_t kind;        /* "<kind>-<N>.log": the length of "<kind>-"; 0 = a log for the whole run */
+    unsigned session;   /* its N */
+    int head;           /* <name>.head is written: the next copy goes to <name>.1 */
+    int off;            /* never rotated again */
+    long long cut_from; /* size at the last cut until the file has been written again and looked at; 0 = no cut open */
+    int said;           /* journal lines about its cuts so far: GUARD_SAID at most, a log cut every 5 s is no news */
+} GuardLog;
+
+static GuardLog g_logs[32];
+#define GUARD_LOGS ((int)(sizeof(g_logs) / sizeof(g_logs[0])))
+
+/* a log starts (again): entry for it, and the parts of an earlier log of this name go */
+static void guard_add(const char* name, pid_t group)
+{
+    static int full_said;
+    GuardLog* e = 0;
+    char part[sizeof(e->name) + 8];
+    int i;
+    if (strlen(name) >= sizeof(e->name))
+        return;
+    for (i = 0; i < GUARD_LOGS && !e; ++i)
+        if (!strcmp(g_logs[i].name, name))
+            e = &g_logs[i];
+    for (i = 0; i < GUARD_LOGS && !e; ++i)
+        if (!g_logs[i].name[0])
+            e = &g_logs[i];
+    if (!e) {
+        if (!full_said)
+            journal("log guard: no free entry, %s is not watched", name);
+        full_said = 1;
+        return;
+    }
+    memset(e, 0, sizeof(*e));
+    snprintf(e->name, sizeof(e->name), "%s", name);
+    e->group = group;
+    e->kind = nj_session_log(name, &e->session);
+    snprintf(part, sizeof(part), "%s.1", name);
+    unlink(part);
+    snprintf(part, sizeof(part), "%s.head", name);
+    unlink(part);
+}
+
+/* One file into another (overwritten), from the byte at `skip` to its end as it is when the copy gets there, but never
+ * more than most bytes. Returns the bytes copied, -1 if the copy is not complete (it is removed then). */
+static long long guard_copy(const char* from, const char* to, long long skip, long long most)
+{
+    static char b[8192];
+    long long done = 0;
+    int in, out, bad = 0;
+    in = open(from, O_RDONLY);
+    if (in < 0)
+        return -1;
+    if (skip > 0 && lseek(in, (off_t)skip, SEEK_SET) != (off_t)skip) {
+        close(in);
+        return -1;
+    }
+    out = open(to, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (out < 0) {
+        close(in);
+        return -1;
+    }
+    while (done < most) {
+        size_t want = most - done < (long long)sizeof(b) ? (size_t)(most - done) : sizeof(b);
+        ssize_t r = read(in, b, want);
+        if (r == 0)
+            break;
+        if (r < 0 || write(out, b, (size_t)r) != r) {
+            bad = 1;
+            break;
+        }
+        done += r;
+    }
+    close(out);
+    close(in);
+    if (bad) {
+        unlink(to);
+        return -1;
+    }
+    return done;
+}
+
+/* The file's first byte: 1 = a zero byte, 0 = anything else, -1 = it could not be read just now */
+static int guard_gap(const char* name)
+{
+    char c = 0;
+    int fd = open(name, O_RDONLY);
+    ssize_t r;
+    if (fd < 0)
+        return -1;
+    r = read(fd, &c, 1);
+    close(fd);
+    return r != 1 ? -1 : c == 0;
+}
+
+static void log_guard(void)
+{
+    static long long last;
+    long long now = ms();
+    int i;
+    if (now - last < GUARD_EVERY_MS)
+        return;
+    last = now;
+    for (i = 0; i < GUARD_LOGS; ++i) {
+        GuardLog* e = &g_logs[i];
+        char part[sizeof(e->name) + 8];
+        struct stat st;
+        long long size, kept, began, took;
+        int fd;
+        if (!e->name[0] || e->off || stat(e->name, &st) != 0 || !S_ISREG(st.st_mode))
+            continue;
+        size = (long long)st.st_size;
+        if (e->cut_from && size > 0) {   /* written again since the cut */
+            const int gap = guard_gap(e->name);
+            if (gap < 0)
+                continue;   /* not readable just now: nothing is decided and nothing cut, the next look asks again */
+            if (gap) {
+                e->off = 1;
+                journal("log guard: %s (%lld bytes) begins with a gap after a cut at %lld, no longer rotated",
+                        e->name, size, e->cut_from);
+                continue;
+            }
+            e->cut_from = 0;
+        }
+        if (size <= GUARD_MAX_BYTES)
+            continue;
+        if (e->group && kill(-e->group, 0) != 0)
+            continue; /* its program is gone */
+        began = ms();
+        snprintf(part, sizeof(part), "%s.%s", e->name, e->head ? "1" : "head");
+        /* of a log far over the limit: <name>.head gets its beginning, <name>.1 its end */
+        kept = guard_copy(e->name, part, e->head && size > GUARD_COPY_BYTES ? size - GUARD_COPY_BYTES : 0,
+                          GUARD_COPY_BYTES);
+        if (stat(e->name, &st) == 0)
+            size = (long long)st.st_size;
+        fd = open(e->name, O_WRONLY | O_TRUNC);
+        if (fd < 0) {
+            e->off = 1;
+            journal("log guard: %s not cut (errno %d), no longer rotated", e->name, errno);
+            continue;
+        }
+        close(fd);
+        took = ms() - began;
+        if (e->said < GUARD_SAID && (kept < 0 || !e->head || took >= GUARD_SLOW_MS || kept >= GUARD_COPY_BYTES)) {
+            ++e->said;
+            if (kept < 0)
+                journal("log guard: %s cut at %lld bytes, its text could not be copied to %s", e->name, size, part);
+            else
+                journal("log guard: %s cut at %lld bytes, %lld kept in %s, %lld ms", e->name, size, kept, part, took);
+        }
+        if (kept >= 0)
+            e->head = 1;
+        e->cut_from = size;
+    }
+}
+
+/* A new session starts: the logs of sessions older than the last two are deleted, with their .1 and .head parts. Only
+ * logs this run of the service created (they are in g_logs), by their exact names; no look into the directory.
+ * Two kinds of log stay whatever their age:
+ *   - the newest of each kind: boot.sh's keep() copies the newest capture-, decoder-, hwvideo-, nbt_decoder- and
+ *     carplay- log to flash. An nbt_decoder that outlives its session is covered by this too: decoder_ready starts
+ *     another one, with a newer log, only after it has ended.
+ *   - one whose program's process group still exists (kill(-group, 0)): somebody may still write it. */
+static void old_logs(unsigned session)
+{
+    int i, j;
+    for (i = 0; i < GUARD_LOGS; ++i) {
+        GuardLog* e = &g_logs[i];
+        char part[sizeof(e->name) + 8];
+        int newest = 1;
+        if (!e->name[0] || !e->kind || !e->group || !nj_old_session(e->session, session))
+            continue;
+        for (j = 0; j < GUARD_LOGS; ++j)
+            if (g_logs[j].name[0] && g_logs[j].kind == e->kind && !strncmp(g_logs[j].name, e->name, e->kind) &&
+                g_logs[j].session > e->session)
+                newest = 0;
+        if (newest || kill(-e->group, 0) == 0 || errno != ESRCH)
+            continue;
+        unlink(e->name);
+        snprintf(part, sizeof(part), "%s.1", e->name);
+        unlink(part);
+        snprintf(part, sizeof(part), "%s.head", e->name);
+        unlink(part);
+        e->name[0] = 0;
+    }
+}
+
+/* native.log: boot.sh starts the service with ">$R/native.log 2>&1", without O_APPEND, and log_guard may only cut a
+ * file that is written with O_APPEND. So stdout and stderr are opened again on it with O_APPEND, each only if it is
+ * that very file now (same device and file number), and only then is native.log watched. */
+static void own_log_appends(void)
+{
+    struct stat f, s;
+    int one, two, fd;
+    if (stat("native.log", &f) != 0 || !S_ISREG(f.st_mode))
+        return;
+    one = fstat(1, &s) == 0 && s.st_dev == f.st_dev && s.st_ino == f.st_ino;
+    two = fstat(2, &s) == 0 && s.st_dev == f.st_dev && s.st_ino == f.st_ino;
+    if (!one && !two)
+        return;
+    fd = open("native.log", O_WRONLY | O_APPEND);
+    if (fd < 0)
+        return;
+    if ((!one || dup2(fd, 1) == 1) && (!two || dup2(fd, 2) == 2))
+        guard_add("native.log", 0);
+    if (fd > 2)
+        close(fd);
+}
+
 /* ---- child processes ------------------------------------------------------------------------------------------- */
 
 typedef struct {
     pid_t pid; /* 0 = not running */
     int status;
     int adopted; /* not our child: nbt_decoder kept from the previous service run (keep_decoder) */
+    int reaped;  /* status is its wait status and not in the journal yet: 1 = it ended by itself, 2 = end() ended it */
 } Child;
 
 /* 1 while the child runs; reaps it (pid = 0) once it has ended */
@@ -92,6 +396,7 @@ static int alive(Child* c)
     if (r == c->pid) {
         c->pid = 0;
         c->status = s;
+        c->reaped = 1;
         return 0;
     }
     return r == 0;
@@ -108,18 +413,79 @@ static void end(Child* c)
     while (alive(c) && ms() < until)
         usleep(20000);
     if (alive(c)) {
+        pid_t r = -1;
         kill(-c->pid, SIGKILL);
-        while (!c->adopted && waitpid(c->pid, &c->status, 0) < 0 && errno == EINTR) {
+        while (!c->adopted && (r = waitpid(c->pid, &c->status, 0)) < 0 && errno == EINTR) {
         }
+        c->reaped = r == c->pid;
         c->pid = 0;
         c->adopted = 0;
     }
+    if (c->reaped)
+        c->reaped = 2;
 }
 
-/* start args[0] in its own process group, stdin from input (or /dev/null), stdout+stderr to log (or /dev/null) */
+/* For the journal: the wait status of a child that has ended, once: "exit=N" or "signal=N", then "by=self" (it was
+ * found ended) or "by=service" (end() ended it: signal=15 is then our own SIGTERM). 0 when there is none: never
+ * started, still running, not our child (adopted), waitpid failed, or already written. */
+static int status_text(Child* c, char* text, size_t size)
+{
+    char st[24];
+    if (c->pid || !c->reaped)
+        return 0;
+    nj_status(st, sizeof(st), WIFEXITED(c->status), WEXITSTATUS(c->status), WIFSIGNALED(c->status),
+              WTERMSIG(c->status), c->status);
+    snprintf(text, size, "%s by=%s", st, c->reaped == 2 ? "service" : "self");
+    c->reaped = 0;
+    return 1;
+}
+
+/* one journal line for a program that has ended, if its wait status is known */
+static void noted(Child* c, const char* name)
+{
+    char st[48];
+    if (status_text(c, st, sizeof(st)))
+        journal("program %s end %s", name, st);
+}
+
+/* the last bytes of a file (at most n); how many were read, 0 on any failure */
+static size_t file_tail(const char* path, char* out, size_t n)
+{
+    struct stat st;
+    ssize_t r = 0;
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+        off_t from = st.st_size > (off_t)n ? st.st_size - (off_t)n : 0;
+        if (lseek(fd, from, SEEK_SET) == from)
+            r = read(fd, out, n);
+    }
+    close(fd);
+    return r > 0 ? (size_t)r : 0;
+}
+
+/* Journal line for the end of a session's program (nbt_carplay or oneplus_native --capture-video), after end():
+ *   session N end kind=K session_ms=T exit=N|signal=N by=self|service [what nbt_carplay's log says after "summary: "]
+ * log: that session's log if its last line may be a summary (nbt_carplay), else 0. */
+static void session_end_noted(unsigned session, const char* kind, long long ran_ms, Child* c, const char* log)
+{
+    char st[48], tail[NJ_SUMMARY_TAIL], summary[NJ_SUMMARY_MAX];
+    if (!status_text(c, st, sizeof(st))) {
+        journal("session %u end kind=%s not started or no wait status", session, kind);
+        return;
+    }
+    summary[0] = 0;
+    if (log)
+        nj_summary(tail, file_tail(log, tail, sizeof(tail)), summary, sizeof(summary));
+    journal("session %u end kind=%s session_ms=%lld %s%s%s", session, kind, ran_ms, st, summary[0] ? " " : "", summary);
+}
+
+/* start args[0] in its own process group, stdin from input (or /dev/null), stdout+stderr to log (or /dev/null).
+ * A log is written with O_APPEND and watched by log_guard. */
 static Child spawn(char* const args[], const char* input, const char* log)
 {
-    Child c = {0, 0, 0};
+    Child c = {0, 0, 0, 0};
     c.pid = fork();
     if (!c.pid) {
         int fd;
@@ -133,7 +499,7 @@ static Child spawn(char* const args[], const char* input, const char* log)
         dup2(fd, 0);
         if (fd > 2)
             close(fd);
-        fd = open(log ? log : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        fd = open(log ? log : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC | (log ? O_APPEND : 0), 0600);
         if (fd < 0)
             _exit(126);
         dup2(fd, 1);
@@ -145,8 +511,11 @@ static Child spawn(char* const args[], const char* input, const char* log)
     }
     if (c.pid < 0)
         c.pid = 0;
-    else
+    else {
         setpgid(c.pid, c.pid);
+        if (log)
+            guard_add(log, c.pid);
+    }
     return c;
 }
 
@@ -179,8 +548,16 @@ static void report(const char* state, unsigned session)
         chmod(HMI_STATE_FILE ".tmp", 0644);
         rename(HMI_STATE_FILE ".tmp", HMI_STATE_FILE);
     }
-    snprintf(g_last_state, sizeof(g_last_state), "%s", state);
-    g_last_report = ms();
+    {
+        /* The guard for the logs in RAM runs when a state is reported again (every state is, at least every few
+         * seconds), not when the state changes: around a change the service measures time (how long a run of
+         * nbt_carplay took decides "ended early"), and what a cut takes must not be part of that. */
+        const int again = !strcmp(g_last_state, state);
+        snprintf(g_last_state, sizeof(g_last_state), "%s", state);
+        g_last_report = ms();
+        if (again)
+            log_guard();
+    }
 }
 
 static void keep_reported(unsigned session)
@@ -499,6 +876,7 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
 {
     if (!alive(ndec)) {
         char ndecname[40];
+        noted(ndec, "nbt_decoder");
         unlink("http.ready");
         if (access("decoder.hwfail", F_OK) == 0) {   /* nbt_decoder gave up on the hardware decoder */
             int k = 0, j = 0;
@@ -626,21 +1004,21 @@ static void drive_side(void)
 
 int main(int argc, char** argv)
 {
-    Child lease = {0, 0, 0};   /* accessory_window: keeps the stock USB stack from claiming the phone */
-    Child http = {0, 0, 0};    /* fifo_http (or nbt_live_file in the old shadow mode) */
-    Child decoder = {0, 0, 0}; /* decode_runner -> NmeCmdLine */
-    Child frames = {0, 0, 0};  /* old modes only: native_frames (PNG) or nbt_wal_present */
-    Child capture = {0, 0, 0}; /* oneplus_native --capture-video: the Android Auto session */
-    Child knob = {0, 0, 0};    /* nbt_knob: iDrive controller -> input.fifo */
-    Child hwv = {0, 0, 0};     /* nbt_hwvideo: shows the video window in front of iDrive */
-    Child ndec = {0, 0, 0};    /* decoder mode: nbt_decoder, started once and kept across sessions */
-    Child carplay = {0, 0, 0}; /* CarPlay mode: nbt_carplay, one per iPhone session */
+    Child lease = {0, 0, 0, 0};   /* accessory_window: keeps the stock USB stack from claiming the phone */
+    Child http = {0, 0, 0, 0};    /* fifo_http (or nbt_live_file in the old shadow mode) */
+    Child decoder = {0, 0, 0, 0}; /* decode_runner -> NmeCmdLine */
+    Child frames = {0, 0, 0, 0};  /* old modes only: native_frames (PNG) or nbt_wal_present */
+    Child capture = {0, 0, 0, 0}; /* oneplus_native --capture-video: the Android Auto session */
+    Child knob = {0, 0, 0, 0};    /* nbt_knob: iDrive controller -> input.fifo */
+    Child hwv = {0, 0, 0, 0};     /* nbt_hwvideo: shows the video window in front of iDrive */
+    Child ndec = {0, 0, 0, 0};    /* decoder mode: nbt_decoder, started once and kept across sessions */
+    Child carplay = {0, 0, 0, 0}; /* CarPlay mode: nbt_carplay, one per iPhone session */
     int carplay_failures = 0;
     int kept = 0; /* nbt_decoder left running for the next service run */
     int sess_bus = -1, sess_device = -1; /* the accessory-mode device of the last Android Auto session */
     (void)argv;
     int guard = -1, lock = -1, bus, device, type, attempts = 0, resets = 0;
-    long long absent_since = 0;
+    long long absent_since = 0, capture_began = 0;
     int live = 0, wal = 0, gate = 0, hw = 0, res720 = 0, center = 0, ana = 0, right = 0, dmode = 0; /* mode switches */
     unsigned session = 0;
     char bus_text[16], device_text[16], shadow[200], walargs[160], *wargv[16], ndecargs[160], *ndargv[24];
@@ -656,6 +1034,8 @@ int main(int argc, char** argv)
     if (lock < 0)
         return 2;
     close(lock);
+    own_log_appends();
+    journal("service start pid=%d", (int)getpid());
     /* annexb.fifo stays while a kept nbt_decoder waits on it */
     if ((mkfifo("annexb.fifo", 0600) && errno != EEXIST) || (mkfifo("raw.fifo", 0600) && errno != EEXIST))
         goto done;
@@ -888,6 +1268,7 @@ int main(int argc, char** argv)
     g_carplay = dmode && access("nbt_carplay", X_OK) == 0 && access("carplay.off", F_OK) != 0;
     if (g_carplay)
         printf("[native] CarPlay mode: an iPhone starts nbt_carplay\n");
+    journal("mode decoder=%d carplay=%d", dmode, g_carplay);
 
     /* ---- processes that run for the whole service life ---- */
     if (live) {
@@ -987,10 +1368,14 @@ int main(int argc, char** argv)
         if (type == PHONE_CARPLAY || type == PHONE_BRIDGE) {
             char* args[] = {"./nbt_carplay", 0, 0};
             char cpname[40];
-            long long began;
+            long long began, ran;
+            const char* kind = type == PHONE_BRIDGE ? "carplay-wireless" : "carplay";   /* for the journal */
             ++session;
             report("starting_decoder", session);
+            journal("session %u start kind=%s bus=%d dev=%d", session, kind, bus, device);
+            old_logs(session);
             if (!decoder_ready(&ndec, ndargv, session)) {
+                journal("session %u end kind=%s not started: nbt_decoder not ready", session, kind);
                 report("connecting", session);
                 sleep(2);
                 continue;
@@ -1014,6 +1399,11 @@ int main(int argc, char** argv)
             end(&carplay);
             unlink("/fs/ram3/nbt-aa-bt-off");   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
             unlink("/fs/ram3/nbt-aa-phonecall");
+            /* the run's length, taken where it was before the journal existed: what the journal's reads and writes
+             * below take must not turn an early run into a good one */
+            ran = ms() - began;
+            session_end_noted(session, kind, ran, &carplay, cpname);
+            noted(&ndec, "nbt_decoder");   /* if it ended under the session */
             if (type == PHONE_BRIDGE) {
                 if (!stopping)
                     sleep(2);
@@ -1022,17 +1412,20 @@ int main(int argc, char** argv)
             /* diagnostic: every run's length and what the count below does with it (a run under 60 s counts as early
              * whatever ended it) */
             printf("[native] nbt_carplay session %u ended after %lld ms (early runs so far: %d)\n", session,
-                   ms() - began, ms() - began >= 60000 ? 0 : carplay_failures + 1);
-            if (ms() - began >= 60000)
+                   ran, ran >= 60000 ? 0 : carplay_failures + 1);
+            if (ran >= 60000)
                 carplay_failures = 0;
             else if (++carplay_failures >= 3) {
                 printf("[native] nbt_carplay ended early 3 times: the iPhone is left alone until it is unplugged\n");
                 if (find_phone(&bus, &device) == PHONE_CARPLAY) {   /* its address after the CarPlay re-connect */
                     ignore_dev(bus, device, found_v, found_p);
                     printf("[native] left alone: the device at bus %d address %d\n", bus, device);
+                    journal("iphone left alone until unplugged: 3 early runs, bus=%d dev=%d", bus, device);
                 }
-                else
+                else {
                     printf("[native] not left alone: no single iPhone found just now\n");
+                    journal("iphone not left alone after 3 early runs: no single iPhone found just now");
+                }
                 carplay_failures = 0;
             }
             if (!stopping)
@@ -1093,6 +1486,8 @@ int main(int argc, char** argv)
         sess_bus = bus;
         sess_device = device;
         report("starting_decoder", session);
+        journal("session %u start kind=android bus=%d dev=%d", session, bus, device);
+        old_logs(session);
         drain(guard);
         /* no leftover client of the shared io-nme from an earlier, abruptly ended session (only our own NmeCmdLine copy
          * exists: the stock player works through mme/io-media-cinemo, never NmeCmdLine) */
@@ -1168,6 +1563,7 @@ int main(int argc, char** argv)
                 unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (patches/nbt-aad-aa_session-media-title) */
                 drive_side();
                 capture = spawn(args, 0, capname);
+                capture_began = ms();
             }
             report("running", session);
             {
@@ -1217,6 +1613,13 @@ int main(int argc, char** argv)
                 close(fd);
             }
         }
+        /* journal, once the chain is down: the session's program, then every other program that ended with it */
+        session_end_noted(session, "android", ms() - capture_began, &capture, 0);
+        noted(&hwv, "nbt_hwvideo");
+        noted(&http, live ? "nbt_live_file" : "fifo_http");
+        noted(&decoder, "decode_runner");
+        noted(&frames, wal ? "nbt_wal_present" : "native_frames");
+        noted(&ndec, "nbt_decoder");
         /* The device left the bus by itself (gone, back in normal mode or at another address): not a stuck phone, so
          * no USB reset and no "Reconnect the phone" (car 2026-11-24: a wireless Android Auto adapter drops off and
          * comes back on its own while it connects the phone; our resets on top of that only delayed it). The reset
@@ -1261,5 +1664,15 @@ done:
     unlink("service.lock");
     report("stopped", session);
     unlink(HMI_STATE_FILE);
+    noted(&carplay, "nbt_carplay");
+    noted(&ndec, "nbt_decoder");
+    noted(&hwv, "nbt_hwvideo");
+    noted(&capture, "oneplus_native");
+    noted(&http, live ? "nbt_live_file" : "fifo_http");
+    noted(&decoder, "decode_runner");
+    noted(&frames, wal ? "nbt_wal_present" : "native_frames");
+    noted(&knob, "nbt_knob");
+    noted(&lease, "accessory_window");
+    journal("service stop sessions=%u by=%s kept_decoder=%d", session, stopping ? "signal" : "self", kept);
     return 0;
 }

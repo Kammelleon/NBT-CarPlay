@@ -9,6 +9,71 @@ R=/fs/ram3/nbt-aa-native
 LOG=/fs/ram3/nbt-aa-boot.log
 exec >> $LOG 2>&1
 echo "=== boot.sh `date`"
+# Emergency switch without a laptop (2026-12-08): a USB stick that has, in its top folder, a file whose name starts
+# with NBTAAOFF (any case, any ending, empty is fine) switches the whole package off for good: the service (the file
+# "disabled") and the menu entry (the plugin's manifest is moved out of the plugin folder to $P/manifest.off, so iDrive
+# does not load the plugin at its next start: HmiMain3D looks for ".manifest" files under "/Plugins/", and a plugin
+# folder without its manifest is what a first installation leaves for a moment, the manifest is written last).
+# The stick's place: BMW's own files name two, and which one this head unit uses for a stick is not known, so both are
+# looked at: /fs/usb* (/etc/mcd.cfg; /fs/usb0 in /opt/sys/bin/mc-upload.sh, /opt/sys/etc/SPOT/srm_startup.cfg and
+# /opt/car/bin/run_performancetest.sh) and /mnt/umass* (/etc/mcd.cfg; mc-upload.sh looks there for a folder in a
+# stick's top folder).
+# Looked for here, before anything else, and every 5 s during the first 3 minutes of a start of the head unit (a stick
+# the head unit mounts later; that only marks the package as off for the next start and stops nothing that runs).
+# What was really written is checked and logged; the look every 5 s goes on until it worked.
+# On again: take the stick out, then "Install / Update" in the installer.
+# NOT car-tested: when the head unit mounts a stick compared with the start of this script, and iDrive's start with
+# the manifest moved away.
+PL=/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto
+stick_off() {
+  for f in /fs/usb*/[Nn][Bb][Tt][Aa][Aa][Oo][Ff][Ff]* /mnt/umass*/[Nn][Bb][Tt][Aa][Aa][Oo][Ff][Ff]*; do
+    if test -f "$f"; then return 0; fi
+  done
+  return 1
+}
+switch_off() {
+  touch $P/disabled
+  if test -f $PL/NbtAndroidAuto.manifest; then mv $PL/NbtAndroidAuto.manifest $P/manifest.off; fi
+  if test -e $P/disabled -a ! -e $PL/NbtAndroidAuto.manifest; then
+    echo "`date` switched off by a USB stick with NBTAAOFF ($1)" >> $P/boot.guard.log
+    return 0
+  fi
+  echo "`date` USB stick with NBTAAOFF ($1): the switch-off could NOT be written" >> $P/boot.guard.log
+  return 1
+}
+if stick_off; then
+  if switch_off 'seen at the start'; then
+    echo 'USB stick with NBTAAOFF: the package is switched off (service and menu entry). On again: take the stick out, then "Install / Update" in the installer.'
+  else
+    echo 'USB stick with NBTAAOFF: the switch-off could NOT be written. Nothing is started in this run.'
+  fi
+  exit 0
+fi
+# Start history (2026-12-08), once per start of the head unit (/fs/ram3 is empty then): when the start before began,
+# when it was last seen and in which state, from the file "alive" that the loop at the end rewrites (after 0, 15 and
+# 30 s, 1, 2, 3 and 5 minutes, then every 5 minutes, and whenever the service's state changes). It tells a head unit
+# that restarts every few minutes (GitHub #53, #29: no data at all) from normal use, which the restart guard below
+# cannot see: it only counts starts that end within 3 minutes. Only written and read; nothing is decided from it.
+# The last 40 starts are kept.
+# mkdir is the test and the mark in one step, so two runs of this script at the same moment cannot both be the first.
+if mkdir /fs/ram3/nbt-aa-start 2>/dev/null; then
+  date '+%Y-%m-%d %T' > /fs/ram3/nbt-aa-start/began
+  before=`cat $P/alive 2>/dev/null`
+  # the old measurement goes only once it is in the history
+  if echo "`cat /fs/ram3/nbt-aa-start/began` start; guard `cat $P/boot.guard 2>/dev/null || echo none`; the start before: ${before:-no alive file}" >> $P/boot.history; then
+    rm -f $P/alive
+  fi
+  tail -40 $P/boot.history > $P/boot.history.tmp && mv $P/boot.history.tmp $P/boot.history
+  # the stick, once more every 5 s for 3 minutes
+  ( n=0
+    while test $n -lt 36; do
+      sleep 5
+      if stick_off; then
+        if switch_off 'seen later'; then break; fi
+      fi
+      n=$((n+1))
+    done ) </dev/null >/dev/null 2>&1 &
+fi
 # The restart guard runs before everything else of this script, also before the hands-free library link
 # below (a head unit that restarts again and again must not get that link either); not while the package is
 # disabled.
@@ -52,6 +117,10 @@ else
 fi
 # end of the restart guard
 fi
+# A disabled package starts nothing and links nothing (2026-12-08): before, the hands-free library link below was still
+# made with "Maintain Bluetooth" ticked, although nothing of the package would use it. The restart guard above leaves
+# before that link for the same reason. The installer's first step ("menu entry only") relies on this.
+if test -e $P/disabled; then echo 'disabled'; exit 0; fi
 # CarPlay calls in the car's call audio (docs/CARPLAY.md): at every boot the shim is linked as natp's liba2i_client.so
 # (process manager link, memory only) before the starter launches natp, which waits for the HMI. Guard: a2i-shim.trying
 # is written before the link and removed once natp has run 60 s with the shim; still there at a boot (that boot did not
@@ -203,20 +272,37 @@ if test -e $P/trace-cluster -a -f $P/cluster-trace.sh; then
 fi
 (
   # one copy of the RAM logs into $L; $1 = 1 adds what only the close watch (logs.fast, below) asks for
+  # native_service cuts a log in RAM that passes 128 KB (log_guard) and keeps what it had: at the log's first cut as
+  # <name>.head, at every later one as <name>.1. A tail taken right after a cut would be nearly empty, so:
+  # the last $1 lines of log $2 together with the part before its last cut, as $L/$3
+  cut_tail() {
+    if test -f $2.1; then cat $2.1 $2; else cat $2.head $2; fi 2>/dev/null | tail -$1 > $L/$3
+  }
+  # for a log that is copied whole: the end of the part before its last cut as $L/$2; no such part: no $L/$2 (one
+  # left by a log before this one would be taken for this one's)
+  cut_part() {
+    if test -f $1.1; then tail -200 $1.1 > $L/$2 2>/dev/null
+    elif test -f $1.head; then tail -200 $1.head > $L/$2 2>/dev/null
+    else rm -f $L/$2; fi
+  }
   keep() {
     cp /fs/ram3/nbt-aa-plugin.log /fs/ram3/nbt-aa-boot.log $R/native.log $L/ 2>/dev/null
+    cut_part $R/native.log native-before.log
     for k in capture decoder hwvideo; do
       f=`ls -t $R/$k-*.log 2>/dev/null | sed 1q`
-      if test -n "$f"; then cp $f $L/$k-last.log; fi
+      if test -n "$f"; then
+        cp $f $L/$k-last.log
+        cut_part $f $k-before.log
+      fi
     done
     # nbt_decoder-N.log and carplay-N.log do not match the names above: the end of the newest of each, and
     # nbt_decoder's arguments (which decoder ran)
     f=`ls -t $R/nbt_decoder-*.log 2>/dev/null | sed 1q`
-    if test -n "$f"; then tail -200 $f > $L/nbt_decoder-last.log 2>/dev/null; fi
+    if test -n "$f"; then cut_tail 200 $f nbt_decoder-last.log; fi
     f=`ls -t $R/carplay-*.log 2>/dev/null | sed 1q`
-    if test -n "$f"; then tail -400 $f > $L/carplay-last.log 2>/dev/null; fi
+    if test -n "$f"; then cut_tail 400 $f carplay-last.log; fi
     cp $R/decoder.argv $L/ 2>/dev/null
-    tail -200 $R/knob.log > $L/knob-tail.log 2>/dev/null
+    cut_tail 200 $R/knob.log knob-tail.log
     tail -100 /fs/ram3/nbt-cluster.log > $L/cluster-tail.log 2>/dev/null
     # the system log once into RAM, then cut three ways
     sloginfo > $R/slog.now 2>/dev/null
@@ -225,6 +311,8 @@ fi
     grep -e medialaunch -e EHCI -e ipod_i2c -e 'Reading reg' -e 'BT-Service' $R/slog.now | tail -80 > $L/slog-usb.txt
     # layer 1024 (the picture) whenever it is anything but "stays off"
     grep -e 'EARLYVIDEO: ' $R/slog.now | grep -v -e ': 0 => 0' | tail -20 > $L/slog-wal.txt
+    # the head unit's software version: only early in a start is the line still in the system log
+    if test ! -s $L/slog-version.txt; then grep 'Application Version' $R/slog.now | sed 3q > $L/slog-version.txt; fi
     rm -f $R/slog.now
     if test "$1" = 1; then
       # what each thread of Connectivity waits for (BMW's watchdog resets the head unit when one of them hangs), the
@@ -232,10 +320,34 @@ fi
       { date +%T; pidin info; df -k /fs/ram3; pidin -p Connectivity; } > $L/system-now.txt 2>&1
     fi
   }
+  # The unit's fingerprint (logs/fingerprint.txt), once per start of the service: what a report needs and hardly
+  # anyone states (which package, which switches are set, what is missing, the head unit's clock: Android Auto fails
+  # with the year 2000). Only facts that cannot name the car or a phone: no serial numbers, no names, no addresses;
+  # version.txt and the folder's listing are what the installer has always put into its zip.
+  {
+    echo "written: `date '+%Y-%m-%d %T'`"
+    echo "package: `cat $P/VERSION 2>/dev/null`"
+    echo "restart guard: `cat $P/boot.guard 2>/dev/null || echo none`"
+    if test -s /fs/ram3/nbt-aa-plugin.log; then echo 'menu entry: loaded by iDrive in this start of the head unit'
+    else echo 'menu entry: NOT loaded by iDrive in this start of the head unit (no plugin log)'; fi
+    echo '--- iDrive version.txt'
+    cat /opt/hmi/data/ro/version.txt 2>&1
+    echo '--- package folder'
+    ls -l $P 2>&1
+    echo '--- programs (cksum)'
+    for f in $P/*; do if test -f $f -a -x $f; then cksum $f; fi; done 2>&1
+    echo '--- free space (KB)'
+    df -k /fs/ram3 $P 2>&1
+  } > $L/fingerprint.txt 2>&1
   last=''
   seen=''
   hot=0
   beat=0
+  n=0
+  # the limit of the copies (below): passes in the present 5 minutes, copies in them, a copy still owed
+  win=0
+  used=0
+  owed=0
   # as before: until the first state is there the loop runs without the service's lock
   while test -e $R/service.lock -o -z "$seen"; do
     # Besides the service's state, three more things count as a change, so a reset soon after reversing still leaves
@@ -246,19 +358,63 @@ fi
     hid=0
     if test -e /fs/ram3/nbt-aa-hidden; then hid=1; fi
     st=`cat /fs/ram3/nbt-aa-state /fs/ram3/nbt-aa-pdc 2>/dev/null | tr '\n' ' '`
+    if test -n "$st" -a -z "$seen"; then
+      # the second half of the fingerprint, at the first state: which of our programs run (threads of each)
+      {
+        echo "--- our programs at the first state (`date +%T`): threads"
+        pidin > $R/pidin.now 2>/dev/null
+        for k in native_service nbt_knob nbt_cluster nbt_decoder nbt_hwvideo nbt_carplay oneplus_native; do
+          echo "$k: `grep -c -e $k $R/pidin.now`"
+        done
+        rm -f $R/pidin.now
+      } >> $L/fingerprint.txt 2>&1
+    fi
     if test -n "$st"; then seen=1; fi
     s="${st}reverse=$rev hidden=$hid"
+    # the heartbeat for the start history (top of this script): a few bytes on the flash, rarely, and with every copy
+    # made at a change of the state (the logs go to the flash then anyway; so it has the same limit as those copies),
+    # so the history names the state a start ended in
+    case $n in
+      0|3|6|12|24|36) hb=1 ;;
+      *) hb=0; if test $((n % 60)) = 0; then hb=1; fi ;;
+    esac
+    n=$((n+1))
     # Close watch, only while $P/logs.fast exists (touch it for a test drive, remove it afterwards: every copy is about
     # 100 KB on the flash): a copy every 5 s for a minute after each change, and one a minute while a session runs.
     # Without it a reset by the watchdog, which changes nothing first, leaves no trace of its last minutes.
     fast=0
     if test -e $P/logs.fast; then fast=1; fi
+    # The limit of the copies made at a change: at most 30 in 60 passes (5 minutes). A session that fails and starts
+    # again every few seconds would otherwise put about 100 KB on the flash each time, for as long as the phone stays
+    # plugged in. Normal use stays below it (car logs of 2026-12-06, two starts: at most 15 changes in any 5 minutes).
+    # The changes left out still go to states.txt, and when the 5 minutes are over one copy makes up for them.
+    # Not for the close watch (logs.fast): that one is asked for.
+    win=$((win+1))
+    if test $win -ge 60; then
+      win=0
+      used=0
+      if test $owed = 1; then
+        owed=0
+        used=1
+        echo "`date +%T` copy for the changes left out" >> $L/states.txt
+        hb=1
+        keep $fast
+      fi
+    fi
     if test -n "$st" -a "$s" != "$last"; then
       last="$s"
       hot=12
       beat=0
       echo "`date +%T` $s" >> $L/states.txt
-      keep $fast
+      if test $fast = 1 -o $used -lt 30; then
+        used=$((used+1))
+        owed=0
+        hb=1
+        keep $fast
+      else
+        if test $owed = 0; then echo "`date +%T` copies paused: 30 in 5 minutes (the changes go on here)" >> $L/states.txt; fi
+        owed=1
+      fi
     elif test $fast = 1; then
       beat=$((beat+1))
       if test $hot -gt 0; then
@@ -275,6 +431,9 @@ fi
             fi ;;
         esac
       fi
+    fi
+    if test $hb = 1; then
+      echo "began `cat /fs/ram3/nbt-aa-start/began 2>/dev/null`, seen `date '+%Y-%m-%d %T'`, $s" > $P/alive.tmp && mv $P/alive.tmp $P/alive
     fi
     sleep 5
   done

@@ -44,6 +44,7 @@ static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;
 static usbd_device_instance_t g_inst[64];
 static unsigned g_count;
 static unsigned g_devno = 0xffff, g_path = 0xffff;
+static unsigned g_gen;         /* the generation of the instance last attached to (diagnostic) */
 static volatile int g_gone;
 static volatile int g_armed;   /* the iPhone is set up: from now on its removal is an unplug */
 static int g_quiet;            /* attach failures not logged (while trying again) */
@@ -72,8 +73,14 @@ static void removed(struct usbd_connection* c, usbd_device_instance_t* d)
     /* not while setting it up: after the CarPlay request and the configuration change it re-connects (car
      * 2026-11-23: that removal was taken as an unplug and everything stopped) */
     if (g_armed && d->devno == g_devno && d->path == g_path && !g_gone) {
+        cp_fail(CP_R_UNPLUGGED);   /* before g_gone: what fails because of it comes second */
         g_gone = 1;
         say("usb: the iPhone was unplugged");
+        /* diagnostic: a removal is matched by device number and bus only. One with another generation than the
+         * instance we attached to is of an earlier connection of the iPhone: said, and taken all the same */
+        if ((unsigned)d->generation != g_gen)
+            say("usb: that removal has generation %u, the device in use has %u: taken as the unplug all the same",
+                (unsigned)d->generation, g_gen);
     }
     /* diagnostic: every removal (the order of removals and arrivals while the iPhone re-connects) */
     say("usb: removed: device %u configuration %u interface %u, bus %u generation %u%s", (unsigned)d->devno,
@@ -121,6 +128,7 @@ static int connect_stack(struct usb* u)
     rc = usbd_connect(&parm, &u->conn);
     if (rc != EOK) {
         say("usb: connection to the USB stack failed: %s", strerror(rc));
+        cp_fail(CP_R_USB_STACK);
         u->conn = 0;
         return -1;
     }
@@ -161,6 +169,7 @@ static struct usbd_device* attach(struct usb* u, unsigned first, unsigned cfg, u
                 *used = inst;
             g_devno = inst.devno;
             g_path = inst.path;
+            g_gen = inst.generation;
             return dev;
         }
         /* diagnostic: what kind of failure (a device that is already gone also ends as "every interface of the
@@ -319,8 +328,10 @@ static int open_bulk(struct usbd_device* dev, unsigned cfg, unsigned ifc, unsign
     struct usbd_desc_node *in_node, *ep_node;
     usbd_descriptors_t *e, *bin = 0, *bout = 0;
     int k, rc;
-    if (!usbd_interface_descriptor(dev, (unsigned char)cfg, (unsigned char)ifc, (unsigned char)alt, &in_node))
+    if (!usbd_interface_descriptor(dev, (unsigned char)cfg, (unsigned char)ifc, (unsigned char)alt, &in_node)) {
+        say("usb: interface %u alternate %u: no descriptor", ifc, alt);
         return -1;
+    }
     for (k = 0; (e = usbd_parse_descriptors(dev, in_node, USB_DESC_ENDPOINT, k, &ep_node)) != 0; ++k)
         if ((e->endpoint.bmAttributes & 3) == 2) {
             if (e->endpoint.bEndpointAddress & 0x80)
@@ -350,7 +361,11 @@ static int open_bulk(struct usbd_device* dev, unsigned cfg, unsigned ifc, unsign
     cond_init_mono(&p_in->c);   /* wait_done waits on CLOCK_MONOTONIC */
     pthread_mutex_init(&p_out->m, 0);
     cond_init_mono(&p_out->c);
-    return p_in->urb && p_out->urb && p_in->buf && p_out->buf ? 0 : -1;
+    if (!(p_in->urb && p_out->urb && p_in->buf && p_out->buf)) {
+        say("usb: interface %u: no memory for its transfers (%u bytes each)", ifc, size);
+        return -1;
+    }
+    return 0;
 }
 
 /* a class request to the NCM control interface (bmRequestType a1 in / 21 out) on the default pipe: bytes moved, -1 */
@@ -484,14 +499,32 @@ static int ncm_open(struct usb* u)
     u->ncm_alt = 1;
     rc = usbd_select_interface(u->ncm_dev, (unsigned char)u->ncm_data, (unsigned char)u->ncm_alt);
     say("usb: NCM data interface %u alternate %u: %s", u->ncm_data, u->ncm_alt, rc == EOK ? "OK" : strerror(rc));
-    if (rc != EOK || open_bulk(u->ncm_dev, u->cfg, u->ncm_data, u->ncm_alt, &u->ncm_in, &u->ncm_out, u->ntb_in + 2048))
+    if (rc != EOK ||
+        open_bulk(u->ncm_dev, u->cfg, u->ncm_data, u->ncm_alt, &u->ncm_in, &u->ncm_out, u->ntb_in + 2048)) {
+        cp_fail(CP_R_NCM_DOWN);
         return -1;
+    }
     if (!u->have_mac) {   /* our own, locally administered */
         cp_random(u->mac, 6);
         u->mac[0] = (unsigned char)((u->mac[0] & 0xfe) | 0x02);
     }
     g_armed = 1;
     return 0;
+}
+
+/* the result code of "nothing could be attached", from the kinds of failure counted by attach() */
+static int attach_result(unsigned busy, unsigned gone)
+{
+    return busy ? CP_R_USB_HELD : gone ? CP_R_USB_GONE : CP_R_USB_ATTACH;
+}
+
+/* after the configuration change and a new connection to the USB stack nothing was reported (until now no line said
+ * so; connect_stack has its own line when it was the connection that failed) */
+static void not_reported(long long since)
+{
+    say("usb: no device on the new connection to the USB stack (%lld ms after the old one was left, %u reported)",
+        ms_now() - since, count());
+    cp_fail(CP_R_USB_NOT_REPORTED);
 }
 
 static int usb_open_bridge(struct usb* u, unsigned wait_s)
@@ -503,29 +536,38 @@ static int usb_open_bridge(struct usb* u, unsigned wait_s)
     say("usb: waiting up to %u s for the bridge board", wait_s);
     if (wait_for(0, wait_s)) {
         say("usb: no bridge board");
+        cp_fail(CP_R_NO_DEVICE);
         return -1;
     }
+    cp_phase(PH_USB_DEVICE);
     for (tries = 0; tries < 30 && !g_stop && !(dev = attach(u, 0, ~0u, ~0u, &used)); ++tries)
         usleep(200000);
     if (!dev) {
         say("usb: every interface of the bridge board is held");
+        cp_fail(attach_result(g_att_busy, g_att_gone));
         return -1;
     }
+    cp_phase(PH_USB_ATTACHED);
     if (find_ncm(u, dev)) {
         say("usb: the bridge board has no NCM function");
+        cp_fail(CP_R_NO_CARPLAY_CONFIG);
         return -1;
     }
     say("usb: bridge board: configuration %u, NCM interfaces %u / %u", u->cfg, u->ncm_ctrl, u->ncm_data);
+    cp_phase(PH_CARPLAY_CONFIG);
     read_mac(u, dev);
     if (used.config != u->cfg) {
         before = count();
         rc = usbd_select_config(dev, (unsigned char)u->cfg);
         say("usb: select configuration %u: %s", u->cfg, rc == EOK ? "OK" : strerror(rc));
         if (wait_for(before, 3)) {
+            const long long again = ms_now();
             usbd_disconnect(u->conn);
             dev = 0;
-            if (connect_stack(u) || wait_for(0, 5))
+            if (connect_stack(u) || wait_for(0, 5)) {
+                not_reported(again);
                 return -1;
+            }
         }
     }
     if (dev && used.config == u->cfg && used.iface == u->ncm_data)
@@ -536,6 +578,7 @@ static int usb_open_bridge(struct usb* u, unsigned wait_s)
         usleep(200000);
     if (!u->ncm_dev) {
         say("usb: the NCM data interface %u is not there (held by another driver?)", u->ncm_data);
+        cp_fail(CP_R_NCM_DOWN);
         return -1;
     }
     ncm_parameters(u, u->ncm_dev);
@@ -552,13 +595,16 @@ int usb_open(struct usb* u, unsigned wait_s)
     memset(u, 0, sizeof(*u));
     if (connect_stack(u))
         return -1;
+    cp_phase(PH_USB_STACK);
     if (g_opt.wireless)
         return usb_open_bridge(u, wait_s);
     say("usb: waiting up to %u s for an iPhone", wait_s);
     if (wait_for(0, wait_s)) {
         say("usb: no iPhone");
+        cp_fail(CP_R_NO_DEVICE);
         return -1;
     }
+    cp_phase(PH_USB_DEVICE);
     g_att_busy = g_att_gone = g_att_other = 0;
     if (!(dev = attach(u, 0, ~0u, ~0u, &used))) {   /* held by the car's iPod handlers (plugged in at boot) */
         usbd_device_instance_t first;
@@ -579,32 +625,39 @@ int usb_open(struct usb* u, unsigned wait_s)
             busy, gone, other, (unsigned)first.devno, handlers, tries, dev ? "attached" : "not attached");
         if (!dev) {
             say("usb: every interface of the iPhone is held");
+            cp_fail(attach_result(busy, gone));   /* by the first scan, as the line above */
             return -1;
         }
         say("usb: interface %u free now", (unsigned)used.iface);
     }
+    cp_phase(PH_USB_ATTACHED);
     if (find_carplay(u, dev)) {   /* not yet: the CarPlay configurations */
         before = count();
         carplay_request(dev);
         usbd_detach(dev);
         if (wait_for(before, 15) || !(dev = attach(u, before, ~0u, ~0u, &used)) || find_carplay(u, dev)) {
             say("usb: no CarPlay configuration (multiplexor + NCM) after the request");
+            cp_fail(CP_R_NO_CARPLAY_CONFIG);
             return -1;
         }
     }
     say("usb: CarPlay configuration %u: multiplexor interface %u, NCM interfaces %u / %u", u->cfg, u->mux_ifc,
         u->ncm_ctrl, u->ncm_data);
+    cp_phase(PH_CARPLAY_CONFIG);
     read_mac(u, dev);
     if (used.config != u->cfg) {
         before = count();
         rc = usbd_select_config(dev, (unsigned char)u->cfg);   /* dev stays attached, as in the probe */
         say("usb: select configuration %u: %s", u->cfg, rc == EOK ? "OK" : strerror(rc));
         if (wait_for(before, 3)) {   /* not reported to this connection: a new one */
+            const long long again = ms_now();
             say("usb: the new interfaces were not reported: connecting to the USB stack again");
             usbd_disconnect(u->conn);
             dev = 0;
-            if (connect_stack(u) || wait_for(0, 5))
+            if (connect_stack(u) || wait_for(0, 5)) {
+                not_reported(again);
                 return -1;
+            }
         }
     }
     /* the first attachment is kept; if it is already one of the interfaces we need, it is used for it */
@@ -616,14 +669,18 @@ int usb_open(struct usb* u, unsigned wait_s)
         usleep(200000);
     if (!u->mux_dev) {
         say("usb: the multiplexor interface %u is not there", u->mux_ifc);
+        cp_fail(CP_R_MUX_MISSING);
         return -1;
     }
-    if (open_bulk(u->mux_dev, u->cfg, u->mux_ifc, 0, &u->mux_in, &u->mux_out, 16384))
+    if (open_bulk(u->mux_dev, u->cfg, u->mux_ifc, 0, &u->mux_in, &u->mux_out, 16384)) {
+        cp_fail(CP_R_MUX_MISSING);
         return -1;
+    }
     for (tries = 0; tries < 30 && !u->ncm_dev && !(u->ncm_dev = attach(u, 0, u->cfg, u->ncm_data, 0)); ++tries)
         usleep(200000);
     if (!u->ncm_dev) {
         say("usb: the NCM data interface %u is not there (held by another driver?)", u->ncm_data);
+        cp_fail(CP_R_NCM_DOWN);
         return -1;
     }
     ncm_parameters(u, u->mux_dev);
@@ -675,6 +732,10 @@ int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* 
     *actual = 0;
     if (n > p->size || g_closing || (g_gone && !p->pending))
         return EINVAL;
+    /* diagnostic: only a write whose abort did not end (EIO below) leaves its pipe pending. The next write's data is
+     * then not handed to the stack: the call waits for that earlier transfer and returns its result */
+    if (p->pending && !p->in)
+        say("usb: a write of %u bytes is not sent: the pipe's earlier transfer is still with the stack", n);
     if (!p->pending) {
         if (!p->in)
             memcpy(p->buf, data, n);
@@ -704,8 +765,11 @@ int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* 
         memcpy(data, p->buf, p->actual);
     if (rc == EOK && p->status && !p->actual && p->in) {
         rc = ETIMEDOUT;   /* a read that ends with a status and nothing in it: as "nothing came" */
-        if (p->status & 0x0a000000u)   /* ended with an error or aborted: the callers try again at once */
+        if (p->status & 0x0a000000u) {   /* ended with an error or aborted: the callers try again at once */
+            ++p->errs;   /* diagnostic: the caller cannot tell this from silence; counted, said by the readers */
+            p->err_status = p->status;
             usleep(50000);
+        }
     }
     return rc;
 }
@@ -736,6 +800,10 @@ void usb_close(struct usb* u)
     }
     if (left)   /* without timers in the stack nothing of ours is left behind in it either way */
         say("usb: %u transfer(s) did not end before the disconnect", left);
+    if (u->mux_in.errs || u->ncm_in.errs || u->ncm_int.errs)   /* diagnostic: see usb_xfer */
+        say("usb: reads that ended with an error status and no data: multiplexor %u (last %08x), NCM %u (last %08x), "
+            "notifications %u (last %08x)", u->mux_in.errs, u->mux_in.err_status, u->ncm_in.errs,
+            u->ncm_in.err_status, u->ncm_int.errs, u->ncm_int.err_status);
     if (u->conn)
         usbd_disconnect(u->conn);
     u->conn = 0;
