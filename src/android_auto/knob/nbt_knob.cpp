@@ -284,8 +284,10 @@ volatile bool g_cpOnly = false;
 // PHONE pressed for the cluster's phone list: the list opens on the release (car 2026-12-03: opened on the press, it
 // came ~100 ms before the HMI's "Connect telephone", sent on the release, and the cluster showed the HMI's)
 bool g_phoneListPressed = false;
+void onWheelVolume(const nbt::most::View& m);
 void onWheel(const nbt::most::View& m, void*) {
     if (m.fkt == 0x512) { onVoiceButton(m); return; }                    // voice button (PTTButton1)
+    if (m.fkt == 0x401) { onWheelVolume(m); return; }                    // steering wheel volume + / -
     // phone button (01 pressed, 00 released; a copy per HMI receiver): KEYCODE_HEADSETHOOK 79 for CarPlay, which
     // answers / ends a call over its telephony HID (user 2026-11-27: over iDrive's Bluetooth it took ages). Android
     // Auto drops 79 (allowed_key); iDrive still gets the button
@@ -2373,17 +2375,76 @@ void onTripStatus(const nbt::most::View& m, void*) {
 // not muted). Not in a --trace copy.
 const char* const kVolumeFile = "/fs/ram3/nbt-aa-volume";
 long long g_muteKeyAt = -100000;
+long long g_volKeyAt = -100000;
+long long g_volKnobHeldAt = -100000;
+long long g_volWheelHeldAt = -100000;
+long long g_telVolAt = -100000;
+bool g_volKnobHeld = false;
+bool g_volWheelHeld = false;
 bool g_muted = false;
-void onMuteKey(const nbt::most::View& m, void*) {
-    if (m.len >= 1 && m.data[0] == 0x01) g_muteKeyAt = nowMs();
+// Steering wheel volume +/- (15/02 401: 00 00 02 01 up, 00 00 01 01 down, 00 00 00 00 released)
+void onWheelVolume(const nbt::most::View& m) {
+    if (m.len < 2) return;
+    const long long now = nowMs();
+    bool active = false;
+    if (m.len >= 4) active = (m.data[2] == 0x01 || m.data[2] == 0x02) && m.data[3] != 0;
+    else {
+        for (size_t i = 0; i < m.len; ++i)
+            if (m.data[i]) { active = true; break; }
+    }
+    if (active) {
+        g_volKeyAt = now;
+        g_volWheelHeld = true;
+        g_volWheelHeldAt = now;
+    } else if (g_volWheelHeld) {
+        g_volWheelHeld = false;
+        g_volKeyAt = now;
+    }
+}
+// Dashboard volume knob (15/0C C01: 02 01 right, 01 01 left, 00 00 released) and mute button (15/0C C04: 01 pressed)
+void onVolKnob(const nbt::most::View& m, void*) {
+    if (m.len < 1) return;
+    const long long now = nowMs();
+    if (m.fkt == 0xC04) {
+        if (m.data[0] == 0x01) g_muteKeyAt = g_volKeyAt = now;
+    } else if (m.fkt == 0xC01) {
+        if (m.data[0] == 0x01 || m.data[0] == 0x02) {
+            g_volKeyAt = now;
+            g_volKnobHeld = true;
+            g_volKnobHeldAt = now;
+        } else if (m.data[0] == 0x00 && g_volKnobHeld) {
+            g_volKnobHeld = false;
+            g_volKeyAt = now;
+        }
+    }
 }
 void onVolume(const nbt::most::View& m, void*) {
-    static unsigned long n = 0;
+    static unsigned long n = 0, ignored = 0;
     if (m.len < 5) return;
+    const long long now = nowMs();
     const unsigned level = be16(m.data + 1), kind = m.data[3], max = m.data[4] ? m.data[4] : 100;
     const unsigned type = kind == 0 ? 1 : kind == 0x19 ? 2 : 0x100 + kind;
-    if (level == 0 && nowMs() - g_muteKeyAt < 1000) g_muted = true;
+    if (level == 0 && now - g_muteKeyAt < 1000) g_muted = true;
     else if (level > 0) g_muted = false;
+    // Only show the popup in response to user volume controls (knob, mute, wheel +/-); ignore unsolicited
+    // C08 broadcasts that the audio master sends on source switches or prompt/call transitions.
+    // Real volume steps arrive within ~150 ms; 100F sends a revert C08 (01 00 entertainment) ~500 ms after
+    // telephone volume adjustments (car 2026-12-09), so keep the post-key window tight (350 ms) and suppress
+    // entertainment (kind 0) C08 while a telephone call is active or right after a telephone volume step.
+    const bool userVol = (now - g_volKeyAt < 350) || (now - g_muteKeyAt < 600) ||
+                         (g_volKnobHeld && now - g_volKnobHeldAt < 10000) ||
+                         (g_volWheelHeld && now - g_volWheelHeldAt < 10000);
+    if (!userVol) {
+        if (++ignored <= 20)
+            printf("[Volume] %u of %u (%02x %02x: ignored, no volume key)\n", level, max, m.data[0], kind);
+        return;
+    }
+    if (kind == 0 && (g_bmwMicBusy || now - g_telVolAt < 1500)) {
+        if (++ignored <= 40)
+            printf("[Volume] %u of %u (%02x %02x: ignored, entertainment during call)\n", level, max, m.data[0], kind);
+        return;
+    }
+    if (kind == 0x19) g_telVolAt = now;
     char line[64], tmp[64];
     const int k = snprintf(line, sizeof(line), "%lu %u %u %d %u\n", ++n, level, max, g_muted ? 1 : 0, type);
     snprintf(tmp, sizeof(tmp), "%s.tmp", kVolumeFile);
@@ -3553,7 +3614,7 @@ int main(int argc, char** argv) {
         g_wheelAuxOnly = wheelKey("NBT_WHEEL_AUX_ONLY", 1) != 0;
     g_listHoldMs = wheelKey("NBT_LIST_HOLD_S", 4) * 1000;
     }
-    if (!trace && (!most.addRoute(0x20, 0x00, 0xC08, 0xC, &onVolume, NULL) || !most.addRoute(0x15, 0x0C, 0xC04, 0xC, &onMuteKey, NULL)))
+    if (!trace && (!most.addRoute(0x20, 0x00, 0xC08, 0xC, &onVolume, NULL) || !most.addRoute(0x15, 0x0C, nbt::most::kAny, 0xC, &onVolKnob, NULL)))
         printf("[Knob] no room for the volume routes\n");
     if (!most.addRoute(0x03, 0x00, 0xC03, 0xC, &onSource, NULL)) printf("[Knob] no room for the audio source route\n");
     if (!trace && !most.addRoute(0xCA, 0x00, nbt::most::kAny, 0xC, &kl::onKombi, NULL))
