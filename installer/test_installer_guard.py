@@ -53,6 +53,8 @@ class StandIn(m.Nbt):
             return 0, b'QNX\nx86pc\n6.5.0\n', b''
         if command.startswith('test -d /opt/hmi/ID5') or command.startswith('test -e'):   # no NbtAad; removed
             return 1, b'', b''
+        if command.endswith("/iap.sh'"):   # no package of 2026.11.28 or older
+            return 1, b'', b''
         return 0, b'', b''
 
     def close(self):
