@@ -85,11 +85,10 @@ EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: 
 # src/android_auto/aa_video_capture.cpp, patches/nbt-aad-session-steps.patch), in their order; "ready" last
 EMULATED_STEPS = {
     "carplay": ["iPhone found: starting the picture decoder", "CarPlay: starting",
-                "CarPlay: checking the authentication chip", "CarPlay: USB configuration",
-                "CarPlay: pairing (tap Trust on the iPhone if asked)", "CarPlay: iAP2 link",
-                "CarPlay: identification and authentication", "CarPlay: waiting for the iPhone on USB network",
-                "CarPlay: iPhone connected", "CarPlay: AirPlay pairing", "CarPlay: setting up the screen",
-                "CarPlay: waiting for the picture", "ready"],
+                "CarPlay: waiting for the iPhone on USB", "CarPlay: switching the iPhone to CarPlay mode",
+                "CarPlay: connecting to the iPhone", "Tap Trust on the iPhone", "CarPlay: connecting to the iPhone",
+                "CarPlay: the iPhone is checking the car", "CarPlay: waiting for the iPhone to connect",
+                "CarPlay: securing the connection", "CarPlay: waiting for the picture", "ready"],
     "wireless": ["Wireless: starting the picture decoder", "Wireless: starting CarPlay",
                  "CarPlay: checking the authentication chip", "Wireless: connecting to the bridge board",
                  "Wireless: waiting for the bridge board", 'Wireless: bridge board ready (Wi-Fi "NBT-CarPlay-4F2A")',

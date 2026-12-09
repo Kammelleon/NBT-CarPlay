@@ -938,7 +938,7 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
         }
         s->srp_ready = 1;
         say("airplay: pair-setup M1 -> M2 (SRP in %lld ms)", ms_now() - t0);
-        cp_step(STEP_AIRPLAY_PAIR, "CarPlay: AirPlay pairing");
+        cp_step(STEP_AIRPLAY_PAIR, g_opt.wireless ? "CarPlay: AirPlay pairing" : "CarPlay: securing the connection");
         tlv_byte(out, &at, T_STATE, 2);
         {
             const unsigned char* bp = s->srp.B;
@@ -1055,7 +1055,7 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         tlv_put(out, &at, T_KEY, s->eph_public, 32);
         tlv_put(out, &at, T_DATA, data, sn + 16);
         say("airplay: pair-verify M1 -> M2");
-        cp_step(STEP_AIRPLAY_PAIR, "CarPlay: AirPlay pairing");
+        cp_step(STEP_AIRPLAY_PAIR, g_opt.wireless ? "CarPlay: AirPlay pairing" : "CarPlay: securing the connection");
     } else if (st[0] == 3) {   /* M3 -> M4: the iPhone proves it is the paired one; control keys */
         char id[64];
         int idn;
@@ -1822,7 +1822,8 @@ static void setup_streams(struct session* s, const struct bp* list, struct respo
                 bp_set(e, "dataPort", bp_int(port));
             }
             say("airplay: screen stream on port %u", port);
-            cp_step(STEP_SCREEN, "CarPlay: setting up the screen");
+            if (g_opt.wireless)   /* wired: RECORD and its stage came first (cp.h) */
+                cp_step(STEP_SCREEN, "CarPlay: setting up the screen");
         } else if (type >= 100 && type <= 102) {
             unsigned short dp = 0, cport = 0;
             const char* audio_type = bp_text(st, "audioType");
@@ -2168,7 +2169,8 @@ static void* listen_thread(void* arg)
             continue;
         }
         cp_reached(STOP_NET);   /* the network works: the iPhone reached us */
-        cp_step(STEP_NETWORK, "CarPlay: iPhone connected");
+        if (g_opt.wireless)   /* wired: 0.1 s before the next stage (cp.h) */
+            cp_step(STEP_NETWORK, "CarPlay: iPhone connected");
         s = (struct session*)calloc(1, sizeof(*s));
         if (!s) {
             net_close(c);

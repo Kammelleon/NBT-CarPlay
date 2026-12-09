@@ -474,7 +474,7 @@ int main(int argc, char** argv)
         say("nbt_carplay: no random numbers");
         return 1;
     }
-    cp_step(STEP_CHIP, "CarPlay: checking the authentication chip");
+    cp_step(STEP_CHIP, g_opt.wireless ? "CarPlay: checking the authentication chip" : "CarPlay: starting");
     if (acp_open()) {
         say("nbt_carplay: the authentication chip does not answer");
         return 1;
@@ -482,7 +482,8 @@ int main(int argc, char** argv)
     airplay_identity();
     if (pthread_create(&t, 0, watch, 0))
         return 1;
-    cp_step(STEP_USB, g_opt.wireless ? "Wireless: connecting to the bridge board" : "CarPlay: USB configuration");
+    cp_step(STEP_USB, g_opt.wireless ? "Wireless: connecting to the bridge board"
+                                     : "CarPlay: waiting for the iPhone on USB");
     if (usb_open(&g_usb, 60))
         return 1;
     if (g_opt.pcap)
@@ -510,7 +511,7 @@ int main(int argc, char** argv)
     cp.ncm_interface = g_usb.ncm_ctrl;
     r = -1;
     if (!g_opt.wireless)
-        cp_step(STEP_PAIRING, "CarPlay: pairing (tap Trust on the iPhone if asked)");
+        cp_step(STEP_PAIRING, "CarPlay: connecting to the iPhone");   /* the question itself: cp_lockdown.c */
     if (g_opt.wireless) {
         r = g_stop ? 1 : wireless(&cp);
         g_stop = 1;

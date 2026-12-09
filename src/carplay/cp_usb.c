@@ -602,6 +602,7 @@ int usb_open(struct usb* u, unsigned wait_s)
         say("usb: no iPhone");
         return -1;
     }
+    cp_step(STEP_USB_MODE, "CarPlay: switching the iPhone to CarPlay mode");
     settle(2000, 15);   /* see g_removed: not while it still re-connects */
     g_busy = 0;
     /* nothing attached and nothing busy: the instances went away under us (it re-connected once more): again */
