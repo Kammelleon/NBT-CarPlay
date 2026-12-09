@@ -335,3 +335,29 @@ the stock popup names the audio.
 - Corners and outline as the trip box's: radius 16, a 1 px outline a quarter of the way from the panel to white.
 - Palette (16 entries for both): 0 transparent, 1..9 the box (its background to its text colour), 10..15 the popup's
   colours. The subpicture is taken out of the picture (`SubPictureAbort`) when neither is shown.
+
+## Graphics driver crash (2026-12-07)
+
+Car 2026-12-07 09:35 (version of 2026-12-04, wireless CarPlay, our page on screen, hardware decoding): the head unit
+restarted. From the head unit's own crash files in `/var/dump` (`sloginfo_devg-NVRmlite.txt`, `devg-NVRmlite.core`,
+`ch_dump-<HmiMain3D's pid>-0`, `wd_err_x86_<pid>.log`):
+- 09:34:07 CarPlay's first session ended (its audio stream closed; why is not known: its log was in RAM), 09:34:11 a
+  second one started, its picture back at 09:34:17. nbt_decoder ran on (it stays across sessions): its window was
+  hidden while no picture came and shown again with the first new one; nothing goes to the car's stream while the window
+  is hidden (no repeats), so the stream sat idle for about 22 s.
+- Until the crash the window manager counted 41-72 frames a second; nothing unusual in the log.
+- 09:35:06 `NVRM: FBIRD_TIMEOUT pending!` and `NVRM: bp @ ../kernel/fifo/nv50/fifonv50.c:3531`, then
+  `devg-NVRmlite` (the NVIDIA resource manager) ended with SIGSEGV at address 0; every graphics call failed after it
+  (`NVRMAPI: QNX devctl() failed: 6`) and the watchdog restarted the unit (its report names Connectivity, which only
+  stalled with the rest).
+- The core (QNX `ntox86-gdb` / `objdump`, the car's `/opt/sys/bin/zipped/devg-NVRmlite`): the PFIFO interrupt handler
+  (`fifoServiceHal_NV50`) found bit `0x200000` in the interrupt status (`0x2100`), logged it as FBIRD_TIMEOUT (the
+  command reader's read from memory timed out) and called the driver's breakpoint (`nvDbgBreakPoint`, `nvapi.c`).
+  Without the driver setting `RMContinueOnBreakpoints` that calls a "break into the debugger" method whose pointer is
+  empty in this build: the jump to 0. So the crash is the driver stopping on purpose; the event is the timeout.
+- Not shown by anything kept: which client's work timed out. The core holds only a few pages (`dumper -m`); the channel
+  dump was taken after the driver had gone (all zero).
+- The head unit's file archive (`/var/dump/fileArchive.log`) dates its first `devg-NVRmlite.core` to 2023-11-27, before
+  this project.
+- Persistent logging (Advanced > Logging, docs/FORK-CHANGES.md "Logs") keeps nbt_carplay's and nbt_decoder's logs next
+  time.

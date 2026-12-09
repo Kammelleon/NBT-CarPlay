@@ -32,6 +32,21 @@
 #include <deque>
 #include <vector>
 
+// The session's stage for the CarPlay / Android Auto page (2026-12-07): one line in /fs/ram3/nbt-aa-step, replaced at
+// each stage ("ready" once the first picture has arrived; the plugin then shows "Device connected"). The NBT-AAD core
+// calls it at the version exchange, the TLS handshake, the service discovery and the channel opening
+// (patches/nbt-aad-session-steps.patch); this file at the video configuration and the first frame.
+extern "C" void nbt_session_step(const char* what)
+{
+    FILE* f = fopen("/fs/ram3/nbt-aa-step.tmp", "w");
+    printf("AA_STEP %s\n", what);
+    if (!f)
+        return;
+    fprintf(f, "%s\n", what);
+    fclose(f);
+    rename("/fs/ram3/nbt-aa-step.tmp", "/fs/ram3/nbt-aa-step");
+}
+
 namespace {
 
 // ===== Android Auto navigation status (channel 10) -> nav.state for nbt_cluster (2026-11-08) ==========================
@@ -513,6 +528,14 @@ bool write_all(int fd, const unsigned char* p, size_t n)
 // one H.264 access unit (or codec config) from the session
 void save(Capture* c, const uint8_t* p, size_t n, uint64_t pts, bool config)
 {
+    static bool configured, pictured;   // the page's stage: once each (one session per run)
+    if (config && !configured) {
+        configured = true;
+        nbt_session_step("Android Auto: waiting for the picture");
+    } else if (!config && !pictured) {
+        pictured = true;
+        nbt_session_step("ready");
+    }
     pthread_mutex_lock(&c->mutex);
     if (c->live && !config && (c->error || c->frames >= c->frame_limit))
         video_consumed(c, 1);   // not taken: must not hold the phone's video window

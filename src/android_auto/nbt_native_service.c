@@ -43,11 +43,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <dirent.h>
 
 #include "nbt_journal.h"
 
 #define RUNTIME_DIR "/fs/ram3/nbt-aa-native"
 #define HMI_STATE_FILE "/fs/ram3/nbt-aa-state"
+#define HMI_STEP_FILE "/fs/ram3/nbt-aa-step"
 #define HMI_REQUEST_FILE "/fs/ram3/nbt-aa-request"
 /* "Connect automatically" unticked in iDrive's menu (aa_entry_plugin, 2026-11-27): the package's gate-on, looked at
  * before every connection, so the setting applies without a restart */
@@ -465,6 +467,9 @@ static size_t file_tail(const char* path, char* out, size_t n)
     return r > 0 ? (size_t)r : 0;
 }
 
+static const char* g_log_dir;          /* both further down, with the programs' logs */
+static int log_kind(const char* name);
+
 /* Journal line for the end of a session's program (nbt_carplay or oneplus_native --capture-video), after end():
  *   session N end kind=K session_ms=T exit=N|signal=N by=self|service [what nbt_carplay's log says after "summary: "]
  * log: that session's log if its last line may be a summary (nbt_carplay), else 0. */
@@ -476,16 +481,130 @@ static void session_end_noted(unsigned session, const char* kind, long long ran_
         return;
     }
     summary[0] = 0;
-    if (log)
-        nj_summary(tail, file_tail(log, tail, sizeof(tail)), summary, sizeof(summary));
+    if (log) {
+        char path[200];
+        if (g_log_dir && log_kind(log) >= 0)   /* where log_place put it */
+            snprintf(path, sizeof(path), "%s/%s", g_log_dir, log);
+        else
+            snprintf(path, sizeof(path), "%s", log);
+        nj_summary(tail, file_tail(path, tail, sizeof(tail)), summary, sizeof(summary));
+    }
     journal("session %u end kind=%s session_ms=%lld %s%s%s", session, kind, ran_ms, st, summary[0] ? " " : "", summary);
 }
 
+/* ---- the programs' logs ------------------------------------------------------------------------------------------
+ * Each log starts with one line saying what wrote it (user 2026-12-07: "so we know what we are debugging"): the log's
+ * name, the date, the package version and slot (NBT_AA_VERSION / NBT_AA_SLOT, from boot.sh) and the command line.
+ * Persistent logging (Advanced > Logging, user 2026-12-07, off by default; boot.sh sets NBT_AA_LOG_DIR to the package's
+ * logs folder when it is on): the session programs' logs (LOG_KINDS) go there instead of RAM, written as they happen,
+ * so they survive a crash or a sudden restart of the head unit (car 2026-12-07: a graphics driver crash, and the
+ * session's logs were gone with the RAM). That folder and the one of the start before (logs.prev, boot.sh) are kept
+ * under LOG_LIMIT: before each session log is opened, the oldest session logs go first (never the newest of a kind,
+ * which may still be written). About 4 KB a minute per CarPlay session (car 2026-12-03), so the limit is rarely met. */
+#define LOG_LIMIT (20LL * 1024 * 1024)
+static const char* const LOG_KINDS[] = {"carplay-", "nbt_decoder-", "capture-", "decoder-", "hwvideo-"};
+#define LOG_KIND_COUNT ((int)(sizeof(LOG_KINDS) / sizeof(LOG_KINDS[0])))
+static const char* g_log_dir;                 /* NBT_AA_LOG_DIR, or 0: every log in RAM (the runtime directory) */
+static char g_log_newest[LOG_KIND_COUNT][48]; /* the newest log of each kind, kept by log_trim */
+
+static int log_kind(const char* name)
+{
+    int k;
+    for (k = 0; name && k < LOG_KIND_COUNT; ++k)
+        if (!strncmp(name, LOG_KINDS[k], strlen(LOG_KINDS[k])) && strstr(name, ".log"))
+            return k;
+    return -1;
+}
+
+/* the size of the regular files in a folder, and its oldest session log that may go (name into oldest, its time) */
+static long long log_scan(const char* dir, int prev, char* oldest, size_t size, time_t* when)
+{
+    long long total = 0;
+    DIR* d = opendir(dir);
+    struct dirent* e;
+    char path[320];
+    struct stat st;
+    while (d && (e = readdir(d))) {
+        int k = log_kind(e->d_name);
+        snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+        if (stat(path, &st) || !S_ISREG(st.st_mode))
+            continue;
+        total += st.st_size;
+        if (k < 0 || (!prev && !strcmp(e->d_name, g_log_newest[k])))
+            continue;
+        if (!oldest[0] || st.st_mtime < *when) {
+            snprintf(oldest, size, "%s", path);
+            *when = st.st_mtime;
+        }
+    }
+    if (d)
+        closedir(d);
+    return total;
+}
+
+static void log_trim(void)
+{
+    char prev[200];
+    snprintf(prev, sizeof(prev), "%s.prev", g_log_dir);
+    for (;;) {
+        char oldest[320] = "";
+        time_t when = 0;
+        long long total = log_scan(prev, 1, oldest, sizeof(oldest), &when);
+        if (!oldest[0])   /* the folder before goes first */
+            total += log_scan(g_log_dir, 0, oldest, sizeof(oldest), &when);
+        else {
+            char unused[320] = "";
+            time_t t = 0;
+            total += log_scan(g_log_dir, 0, unused, sizeof(unused), &t);
+        }
+        if (total <= LOG_LIMIT)
+            return;
+        if (!oldest[0]) {
+            printf("[native] logs: %lld bytes, over the limit, but only the newest session logs are left\n", total);
+            return;
+        }
+        printf("[native] logs: %lld bytes, over the limit: %s removed\n", total, oldest);
+        if (unlink(oldest))
+            return;
+    }
+}
+
+/* where log goes (RAM, or the persistent folder for a session log) and the line it starts with */
+static const char* log_place(char* const args[], const char* log, char* path, size_t size, char* head, size_t hsize)
+{
+    const int k = log_kind(log);
+    const char* version = getenv("NBT_AA_VERSION");
+    const char* slot = getenv("NBT_AA_SLOT");
+    time_t now = time(0);
+    char date[32] = "";
+    size_t n;
+    int i;
+    snprintf(path, size, "%s", log);
+    if (g_log_dir && k >= 0) {
+        snprintf(g_log_newest[k], sizeof(g_log_newest[k]), "%s", log);
+        log_trim();
+        snprintf(path, size, "%s/%s", g_log_dir, log);
+    }
+    strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
+    n = (size_t)snprintf(head, hsize, "=== %s %s UTC, version %s (%s)%s:", log, date, version ? version : "unknown",
+                         slot ? slot : "no slot", g_log_dir && k >= 0 ? ", persistent" : "");
+    for (i = 0; args[i] && n < hsize; ++i)
+        n += (size_t)snprintf(head + n, hsize - n, " %s", args[i]);
+    if (n < hsize)
+        snprintf(head + n, hsize - n, "\n");
+    else
+        head[hsize - 2] = '\n';
+    return path;
+}
+
 /* start args[0] in its own process group, stdin from input (or /dev/null), stdout+stderr to log (or /dev/null).
- * A log is written with O_APPEND and watched by log_guard. */
+ * A log is written with O_APPEND and watched by log_guard; it begins with log_place's line. */
 static Child spawn(char* const args[], const char* input, const char* log)
 {
     Child c = {0, 0, 0, 0};
+    char path[200], head[400];
+    if (log)
+        log = log_place(args, log, path, sizeof(path), head, sizeof(head));
     c.pid = fork();
     if (!c.pid) {
         int fd;
@@ -502,6 +621,8 @@ static Child spawn(char* const args[], const char* input, const char* log)
         fd = open(log ? log : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC | (log ? O_APPEND : 0), 0600);
         if (fd < 0)
             _exit(126);
+        if (log && write(fd, head, strlen(head)) < 0) {
+        }
         dup2(fd, 1);
         dup2(fd, 2);
         if (fd > 2)
@@ -513,7 +634,7 @@ static Child spawn(char* const args[], const char* input, const char* log)
         c.pid = 0;
     else {
         setpgid(c.pid, c.pid);
-        if (log)
+        if (log && !strchr(log, '/'))   /* a log in RAM; a persistent one (log_place) is log_trim's */
             guard_add(log, c.pid);
     }
     return c;
@@ -558,6 +679,24 @@ static void report(const char* state, unsigned session)
         if (again)
             log_guard();
     }
+    /* the session's stage (step below) belongs to a session: gone when there is none */
+    if (strcmp(state, "connecting") && strcmp(state, "starting_decoder") && strcmp(state, "running"))
+        unlink(HMI_STEP_FILE);
+}
+
+/* The session's stage for the HMI page (2026-12-07): one line in /fs/ram3/nbt-aa-step, replaced at each stage; the
+ * session programs (nbt_carplay, oneplus_native) go on writing it, "ready" once the first picture arrived (the page then
+ * shows "Device connected"). Removed when native_service's state leaves the session (report). */
+static void step(const char* what)
+{
+    FILE* f = fopen(HMI_STEP_FILE ".tmp", "w");
+    printf("[native] step: %s\n", what);
+    if (!f)
+        return;
+    fprintf(f, "%s\n", what);
+    fclose(f);
+    chmod(HMI_STEP_FILE ".tmp", 0644);
+    rename(HMI_STEP_FILE ".tmp", HMI_STEP_FILE);
 }
 
 static void keep_reported(unsigned session)
@@ -1026,6 +1165,19 @@ int main(int argc, char** argv)
     if (argc != 1 || geteuid() != 0 || chdir(RUNTIME_DIR))
         return 2;
     setvbuf(stdout, 0, _IOLBF, 0);   /* native.log (boot.sh): each line as it happens */
+    g_log_dir = getenv("NBT_AA_LOG_DIR");
+    if (g_log_dir && !g_log_dir[0])
+        g_log_dir = 0;
+    {
+        const char* version = getenv("NBT_AA_VERSION");
+        const char* slot = getenv("NBT_AA_SLOT");
+        time_t now = time(0);
+        char date[32] = "";
+        strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
+        printf("=== native.log %s UTC, version %s (%s)\n[native] session logs: %s%s\n", date,
+               version ? version : "unknown", slot ? slot : "no slot", g_log_dir ? g_log_dir : "in RAM",
+               g_log_dir ? " (persistent logging)" : "");
+    }
     signal(SIGTERM, stopped);
     signal(SIGINT, stopped);
     signal(SIGPIPE, SIG_IGN);
@@ -1377,6 +1529,8 @@ int main(int argc, char** argv)
             report("starting_decoder", session);
             journal("session %u start kind=%s bus=%d dev=%d", session, kind, bus, device);
             old_logs(session);
+            step(type == PHONE_BRIDGE ? "Wireless: starting the picture decoder"
+                                      : "iPhone found: starting the picture decoder");
             if (!decoder_ready(&ndec, ndargv, session)) {
                 journal("session %u end kind=%s not started: nbt_decoder not ready", session, kind);
                 report("connecting", session);
@@ -1390,6 +1544,7 @@ int main(int argc, char** argv)
             unlink("/fs/ram3/nbt-aa-nowplaying");   /* an Android Auto session's title (nbt_knob's track list) */
             drive_side();
             setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
+            step(type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");   /* nbt_carplay goes on */
             carplay = spawn(args, 0, cpname);
             setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
             report("running", session);
@@ -1458,6 +1613,7 @@ int main(int argc, char** argv)
             char* args[] = {"./oneplus_native", "--switch-aa", bus_text, device_text, 0};
             char id[16];
             report("connecting", session);
+            step("Android phone found: switching to Android Auto");
             snprintf(id, sizeof(id), "%04x:%04x", found_v, found_p);
             setenv("NBT_PHONE_ID", id, 1);
             snprintf(bus_text, sizeof(bus_text), "%d", bus);
@@ -1491,6 +1647,7 @@ int main(int argc, char** argv)
         report("starting_decoder", session);
         journal("session %u start kind=android bus=%d dev=%d", session, bus, device);
         old_logs(session);
+        step("Android Auto: starting the picture decoder");
         drain(guard);
         /* no leftover client of the shared io-nme from an earlier, abruptly ended session (only our own NmeCmdLine copy
          * exists: the stock player works through mme/io-media-cinemo, never NmeCmdLine) */
@@ -1565,6 +1722,7 @@ int main(int argc, char** argv)
                 unlink("/fs/ram3/nbt-aa-media"); /* the phone's media state, written anew by this session */
                 unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (patches/nbt-aad-aa_session-media-title) */
                 drive_side();
+                step("Android Auto: connecting");   /* oneplus_native goes on (aa_video_capture.cpp, the core) */
                 capture = spawn(args, 0, capname);
                 capture_began = ms();
             }

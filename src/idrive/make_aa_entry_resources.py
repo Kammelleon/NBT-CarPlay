@@ -42,9 +42,9 @@ GERMAN = {
     25: 'Erst 30 s nach dem Start',
     26: 'Neustart laeuft bereits',
     27: 'Seite erneut oeffnen',
-    28: 'Gateway nicht erreichbar',
+    28: 'Diagnoseserver nicht erreichbar',
     29: 'Neustart abgelehnt',
-    30: 'Keine Antwort vom Gateway',
+    30: 'Keine Antwort vom Diagnoseserver',
     31: 'Start at boot: on',
     32: 'Start at boot: off',
     33: 'Setting saved',
@@ -117,15 +117,17 @@ GERMAN = {
     143: 'Position des Trip / Fahrzeug-Overlays',
     # About (Settings, user 2026-12-06)
     144: 'Info',
-    145: 'NBT AACP',
-    146: 'CarPlay und Android Auto fuer BMW NBT',
-    147: 'Copyright 2026 Valentin Radu',
-    148: 'https://github.com/valinet/nbt-android-auto',
-    149: 'Freie Software, nur nicht-kommerzielle Nutzung.',
+    145: 'NBT AACP, CarPlay und Android Auto fuer BMW NBT',
+    146: '\u00a9 2026 Valentin Radu. Alle Rechte vorbehalten.',
+    147: 'https://github.com/valinet/nbt-android-auto',
+    148: 'Freie Software, nur nicht-kommerzielle Nutzung.',
     150: 'Neu starten und Slot A verwenden',
     151: 'Neu starten und Slot B verwenden',
     152: 'Head Unit neu starten und Slot A verwenden?',
     153: 'Head Unit neu starten und Slot B verwenden?',
+    # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
+    162: 'Protokollierung',
+    163: '* Gilt nach einem Neustart',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -155,9 +157,9 @@ ENGLISH = {
     25: 'Not yet: 30 s after boot',
     26: 'Restart already running',
     27: 'Open the page again',
-    28: 'Gateway not reachable',
+    28: 'Diagnostic server not reachable',
     29: 'Reset refused by the unit',
-    30: 'No answer from gateway',
+    30: 'No answer from diagnostic server',
     31: 'Start at boot: on',
     32: 'Start at boot: off',
     33: 'Setting saved',
@@ -224,17 +226,19 @@ ENGLISH = {
     141: 'Trip / Vehicle overlay position: Left',
     142: 'Overlay position',
     143: 'Trip / Vehicle overlay position',
-    # About (Settings, user 2026-12-06; 145..149 the user's words)
+    # About (Settings, user 2026-12-06; 145..148 the user's words, 2026-12-07)
     144: 'About',
-    145: 'NBT AACP',
-    146: 'CarPlay and Android Auto for BMW NBT',
-    147: 'Copyright 2026 Valentin Radu',
-    148: 'https://github.com/valinet/nbt-android-auto',
-    149: 'This is free software. Non-commercial use only.',
+    145: 'NBT AACP, CarPlay and Android Auto for BMW NBT',
+    146: '\u00a9 2026 Valentin Radu. All rights reserved.',
+    147: 'https://github.com/valinet/nbt-android-auto',
+    148: 'This is free software, non-commercial use only.',
     150: 'Reboot and use slot A',
     151: 'Reboot and use slot B',
     152: 'Reboot head unit and use slot A?',
     153: 'Reboot head unit and use slot B?',
+    # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
+    162: 'Logging',
+    163: '* Applies after a reboot',
 }
 # The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
 # (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122

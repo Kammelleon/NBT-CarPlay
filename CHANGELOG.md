@@ -1,6 +1,8 @@
 # Changelog
 
-Versions are named after the build date of the installer payload.
+Versions are named after the build date of the installer payload. Since 2026-12-07 the package version is the
+GitHub build's name (`2026.12.07.17-b345a1ff`: UTC date, run number, commit) with `+CLEAN` or `+DIRTY`; iDrive's
+Settings > About shows it for each slot.
 
 ## Unreleased (NBT-CarPlay, on valinet/nbt-android-auto `fbab094`)
 
@@ -53,6 +55,15 @@ Versions are named after the build date of the installer payload.
 
 ## Unreleased (fork valinet/nbt-android-auto)
 
+- **Installer:** every command is checked before it is sent: nothing outside the two installed folders, no `.` / `..`,
+  no wildcards; `--dry-run` prints what would change without changing it. The slot cleanup no longer takes `.` and `..`
+  for files (it removed the slot it had just written). What the code can change on the car: docs/CAR-SAFETY.md.
+- **Logging (Advanced):** "Enable persistent logging" (off by default, after a reboot) keeps the session logs on the
+  head unit's storage, up to 20 MB, so they survive a crash or a restart; the page shows the sessions logged, the
+  space they take and the storage's size. Every log now starts with the version that wrote it, and CarPlay's logs are
+  copied to storage like Android Auto's. Advanced: Logging is the last row before the checkboxes. Not car-tested yet.
+- **Reboot:** talks to the head unit's own diagnostic server; no gateway address to store or search for any more
+  (the installer's Gateway field and Search button are gone). Not car-tested yet.
 - **Decoder mode (default):** the picture decoded with FFmpeg and shown through the car's own video path; no more lag
   when the USB sound runs, up to 60 pictures/s. Used whenever `nbt_decoder` is installed (`decoder.off` = the old path); see
   [docs/DECODER.md](docs/DECODER.md).

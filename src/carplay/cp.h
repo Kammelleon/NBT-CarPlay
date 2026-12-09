@@ -16,6 +16,14 @@
 void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void say_always(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void hexdump(const char* what, const void* b, unsigned n);
+
+/* The session's stage for the CarPlay / Android Auto page (2026-12-07): one line in /fs/ram3/nbt-aa-step (native_service
+ * removes it when the session is over), "ready" once the first picture arrived (the page shows "Device connected").
+ * Only forward: a step of a lower rank than the last one is not written (iAP2 runs again in the AirPlay tunnel). */
+enum { STEP_CHIP = 1, STEP_USB, STEP_BOARD, STEP_BOARD_READY, STEP_WAIT_PHONE, STEP_PHONE_BT, STEP_PAIRING, STEP_LINK,
+       STEP_IDENTIFY, STEP_AUTH, STEP_START, STEP_WIFI, STEP_NETWORK, STEP_AIRPLAY_PAIR, STEP_SCREEN, STEP_PICTURE,
+       STEP_READY };
+void cp_step(int rank, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 long long ms_now(void);
 void sleep_ms(unsigned ms);
 

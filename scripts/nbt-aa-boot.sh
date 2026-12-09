@@ -13,6 +13,10 @@ R=/fs/ram3/nbt-aa-native
 LOG=/fs/ram3/nbt-aa-boot.log
 exec >> $LOG 2>&1
 echo "=== boot.sh `date` (programs from $S)"
+# the version in use first (user 2026-12-07: every log says what is being debugged); native_service puts it at the top
+# of each program's log too (NBT_AA_VERSION, NBT_AA_SLOT below)
+V=`sed 1q $S/version 2>/dev/null`
+echo "version ${V:-unknown} (${S##*/})"
 # The USB stick that switches the package off is the loader's business since the slots (src/idrive/aa_loader.c): it reads
 # the stick before any plugin is loaded and writes "disabled", which this script obeys below.
 # Start history (2026-12-08), once per start of the head unit (/fs/ram3 is empty then): when the start before began,
@@ -190,8 +194,32 @@ if test $MODE != classic; then
   if test -f $P/mode.dpi; then DPI=`sed 1q $P/mode.dpi`; fi
 fi
 echo "picture mode $MODE, dpi $DPI"
+# Diagnostic logs on PERSISTENT storage (car 2026-11-07: after an Android Auto drop-out SSH only worked again after a
+# restart, and the RAM logs were gone). This start's set in logs, the one before kept as logs.prev; turned over here,
+# before native_service starts, so that persistent logging (below) writes into this start's folder.
+L=$P/logs
+rm -r $L.prev 2>/dev/null
+if test -d $L; then mv $L $L.prev; fi
+mkdir -p $L
+# Persistent logging (Advanced > Logging, user 2026-12-07; session-logs in the package, off by default): the session
+# programs' logs (nbt_carplay, nbt_decoder, oneplus_native, ...) and native.log are written straight into $L instead
+# of RAM, line by line, so they reach a crash or a sudden restart (car 2026-12-07: a graphics driver crash restarted
+# the head unit and the session's logs were gone with the RAM). native_service writes them there (NBT_AA_LOG_DIR) and
+# keeps logs + logs.prev under 20 MB. Decided per service start: /fs/ram3/nbt-aa-logging tells the Logging page.
+# Off: only the copies below, taken when the service's state changes.
+NL=$R/native.log
+unset NBT_AA_LOG_DIR
+if test -e $P/session-logs; then
+  export NBT_AA_LOG_DIR=$L
+  NL=$L/native.log
+  echo on > /fs/ram3/nbt-aa-logging
+  echo "persistent logging: on ($L)"
+else
+  rm -f /fs/ram3/nbt-aa-logging
+fi
+export NBT_AA_VERSION="${V:-unknown}" NBT_AA_SLOT="${S##*/}"
 cd $R
-NBT_VID_DPI=$DPI NBT_VID_INSETS=0,180,0,0 LD_LIBRARY_PATH=/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib ./native_service </dev/null >$R/native.log 2>&1 &
+NBT_VID_DPI=$DPI NBT_VID_INSETS=0,180,0,0 LD_LIBRARY_PATH=/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib ./native_service </dev/null >$NL 2>&1 &
 echo "native_service started pid=$!"
 
 # Android Auto turn-by-turn in the instrument cluster (arrow, distance, street, road shield, lanes; nbt_cluster draws only
@@ -205,13 +233,6 @@ if test -f $S/nbt_cluster -a ! -e $P/cluster-off; then
   echo 'cluster guidance started'
 fi
 
-# Diagnostic logs on PERSISTENT storage (car 2026-11-07: after an Android Auto drop-out SSH only worked again after a
-# restart, and the RAM logs were gone). Written only when the public state changes (connecting, running, draining, ...),
-# so the flash sees a few small writes per session. The previous boot's set is kept as logs.prev.
-L=$P/logs
-rm -r $L.prev 2>/dev/null
-if test -d $L; then mv $L $L.prev; fi
-mkdir -p $L
 # optional passive MOST trace of the cluster graphics terminal (FBlock 0x82) right after the start, when the NBT creates
 # its drawing instances (touch $P/trace-most; writes $L/most-boot-82.txt, 4 minutes, observe only)
 if test -e $P/trace-most -a -x $R/nbt_knob; then
@@ -227,6 +248,9 @@ if test -e $P/trace-cluster -a -f $P/cluster-trace.sh; then
   sh $P/cluster-trace.sh 3600 </dev/null >/dev/null 2>&1 &
   echo "cluster trace started pid=$!"
 fi
+# Copies into $L whenever the public state changes (connecting, running, draining, ...), so the flash sees a few small
+# writes per session. The newest log of each session program as <kind>-last.log (carplay and nbt_decoder since
+# 2026-12-07: CarPlay's logs were never copied); not with persistent logging, which has them in $L already.
 (
   # one copy of the RAM logs into $L; $1 = 1 adds what only the close watch (logs.fast, below) asks for
   # native_service cuts a log in RAM that passes 128 KB (log_guard) and keeps what it had: at the log's first cut as

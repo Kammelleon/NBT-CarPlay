@@ -115,15 +115,16 @@
       <hmiAction id="80" target="33"/>
       <hmiAction id="81" target="34"/>
       <raAction id="734"/>
-      <!-- About (Settings, page 52, user 2026-12-06): "Reboot and use slot A / B" ask on pages 53 / 54 (their focus tells
-           the plugin which slot), Yes leads to page 34 as Reboot's does, No: the plugin has nbt_knob press BACK -->
+      <!-- About (Settings, page 52, user 2026-12-06): "Reboot and use slot B" (or A: the slot not in use) asks on page 53,
+           Yes leads to page 34 as Reboot's does, No: the plugin has nbt_knob press BACK -->
       <hmiAction id="1026" target="52"/>
       <hmiAction id="1045" target="53"/>
-      <hmiAction id="1048" target="54"/>
       <hmiAction id="1053" target="34"/>
       <raAction id="1055"/>
-      <hmiAction id="1059" target="34"/>
-      <raAction id="1061"/>
+      <!-- Logging (Advanced, page 56, user 2026-12-07): the row opens the page; its checkbox (raAction 1092) writes
+           session-logs in the package (persistent logging, read by boot.sh at the next start; plugin) -->
+      <hmiAction id="1089" target="56"/>
+      <raAction id="1092"/>
     </actions>
     <models>
       <textIdModel id="3" textId="1" preinst="false"/>
@@ -177,20 +178,29 @@
       <textIdModel id="976" textId="96" preinst="false"/>
       <textIdModel id="977" textId="108" preinst="false"/>
       <!-- About (2026-12-06): title, the grey header, the slot lines (raDataModel: free text from the plugin, as BMW's own
-           pages fill "BT Name:"), the two buttons, the questions of pages 53 / 54 -->
+           pages fill "BT Name:"), the button and page 53's question (the plugin sets slot A's or B's text, 150 / 151
+           and 152 / 153) -->
       <textIdModel id="1027" textId="144" preinst="false"/>
       <textIdModel id="1029" textId="145" preinst="false"/>
       <textIdModel id="1031" textId="146" preinst="false"/>
       <textIdModel id="1033" textId="147" preinst="false"/>
       <textIdModel id="1035" textId="148" preinst="false"/>
-      <textIdModel id="1037" textId="149" preinst="false"/>
-      <raDataModel id="1039"/>
       <raDataModel id="1041"/>
       <raDataModel id="1043"/>
-      <textIdModel id="1046" textId="150" preinst="false"/>
-      <textIdModel id="1049" textId="151" preinst="false"/>
-      <textIdModel id="1051" textId="152" preinst="false"/>
-      <textIdModel id="1057" textId="153" preinst="false"/>
+      <textIdModel id="1046" textId="151" preinst="false"/>
+      <textIdModel id="1051" textId="153" preinst="false"/>
+      <!-- page 13's session stage, two lines (plugin) -->
+      <raDataModel id="1086"/>
+      <raDataModel id="1087"/>
+      <!-- Logging (page 56): the row and the title, the checkbox, four grey lines (free text, English only; plugin) and
+           the note on the * -->
+      <textIdModel id="1090" textId="162" preinst="false"/>
+      <raBoolModel id="1093"/>
+      <raDataModel id="1098"/>
+      <raDataModel id="1099"/>
+      <raDataModel id="1100"/>
+      <raDataModel id="1101"/>
+      <textIdModel id="1103" textId="163" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="786"/>
       <raBoolModel id="1020"/>
@@ -247,6 +257,11 @@
       <terminalUI action="726" id="13" textModel="759">
         <components>
           <label id="41" model="761" text="                              Connect phone via USB"/>
+          <!-- the session's stage (user 2026-12-07, English only, free text): in place of label 41 on two lines while a
+               session is being set up (native_service, nbt_carplay, oneplus_native write /fs/ram3/nbt-aa-step); the
+               second line stays empty otherwise (plugin) -->
+          <label id="1084" model="1086" text=""><properties><property id="3" value="false"/></properties></label>
+          <label id="1085" model="1087" text=""/>
           <label id="848" model="762" text="                              Press OPTION for"/>
           <label id="849" model="763" text="                              CarPlay / Android Auto Settings."/>
           <label id="987" model="988" text="                              Hold BACK to go to"/>
@@ -277,8 +292,9 @@
       </hmiState>
       <hmiState id="42" parentId="40" textModel="752" text="Advanced">
         <components>
-          <!-- user 2026-12-06: the rows that open a page first, then the checkboxes, Reboot last (the first selectable row
-               gets the focus when the page opens, and the plugin XML has no attribute for another one) -->
+          <!-- user 2026-12-06: the rows that open a page first (Logging the last of them, user 2026-12-07), then the
+               checkboxes, Reboot last (the first selectable row gets the focus when the page opens, and the plugin
+               XML has no attribute for another one) -->
           <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
@@ -291,6 +307,9 @@
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
                2026-12-06); its text says which (plugin: texts 113..120) -->
           <button id="991" action="992" model="993" text="Redirect to CarPlay / Android Auto: None"/>
+          <!-- user 2026-12-07: Logging, the last row before the checkboxes -->
+          <!-- Logging (user 2026-12-07): opens page 56, persistent logging -->
+          <button id="1088" action="1089" model="1090" text="Logging"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
           <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android assistant"/>
           <checkbox id="834" action="724" model="799" text="Show volume changes in CarPlay / Android Auto"/>
@@ -388,36 +407,39 @@
           <button id="843" action="732" model="756" text="No"/>
         </components>
       </hmiState>
-      <!-- About (user 2026-12-06): the header in grey; which slot runs and each slot's version (the plugin, at the page's
-           focus); a slot's button is greyed out while the slot is empty -->
+      <!-- About (user 2026-12-07): the header in grey; each slot's version, the one in use marked (the plugin, at the
+           page's focus); one button for the slot not in use, greyed out while that slot is empty -->
       <hmiState id="52" parentId="40" textModel="1027" text="About">
         <components>
-          <label id="1028" model="1029" text="NBT AACP"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1030" model="1031" text="CarPlay and Android Auto for BMW NBT"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1032" model="1033" text="Copyright 2026 Valentin Radu"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1034" model="1035" text="https://github.com/valinet/nbt-android-auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1036" model="1037" text="This is free software. Non-commercial use only."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1038" model="1039" text="Running: slot A"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1040" model="1041" text="Slot A:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1028" model="1029" text="NBT AACP, CarPlay and Android Auto for BMW NBT"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1030" model="1031" text="&#169; 2026 Valentin Radu. All rights reserved."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1032" model="1033" text="https://github.com/valinet/nbt-android-auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1034" model="1035" text="This is free software, non-commercial use only."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1040" model="1041" text="Slot A (in use):"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <label id="1042" model="1043" text="Slot B:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="1044" action="1045" model="1046" text="Reboot and use slot A"/>
-          <button id="1047" action="1048" model="1049" text="Reboot and use slot B"/>
+          <button id="1044" action="1045" model="1046" text="Reboot and use slot B"/>
         </components>
       </hmiState>
-      <!-- "Reboot and use slot A / B?": as page 33 (Yes: page 34 starts the reboot; the plugin writes the slot file
-           then), No back to About -->
+      <!-- "Reboot head unit and use slot B?" (or A): as page 33 (Yes: page 34 starts the reboot; the plugin writes the
+           slot file then), No back to About -->
       <hmiState id="53" parentId="52" textModel="82" text="Reboot">
         <components>
-          <label id="1050" model="1051" text="Reboot head unit and use slot A?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1050" model="1051" text="Reboot head unit and use slot B?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <button id="1052" action="1053" model="755" text="Yes"/>
           <button id="1054" action="1055" model="756" text="No"/>
         </components>
       </hmiState>
-      <hmiState id="54" parentId="52" textModel="82" text="Reboot">
+      <!-- Logging (user 2026-12-07): the checkbox, then in grey whether logging runs this start, the sessions logged,
+           the space they take of the 20 MB kept and the storage's size (plugin, at each focus and each tick; hidden
+           while logging is off and was off at this start), then the note on the * -->
+      <hmiState id="56" parentId="42" textModel="1090" text="Logging">
         <components>
-          <label id="1056" model="1057" text="Reboot head unit and use slot B?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="1058" action="1059" model="755" text="Yes"/>
-          <button id="1060" action="1061" model="756" text="No"/>
+          <checkbox id="1091" action="1092" model="1093" text="Enable persistent logging *"/>
+          <label id="1094" model="1098" text="Logging since the last start"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1095" model="1099" text="Sessions logged: 0"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1096" model="1100" text="Space used: 0.0 MB of 20 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1097" model="1101" text="Storage: 0 MB free of 0 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1102" model="1103" text="* Applies after a reboot"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
       <hmiState id="33" parentId="42" textModel="82" text="Reboot">
@@ -428,10 +450,11 @@
           <button id="844" action="734" model="756" text="No"/>
         </components>
       </hmiState>
-      <!-- nothing selectable: reaching it starts the restart; model 85 shows the result -->
+      <!-- nothing selectable: reaching it starts the restart; model 85 shows the result, grey and not a selectable row
+           (user 2026-12-07) -->
       <hmiState id="34" parentId="33" textModel="82" text="Reboot">
         <components>
-          <label id="89" model="85" text="Rebooting ..."/>
+          <label id="89" model="85" text="Rebooting ..."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
     </hmiStates>

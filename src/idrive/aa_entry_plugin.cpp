@@ -18,7 +18,8 @@
 //   - MENU / MEDIA / NAV / COM / MAP / OPTION leave the page the iDrive way: the picture hides, the session keeps running
 //     in the background; the entry brings it back at once.
 //   - "Reboot" (Advanced; page 33 asks, Yes leads to the inert page 34, No back to 42): reboots the head unit with nbt_reset
-//     (UDS 11 01 through the gateway).
+//     (UDS 11 01 to the head unit's own diagnostic server).
+//   - "Logging" (Advanced, page 56, user 2026-12-07): persistent logging on / off and, in grey, what it has kept (below).
 // Hold states 13..20 are nested (see "hold states" below). Loop guard: at most 10 hold events per minute.
 // ABI as in experiments/png-pipeline/dynamic_image_plugin.cpp (vehicle-tested PluginApp ctor, addHandler(state,1,...) focus events, post()).
 // Checked in this car's libraries: PluginApp::triggerEvent(unsigned), updateModel(unsigned, TextID const&),
@@ -31,6 +32,8 @@
 #include <string.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <dirent.h>
 #include <spawn.h>
 #include <signal.h>
 #include <pthread.h>
@@ -116,6 +119,15 @@ const unsigned kHoldState=13, kFocus=1, kVisible=11;
 // 762 "Press OPTION for" (XML), model 763 "CarPlay Settings." / Android Auto / both, by the phone (TargetPoll); the same
 // leading spaces.
 const unsigned kHoldStatusModel=761, kHoldPadFirst=70, kHintModel=763;
+// The session's stage (user 2026-12-07): while native_service's state is a session being set up (connecting, starting,
+// running) and /fs/ram3/nbt-aa-step names a stage (not "ready"), label 1084 shows it in place of label 41, on two lines
+// (1084, 1085; words wrapped at kStepWidth characters, English only), with the same leading spaces. Otherwise label 41
+// shows the status as before and 1085 stays empty. native_service, nbt_carplay and oneplus_native write the file
+// (docs/FORK-CHANGES.md); "ready" when the first picture arrived. kStepWidth: emulator 2026-12-07, a line of 34
+// characters lost its start (iDrive shows the end of a label too long for it), 31 did not; 30 leaves room for wide
+// letters.
+const unsigned kStatusLabel=41, kStepLabel=1084, kStepModel1=1086, kStepModel2=1087, kStepWidth=30, kHoldPad=30;
+const char* const kStepFile="/fs/ram3/nbt-aa-step";
 const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
 unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
@@ -149,6 +161,7 @@ unsigned holdText(unsigned text) {
 //       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Redirect to
 //       CarPlay / Android Auto: MEDIA, TEL (its text by the ticks; page 50, 2026-12-06: [ ] MEDIA media-to-phone, [ ] TEL tel-to-carplay,
 //       [ ] NAV nav-to-phone: the key opens the phone's own app, nbt_knob at each press; see redirectJump),
+//       Logging (page 56, user 2026-12-07: see "Logging" below; the last row before the checkboxes, user 2026-12-07),
 //       [ ] Steering wheel button shows Favourites first (favourites-first:
 //       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
 //       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
@@ -157,10 +170,10 @@ unsigned holdText(unsigned text) {
 //       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
 //       (pages 33 / 34)
 //     Reset values -> page 44: Yes / No; Yes removes every flag and selection file below, then both go back to page 40
-//     About -> page 52 (user 2026-12-06): in grey the name, the copyright, the link and the licence, then which slot
-//       runs and each slot's version (raDataModels, aboutModels), then Reboot and use slot A / B (pages 53 / 54 ask,
-//       Yes leads to page 34 as Reboot does; the slot file is written and that slot's mark cleared only when the reboot
-//       starts, sysGoFocus). The button of an empty slot is greyed out.
+//     About -> page 52 (user 2026-12-06, shorter 2026-12-07): in grey the name, the copyright, the link and the
+//       licence, then each slot's version, the one in use marked (raDataModels, aboutModels), then one button, Reboot
+//       and use slot B (A when B is in use; page 53 asks, Yes leads to page 34 as Reboot does; the slot file is written
+//       and that slot's mark cleared only when the reboot starts, sysGoFocus). Greyed out while that slot is empty.
 // Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
 // raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
 // nbt_decoder every second); those marked * (in the text) only apply after a reboot.
@@ -212,7 +225,7 @@ void slotChoose(char slot) {
     snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,kSlotMark);
     unlink(p);
 }
-// the slot's version file (the installer: "<package version> (installed <date> <time>)"), its first line
+// the slot's version file (the installer: the package version, e.g. "2026.12.07.17-b345a1ff+CLEAN"), its first line
 void slotVersion(char slot,char* out,size_t size) {
     out[0]=0;
     char p[160];snprintf(p,sizeof(p),"%sslot-%c/version",kPkgDir,slot);
@@ -223,19 +236,19 @@ void slotVersion(char slot,char* out,size_t size) {
     for(char* c=out;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
 }
 const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
-const unsigned kListenButton=828, kPropEnabled=1;
+const unsigned kListenButton=828, kPropEnabled=1, kPropVisible=3;
 const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telephone connection over Bluetooth" is ticked
 // OPTION in Android Auto / CarPlay (user 2026-11-28): the hold state's optionComponents (XML), iDrive's own option
 // panel, titled by model 759, with only Settings (829 -> page 40). Car 2026-11-28: a focus event to page 40 on OPTION
 // was ignored, iDrive's OPTION took the focus.
 enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
-            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlags };
+            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
                                      "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
-                                     "voice-off","media-to-phone"};
+                                     "voice-off","media-to-phone","session-logs"};
 // the files "Reset values" removes besides kFlagFile (older settings; maintain-bt-off: Maintain Bluetooth until
 // 2026-12-03, when it was on by default; call-to-carplay: "CALL to CarPlay when BT off" until 2026-12-03;
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob)
@@ -267,7 +280,8 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
-                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true}};
+                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true},
+                    {1092,1093,kFlagSessionLogs,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
 // page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
@@ -307,12 +321,41 @@ void choiceSet(const Choice& c,int i) {
     close(fd);
 }
 const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
-// About (Settings > About, user 2026-12-06): its focus, its raDataModels (which slot runs, each slot's version), the
-// buttons of the two slots (greyed out when the slot is empty) and the No of pages 53 / 54
-const unsigned kAboutState=52, kSlotAskState[2]={53,54};
-const unsigned kAboutRunModel=1039, kAboutSlotModel[2]={1041,1043}, kAboutSlotButton[2]={1044,1047};
-const unsigned kSlotNo[2]={1055,1061};
-char g_pendingSlot=0;   // "Reboot and use slot A / B": set by page 53 / 54's focus, cleared by page 33's (plain Reboot)
+// About (Settings > About, user 2026-12-06): its focus, its raDataModels (each slot's version), the button for the
+// slot not in use (its text model, greyed out when that slot is empty), page 53's question and its No
+const unsigned kAboutState=52, kSlotAskState=53;
+const unsigned kAboutSlotModel[2]={1041,1043}, kAboutButton=1044, kAboutButtonModel=1046, kSlotAskModel=1051;
+const unsigned kSlotNo=1055;
+// --- "Logging" (Advanced, page 56, user 2026-12-07) --------------------------------------------------------------------
+// [ ] Enable persistent logging * (session-logs in the package, off by default; boot.sh reads it at the next start of
+// the service: the session programs' logs go to the package's logs folder instead of RAM, native_service keeps that
+// folder and logs.prev under 20 MB, see installer/payload/slot/boot.sh). Under it, in grey and only while logging is on
+// or was on at this start (/fs/ram3/nbt-aa-logging, boot.sh): whether it runs ("since the last start", "starts after a
+// reboot", "stops after a reboot"), the sessions logged (CarPlay's and Android Auto's session logs in logs and
+// logs.prev), the space the two folders take of the 20 MB, and the free and whole size of the storage they are on.
+// Free text, English only. Read at each focus of the page and after each tick, nothing in the background.
+const unsigned kLogState=56, kLogLine[4]={1094,1095,1096,1097}, kLogModel[4]={1098,1099,1100,1101};
+const char* const kLogActive="/fs/ram3/nbt-aa-logging";
+const long long kLogLimit=20LL*1024*1024;   // native_service's LOG_LIMIT
+// the session logs and the bytes of one logs folder (missing: nothing)
+void logCount(const char* dir,int* sessions,long long* bytes) {
+    DIR* d=opendir(dir);
+    if(!d)return;
+    struct dirent* e;
+    while((e=readdir(d))!=0){
+        char path[200];snprintf(path,sizeof(path),"%s/%s",dir,e->d_name);
+        struct stat st;
+        if(stat(path,&st)!=0||!S_ISREG(st.st_mode))continue;
+        *bytes+=st.st_size;
+        const char* n=e->d_name;   // carplay-<session>.log, capture-<session>.log (not the -last copies)
+        const char* rest=!strncmp(n,"carplay-",8)?n+8:!strncmp(n,"capture-",8)?n+8:0;
+        if(rest&&*rest>='0'&&*rest<='9')++*sessions;
+    }
+    closedir(d);
+}
+enum { kTxtUseSlotA=150, kTxtUseSlotB=151, kTxtAskSlotA=152, kTxtAskSlotB=153 };   // make_aa_entry_resources.py
+char g_aboutSlot=0;     // the slot About's button offers: set at About's focus
+char g_pendingSlot=0;   // "Reboot and use slot B / A": set by page 53's focus, cleared by page 33's (plain Reboot)
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
        kTxtServiceDown=8, kTxtSeveral=9, kTxt169=11, kTxtWide=12, kTxt169On=16, kTxtWideOn=17,
@@ -751,8 +794,9 @@ public:
     unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
-    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
+    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset, 16 about, 64 logging)
     unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
+    char shownStep[160]; int shownStepping;   // page 13's session stage (showStep): -1 not shown yet
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
     Checker checker;
     Verifier verifier;
@@ -763,8 +807,9 @@ public:
     HoldSlot slots[kHoldCount];
     Entry():back(2,"back to the settings page (BACK), there"),
             backAdvanced(4,"back to the advanced page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
+            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
         checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this; backAbout.e=this;
+        shownStep[0]=0;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
@@ -870,10 +915,51 @@ public:
             bmw::TextID th(holdText(text));app->updateModel(kHoldStatusModel,th);
             shownText=text;
         }
+        showStep(text);
         showModels(false);
         app->post(this,500);
     }
     void startPolling(unsigned delay) { if(!polling&&!stopping){polling=true;app->post(this,delay);} }
+    // page 13's session stage (kStepFile) on two lines in place of the status line, or the status line and an empty one
+    void showStep(unsigned text) {
+        char step[160],line1[96],line2[96];
+        step[0]=0;
+        if(text==kTxtRunning||text==kTxtStarting){
+            int fd=open(kStepFile,O_RDONLY);
+            if(fd>=0){
+                ssize_t n=read(fd,step,sizeof(step)-1);close(fd);
+                step[n>0?n:0]=0;
+                for(char* c=step;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
+                if(!strcmp(step,"ready"))step[0]=0;
+            }
+        }
+        if(!strcmp(step,shownStep)&&shownStepping==(step[0]!=0))return;
+        snprintf(shownStep,sizeof(shownStep),"%s",step);
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        if(!step[0]){
+            if(shownStepping!=0){app->setProperty(kStepLabel,kPropVisible,*no);app->setProperty(kStatusLabel,kPropVisible,*yes);}
+            app->updateModel(kStepModel2,"");
+            shownStepping=0;
+            return;
+        }
+        // the words up to kStepWidth characters on the first line, the rest (cut at kStepWidth) on the second
+        size_t len=strlen(step),cut=len;
+        if(len>kStepWidth){
+            cut=kStepWidth;
+            while(cut>0&&step[cut]!=' ')--cut;
+            if(cut==0)cut=kStepWidth;
+        }
+        snprintf(line1,sizeof(line1),"%*s%.*s",(int)kHoldPad,"",(int)cut,step);
+        const char* rest=step+cut;
+        while(*rest==' ')++rest;
+        snprintf(line2,sizeof(line2),"%*s%.*s",*rest?(int)kHoldPad:0,"",(int)kStepWidth,rest);
+        app->updateModel(kStepModel1,line1);
+        app->updateModel(kStepModel2,line2);
+        if(shownStepping!=1){app->setProperty(kStatusLabel,kPropVisible,*no);app->setProperty(kStepLabel,kPropVisible,*yes);}
+        shownStepping=1;
+        plog(step,0);
+    }
     // pages 40 (settings), 42 (advanced), 44 (reset): models up to date while one is on screen
     static bool menuFocusBit(Entry* e,const bmw::Parcel& p,unsigned bit,const char* what) {
         bool focused=false;p.readBool(focused);
@@ -897,29 +983,64 @@ public:
         if((e->menuMask&16)&&!e->stopping&&e->app)e->aboutModels();
         return true;
     }
-    // "Running: slot A", "Slot A: <version>" / "empty" / " - broken" (a mark on the slot not running: its last start
-    // did not run 2 minutes), "Slot B: ..."; English only (free text, not from the text database)
+    // "Slot A: <version> (in use)", "Slot B: <version>" / "Slot B: empty" / "Slot B: <version> (broken)" (a mark on the
+    // slot not in use: its last start did not run 2 minutes; user 2026-12-07: the version first, the state at the
+    // end); English only (free text, not from the text database).
+    // The button and page 53's question for the slot not in use (the selected one when not loaded from a slot).
     void aboutModels() {
-        const char sel=slotSelected();
         char line[96];
-        if(!g_slot)snprintf(line,sizeof(line),"Running: not from a slot");
-        else if(sel==g_slot)snprintf(line,sizeof(line),"Running: slot %c",g_slot-'a'+'A');
-        else snprintf(line,sizeof(line),"Running: slot %c (slot %c %s)",g_slot-'a'+'A',sel-'a'+'A',
-                      !slotHas(sel,kSlotMain)?"is empty":slotHas(sel,kSlotMark)?"marked broken":"from the next start");
-        app->updateModel(kAboutRunModel,line);
-        static bmw::Parcel* yes=new bmw::Parcel(true);
-        static bmw::Parcel* no=new bmw::Parcel(false);
         for(int i=0;i<2;++i){
             const char s=(char)('a'+i);
-            const bool has=slotHas(s,kSlotMain);
             char v[64];slotVersion(s,v,sizeof(v));
-            if(!has)snprintf(line,sizeof(line),"Slot %c: empty",'A'+i);
+            if(!slotHas(s,kSlotMain))snprintf(line,sizeof(line),"Slot %c: empty",'A'+i);
             else snprintf(line,sizeof(line),"Slot %c: %s%s",'A'+i,v[0]?v:"no version file",
-                          s!=g_slot&&slotHas(s,kSlotMark)?" - broken":"");
+                          s==g_slot?" (in use)":slotHas(s,kSlotMark)?" (broken)":"");
             app->updateModel(kAboutSlotModel[i],line);
-            app->setProperty(kAboutSlotButton[i],kPropEnabled,has?*yes:*no);
         }
-        plog("about: shown, slot selected",sel);
+        g_aboutSlot=g_slot=='a'?'b':g_slot=='b'?'a':slotSelected();
+        bmw::TextID tb(g_aboutSlot=='a'?kTxtUseSlotA:kTxtUseSlotB);app->updateModel(kAboutButtonModel,tb);
+        bmw::TextID tq(g_aboutSlot=='a'?kTxtAskSlotA:kTxtAskSlotB);app->updateModel(kSlotAskModel,tq);
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        app->setProperty(kAboutButton,kPropEnabled,slotHas(g_aboutSlot,kSlotMain)?*yes:*no);
+        plog("about: shown, the button offers slot",g_aboutSlot);
+    }
+    // Logging: its grey lines at each focus (see kLogState)
+    static bool loggingFocus(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        menuFocusBit(e,p,64,"logging focus");
+        if((e->menuMask&64)&&!e->stopping&&e->app)e->loggingModels();
+        return true;
+    }
+    void loggingModels() {
+        const bool on=flagSet(kFlagSessionLogs), active=access(kLogActive,F_OK)==0;
+        char line[4][96];
+        int sessions=0; long long bytes=0;
+        char dir[128];pkgPath("logs",dir,sizeof(dir));
+        logCount(dir,&sessions,&bytes);
+        pkgPath("logs.prev",dir,sizeof(dir));
+        logCount(dir,&sessions,&bytes);
+        snprintf(line[0],sizeof(line[0]),"%s",on&&active?"Logging since the last start":on?"Logging starts after a reboot"
+                                                 :"Logging stops after a reboot");
+        snprintf(line[1],sizeof(line[1]),"Sessions logged: %d",sessions);
+        snprintf(line[2],sizeof(line[2]),"Space used: %.1f MB of %lld MB",bytes/1048576.0,kLogLimit/1048576);
+        struct statvfs fs;
+        if(statvfs(kPkgDir,&fs)==0){
+            const double unit=fs.f_frsize?(double)fs.f_frsize:(double)fs.f_bsize;
+            snprintf(line[3],sizeof(line[3]),"Storage: %.0f MB free of %.0f MB",fs.f_bavail*unit/1048576.0,
+                     fs.f_blocks*unit/1048576.0);
+        } else snprintf(line[3],sizeof(line[3]),"Storage: size not known");
+        const bool shown=on||active;
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        for(int i=0;i<4;++i){
+            app->updateModel(kLogModel[i],line[i]);
+            app->setProperty(kLogLine[i],kPropVisible,shown?*yes:*no);
+        }
+        plog(line[0],shown?1:0);
+        plog(line[1],0);
+        plog(line[2],0);
+        plog(line[3],0);
     }
     // a checkbox (raAction): flip its flag, tick it as the flag now says (one press per 300 ms)
     static bool boxAction(void* self,const bmw::Parcel&) {
@@ -937,6 +1058,7 @@ public:
         plog("checkbox, action",(int)b.action);
         plog("  ticked now",flagSet(b.flag)==b.tickedWhenSet?1:0);
         e->showModels(false);
+        if(b.flag==kFlagSessionLogs&&e->app)e->loggingModels();   // the Logging page's grey lines follow the tick
         return true;
     }
     // a radiobutton of a selection page: that option (see kChoices), then back to Advanced
@@ -1001,7 +1123,7 @@ public:
         e->backAdvanced.go(300);
         return true;
     }
-    // "Reboot and use slot A / B" (pages 53 / 54): No = back to About
+    // "Reboot and use slot B / A" (page 53): No = back to About
     static bool slotNo(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
         plog("reboot and use a slot: no",g_pendingSlot);
@@ -1420,43 +1542,31 @@ void BackTo::run() {
 
 // --- "Restart system" (moved from the NbtReboot plugin, 2026-11-12) ---------------------------------------------------
 // Page 33 asks ("Reboot head unit now?", grey as page 44's question), Yes leads to the inert page 34, No back to page 42. When page 34 gets the focus,
-// nbt_reset from the package sends UDS 11 01 (hardReset) to the head unit through the gateway's HSFZ port, the same
-// request as Tool32's STEUERGERAETE_RESET (car 2026-11-12: accepted, the head unit rebooted). No HMI process is touched.
+// nbt_reset from the package sends UDS 11 01 (hardReset) to the head unit's own diagnostic server (127.0.0.1:6801,
+// src/idrive/reboot/hsfz.h; through the car's gateway until 2026-12-07), the same request as Tool32's
+// STEUERGERAETE_RESET (car 2026-11-12, through the gateway: accepted, the head unit rebooted). No HMI process is touched.
 // Guards (the HMI may restore the last page after a reboot, which must never restart the head unit again):
 //   - nothing within the first 30 s after boot (kept here: a mistake would be a reboot loop)
 //   - only when page 33 got the focus less than 2 minutes before (the driver opened it and pushed the button)
 //   - at most one start per 30 s (lifted again when the attempt failed)
 // Page 34 says why nothing happens: a guard's reason, or nbt_reset's result. nbt_reset runs through /bin/sh, which
 // writes its exit code to /fs/ram3/nbt-reboot.rc; a Runnable on the HMI thread polls that file every 500 ms for 20 s.
-// The gateway address comes from the file "gateway" in the package (one line, e.g. 169.254.102.32); nbt_reset tries it
-// first and, when it does not answer or is missing, searches (HSFZ broadcasts, the ARP table; 2026-12-06) and stores the
-// address it found there. nbt_reset's output: /fs/ram3/nbt-reboot.log.
+// nbt_reset's output: /fs/ram3/nbt-reboot.log.
 const unsigned kSysAskState=33, kSysGoState=34, kSysModel=85;
 enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenAgain=27, kTxtSysNoGateway=28,
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
 const char* const kSysRc="/fs/ram3/nbt-reboot.rc";
 const char* const kSysLog="/fs/ram3/nbt-reboot.log";
-const char* const kSysGatewayFile="/var/opt/hmi/data/rw/NbtAndroidAutoRT/gateway";
 const long kSysBootGuard=30, kSysAskWindow=120, kSysRepeatGuard=30;
 long g_sysAsk=-100000, g_sysLastRun=-100000;
 bmw::PluginApp* g_sysApp=0;
 void sysShow(unsigned text) { if(g_sysApp){bmw::TextID tx(text);g_sysApp->updateModel(kSysModel,tx);} }
 
-// first line of the gateway file, digits and dots only; empty if missing
-void sysGateway(char* out,size_t size) {
-    out[0]=0;
-    int fd=open(kSysGatewayFile,O_RDONLY);
-    if(fd<0)return;
-    char buf[32]; ssize_t n=read(fd,buf,sizeof(buf)-1); close(fd);
-    if(n<=0)return;
-    size_t i=0;
-    while(i<(size_t)n&&i+1<size&&((buf[i]>='0'&&buf[i]<='9')||buf[i]=='.')){out[i]=buf[i];++i;}
-    out[i]=0;
-}
-
-bool sysRunReset() {
-    char gw[20]; sysGateway(gw,sizeof(gw));
-    int out=open(kSysLog,O_WRONLY|O_CREAT|O_APPEND,0644);
+// a program of the slot through /bin/sh, its exit code into rc; stdout and stderr appended to log. The HMI's own
+// environment: its LD_LIBRARY_PATH finds libsocket.so.3 (car 2026-11-12: with PATH only, the loader failed with
+// "Could not load library libsocket.so.3")
+bool runSlotProgram(const char* name,const char* args,const char* log,const char* rc) {
+    int out=open(log,O_WRONLY|O_CREAT|O_APPEND,0644);
     int nul=open("/dev/null",O_RDWR);
     if(nul<0){if(out>=0)close(out);return false;}
     int fdmap[3]={nul,out>=0?out:nul,out>=0?out:nul};
@@ -1466,18 +1576,16 @@ bool sysRunReset() {
     inh.pgroup=SPAWN_NEWPGROUP;
     sigfillset(&inh.sigdefault);
     sigemptyset(&inh.sigmask);
-    // through /bin/sh only to get the exit code into kSysRc (gw: digits and dots only, see sysGateway)
-    char tool[160];slotPath("nbt_reset",tool,sizeof(tool));   // the slot's own (2026-12-06)
-    char cmd[256];
-    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",tool,gw,kSysRc);
+    char tool[160];slotPath(name,tool,sizeof(tool));   // the slot's own (2026-12-06)
+    char cmd[320];
+    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",tool,args,rc);
     char* argv[]={(char*)"/bin/sh",(char*)"-c",cmd,0};
-    // the HMI's own environment: its LD_LIBRARY_PATH finds libsocket.so.3 (car 2026-11-12: with PATH only, the loader
-    // failed with "Could not load library libsocket.so.3")
     bool ok=spawn("/bin/sh",3,fdmap,&inh,argv,environ)>=0;
     close(nul);
     if(out>=0)close(out);
     return ok;
 }
+bool sysRunReset() { return runSlotProgram("nbt_reset","",kSysLog,kSysRc); }
 
 // HMI thread: waits for nbt_reset's exit code and shows the result on page 34
 class SysPoll : public bmw::Runnable {
@@ -1490,9 +1598,8 @@ public:
         if(!g_sysApp)return;
         int fd=open(kSysRc,O_RDONLY);
         if(fd<0){
-            // 60 s (20 until 2026-12-06): nbt_reset may search for the gateway (broadcasts, the ARP table) first
-            if(mono_s()-started<60){active=true;g_sysApp->post(this,500);return;}
-            plog("system restart: no result from nbt_reset within 60 s",0);
+            if(mono_s()-started<20){active=true;g_sysApp->post(this,500);return;}
+            plog("system restart: no result from nbt_reset within 20 s",0);
             sysShow(kTxtSysNoAnswer);g_sysLastRun=-100000;
             return;
         }
@@ -1512,13 +1619,11 @@ bool sysAskFocus(void*,const bmw::Parcel& p) {
     if(focused){g_sysAsk=mono_s();g_pendingSlot=0;plog("system restart page focus",1);}
     return true;
 }
-bool slotAskFocus(char slot,const bmw::Parcel& p) {
+bool slotAskFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
-    if(focused){g_sysAsk=mono_s();g_pendingSlot=slot;plog("reboot and use a slot: page focus, slot",slot);}
+    if(focused){g_sysAsk=mono_s();g_pendingSlot=g_aboutSlot;plog("reboot and use a slot: page focus, slot",g_aboutSlot);}
     return true;
 }
-bool slotAskFocusA(void*,const bmw::Parcel& p) { return slotAskFocus('a',p); }
-bool slotAskFocusB(void*,const bmw::Parcel& p) { return slotAskFocus('b',p); }
 bool sysGoFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
     if(!focused)return true;
@@ -1527,7 +1632,7 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
     if(t-g_sysAsk>kSysAskWindow){plog("system restart ignored: page 33 not opened just before",0);sysShow(kTxtSysOpenAgain);return true;}
     if(t-g_sysLastRun<kSysRepeatGuard){plog("system restart ignored: already started",0);sysShow(kTxtSysRunning);return true;}
     g_sysLastRun=t;
-    if(g_pendingSlot){   // "Reboot and use slot A / B": from this reboot on (2026-12-06)
+    if(g_pendingSlot){   // "Reboot and use slot B / A": from this reboot on (2026-12-06)
         slotChoose(g_pendingSlot);
         plog("reboot: slot chosen, its mark cleared",g_pendingSlot);
         g_pendingSlot=0;
@@ -1584,7 +1689,9 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
     app->addHandler(kAboutState,kFocus,onAbout);
     bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
-    for(int i=0;i<2;++i)app->addHandler(kSlotNo[i],onSlotNo);
+    app->addHandler(kSlotNo,onSlotNo);
+    bmw::ActionDelegate onLogging={&entry,&Entry::loggingFocus};
+    app->addHandler(kLogState,kFocus,onLogging);
     for(unsigned i=0;i<kHoldCount;++i){
         bmw::ActionDelegate onHold={&entry.slots[i],&Entry::holdFocus};
         bmw::ActionDelegate onHoldVisible={&entry.slots[i],&Entry::holdVisibility};
@@ -1596,10 +1703,8 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::ActionDelegate onSysGo={&g_sysHandlerObject,&sysGoFocus};
     app->addHandler(kSysAskState,kFocus,onSysAsk);
     app->addHandler(kSysGoState,kFocus,onSysGo);
-    bmw::ActionDelegate onSlotAskA={&g_sysHandlerObject,&slotAskFocusA};
-    bmw::ActionDelegate onSlotAskB={&g_sysHandlerObject,&slotAskFocusB};
-    app->addHandler(kSlotAskState[0],kFocus,onSlotAskA);
-    app->addHandler(kSlotAskState[1],kFocus,onSlotAskB);
+    bmw::ActionDelegate onSlotAsk={&g_sysHandlerObject,&slotAskFocus};
+    app->addHandler(kSlotAskState,kFocus,onSlotAsk);
     created=true;
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start

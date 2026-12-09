@@ -419,12 +419,11 @@ to 120 x 120 at each start), a plain round icon.
 ## usb-stick
 
 **Unknown:** where the NBT mounts a USB stick and whether it is mounted by the time iDrive creates our plugin. The
-loader (`src/idrive/aa_loader.c`) reads `nbt-aa.txt` from `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a stick's
-video file was played from, 2026-11-06) when iDrive creates the plugin, and only then. A stick mounted later counts at
-the next start.
+loader (`src/idrive/aa_loader.c`) looks for `disable_aacp.txt` in `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a
+stick's video file was played from, 2026-11-06) when iDrive creates the plugin, and only then.
 
-**In the car,** with a FAT32 stick that has a file `nbt-aa.txt` containing the word `normal` (it changes nothing that
-is not already so), plugged in:
+**In the car,** with a FAT32 stick that has a file `disable_aacp.txt` at its root, plugged in, and iDrive restarted
+(the page's Reboot):
 
 1. Where the stick is:
 ```
@@ -434,16 +433,85 @@ is not already so), plugged in:
 ```
 %CAR% "ls -l /fs/usb0"
 ```
-3. Restart iDrive (the page's Reboot), then whether the loader applied it:
-```
-%CAR% "cat /var/opt/hmi/data/rw/NbtAndroidAutoRT/stick-applied"
-```
-4. What the loader decided:
+3. What the loader decided (`running=disabled`: it saw the stick):
 ```
 %CAR% "cat /fs/ram3/nbt-aa-slot-info"
 ```
+4. Take the stick out, then restart the head unit from the laptop (it starts as before):
+```
+python scripts\nbt_reset.py
+```
 
-**Send back:** the four outputs. Step 3 empty or missing: the stick was not mounted yet when iDrive loaded the plugin.
+**Send back:** the outputs of steps 1 to 3, and whether CarPlay / Android Auto was missing from iDrive's menu with the
+stick in. Step 3 with a slot after `running=`: the stick was not mounted yet when iDrive loaded the plugin.
+
+## diag-local
+
+**Unknown:** whether the head unit's own diagnostic server (`NbtDiagHuHighApp`, port 6801) accepts a connection from
+the head unit itself (`127.0.0.1`) and answers it. It binds to every interface (user's analysis of the car's binary,
+2026-12-07), so it should; until 2026-12-07 nbt_reset went through the car's gateway instead. nbt_reset (Advanced >
+Reboot) now only uses `127.0.0.1:6801` (`src/idrive/reboot/hsfz.h`).
+
+**In the car,** with this version installed:
+
+1. Only connect, no reset (expect `connected`):
+```
+%CAR% "LD_LIBRARY_PATH=/lib:/opt/sys/lib:/boot/lib:/opt/hmi/lib /fs/ram3/nbt-aa-slot/nbt_reset -n"
+```
+2. Advanced > **Reboot** > **Yes**: the head unit should reboot. If it does not, the reboot log:
+```
+%CAR% "cat /fs/ram3/nbt-reboot.log"
+```
+
+**Send back:** the output of step 1 and whether the reboot happened.
+
+## session-steps
+
+**Unknown:** whether each session program writes its stages where expected in the car, and how long each stage
+takes (wireless CarPlay used to say "Device connected" while the board and the iPhone were still setting up). The
+main page shows the stage on two lines until the first picture, then "Device connected" (docs/FORK-CHANGES.md,
+"Session stages").
+
+**In the car,** with the CarPlay / Android Auto page on screen (hold BACK) before plugging in, once each for wired
+CarPlay, wireless CarPlay (the bridge board plugged in) and Android Auto:
+
+1. Plug in (or switch the iPhone's Wi-Fi / Bluetooth on for wireless) and watch the page until the picture comes. If it
+   stops at a stage for more than a minute, the stage it shows:
+```
+%CAR% "cat /fs/ram3/nbt-aa-step"
+```
+2. The session's log (CarPlay; for Android Auto `capture-*.log` instead of `carplay-*.log`):
+```
+%CAR% "ls -t /fs/ram3/nbt-aa-native"
+```
+3. With the newest name from step 2 in place of `carplay-1.log`:
+```
+%CAR% "grep step: /fs/ram3/nbt-aa-native/carplay-1.log"
+```
+
+**Send back:** for each kind, which stages the page showed (or the last one it stayed on), roughly how long the long
+ones took, and the output of step 3 (each stage with its time).
+
+## persistent-logging
+
+**Unknown:** whether the session logs reach the head unit's storage as expected in the car (Advanced > Logging, docs/
+FORK-CHANGES.md "Logs"), and the storage's size and free space there.
+
+**In the car,** after installing:
+
+1. Advanced > Logging: tick "Enable persistent logging", then reboot (Advanced > Reboot).
+2. Connect the phone once (CarPlay wired or wireless, or Android Auto), use it a minute, then open Advanced > Logging
+   again and note its grey lines.
+3. The files:
+```
+%CAR% "ls -l /var/opt/hmi/data/rw/NbtAndroidAutoRT/logs"
+```
+4. The first line of each session log (the version line):
+```
+%CAR% "cd /var/opt/hmi/data/rw/NbtAndroidAutoRT/logs && for f in carplay-*.log nbt_decoder-*.log capture-*.log; do sed -n 1p $f; done"
+```
+
+**Send back:** the page's grey lines, and the output of steps 3 and 4.
 
 ## How the answers come back
 

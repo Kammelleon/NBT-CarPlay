@@ -26,7 +26,7 @@ git am "%USERPROFILE%\Downloads\<patch file>.patch"
 
 2. Build, install on the car and reboot the head unit, in one go (takes the root password from `local\password.txt`,
    first line; then runs by itself: builds with the QNX SDP 6.5.0 toolchain, makes the
-   payload with the PEM files in `local\pem`, installs it, reboots with `nbt_reset` through the gateway):
+   payload with the PEM files in `local\pem`, installs it, reboots with `nbt_reset`):
 ```
 python scripts\build_all.py --install
 ```
@@ -43,14 +43,25 @@ Undo the last patch before it is pushed: `git reset --hard HEAD~1`. Undo a pushe
 
 ## Logs on the car
 
-The logs live in RAM (`/fs/ram3`): a reboot clears them, so read them before rebooting.
+The logs live in RAM (`/fs/ram3`): a reboot clears them, so read them before rebooting. What survives a restart:
+- `/var/opt/hmi/data/rw/NbtAndroidAutoRT/logs` (this start) and `logs.prev` (the start before; the next start deletes
+  it): copies taken whenever the service's state changes, and with Advanced > Logging > Enable persistent logging the
+  session programs' logs themselves (`carplay-N.log`, `nbt_decoder-N.log`, `capture-N.log`, ...) and native.log;
+- `/var/dump`: the head unit's own crash files (a crashed program's `.core`, `sloginfo_<program>.txt` = the whole
+  system log at that moment, the watchdog's `wd_err_x86_<pid>.log`), e.g. after a restart:
+```
+%CAR% "ls -l /var/dump"
+```
+```
+%CAR% "cd /var/opt/hmi/data/rw/NbtAndroidAutoRT/logs.prev && for f in *; do echo === $f; cat $f; done" > prev.txt
+```
 
 | What | Command |
 | --- | --- |
 | Service state and session number | `%CAR% "cat /fs/ram3/nbt-aa-state"` |
 | HMI plugin (page focus, show requests, parking assistant) | `%CAR% "tail -30 /fs/ram3/nbt-aa-plugin.log"` |
 | Controller, steering wheel, audio source | `%CAR% "tail -30 /fs/ram3/nbt-aa-native/knob.log"` |
-| Session logs, newest first | `%CAR% "ls -lt /fs/ram3/nbt-aa-native/capture-*.log"` |
+| Session logs, newest first (persistent logging: in `NbtAndroidAutoRT/logs`) | `%CAR% "ls -lt /fs/ram3/nbt-aa-native/capture-*.log"` |
 | How sessions ended | `%CAR% "grep -h -e AA_USB -e 'No data' -e 'closed socket' /fs/ram3/nbt-aa-native/capture-*.log"` |
 | System log | `%CAR% "sloginfo \| tail -40"` |
 

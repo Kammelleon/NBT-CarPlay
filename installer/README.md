@@ -95,32 +95,26 @@ head unit that is really restarting, and iDrive's start with the manifest moved 
 The NBT keeps two complete versions, **slot A** and **slot B**. An install goes into the slot that is not running, so
 the version you had stays next to it; the **Slot** field (`--slot a` / `--slot b` on the command line) chooses one,
 e.g. to keep a version you trust in A and try new ones in B. The new slot is used from the next start of iDrive.
-iDrive's **Settings > About** shows which slot runs and the version in each, and switches with **Reboot and use slot
-A / B**.
+iDrive's **Settings > About** shows the version in each slot and which one is in use, and switches to the other one
+with **Reboot and use slot B** (or A).
 
 A slot whose start did not run 2 minutes (iDrive or the head unit went down) is taken for broken and not started
 again: the other slot is started instead, or nothing when that one is empty or broken too. About shows it. Choosing a
-slot again (About, the stick, installing into it) gives it another try. Reboots through the page, the installer and
+slot again (About, installing into it) gives it another try. Reboots through the page, the installer and
 `nbt_reset` do not count; resetting the head unit by hand within 2 minutes of iDrive's start does.
 
-If iDrive does not come up properly, a **USB stick** (FAT32) switches things without a laptop: a text file
-`nbt-aa.txt` at its root, whose first word is
-
-| Word | Effect |
-|---|---|
-| `disable` | nothing of this project is loaded (no page, no service), until `normal` or an install |
-| `slot-a` / `slot-b` | that slot from now on, its broken mark cleared |
-| `normal` | switched on again, both broken marks cleared, the slot kept |
-
-Plug it into the car's USB port and restart iDrive. Each version of the file is applied once (a stick left in the car
-does not undo a later choice in About), and the stick is only read. Not tried in the car yet: whether the NBT has
-mounted the stick (`/fs/usb0`) by the time iDrive loads the plugin; if not, it applies at the restart after.
+If iDrive does not come up properly, a **USB stick** (FAT32) switches this project off without a laptop: put a file
+named `disable_aacp.txt` at its root (its content does not matter; Windows Explorer, when it hides extensions, shows it
+as `disable_aacp`), plug the stick into the car's USB port and restart iDrive. While the stick is in, nothing of this
+project is loaded (no page, no service), whatever else is set. The stick is only looked at, never written to. Take it
+out and restart: everything is as before. Not tried in the car yet: whether the NBT has mounted the stick
+(`/fs/usb0`) by the time iDrive loads the plugin.
 
 ## What is written to the NBT
 
 | Folder | Content |
 |---|---|
-| `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` | Settings files, CarPlay pairing (`carplay/`), the gateway address, `logs/`, `snapshots/`, the slot file `slot`, and the two slots `slot-a/` and `slot-b/`: each a complete version (the iDrive plugin and its pages, `boot.sh`, the programs, the certificates) |
+| `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` | Settings files, CarPlay pairing (`carplay/`), `logs/`, `snapshots/`, the slot file `slot`, and the two slots `slot-a/` and `slot-b/`: each a complete version (the iDrive plugin and its pages, `boot.sh`, the programs, the certificates) |
 | `/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/` | The small loader iDrive loads, which loads the plugin of a slot, and its manifest |
 
 Every file is written as `.tmp` first, read back, compared byte by byte and only then renamed. The slot being written
@@ -141,20 +135,22 @@ python3 nbt_aa_installer.py --cli install
 ```
 
 The first line installs paramiko (version 4 no longer supports the NBT's old `ssh-rsa`), the second opens the window,
-the third installs from the terminal (`--gateway <ip>` sets the gateway address, otherwise it is searched). Install and
-uninstall in the terminal show the safety warnings and the disclaimer first and go on only after "yes";
-`--accept-warnings` confirms them without asking (for scripts). Other commands without a window: `--cli uninstall`,
-`--cli logs`, `--cli restart` (Restart NBT), `--cli credits`, `--cli watch` (Watch after restart), `--cli rescue`
-(Emergency: switch package off); `--cli install --menu-only` is the first step of an installation in steps. The
-(Emergency: switch package off); `--cli install --menu-only` is the first step of an installation in steps;
-`--slot a` / `--slot b` chooses the slot; `--cli reboot` reboots the head unit (`nbt_reset` through the gateway, as
-"Restart system"). The `payload/` folder must be next to the script.
+the third installs from the terminal (`--slot a` / `--slot b` chooses the slot). Install and uninstall in the terminal
+show the safety warnings and the disclaimer first and go on only after "yes"; `--accept-warnings` confirms them without
+asking (for scripts). Other commands without a window: `--cli uninstall`, `--cli logs`, `--cli credits`, `--cli watch`
+(Watch after restart), `--cli rescue` (Emergency: switch package off), `--cli reboot` (reboots the head unit:
+`nbt_reset`, as Advanced > Reboot). The `payload/` folder must be next to the script.
 
 ## For developers
 
 - `python installer/make_payload.py [version]` collects the build's files into `installer/payload/`, with
   `manifest.json` (SHA-256 per file): `slot/` the files of a slot (target `{slot}/<name>`), `plugin/` the loader and
   the manifest, `rt/` the files both slots share. The folder is not checked in.
+- The package version, which the installer writes into the slot (`version`) and Settings > About shows, is named as
+  the GitHub builds name it: `2026.12.07.17-b345a1ff` there (UTC date, run number, 8 characters of the commit),
+  `2026.12.07-b345a1ff` from a build here; then `+CLEAN` when the working tree had no change and the commit is on
+  GitHub, else `+DIRTY` (modified or new files, or commits not pushed yet). `make_payload.py` without a version
+  makes it so; `build_all.py` makes it before it builds.
 - `installer/build_windows.ps1` builds the Windows .exe, `installer/build_mac.sh` the app on a Mac.
 - For tests in a QNX VM there are hidden options `--key <ssh-key>` and `--root <test folder>`, which install below a
   test folder instead of the system.

@@ -34,9 +34,29 @@ The plugin starts with iDrive, can bring Android Auto to the front from anywhere
 | BACK fallback | If iDrive's BACK still leaves the page, one show event brings Android Auto back (1 per s, 10 per minute) |
 | Hold screen | One inert hold screen instead of 8 nested ones |
 | Focus event limit (until 2026-12-06) | iDrive performs each focus event of an app at most 11 times per HMI start (HmiMain3D `CFocusEvent::perform`, "FocusEvent counter > 10"), which made it ignore the hold events until a reboot; it also logs that focus events are only for restoring the HMI, not for changing screens. The page XML had a pool of 500 focus events (200–699, all to the hold screen) and the plugin used each 10 times, then the next. Replaced by actionEvent 785 (above) |
-| Slots and the loader | 2026-12-06 (user): iDrive loads a small loader (`libNbtAndroidAuto.so`, `src/idrive/aa_loader.c`: C, no library named, a dozen libc functions), which loads the real plugin (`libNbtAndroidAutoMain.so`) from slot A or B (`NbtAndroidAutoRT/slot-a`, `slot-b`: each a complete version, the programs and `boot.sh` included; settings shared). The slot file names the slot; a slot with the mark `unproven` is not started (set by the loader before loading, removed by the plugin after 2 minutes and by nbt_reset before our reboots; set by the installer while it writes a slot), the other one is, or nothing. The manifest's XML / texts paths go through the loader's RAM link `/fs/ram3/nbt-aa-slot`. A USB stick's `nbt-aa.txt` (`disable`, `slot-a`, `slot-b`, `normal`) is applied once per version of the file. `boot.sh` checks `disabled` first, before the link for natp. Emulator 2026-12-06: slot A loaded, the fallback from a marked slot B, the stick's `SLOT-B`, and `disable` (iDrive ran on without our app) |
-| Settings > About | 2026-12-06 (user): in grey "NBT AACP", "CarPlay and Android Auto for BMW NBT", the copyright, the link and "This is free software. Non-commercial use only."; then which slot runs and each slot's version (free text, raDataModels: English only); "Reboot and use slot A / B" (pages 53 / 54 ask; the slot file is written and that slot's mark cleared when the reboot starts); an empty slot's button greyed out |
+| Slots and the loader | 2026-12-06 (user): iDrive loads a small loader (`libNbtAndroidAuto.so`, `src/idrive/aa_loader.c`: C, no library named, 11 libc functions), which loads the real plugin (`libNbtAndroidAutoMain.so`) from slot A or B (`NbtAndroidAutoRT/slot-a`, `slot-b`: each a complete version, the programs and `boot.sh` included; settings shared). The slot file names the slot; a slot with the mark `unproven` is not started (set by the loader before loading, removed by the plugin after 2 minutes and by nbt_reset before our reboots; set by the installer while it writes a slot), the other one is, or nothing. The manifest's XML / texts paths go through the loader's RAM link `/fs/ram3/nbt-aa-slot`. A USB stick with `disable_aacp.txt` at its root overrides everything: nothing is loaded while it is in (the file only looked for, nothing written). `boot.sh` checks `disabled` first, before the link for natp. Emulator 2026-12-06: slot A loaded, the fallback from a marked slot B, and the stick (iDrive ran on without our app) |
+| Settings > About | 2026-12-06 (user), shorter 2026-12-07: in grey "NBT AACP, CarPlay and Android Auto for BMW NBT", "© 2026 Valentin Radu. All rights reserved.", the link and "This is free software, non-commercial use only."; then each slot's version, "Slot A: 2026.12.07.17-b345a1ff+CLEAN (in use)", "(broken)" at the end for a marked one (the package version alone since 2026-12-07: the GitHub build's name, `+CLEAN` or `+DIRTY`; no install date) (free text, raDataModels: English only); one button, "Reboot and use slot B" (A when B is in use; page 53 asks; the slot file is written and that slot's mark cleared when the reboot starts), greyed out while that slot is empty |
 | Night mode | "Color scheme" in Advanced (2026-12-06): Day / Night force it; Automatic follows the headlights (this NBT has no day/night car data): iDrive car data `controls.headlights` goes to `/fs/ram3/nbt-aa-headlights`, headlights on = night. Android Auto: its night mode (checked every second). CarPlay (new 2026-12-06): `setNightMode` on the event connection, when it is up and on every change, with the automatic UI / map appearance declared in `/info`, as ChairPlay does (not car-tested here; CAR-INPUT cp-night-mode) |
+
+### Session stages (user 2026-12-07)
+
+While a session is set up, the main page shows what is being done, in place of the status line, on two lines (English
+only; wrapped at 30 characters, the most a line shows after iDrive's element at its start), so a session that does not
+come up shows where it stopped. `/fs/ram3/nbt-aa-step` holds one line, replaced at each stage; `ready` once the first
+picture has arrived, and the page then shows "Device connected". native_service removes it when its state leaves the
+session (no phone, draining, stopped). The plugin shows it only while native_service's state is connecting, starting or
+running; otherwise label 41 shows the status as before and the second line stays empty.
+
+| Who | Stages |
+|---|---|
+| native_service | iPhone found / Wireless / Android Auto: starting the picture decoder; CarPlay: starting / Wireless: starting CarPlay; Android phone found: switching to Android Auto; Android Auto: connecting |
+| nbt_carplay, wired | checking the authentication chip, USB configuration, pairing (tap Trust on the iPhone if asked), iAP2 link, identification and authentication, waiting for the iPhone on USB network, iPhone connected, AirPlay pairing, setting up the screen, waiting for the picture, ready (first frame) |
+| nbt_carplay, wireless | connecting to the bridge board, waiting for the bridge board, bridge board ready (Wi-Fi "..."), waiting for the iPhone over Bluetooth, iPhone on Bluetooth, then iAP2 as above, iPhone joining the Wi-Fi, then AirPlay as above |
+| oneplus_native (Android Auto) | version exchange, TLS handshake, service discovery, opening the channels (the NBT-AAD core: `patches/nbt-aad-session-steps.patch`), waiting for the picture (video configuration), ready (first frame) |
+
+nbt_carplay's stages only go forward (`cp_step` in `src/carplay/cp_util.c`: iAP2 runs again inside the AirPlay tunnel
+after the screen is up). Each stage is also in the program's log (`step:` / `AA_STEP` / `[native] step:`). Emulator
+2026-12-07: all stages shown (the emulator plays them, docs/DEVELOPMENT.md); not car-tested.
 
 ## Controller and steering wheel (nbt_knob)
 
@@ -189,6 +209,31 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
 - `build_all.py` compiles with the QNX SDP 6.5.0 Windows toolchain in `local/QNX650` (`scripts/build_qnx.py`; no QNX
   VM any more, CI on a Windows runner); `--install` installs and reboots the car.
 
+## Logs (2026-12-07)
+
+The head unit restarted on 2026-12-07 (a crash of the NVIDIA graphics driver, see
+[DECODER.md](DECODER.md#graphics-driver-crash-2026-12-07)) and the session's logs, in RAM, were gone with it.
+
+- **Version line:** every log native_service starts begins with one line: the log's name, the date (UTC), the package
+  version and slot (`=== carplay-2.log 2026-12-07 10:29:19 UTC, version 2026.12.07-93d276ab+DIRTY (slot-a): ./nbt_carplay
+  --wireless`); native.log and `nbt-aa-boot.log` start with the version too. boot.sh reads it from the slot's
+  `version` and hands it on (`NBT_AA_VERSION`, `NBT_AA_SLOT`).
+- **Persistent logging** (Advanced > Logging, off by default, user 2026-12-07): boot.sh, at each start of the service,
+  turns the package's `logs` over into `logs.prev` first (until then after native_service had started) and, with
+  `session-logs`, has native_service (`NBT_AA_LOG_DIR`) write the session programs' logs (`carplay-N`, `nbt_decoder-N`,
+  `capture-N`, `decoder-N`, `hwvideo-N`) and native.log straight into `logs`, line by line, so they reach a crash
+  (the file system holds back about the last 2 s). Before each session log is opened, `logs` and `logs.prev` are
+  kept under 20 MB: the oldest session logs go, `logs.prev`'s first, never the newest of a kind (it may still be
+  written). A CarPlay session writes about 4 KB a minute (car 2026-12-03). `/fs/ram3/nbt-aa-logging` says it runs at
+  this start. restart.sh's snapshot looks in both places; "Save diagnostic logs" takes `logs` and `logs.prev` as
+  before. Tested on Linux (the placement, the line, the trimming) and in the emulator (the page); not car-tested.
+- **Copies when the state changes** (persistent logging off): CarPlay's logs (`carplay-N`, `nbt_decoder-N`) are copied
+  to `logs` as `carplay-last.log` / `nbt_decoder-last.log` too; until 2026-12-07 only Android Auto's were, so nothing of
+  a CarPlay session was kept.
+- **The head unit's own crash files** survive a restart in `/var/dump` (BMW's `dumper` and its collector): a crashed
+  program's core, the system log taken at that moment (`sloginfo_<program>.txt`), the NVIDIA channel dumps and the
+  watchdog's report (`wd_err_x86_<pid>.log`); see [WORKFLOW.md](WORKFLOW.md#logs-on-the-car).
+
 ## Open issues
 
 - Occasional drops mid-session: the phone goes silent for 5 s and the session reconnects. Seen while running on
@@ -197,7 +242,7 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
 
 ## iDrive pages (2026-12-04; the menu of 2026-11-27 before)
 
-A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto** 2026-12-04 to 12-06, Multimedia before) opens the main page directly (user 2026-12-04: no menu page in between, so no flash of it): iDrive's TerminalUI page, always in full screen (one look for every status): the picture while a session runs, else the connection status ("Device connected" while a session runs) and under it "Press OPTION for CarPlay Settings." and "Hold BACK to go to previous screen in iDrive." (2026-12-06) (Android Auto / both, by the phone). OPTION there opens the settings. The page titles read **CarPlay** or **Android Auto** while such a phone is connected; the entry itself keeps its name (changed at run time, it broke start at boot). Settings are flag files in the package
+A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto** 2026-12-04 to 12-06, Multimedia before) opens the main page directly (user 2026-12-04: no menu page in between, so no flash of it): iDrive's TerminalUI page, always in full screen (one look for every status): the picture while a session runs, else the connection status ("Device connected" once a session's first picture has arrived; while the session is set up, its stage on two lines, English only, user 2026-12-07: see "Session stages" below) and under it "Press OPTION for CarPlay Settings." and "Hold BACK to go to previous screen in iDrive." (2026-12-06) (Android Auto / both, by the phone). OPTION there opens the settings. The page titles read **CarPlay** or **Android Auto** while such a phone is connected; the entry itself keeps its name (changed at run time, it broke start at boot). Settings are flag files in the package
 (`/var/opt/hmi/data/rw/NbtAndroidAutoRT`); `*` = applies after a reboot, everything else at once.
 
 | Item | Flag | Default | Read by |
@@ -205,7 +250,7 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 | Settings > Connect automatically when a device is plugged in | `gate-on` when unticked | ticked | native_service before every connection; nbt_knob (unticked: the session started because the driver opened the page, so "Open when connected" does nothing) |
 | Settings > Listen to CarPlay / Listen to Android Auto (by the phone; the only text that follows the phone, user 2026-12-06) | - (`/fs/ram3/nbt-aa-listen`) | - | nbt_knob: the source to Android Auto's / CarPlay's and play; ticked while that is the source, greyed out without a session |
 | Settings > Hold BACK button to open CarPlay / Android Auto | `hold-back-off` when unticked | ticked | nbt_knob, every BACK press: a long BACK on an iDrive screen opens the page, also without a session (2026-12-06; the request says `back`, which the plugin opens without a session) |
-| Advanced > (grey note) Options marked * apply after a reboot (last entry) | - | - | Advanced: the rows that open a page first (the four selection rows, the redirected buttons), then the checkboxes, Reboot last (the first selectable row gets the focus); the pages they open repeat the row's question in grey at the top (user 2026-12-06) |
+| Advanced > (grey note) Options marked * apply after a reboot (last entry) | - | - | Advanced: the rows that open a page first (the selection rows, the redirected buttons, then Logging, the last before the checkboxes, user 2026-12-07), then the checkboxes, Reboot last (the first selectable row gets the focus); the pages they open repeat the row's question in grey at the top (user 2026-12-06) |
 | Advanced > Open when connected: Never / At startup / Always | `open-on-connect` = `never` / `always` (none: At startup) | At startup | nbt_knob, at each session start (native_service's `session=` number, taken once, kept in `/fs/ram3/nbt-aa-session-done`): the show request at every session (Always) or at the first one of a boot (At startup, as "start at boot" did) |
 | Advanced > Resume playback when connected | `resume-off` when unticked | ticked | nbt_knob, at each session start: the car's source goes to CarPlay's / Android Auto's and the phone plays, as "Play audio from ..." does (never a pause); not while a call is up |
 | Advanced > Hold voice button for Siri / Android assistant | `voice-off` when unticked | ticked | nbt_knob, each long press of the steering wheel's voice button: unticked, the long press stays with iDrive's voice control |
@@ -227,7 +272,8 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 | Advanced > Trip / Vehicle overlay position: Right / Left (page 51; a checkbox, "Alternative overlay position", until 2026-12-06) | `decoder.altoverlay` = `left` (none: right) | Right | nbt_decoder, every second: the trip box at the right or left edge, the driver's choice (the steering wheel's side does not move it); when the phone's navigation bar (CarPlay's dock, Android Auto's rail) runs down that side, next to the bar instead, 33 px into its assumed width and 128 px lower (the user's place from the car, 2026-12-03). Until 2026-12-06 the default was the edge away from the bar and the checkbox the place next to it |
 | Advanced > Restore audio source when disconnected | `restore-source-off` when unticked | ticked | nbt_knob: when a session ends while Android Auto's / CarPlay's source still plays, the source the session started on comes back (radio, Bluetooth, AUX, ...; none: Android Auto's source is removed). A drop of less than 5 s is the same session |
 | Advanced > Hide CarPlay / Android Auto picture (debug) | `decoder.debuginteraction` | unticked | nbt_decoder (every second): the picture stays hidden (session, sound, input go on), to watch what iDrive does on our pages |
-| Advanced > Reboot | - | - | nbt_reset: UDS 11 01 through the gateway's port 6801. The gateway: the package's `gateway` file (the installer's find), else (2026-12-06: its link-local address can change) the HSFZ broadcast from each network interface, then the head unit's ARP table; the address that answers is stored back in `gateway`. Its log: `/fs/ram3/nbt-reboot.log` |
+| Advanced > Logging > Enable persistent logging * (page 56, user 2026-12-07) | `session-logs` | unticked | boot.sh, at the next start of the service: the session programs' logs on storage instead of RAM (see "Logs" below). Under the box, in grey, while logging is on or was on at this start: "Logging since the last start" / "starts after a reboot" / "stops after a reboot", the sessions logged (CarPlay's and Android Auto's session logs in `logs` and `logs.prev`), the space the two folders take of the 20 MB, and the free and whole size of the storage they are on (English only; read when the page opens and after each tick). Emulator 2026-12-07: both cases (on at the start: the lines, then "stops after a reboot" when unticked; off: no lines, "starts after a reboot" when ticked). Not car-tested |
+| Advanced > Reboot | - | - | nbt_reset: UDS 11 01 to the head unit's own diagnostic server, `127.0.0.1:6801` (since 2026-12-07; through the car's gateway before, whose address had to be stored and searched for). Its log: `/fs/ram3/nbt-reboot.log` |
 | Settings > Reset | removes all of the above, the selection files included (and the older `anamorph`, `center800`, `classic`, `decoder.hw`, `start-at-boot.off`) | - | - |
 
 Checkboxes are raActions with raBoolModels (`PluginApp::addHandler(action, delegate)`, libAppFramework); not yet tried
