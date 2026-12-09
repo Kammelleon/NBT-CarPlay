@@ -32,8 +32,7 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
    (shown e.g. by ISTA or E-Sys) into the field and install again.
    - A package of JayJay3071's nbt-android-auto 2026.11.28 or older on the head unit (it has other files and another
      menu place): the installer writes nothing and says so. Click **Uninstall** first, restart the NBT, then install.
-5. Restart the NBT: answer the installer's question with yes, or click **Restart NBT**. Without a restart the menu entry
-   does not appear.
+5. Restart the head unit: click **Reboot head unit** or hold the power button for about 30 s.
 6. Plug in the phone: it comes up by itself at the first connection after the car starts; later hold BACK.
 
 **Update:** run the installer of the new release the same way; settings are kept. Every file of the package is written
@@ -138,8 +137,9 @@ The first line installs paramiko (version 4 no longer supports the NBT's old `ss
 the third installs from the terminal (`--slot a` / `--slot b` chooses the slot). Install and uninstall in the terminal
 show the safety warnings and the disclaimer first and go on only after "yes"; `--accept-warnings` confirms them without
 asking (for scripts). Other commands without a window: `--cli uninstall`, `--cli logs`, `--cli credits`, `--cli watch`
-(Watch after restart), `--cli rescue` (Emergency: switch package off), `--cli reboot` (reboots the head unit:
-`nbt_reset`, as Advanced > Reboot). The `payload/` folder must be next to the script.
+(Watch after restart), `--cli rescue` (Emergency: switch package off), `--cli reboot` (reboots the head unit over SSH
+with `nbt_reset`; without a password, or before `nbt_reset` is installed, straight through the car's gateway). The
+`payload/` folder must be next to the script.
 
 ## For developers
 

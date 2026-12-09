@@ -171,7 +171,7 @@ void cp_stuck(long long now);             /* from the session's loop in the main
 enum { STOP_NONE, STOP_USB, STOP_IAP2, STOP_NET, STOP_AIRPLAY, STOP_VIDEO };
 
 struct cp_options {
-    int width, height, fps;            /* the screen offered to the iPhone */
+    int width, height, view_height, fps; /* the screen stream and visible view area offered to the iPhone */
     int width_mm, height_mm;
     int stop_after;                    /* STOP_*: debugging, step by step */
     int seconds;                       /* with stop_after: how long that step runs */
@@ -269,7 +269,7 @@ int airplay_start(unsigned short port);
 void airplay_hid(unsigned uid, const unsigned char* report, unsigned n);
 void airplay_siri(void);
 void airplay_night_poll(void);                       /* the iPhone's night mode, once a second (cp_airplay.c) */
-void audio_gain_poll(void);                          /* "Audio level", once a second (cp_audio.c) */
+void audio_gain_poll(void);                          /* "Audio gain", live RAM / flash poll (cp_audio.c) */
 void airplay_key_frame(void);
 int airplay_connected(void);            /* the event channel is up */
 int airplay_sessions(void);             /* sessions (control connections) so far */
@@ -313,6 +313,7 @@ void audio_call_state(int on);        /* cp_iap2.c: the iPhone has a call (1) / 
 void input_media_key(unsigned code);  /* cp_input.c: the media HID now (1 play, 2 pause) */
 void audio_media_pause(void);        /* a pause key: queued media dropped, arriving media ignored until playing again */
 void audio_media_resume(void);       /* a play key: media taken again at once */
+void audio_main_audio_active(void);  /* cp_airplay.c: modesChanged gave MainAudio to the iPhone */
 void audio_media_skip(void);         /* next / previous while playing: queued media dropped, arriving media ignored
                                         for the iPhone's audio lead (1 s, or /fs/ram3/nbt-cp-skip-ms) */
 void audio_track_changed(void);      /* cp_iap2.c: NowPlaying reports another track */

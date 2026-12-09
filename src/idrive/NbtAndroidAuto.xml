@@ -66,25 +66,35 @@
       <!-- "Resume playback when connected" (Advanced, 2026-12-06): on by default, flag resume-off when unticked, used by
            nbt_knob at each session start (the phone plays when the car's source is already its own) -->
       <raAction id="903"/>
+      <!-- "Resume playback when coming back" (Settings, user 2026-12-08): on by default, flag resume-back-off when
+           unticked, used by nbt_knob when returning to CarPlay / Android Auto if it was playing when we left it -->
+      <raAction id="1108"/>
       <!-- "Hold voice button for Siri / Google Assistant" (Advanced, 2026-12-06): on by default, flag voice-off when
            unticked, used by nbt_knob at each long press; its text by the phone (model 908) -->
       <raAction id="906"/>
-      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46 .. 49); a page's radiobuttons are raActions,
-           the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
+      <!-- the selection pages (Advanced, 2026-12-06): a row opens its page (46, 48, 49); a page's radiobuttons are
+           raActions, the plugin keeps one ticked, writes the package file (none for the default) and goes back to Advanced -->
       <hmiAction id="911" target="46"/>
       <raAction id="917"/>
       <raAction id="918"/>
       <raAction id="919"/>
-      <hmiAction id="931" target="47"/>
-      <raAction id="943"/>
-      <raAction id="944"/>
-      <raAction id="945"/>
-      <raAction id="946"/>
-      <raAction id="947"/>
-      <raAction id="948"/>
-      <raAction id="949"/>
-      <raAction id="950"/>
-      <raAction id="951"/>
+      <!-- "Audio gain" (Advanced, user 2026-12-08: a gauge in place of the row and its selection page 47): changeAction
+           1111 fires on every rotary step for real-time audio feedback; raAction 931 commits audio-gain in the package
+           (none for 0 dB) -->
+      <raAction id="931"/>
+      <raAction id="1111"/>
+      <!-- "Use legacy 480p video in CarPlay *" (Advanced, user 2026-12-08): off by default, flag carplay.480 when ticked,
+           read by boot.sh / native_service on boot (asks nbt_carplay for 1280x480; switching between 480p CarPlay and
+           720p Android Auto requires a reboot instead of falling back to software decoding) -->
+      <raAction id="1112"/>
+      <!-- "Always mute audio when announcing navigation" (Advanced, user 2026-12-08): off by default, flag prompts-mute
+           when ticked, read live by aa_media_out and cp_audio (unticked: navigation prompts mix over CarPlay / Android
+           Auto music and duck it to 25%; ticked: prompts always route over b8, muting music too) -->
+      <raAction id="1115"/>
+      <!-- "Android Auto DPI" (Advanced, user 2026-12-08): a gauge as Audio gain's; the plugin writes
+           interface-dpi in the package (none for boot.sh's DPI) and the row's text, and during an Android Auto session
+           has native_service connect the phone again -->
+      <raAction id="1105"/>
       <hmiAction id="962" target="48"/>
       <raAction id="968"/>
       <raAction id="969"/>
@@ -139,17 +149,17 @@
       <!-- the full-screen page's status line: the status texts with leading spaces (ids 70.., make_aa_entry_resources.py
            HOLD_STATUS; user 2026-12-04: iDrive covers the line's start there) -->
       <textIdModel id="761" textId="70" preinst="false"/>
-      <!-- under it, on two lines (user 2026-12-04): "Press OPTION for" (762), then "CarPlay Settings." / Android Auto / both
-           by the phone (763, plugin; texts 68 / 69 / 79), with the same leading spaces -->
+      <!-- under it, on two lines (user 2026-12-04): "Press OPTION for" (762), then "Settings." (763, text 79), with
+           the same leading spaces -->
       <textIdModel id="762" textId="67" preinst="false"/>
       <textIdModel id="763" textId="79" preinst="false"/>
       <!-- and under those (user 2026-12-06): "Hold BACK to go to" / "previous screen in iDrive.", padded alike -->
       <textIdModel id="988" textId="109" preinst="false"/>
       <textIdModel id="990" textId="110" preinst="false"/>
-      <!-- the page titles: "CarPlay / Android Auto" / "CarPlay" / "Android Auto" by the phone (plugin). Not the entry
+      <!-- the page titles: "CarPlay / Android Auto" / "Apple CarPlay" / "Android Auto" by the phone (plugin). Not the entry
            button's model 3, which stays as it is: start at boot broke with model 3 changed at run time (car 2026-11-28) -->
       <textIdModel id="759" textId="1" preinst="false"/>
-      <!-- OPTION panel: "CarPlay Settings" / "Android Auto Settings" by the phone, "Settings" without one (plugin) -->
+      <!-- OPTION panel: "Settings" (text 50) -->
       <textIdModel id="758" textId="50" preinst="false"/>
       <textIdModel id="82" textId="56" preinst="false"/>
       <textIdModel id="83" textId="22" preinst="false"/>
@@ -161,7 +171,6 @@
       <textIdModel id="994" textId="112" preinst="false"/>
       <!-- the pages opened from Advanced: their grey question (user 2026-12-06) -->
       <textIdModel id="1002" textId="105" preinst="false"/>
-      <textIdModel id="1004" textId="106" preinst="false"/>
       <textIdModel id="1006" textId="107" preinst="false"/>
       <textIdModel id="1008" textId="108" preinst="false"/>
       <textIdModel id="1010" textId="121" preinst="false"/>
@@ -171,8 +180,13 @@
       <textIdModel id="1015" textId="143" preinst="false"/>
       <textIdModel id="912" textId="82" preinst="false"/>
       <textIdModel id="913" textId="105" preinst="false"/>
-      <textIdModel id="932" textId="88" preinst="false"/>
-      <textIdModel id="933" textId="106" preinst="false"/>
+      <!-- "Audio gain": the gauge's text ("Audio gain: +3 dB", texts 175 .. 191, plugin) and its value in dB, as the stock
+           TerminalUIApp's raGaugeModels -->
+      <textIdModel id="932" textId="183" preinst="false"/>
+      <raGaugeModel id="933" increment="3" max="24" min="-24" value="0"/>
+      <!-- "Android Auto DPI": the gauge's text ("Android Auto DPI: 150", texts 164 .. 174, plugin) and its value -->
+      <textIdModel id="1106" textId="169" preinst="false"/>
+      <raGaugeModel id="1107" increment="10" max="200" min="100" value="150"/>
       <textIdModel id="963" textId="93" preinst="false"/>
       <textIdModel id="964" textId="107" preinst="false"/>
       <textIdModel id="976" textId="96" preinst="false"/>
@@ -202,6 +216,8 @@
       <raDataModel id="1101"/>
       <textIdModel id="1103" textId="163" preinst="false"/>
       <raBoolModel id="789"/>
+      <raBoolModel id="1113"/>
+      <raBoolModel id="1116"/>
       <raBoolModel id="786"/>
       <raBoolModel id="1020"/>
       <raBoolModel id="1021"/>
@@ -223,19 +239,11 @@
       <raBoolModel id="799"/>
       <raBoolModel id="997"/>
       <raBoolModel id="904"/>
+      <raBoolModel id="1109"/>
       <raBoolModel id="907"/>
       <raBoolModel id="920"/>
       <raBoolModel id="921"/>
       <raBoolModel id="922"/>
-      <raBoolModel id="952"/>
-      <raBoolModel id="953"/>
-      <raBoolModel id="954"/>
-      <raBoolModel id="955"/>
-      <raBoolModel id="956"/>
-      <raBoolModel id="957"/>
-      <raBoolModel id="958"/>
-      <raBoolModel id="959"/>
-      <raBoolModel id="960"/>
       <raBoolModel id="971"/>
       <raBoolModel id="972"/>
       <raBoolModel id="973"/>
@@ -263,7 +271,7 @@
           <label id="1084" model="1086" text=""><properties><property id="3" value="false"/></properties></label>
           <label id="1085" model="1087" text=""/>
           <label id="848" model="762" text="                              Press OPTION for"/>
-          <label id="849" model="763" text="                              CarPlay / Android Auto Settings."/>
+          <label id="849" model="763" text="                              Settings."/>
           <label id="987" model="988" text="                              Hold BACK to go to"/>
           <label id="989" model="990" text="                              previous screen in iDrive."/>
         </components>
@@ -281,10 +289,11 @@
           <!-- its text by the phone (model 757: "Listen to CarPlay" / "Listen to Android Auto"; user 2026-12-06: the only
                setting whose text follows the phone, as it changes while the driver uses the system) -->
           <checkbox id="828" action="703" model="791" textModel="757" text="Listen to CarPlay / Android Auto"/>
+          <!-- user 2026-12-08: resume playback when returning to CarPlay / Android Auto if it was playing when left -->
+          <checkbox id="1110" action="1108" model="1109" text="Resume playback when coming back"/>
           <!-- also without a session (2026-12-06): with no menu entry, this is the way in -->
           <checkbox id="822" action="712" model="793" text="Hold BACK button to open CarPlay / Android Auto"/>
           <checkbox id="823" action="713" model="794" text="Display Trip / Vehicle overlay"/>
-          <button id="826" action="716" model="753" text="Reset"/>
           <button id="825" action="715" model="752" text="Advanced"/>
           <!-- page 52 (user 2026-12-06) -->
           <button id="1025" action="1026" model="1027" text="About"/>
@@ -293,26 +302,28 @@
       <hmiState id="42" parentId="40" textModel="752" text="Advanced">
         <components>
           <!-- user 2026-12-06: the rows that open a page first (Logging the last of them, user 2026-12-07), then the
-               checkboxes, Reboot last (the first selectable row gets the focus when the page opens, and the plugin
-               XML has no attribute for another one) -->
+               checkboxes, Android Auto DPI and Reboot last (user 2026-12-08; the first selectable row gets the focus
+               when the page opens, and the plugin XML has no attribute for another one) -->
           <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
           <label id="900" model="901" text="Options marked * apply after a reboot (last entry)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <!-- the selection rows: their text by the choice (plugin), each opens its page -->
           <button id="910" action="911" model="912" text="Open when connected: At startup"/>
-          <button id="930" action="931" model="932" text="Audio level: 0 dB"/>
+          <!-- a gauge (user 2026-12-08): -24 .. +24 dB in 3 dB steps, live preview via changeAction 1111, text by value -->
+          <gauge action="931" changeAction="1111" id="930" model="933" textModel="932"/>
           <button id="961" action="962" model="963" text="Driver side: Automatic"/>
           <button id="974" action="975" model="976" text="Color scheme: Automatic"/>
           <!-- nbt_decoder's trip box on the right (the default) or the left, clear of the phone's navigation bar -->
           <button id="1011" action="1012" model="1013" text="Trip / Vehicle overlay position: Right"/>
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50; TEL and NAV were rows here until
                2026-12-06); its text says which (plugin: texts 113..120) -->
-          <button id="991" action="992" model="993" text="Redirect to CarPlay / Android Auto: None"/>
+          <button id="991" action="992" model="993" text="Forward to CarPlay / Android Auto: None"/>
           <!-- user 2026-12-07: Logging, the last row before the checkboxes -->
           <!-- Logging (user 2026-12-07): opens page 56, persistent logging -->
           <button id="1088" action="1089" model="1090" text="Logging"/>
           <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
           <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Android assistant"/>
           <checkbox id="834" action="724" model="799" text="Show volume changes in CarPlay / Android Auto"/>
+          <checkbox id="1117" action="1115" model="1116" text="Always mute audio when announcing navigation"/>
           <checkbox id="824" action="714" model="795" text="Use large Trip / Vehicle overlay"/>
           <checkbox id="821" action="711" model="792" text="Use entire display width for CarPlay / Android Auto *"/>
           <checkbox id="831" action="721" model="796" text="Decode picture from device in software *"/>
@@ -332,6 +343,12 @@
           <checkbox id="836" action="733" model="786" text="Restore audio source when disconnected"/>
           <!-- the picture stays hidden (nbt_decoder), to watch what iDrive does on our pages -->
           <checkbox id="835" action="725" model="789" text="Hide CarPlay / Android Auto picture (debug)"/>
+          <!-- legacy native 1280x480 CarPlay video (user 2026-12-08): unticked = 1280x720 shared with Android Auto -->
+          <checkbox id="1114" action="1112" model="1113" text="Use legacy 480p video in CarPlay *"/>
+          <!-- a gauge (user 2026-12-08): Android Auto's DPI, 100 .. 200 in 10 DPI steps, 150 (the default) at the centre;
+               its text by the value (plugin); right above Reset and Reboot (user 2026-12-08) -->
+          <gauge action="1105" id="1104" model="1107" textModel="1106"/>
+          <button id="826" action="716" model="753" text="Reset"/>
           <button id="86" action="80" model="82" text="Reboot"/>
         </components>
       </hmiState>
@@ -344,21 +361,6 @@
           <radiobutton id="914" action="917" model="920" text="Never"/>
           <radiobutton id="915" action="918" model="921" text="At startup"/>
           <radiobutton id="916" action="919" model="922" text="Always"/>
-        </components>
-      </hmiState>
-      <hmiState id="47" parentId="42" textModel="933" text="Audio level">
-        <components>
-          <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1003" model="1004" text="Audio level"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="934" action="943" model="952" text="-12 dB"/>
-          <radiobutton id="935" action="944" model="953" text="-9 dB"/>
-          <radiobutton id="936" action="945" model="954" text="-6 dB"/>
-          <radiobutton id="937" action="946" model="955" text="-3 dB"/>
-          <radiobutton id="938" action="947" model="956" text="0 dB"/>
-          <radiobutton id="939" action="948" model="957" text="+3 dB"/>
-          <radiobutton id="940" action="949" model="958" text="+6 dB"/>
-          <radiobutton id="941" action="950" model="959" text="+9 dB"/>
-          <radiobutton id="942" action="951" model="960" text="+12 dB"/>
         </components>
       </hmiState>
       <hmiState id="48" parentId="42" textModel="964" text="Driver side">
@@ -388,18 +390,18 @@
           <radiobutton id="1017" action="1019" model="1021" text="Left"/>
         </components>
       </hmiState>
-      <!-- the redirected buttons (2026-12-06): checkboxes, each its own -->
-      <hmiState id="50" parentId="42" textModel="994" text="Redirect buttons">
+      <!-- the forwarded buttons (2026-12-06; renamed and described 2026-12-08): checkboxes, each its own -->
+      <hmiState id="50" parentId="42" textModel="994" text="Forward buttons">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1009" model="1010" text="Pressing the following buttons will launch"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1023" model="1024" text="the appropriate feature in CarPlay / Android Auto:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <checkbox id="995" action="996" model="997" text="MEDIA"/>
-          <checkbox id="840" action="738" model="781" text="TEL"/>
-          <checkbox id="846" action="740" model="783" text="NAV"/>
+          <label id="1009" model="1010" text="When connected, forward these buttons"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1023" model="1024" text="to CarPlay / Android Auto:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <checkbox id="995" action="996" model="997" text="MEDIA opens current music app"/>
+          <checkbox id="840" action="738" model="781" text="TEL opens Phone app when no telephone in iDrive"/>
+          <checkbox id="846" action="740" model="783" text="NAV opens current navigation app"/>
         </components>
       </hmiState>
-      <hmiState id="44" parentId="40" textModel="753" text="Reset">
+      <hmiState id="44" parentId="42" textModel="753" text="Reset">
         <components>
           <!-- grey, as iDrive's own question texts: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
           <label id="841" model="754" text="Reset all values?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>

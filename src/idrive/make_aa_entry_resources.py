@@ -68,32 +68,23 @@ GERMAN = {
     54: 'Ja',
     55: 'Nein',
     56: 'Neustart',
-    57: 'CarPlay',
+    57: 'Apple CarPlay',
     58: 'Android Auto',
     59: 'CarPlay / Android Auto hoeren',
-    60: 'CarPlay hoeren',
+    60: 'Apple CarPlay hoeren',
     61: 'Android Auto hoeren',
-    62: 'CarPlay Einstellungen',
-    63: 'Android Auto Einstellungen',
+    62: 'Einstellungen',
+    63: 'Einstellungen',
     67: 'OPTION druecken fuer',
-    68: 'CarPlay Einstellungen.',
-    69: 'Android Auto Einstellungen.',
-    79: 'CarPlay / Android Auto Einstellungen.',
+    68: 'Einstellungen.',
+    69: 'Einstellungen.',
+    79: 'Einstellungen.',
     # Advanced (2026-12-06): the note, the selection rows (by the choice), the TEL and voice rows (by the phone), the
     # selection pages' titles (aa_entry_plugin.cpp kChoices, kTxtTel*, kTxtVoice*)
     80: 'Optionen mit * gelten nach Neustart (unten)',
     81: 'Bei Verbindung oeffnen: Nie',
     82: 'Bei Verbindung oeffnen: Beim Start',
     83: 'Bei Verbindung oeffnen: Immer',
-    84: 'Lautstaerke: -12 dB',
-    85: 'Lautstaerke: -9 dB',
-    86: 'Lautstaerke: -6 dB',
-    87: 'Lautstaerke: -3 dB',
-    88: 'Lautstaerke: 0 dB',
-    89: 'Lautstaerke: +3 dB',
-    90: 'Lautstaerke: +6 dB',
-    91: 'Lautstaerke: +9 dB',
-    92: 'Lautstaerke: +12 dB',
     93: 'Fahrerseite: Automatisch',
     94: 'Fahrerseite: Links',
     95: 'Fahrerseite: Rechts',
@@ -102,14 +93,13 @@ GERMAN = {
     98: 'Farbschema: Nacht',
     102: 'Sprachtaste halten fuer Siri / Android-Assistent',
     105: 'Bei Verbindung oeffnen',
-    106: 'Lautstaerke',
     107: 'Fahrerseite',
     108: 'Farbschema',
     # the main page, under the OPTION hint (user 2026-12-06): what a long BACK does there
     109: 'BACK halten: zurueck zum',
     110: 'vorherigen iDrive-Bildschirm.',
-    # Advanced (2026-12-06): the row of the redirected buttons and its page's title
-    112: 'Tasten umleiten',
+    # Advanced (2026-12-06): the row of the forwarded buttons and its page's title
+    112: 'Tasten weiterleiten',
     # the trip box's side (2026-12-06): Advanced's row by the choice, its page's title and grey question
     140: 'Position des Trip / Fahrzeug-Overlays: Rechts',
     141: 'Position des Trip / Fahrzeug-Overlays: Links',
@@ -128,6 +118,8 @@ GERMAN = {
     # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
     162: 'Protokollierung',
     163: '* Gilt nach einem Neustart',
+    # Switching between legacy 480p CarPlay and 720p Android Auto in hardware-decode mode (user 2026-12-08)
+    192: 'Head Unit zum Wechsel neu starten',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -183,31 +175,22 @@ ENGLISH = {
     54: 'Yes',
     55: 'No',
     56: 'Reboot',
-    57: 'CarPlay',
+    57: 'Apple CarPlay',
     58: 'Android Auto',
     59: 'Listen to CarPlay / Android Auto',
-    60: 'Listen to CarPlay',
+    60: 'Listen to Apple CarPlay',
     61: 'Listen to Android Auto',
-    62: 'CarPlay Settings',
-    63: 'Android Auto Settings',
+    62: 'Settings',
+    63: 'Settings',
     67: 'Press OPTION for',
-    68: 'CarPlay Settings.',
-    69: 'Android Auto Settings.',
-    79: 'CarPlay / Android Auto Settings.',
+    68: 'Settings.',
+    69: 'Settings.',
+    79: 'Settings.',
     # Advanced (2026-12-06): see the German texts above
     80: 'Options marked * apply after a reboot (last entry)',
     81: 'Open when connected: Never',
     82: 'Open when connected: At startup',
     83: 'Open when connected: Always',
-    84: 'Audio level: -12 dB',
-    85: 'Audio level: -9 dB',
-    86: 'Audio level: -6 dB',
-    87: 'Audio level: -3 dB',
-    88: 'Audio level: 0 dB',
-    89: 'Audio level: +3 dB',
-    90: 'Audio level: +6 dB',
-    91: 'Audio level: +9 dB',
-    92: 'Audio level: +12 dB',
     93: 'Driver side: Automatic',
     94: 'Driver side: Left',
     95: 'Driver side: Right',
@@ -216,12 +199,11 @@ ENGLISH = {
     98: 'Color scheme: Night',
     102: 'Hold voice button for Siri / Android assistant',
     105: 'Open when connected',
-    106: 'Audio level',
     107: 'Driver side',
     108: 'Color scheme',
     109: 'Hold BACK to go to',
     110: 'previous screen in iDrive.',
-    112: 'Redirect buttons',
+    112: 'Forward buttons',
     140: 'Trip / Vehicle overlay position: Right',
     141: 'Trip / Vehicle overlay position: Left',
     142: 'Overlay position',
@@ -239,19 +221,34 @@ ENGLISH = {
     # Logging (Advanced, page 56, user 2026-12-07): the row and title, the note on the * (the checkbox's text is in the XML)
     162: 'Logging',
     163: '* Applies after a reboot',
+    # Switching between legacy 480p CarPlay and 720p Android Auto in hardware-decode mode (user 2026-12-08)
+    192: 'Reboot head unit to switch mode',
 }
-# The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
-# (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122
+# The forwarded buttons' row in Advanced (user 2026-12-06; renamed 2026-12-08): 113 + mask, mask 1 MEDIA, 2 TEL,
+# 4 NAV (aa_entry_plugin.cpp kTxtRedirectFirst); its page's header on two grey lines, 121 and 122
 REDIRECT_FIRST = 113
 for texts, row, none, question in (
-        (ENGLISH, 'Redirect to CarPlay / Android Auto: %s', 'None',
-         ('Pressing the following buttons will launch', 'the appropriate feature in CarPlay / Android Auto:')),
-        (GERMAN, 'Zu CarPlay / Android Auto umleiten: %s', 'Keine',
-         ('Diese Tasten oeffnen die passende Funktion', 'in CarPlay / Android Auto:'))):
+        (ENGLISH, 'Forward to CarPlay / Android Auto: %s', 'None',
+         ('When connected, forward these buttons', 'to CarPlay / Android Auto:')),
+        (GERMAN, 'An CarPlay / Android Auto weiterleiten: %s', 'Keine',
+         ('Bei Verbindung diese Tasten an', 'CarPlay / Android Auto weiterleiten:'))):
     for mask in range(8):
         keys = [name for bit, name in ((1, 'MEDIA'), (2, 'TEL'), (4, 'NAV')) if mask & bit]
         texts[REDIRECT_FIRST + mask] = row % (', '.join(keys) if keys else none)
     texts[121], texts[122] = question
+# "Android Auto DPI" (Advanced, user 2026-12-08): the gauge's text by its value, 100 .. 200 in 10 DPI steps
+# (aa_entry_plugin.cpp kDpi: DPI_FIRST + step)
+DPI_FIRST = 164
+for texts, row in ((ENGLISH, 'Android Auto DPI: %d'), (GERMAN, 'Android Auto DPI: %d')):
+    for i in range(11):
+        texts[DPI_FIRST + i] = row % (100 + 10 * i)
+# "Audio gain" (Advanced, user 2026-12-08): the gauge's text by its value, -24 .. +24 dB in 3 dB steps
+# (aa_entry_plugin.cpp kGain: GAIN_FIRST + step; 175 .. 191, 183 = 0 dB)
+GAIN_FIRST = 175
+for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
+    for i in range(17):
+        db = -24 + 3 * i
+        texts[GAIN_FIRST + i] = '%s: %s dB' % (prefix, '0' if db == 0 else '%+d' % db)
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
 # order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).
@@ -261,9 +258,9 @@ HOLD_STATUS = (2, 3, 4, 5, 6, 7, 8, 9, 46)
 for texts in (GERMAN, ENGLISH):
     for i, base in enumerate(HOLD_STATUS):
         texts[HOLD_FIRST + i] = ' ' * HOLD_PAD + texts[base].strip() if texts[base].strip() else texts[base]
-    # the two lines under the status, where the settings are (user 2026-12-04; aa_entry_plugin.cpp kTxtHint*): "Press
-    # OPTION for" (67), then "CarPlay Settings." / Android Auto / both (68 / 69 / 79, by the phone); under them what a
-    # long BACK does (109 / 110, user 2026-12-06); padded alike
+    texts[193] = ' ' * HOLD_PAD + texts[192]
+    # the two lines under the status, where the settings are (user 2026-12-04): "Press OPTION for" (67), then
+    # "Settings." (79; 68 / 69 kept as aliases); under them what a long BACK does (109 / 110, user 2026-12-06); padded alike
     for i in (67, 68, 69, 79, 109, 110):
         texts[i] = ' ' * HOLD_PAD + texts[i]
 languages = ['de', 'en-UK', 'en-US', 'es-US', 'es-ES', 'fr-FR', 'fr-CA', 'it', 'pt', 'ru']

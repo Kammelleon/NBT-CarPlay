@@ -417,6 +417,8 @@ void wheelLongIfNeeded() {
 // --- pause / resume Android Auto when the audio source leaves / returns to AUX (see the header) ---
 bool g_auxPause = true, g_auxResume = true;
 bool g_wePaused = false;        // the last pause came from us (resume only then)
+long long g_auxLeftMs = -100000; // when onSource paused on source leave (under g_auxMx)
+pthread_mutex_t g_auxMx = PTHREAD_MUTEX_INITIALIZER;
 
 bool sessionRunning() {
     char buf[160];
@@ -481,28 +483,63 @@ unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
 }
 
 // asks the source master 100E to switch to `source` (ConnectionMaster 053, see the header). Our own source f3 (since
-// 2026-12-06) only once the sound writer's output is open (kOutOpen: only the first program to open input_multich_0 is
-// heard), else the request waits for it (auxPendingIfNeeded, at most 3 s).
+// 2026-12-06) shares io-amp input_multich_0 with Music Collection (HDD) / CD / USB, so the sound writer only opens
+// input_multich_0 while f3 is active or kOutWant exists. Asking for f3 touches kOutWant and waits for kOutOpen (at most
+// 3 s) before sending 053, then clears kOutWant once C03 confirms f3 (or leaves f3 / times out).
 const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";
+const char* const kOutWant = "/fs/ram3/nbt-aa-out-want";
+pthread_mutex_t g_outWantMx = PTHREAD_MUTEX_INITIALIZER;
 long long g_auxPendingSince = 0;
+long long g_outWantSince = 0;
 bool requestSourceNow(nbt::most::Client& most, unsigned source);
+void clearOutWant() {
+    pthread_mutex_lock(&g_outWantMx);
+    const bool had = g_auxPendingSince != 0 || g_outWantSince != 0;
+    g_auxPendingSince = 0;
+    g_outWantSince = 0;
+    pthread_mutex_unlock(&g_outWantMx);
+    if (had || access(kOutWant, F_OK) == 0) unlink(kOutWant);
+}
 bool requestSource(nbt::most::Client& most, unsigned source) {
-    if (source == g_auxSource && g_auxSource == 0xF3 && access(kOutOpen, F_OK) != 0) {
-        if (!g_auxPendingSince) {
-            g_auxPendingSince = nowMs();
-            printf("[Source] switch to %02X waits for the sound output to open\n", source);
+    if (source == g_auxSource && g_auxSource == 0xF3) {
+        if (FILE* f = fopen(kOutWant, "w")) fclose(f);
+        pthread_mutex_lock(&g_outWantMx);
+        g_outWantSince = nowMs();
+        if (access(kOutOpen, F_OK) != 0) {
+            const bool first = g_auxPendingSince == 0;
+            if (first) g_auxPendingSince = g_outWantSince;
+            pthread_mutex_unlock(&g_outWantMx);
+            if (first) printf("[Source] switch to %02X waits for the sound output to open\n", source);
+            return true;
         }
-        return true;
+        g_auxPendingSince = 0;
+        pthread_mutex_unlock(&g_outWantMx);
+        return requestSourceNow(most, source);
     }
+    clearOutWant();
     return requestSourceNow(most, source);
 }
 void auxPendingIfNeeded(nbt::most::Client& most) {
-    if (!g_auxPendingSince) return;
-    const bool open = access(kOutOpen, F_OK) == 0;
-    if (!open && nowMs() - g_auxPendingSince < 3000) return;
-    g_auxPendingSince = 0;
-    if (!open) printf("[Source] the sound output did not open within 3 s: asking for %02X anyway\n", g_auxSource);
-    requestSourceNow(most, g_auxSource);
+    const long long now = nowMs();
+    bool fire = false, open = false, expireWant = false;
+    pthread_mutex_lock(&g_outWantMx);
+    if (g_auxPendingSince) {
+        open = access(kOutOpen, F_OK) == 0;
+        if (open || now - g_auxPendingSince >= 3000) {
+            g_auxPendingSince = 0;
+            fire = true;
+        }
+    }
+    if (g_outWantSince && now - g_outWantSince >= 3000) {
+        g_outWantSince = 0;
+        expireWant = true;
+    }
+    pthread_mutex_unlock(&g_outWantMx);
+    if (fire) {
+        if (!open) printf("[Source] the sound output did not open within 3 s: asking for %02X anyway\n", g_auxSource);
+        requestSourceNow(most, g_auxSource);
+    }
+    if (expireWant) unlink(kOutWant);
 }
 bool requestSourceNow(nbt::most::Client& most, unsigned source) {
     g_ourSourceRequestMs = nowMs();
@@ -1874,11 +1911,19 @@ void callState(int call, bool other) {
 // CarPlay; no answer within 1.5 s = not known, nothing done. Another phone as the car's telephone while the iPhone is
 // only on CarPlay counts as "a phone" too: then nothing is done for the iPhone's call (not handled).
 volatile int g_telConn[3] = { -1, -1, -1 };   // per instance 1, 2: -1 no answer yet, -2 error (no such instance), else
+volatile int g_telLive[3] = { -1, -1, -1 };   // latest PhoneConnectionStatus (never cleared by telAsk; for TEL forwarding)
 long long g_telAskMs = 0;
+bool g_telNotifyAsk = true;
+unsigned g_telNotifyUnit = 0;
+long long g_telPollNext = 0;
 // a phone is the car's telephone: any instance non-zero; *known once both instances have answered (or erred)
 bool carPhoneConnected(bool* known) {
     *known = g_telConn[1] != -1 && g_telConn[2] != -1;
     return g_telConn[1] > 0 || g_telConn[2] > 0;
+}
+// latest known telephone connection in iDrive (for "TEL opens Phone app when no telephone in iDrive")
+bool idriveTelephoneConnected() {
+    return g_telLive[1] > 0 || g_telLive[2] > 0;
 }
 // the telephone unit's address, learned as the Bluetooth unit's (g_btUnit): 204E until a server message on 50/xx
 volatile unsigned g_telUnit = 0x204E;
@@ -1888,11 +1933,53 @@ void onTelephone(const nbt::most::View& m, void*) {
         g_telUnit = m.src;
     }
     if (m.src != g_telUnit || m.fkt != 0x700 || m.inst < 1 || m.inst > 2) return;
-    if (m.op == 0xC && m.len >= 1) g_telConn[m.inst] = m.data[0];
-    else if (m.op == 0xF || m.op == 0x9) g_telConn[m.inst] = -2;
+    int val;
+    if (m.op == 0xC && m.len >= 1) val = m.data[0];
+    else if (m.op == 0xF || m.op == 0x9) val = -2;
     else return;
-    printf("[Tel] 50/%02X PhoneConnectionStatus: %s %02x\n", m.inst, m.op == 0xC ? "status" : "error",
-           m.len >= 1 ? m.data[0] : 0);
+    const int prevConn = g_telConn[m.inst];
+    const int prevLive = g_telLive[m.inst];
+    g_telConn[m.inst] = val;
+    g_telLive[m.inst] = val;
+    if (prevConn == -1 || val != prevLive)
+        printf("[Tel] 50/%02X PhoneConnectionStatus: %s %02x\n", m.inst, m.op == 0xC ? "status" : "error",
+               m.len >= 1 ? m.data[0] : 0);
+}
+// main thread: subscribe to 50/01..02 PhoneConnectionStatus on link up (and poll every 10 s while TEL forwarding is on
+// during a session as a fallback if 50/xx does not push notifications), keeping g_telLive fresh without touching g_telConn
+void telStatusIfNeeded(nbt::most::Client& most) {
+    if (most.state() != nbt::most::kUp) { g_telNotifyAsk = true; return; }
+    const unsigned unit = g_telUnit;
+    const uint16_t me = (uint16_t)most.deviceId();
+    if (!me) return;
+    const long long now = nowMs();
+    if (g_telNotifyAsk || unit != g_telNotifyUnit) {
+        g_telNotifyAsk = false;
+        g_telNotifyUnit = unit;
+        g_telPollNext = now + 10000;
+        bool ok = true;
+        for (uint8_t inst = 1; inst <= 2; ++inst) {
+            nbt::most::Msg m;
+            m.txType = 0; m.varTag = 1; m.varVal = 0; m.hdrTag = 0xFFFFu;
+            m.dst = (uint16_t)unit; m.src = me; m.fblock = 0x50; m.inst = inst; m.fkt = 0x001; m.opType = 0x0;
+            const uint8_t reg[5] = { 0x01, (uint8_t)(me >> 8), (uint8_t)me, 0x07, 0x00 };
+            m.data.assign(reg, reg + 5);
+            ok = most.send(m) && ok;
+            m.fkt = 0x700; m.opType = 0x1; m.data.clear();
+            ok = most.send(m) && ok;
+        }
+        printf("[Tel] PhoneConnectionStatus notification + Get to 50/01..02 at %04X: %s\n", unit, ok ? "sent" : "FAILED");
+        return;
+    }
+    if (now >= g_telPollNext && now - g_telAskMs >= 3000 && sessionRunning() && access(kTelToCp, F_OK) == 0) {
+        g_telPollNext = now + 10000;
+        for (uint8_t inst = 1; inst <= 2; ++inst) {
+            nbt::most::Msg m;
+            m.txType = 0; m.varTag = 1; m.varVal = 0; m.hdrTag = 0xFFFFu;
+            m.dst = (uint16_t)unit; m.src = me; m.fblock = 0x50; m.inst = inst; m.fkt = 0x700; m.opType = 0x1;
+            most.send(m);
+        }
+    }
 }
 void telAsk(nbt::most::Client& most) {
     g_telConn[1] = g_telConn[2] = -1;
@@ -2085,6 +2172,9 @@ void onSource(const nbt::most::View& m, void*) {
         if (s >= 0) fprintf(f, "%04x\n", s); else fputs("none\n", f);
         fclose(f);
     }
+    // Clear kOutWant once C03 confirms f3 (kSourceFile now keeps input_multich_0 open), leaves f3, or picks another source.
+    if (s == (int)g_auxSource || (prev == (int)g_auxSource && s != (int)g_auxSource) || (s >= 0 && s != (int)g_auxSource))
+        clearOutWant();
     const int prevMain = g_prevMain;
     if (s >= 0) g_prevMain = s;
     // AUX chosen in iDrive (user 2026-11-17: the AUX page is the phone's audio, show Android Auto instead): the driver
@@ -2099,16 +2189,26 @@ void onSource(const nbt::most::View& m, void*) {
     if (nowMs() - g_callBackMs < 3000) return;            // our own switch back after a CarPlay call: no pause
     if (prev == (int)g_auxSource && s != (int)g_auxSource) {
         const int st = mediaState();
-        g_wePaused = sessionRunning() && st != 3;          // already paused: nothing to do, nothing to resume
+        const bool paused = sessionRunning() && st != 3;   // already paused: nothing to do, nothing to resume
+        pthread_mutex_lock(&g_auxMx);
+        g_wePaused = paused;
+        if (paused) g_auxLeftMs = nowMs();
+        pthread_mutex_unlock(&g_auxMx);
         printf("[Source] Android Auto source %02X left, phone media state %d\n", g_auxSource, st);
-        if (g_wePaused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
-    } else if (s == (int)g_auxSource && g_wePaused) {
+        if (paused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
+    } else if (s == (int)g_auxSource) {
+        pthread_mutex_lock(&g_auxMx);
+        const bool wasPaused = g_wePaused;
         g_wePaused = false;
-        const int st = mediaState();
-        printf("[Source] back on the Android Auto source %02X, phone media state %d\n", g_auxSource, st);
-        if (g_auxResume && sessionRunning() && st != 2 && !noPlayInCall("AUX_BACK_PLAY")) {
-            wheelKeyLine(85, 1, "AUX_BACK_PLAY");
-            wheelKeyLine(85, 0, "AUX_BACK_PLAY");
+        pthread_mutex_unlock(&g_auxMx);
+        if (wasPaused) {
+            const int st = mediaState();
+            printf("[Source] back on the Android Auto source %02X, phone media state %d\n", g_auxSource, st);
+            if (g_auxResume && sessionRunning() && st != 2 && !noPlayInCall("AUX_BACK_PLAY")) {
+                const unsigned key = carPlaySession() ? 126 : 85;
+                wheelKeyLine(key, 1, "AUX_BACK_PLAY");
+                wheelKeyLine(key, 0, "AUX_BACK_PLAY");
+            }
         }
     }
 }
@@ -2362,6 +2462,62 @@ void listenIfNeeded(nbt::most::Client& most) {
     wheelKeyLine(key, 0, "LISTEN_PLAY");
 }
 
+// "Resume playback when coming back" (Settings, below "Listen to", ticked unless resume-back-off; user 2026-12-08):
+// when leaving CarPlay / Android Auto (nbt-aa-hidden created), remember whether the phone was playing on our audio
+// source; when coming back (nbt-aa-hidden removed), if it was playing when we left and is no longer playing (for
+// example because the driver listened to FM Radio / HDD while in iDrive), switch the car's audio source back to ours
+// and resume playback. Not while a call is up, and never resumes a manual pause if the audio source never left ours.
+const char* const kResumeBackOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/resume-back-off";
+bool g_wasVisible = false;
+bool g_playingWhenLeft = false;
+void resumeBackIfNeeded(nbt::most::Client& most) {
+    const bool running = sessionRunning();
+    if (!running) { g_wasVisible = false; g_playingWhenLeft = false; return; }
+    const bool visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+    if (visible == g_wasVisible) return;
+    g_wasVisible = visible;
+    const long long now = nowMs();
+    pthread_mutex_lock(&g_auxMx);
+    const bool wePaused = g_wePaused;
+    const long long auxLeftMs = g_auxLeftMs;
+    pthread_mutex_unlock(&g_auxMx);
+    if (!visible) {
+        const int st = mediaState();
+        g_playingWhenLeft = (g_lastSource == (int)g_auxSource && st == 2) || (wePaused && now - auxLeftMs < 3000);
+        return;
+    }
+    const bool wasPlaying = g_playingWhenLeft;
+    g_playingWhenLeft = false;
+    if (!wasPlaying || access(kResumeBackOff, F_OK) == 0) return;
+    const int st = mediaState();
+    const bool onAux = g_lastSource == (int)g_auxSource;
+    if (onAux && st == 2) return;
+    if (noPlayInCall("RESUME_BACK")) return;
+    if (!onAux) {
+        printf("[Source] back in %s (was playing when left, source %02X, media %d): resuming\n",
+               carPlaySession() ? "CarPlay" : "Android Auto", g_lastSource < 0 ? 0xFF : g_lastSource, st);
+        requestSource(most, g_auxSource);
+        if (st == 2) return;
+        if (wePaused && g_auxResume) return;   // onSource (AUX_BACK_PLAY) starts it once our source is up
+        g_prevMedia = 2;
+        g_mediaNextCheck = now + 3000;
+        const unsigned key = carPlaySession() ? 126 : 85;
+        wheelKeyLine(key, 1, "RESUME_BACK");
+        wheelKeyLine(key, 0, "RESUME_BACK");
+    } else if (wePaused) {
+        pthread_mutex_lock(&g_auxMx);
+        const bool stillPaused = g_wePaused;
+        g_wePaused = false;
+        pthread_mutex_unlock(&g_auxMx);
+        if (!stillPaused) return;
+        printf("[Source] back in %s (was playing when left, media %d): resuming\n",
+               carPlaySession() ? "CarPlay" : "Android Auto", st);
+        const unsigned key = carPlaySession() ? 126 : 85;
+        wheelKeyLine(key, 1, "RESUME_BACK");
+        wheelKeyLine(key, 0, "RESUME_BACK");
+    }
+}
+
 // "Open when connected": 0 never, 1 at startup (the default), 2 always
 int openMode() {
     char b[16] = {0};
@@ -2554,7 +2710,7 @@ void oemIfNeeded(nbt::most::Client& most) {
         return;
     }
     pthread_mutex_lock(&g_backMx);
-    leaveForIdrive(0x01, "MENU");
+    leaveForIdrive(0x02, "BACK");
     pthread_mutex_unlock(&g_backMx);
     printf("[Knob] car icon: MENU (iDrive's menu)\n");
 }
@@ -2672,13 +2828,20 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         printf("[Knob] %s %s: our own (HMI plugin), not the driver's\n", ev.what, ev.down ? "down" : "up");
         return;
     }
-    // "Redirect these buttons to CarPlay / Android Auto" (see redirectKey): the controller's MEDIA, TEL (bit 40, "MAP"
-    // in ccs_decoder's names; car 2026-12-03: on this controller the key after NAV is TEL, the one called COM is RADIO)
-    // and NAV open the phone's own app instead of the driver leaving for iDrive
+    // "Forward to CarPlay / Android Auto" (see redirectKey): the controller's MEDIA, TEL (bit 40, "MAP" in
+    // ccs_decoder's names; car 2026-12-03: on this controller the key after NAV is TEL, the one called COM is RADIO;
+    // forwarded only when no telephone is connected in iDrive) and NAV open the phone's own app instead of iDrive's
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel) {
         if (!strcmp(ev.what, "MEDIA") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/media-to-phone", F_OK) == 0 &&
             redirectKey("MEDIA", nbt::AAK_MEDIA)) return;
-        if (!strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0 && redirectKey("TEL", nbt::AAK_TEL)) return;
+        if (!strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0) {
+            if (idriveTelephoneConnected()) {
+                printf("[Forward] TEL: telephone connected in iDrive (%d/%d), leaving TEL to iDrive\n",
+                       (int)g_telLive[1], (int)g_telLive[2]);
+            } else if (redirectKey("TEL", nbt::AAK_TEL)) {
+                return;
+            }
+        }
         if (!strcmp(ev.what, "NAV") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/nav-to-phone", F_OK) == 0 &&
             redirectKey("NAV", nbt::AAK_NAVIGATION)) return;
     }
@@ -3208,7 +3371,7 @@ void onLong(nbt::most::Client& most) {
     if (g_cur.kind == kRecents || g_cur.kind == kFavs) { phoneList(g_cur.kind == kRecents); show(most, "long push"); return; }
     if (g_cur.kind == kRing || g_cur.kind == kDial) return;
     if (g_cur.kind == kMenu) { close(most, "long push"); return; }
-    if (!sessionRunning() || !wheelAllowed("WHEEL_LONG")) return;
+    if (!sessionRunning()) return;
     menuList(1);
     show(most, "long push");
 }
@@ -3482,6 +3645,7 @@ int main(int argc, char** argv) {
             printf("[Tel] no DSI client for the audio manager: the calls play in CarPlay's sound\n");
     }
     unlink(kSourceFile);
+    unlink(kOutWant);
     if (!trace) if (FILE* f = fopen(kAuxSourceFile, "w")) { fprintf(f, "%04x\n", g_auxSource); fclose(f); }
     if (!trace) unlink("/fs/ram3/nbt-aa-call");
     if (trace && !most.setTap(&onTap, NULL)) return 3;
@@ -3545,10 +3709,11 @@ int main(int argc, char** argv) {
         }
         favouritesIfNeeded(most);
         auxPendingIfNeeded(most);
-        if (!trace) { screenIfNeeded(most); redirectIfNeeded(most); }
+        if (!trace) { screenIfNeeded(most); telStatusIfNeeded(most); redirectIfNeeded(most); }
         if (!trace) restoreSourceIfNeeded(most);       // before the play switch: sees the session start first
         playSwitchIfNeeded(most);
         if (!trace) listenIfNeeded(most);
+        if (!trace) resumeBackIfNeeded(most);
         if (!trace) oemIfNeeded(most);
         if (!trace) tuiKeysIfNeeded(most);
         if (!trace) { wheelLongIfNeeded(); tripIfNeeded(most); kl::step(most); }
@@ -3573,6 +3738,7 @@ int main(int argc, char** argv) {
             pthread_mutex_unlock(&g_mx);
         }
     }
+    unlink(kOutWant);
     if (g_promptBuilt) { connectionCmd(most, 0x054, g_promptConn); unlink(kPromptReady); usleep(200000); }
     if (subscribed) { sourceNotification(most, false); usleep(200000); }
     if (trace && g_notify_n) { notifyAll(most, false); usleep(200000); }

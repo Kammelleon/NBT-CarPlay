@@ -34,6 +34,7 @@ import posixpath
 import queue
 import shlex
 import socket
+import struct
 import sys
 import threading
 import time
@@ -189,17 +190,27 @@ T = {
     'install': ('Installieren / Aktualisieren', 'Install / Update'),
     'uninstall': ('Deinstallieren', 'Uninstall'),
     'logs': ('Diagnose-Logs speichern', 'Save diagnostic logs'),
+    'reboot': ('Head Unit neu starten', 'Reboot head unit'),
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
               'Connect the laptop to the car via Ethernet (ENET), ignition on, enter IP and root password.'),
     'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?', 'Really remove Android Auto from the NBT?'),
-    'done_install': ('Fertig. Jetzt das iDrive neu starten (Ein/Aus-Knopf ca. 30 s halten). Danach: BACK gedrueckt '
-                     'halten oeffnet CarPlay / Android Auto.',
-                     'Done. Now restart iDrive (hold the power button for about 30 s). Then: hold BACK to open '
-                     'CarPlay / Android Auto.'),
+    'confirm_reboot': ('Head Unit wirklich neu starten?', 'Really reboot the head unit?'),
+    'done_install': ('Fertig. Jetzt das iDrive neu starten (Knopf "Head Unit neu starten" oder Ein/Aus-Knopf ca. 30 s '
+                     'halten). Danach: BACK gedrueckt halten oeffnet CarPlay / Android Auto.',
+                     'Done. Now restart iDrive (the "Reboot head unit" button, or hold the power button for about '
+                     '30 s). Then: hold BACK to open CarPlay / Android Auto.'),
     'done_uninstall': ('Entfernt. Nach dem naechsten iDrive-Neustart ist alles weg.',
                        'Removed. Everything is gone after the next iDrive restart.'),
     'busy': ('Bitte warten ...', 'Please wait ...'),
     'rebooting': ('Starte die Head Unit neu (nbt_reset) ...', 'Rebooting the head unit (nbt_reset) ...'),
+    'reboot_no_bin': ('nbt_reset ist auf der Head Unit noch nicht installiert, versuche direkten Reset ueber ENET ...',
+                      'nbt_reset is not installed on the head unit yet, trying direct reset over ENET ...'),
+    'gateway_searching': ('Suche das Gateway des Autos (HSFZ) ...', 'Searching for the car\'s gateway (HSFZ) ...'),
+    'gateway_found': ('Gateway gefunden: %s', 'Gateway found: %s'),
+    'gateway_none': ('Kein Gateway gefunden: ENET-Kabel und Zuendung pruefen, oder Passwort fuer SSH eingeben.',
+                     'No gateway found: check the ENET cable and ignition, or enter the SSH password.'),
+    'reboot_via_gateway': ('Sende den Reset ueber das Gateway %s (direkt vom Laptop) ...',
+                           'Sending the reset through the gateway %s (directly from the laptop) ...'),
     'rebooted': ('Die Head Unit startet neu.', 'The head unit is rebooting.'),
     'no_paramiko': ('Das Python-Paket "paramiko" fehlt: pip install paramiko',
                     'The Python package "paramiko" is missing: pip install paramiko'),
@@ -556,13 +567,119 @@ def save_logs(nbt, log, target_zip, root=''):
     log('%d files saved: %s' % (count, target_zip))
 
 
-def reboot(nbt, log):
-    """Reboot the head unit as Advanced > Reboot does: nbt_reset (UDS 11 01 to the head unit's own diagnostic server,
-    127.0.0.1:6801). QNX's "shutdown -S reboot" crashed the HMI instead (car 2026-11-30).
-    nbt_reset of the running slot (the loader's link), else of the slot the slot file names, else of the package
-    folder (before the slots).
-    The SSH connection ends with the reboot, so a closed channel counts as done; an exit code as failure (127 no
-    nbt_reset, 1 diagnostic server not reachable, 2 reset refused, 3 no answer)."""
+def _enet_source(nbt_host):
+    """Local 169.254.x.x address facing the NBT (None if the route points elsewhere, e.g. a VPN), so direct ENET
+    packets leave through the ENET adapter rather than Wi-Fi."""
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect((nbt_host, 9))
+        ip = probe.getsockname()[0]
+        probe.close()
+        if ip.startswith('169.254.'):
+            return ip
+    except OSError:
+        pass
+    return None
+
+
+def _discover_gateway(source, timeout=4.0):
+    """HSFZ identification broadcast on UDP 6811 -> gateway IP, or None."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    if source:
+        try:
+            sock.bind((source, 0))
+        except OSError:
+            pass
+    sock.settimeout(timeout)
+    try:
+        sock.sendto(struct.pack('>IH', 0, 0x0011), ('169.254.255.255', 6811))
+        _, addr = sock.recvfrom(512)
+        return addr[0]
+    except OSError:
+        return None
+    finally:
+        sock.close()
+
+
+def _recv_exact(sock, n, deadline):
+    data = b''
+    while len(data) < n:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ConnectionError('timeout')
+        sock.settimeout(remaining)
+        try:
+            chunk = sock.recv(n - len(data))
+        except socket.timeout:
+            raise ConnectionError('timeout')
+        if not chunk:
+            raise ConnectionError('the gateway closed the connection')
+        data += chunk
+    return data
+
+
+def reset_from_laptop(host, log, kind=1, timeout=5.0):
+    """Fallback reboot when SSH or nbt_reset is unavailable: discover the car's gateway via HSFZ 6811 broadcast and
+    send UDS 11 01 (hardReset) for ECU 0x63 to port 6801, matching scripts/nbt_reset.py."""
+    source = _enet_source(host)
+    log(tr('gateway_searching'))
+    gateway = _discover_gateway(source)
+    if not gateway:
+        raise InstallError(tr('gateway_none'))
+    log(tr('gateway_found') % gateway)
+    log(tr('reboot_via_gateway') % gateway)
+    try:
+        sock = socket.create_connection((gateway, 6801), timeout=timeout,
+                                        source_address=(source, 0) if source else None)
+    except OSError as exc:
+        raise InstallError('cannot reach the gateway %s: %s' % (gateway, exc))
+    try:
+        payload = bytes([0xF4, 0x63, 0x11, kind])
+        frame = struct.pack('>IH', len(payload), 0x0001) + payload
+        sock.sendall(frame)
+        retries = 0
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                hdr = _recv_exact(sock, 6, deadline)
+                length, ctrl = struct.unpack('>IH', hdr)
+                if length > 4096:
+                    raise InstallError('invalid HSFZ frame length (%d)' % length)
+                body = _recv_exact(sock, length, deadline)
+            except ConnectionError:
+                break
+            if ctrl == 0x0002:                    # gateway ack of our request
+                continue
+            if ctrl == 0x0012:                    # alive check -> reply with our tester address
+                sock.sendall(struct.pack('>IHB', 1, 0x0013, 0xF4))
+                continue
+            if ctrl != 0x0001 or len(body) < 2:
+                continue
+            uds = body[2:]
+            if uds[:2] == bytes([0x51, kind]):
+                log('the head unit accepted the reset (51 %02X), it is rebooting now' % kind)
+                return
+            if len(uds) >= 3 and uds[0] == 0x7F and uds[1] == 0x11:
+                if uds[2] == 0x78:                # responsePending: wait longer
+                    deadline = time.monotonic() + timeout
+                    continue
+                if uds[2] == 0x21 and retries < 3:  # busyRepeatRequest: retry shortly
+                    retries += 1
+                    time.sleep(0.25)
+                    sock.sendall(frame)
+                    deadline = time.monotonic() + timeout
+                    continue
+                raise InstallError('the head unit refused the reset (7F 11 %02X)' % uds[2])
+            raise InstallError('unexpected answer from the gateway: %s' % uds.hex(' '))
+        raise InstallError('no answer from the gateway')
+    finally:
+        sock.close()
+
+
+def ssh_reset(nbt, log):
+    """Reboot through nbt_reset on the head unit (UDS 11 01 to 127.0.0.1:6801, also clears the running slot's
+    unproven mark). Returns True on success, False if nbt_reset is not installed yet (exit 127)."""
     log(tr('rebooting'))
     transport = nbt.client.get_transport()
     channel = transport.open_session(timeout=20)
@@ -574,6 +691,8 @@ def reboot(nbt, log):
     while time.monotonic() < deadline:
         if channel.exit_status_ready():
             code = channel.recv_exit_status()
+            if code == 127:
+                return False
             if code != 0:
                 err = channel.recv_stderr(65536) if channel.recv_stderr_ready() else b''
                 out = channel.recv(65536) if channel.recv_ready() else b''
@@ -582,27 +701,47 @@ def reboot(nbt, log):
         if channel.closed or not transport.is_active():
             break
         time.sleep(0.1)
+    return True
+
+
+def reboot(nbt, log, host=DEFAULT_HOST):
+    """Reboot the head unit. Preferred: nbt_reset on the head unit over SSH (talks to 127.0.0.1:6801 and clears the
+    running slot's unproven mark). Fallback when nbt is None or nbt_reset is not installed yet: direct HSFZ UDS 11 01
+    over ENET through the car's gateway."""
+    if nbt is not None:
+        if ssh_reset(nbt, log):
+            log(tr('rebooted'))
+            return
+        log(tr('reboot_no_bin'))
+    reset_from_laptop(host, log)
     log(tr('rebooted'))
 
 
 # --------------------------------------------------------------------------------------------------------------------
 def run_cli(args):
+    if args.dry_run and args.cli == 'reboot':
+        print('  dry run, no reboot')
+        return
+    if args.cli == 'reboot' and paramiko is None:
+        reboot(None, print, host=args.host)
+        return
     if paramiko is None:
         sys.exit(tr('no_paramiko'))
     password = None if args.key else getpass.getpass('%s %s@%s: ' % (tr('password'), args.user, args.host))
+    if args.cli == 'reboot' and not password and not args.key:
+        reboot(None, print, host=args.host)
+        return
     nbt = Nbt(args.host, args.port, args.user, password=password, key_file=args.key, dry_run=args.dry_run)
     try:
         if args.dry_run:
             print('DRY RUN: only commands that read are sent; everything else is printed')
-        if args.dry_run and args.cli == 'reboot':
-            print('  dry run, no reboot')
-        elif args.cli == 'logs':
+        if args.cli == 'logs':
             save_logs(nbt, print, args.output or 'nbt-aa-logs-%s.zip' % time.strftime('%Y%m%d-%H%M%S'),
                       args.root)
         elif args.cli == 'install':
             install(nbt, print, args.root, force=args.force, slot=args.slot)
         elif args.cli == 'reboot':
-            reboot(nbt, print)
+            reboot(nbt, print, host=args.host)
         else:
             uninstall(nbt, print, args.root)
     finally:
@@ -703,8 +842,39 @@ def run_gui(args):
         if target:
             start('logs', target)
 
+    def do_reboot():
+        if not messagebox.askyesno(APP_NAME, tr('confirm_reboot')):
+            return
+        try:
+            port = int(fields['port'].get())
+        except ValueError:
+            messagebox.showerror(tr('error'), 'Port?')
+            return
+        host, user, password = fields['host'].get().strip(), fields['user'].get().strip(), fields['password'].get()
+        use_ssh = paramiko is not None and bool(password or args.key)
+        for widget in widgets:
+            widget.configure(state='disabled')
+        log('--- ' + time.strftime('%H:%M:%S') + ' ' + tr('busy'))
+
+        def work():
+            nbt = None
+            try:
+                if use_ssh:
+                    nbt = Nbt(host, port, user, password=password or None, key_file=args.key, log=log)
+                reboot(nbt, log, host=host)
+            except InstallError as exc:
+                log('%s: %s' % (tr('error'), exc))
+            except Exception as exc:
+                log('%s: %s: %s' % (tr('error'), type(exc).__name__, exc))
+            finally:
+                if nbt:
+                    nbt.close()
+                messages.put('\0done')
+
+        threading.Thread(target=work, daemon=True).start()
+
     for column, (key, command) in enumerate([('install', lambda: start('install')), ('uninstall', do_uninstall),
-                                             ('logs', do_logs)]):
+                                             ('logs', do_logs), ('reboot', do_reboot)]):
         button = ttk.Button(buttons, text=tr(key), command=command)
         button.grid(row=0, column=column, padx=(0, 8))
         widgets.append(button)

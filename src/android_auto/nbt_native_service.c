@@ -680,7 +680,8 @@ static void report(const char* state, unsigned session)
             log_guard();
     }
     /* the session's stage (step below) belongs to a session: gone when there is none */
-    if (strcmp(state, "connecting") && strcmp(state, "starting_decoder") && strcmp(state, "running"))
+    if (strcmp(state, "connecting") && strcmp(state, "starting_decoder") && strcmp(state, "running") &&
+        strcmp(state, "switch_reboot"))
         unlink(HMI_STEP_FILE);
 }
 
@@ -886,7 +887,10 @@ static void reset_phone(int bus, int device, int type, int n)
         setenv("NBT_PHONE_ID", id, 1);
         unsetenv("NBT_RESET_AOA");
     }
-    printf("native_service: failed attempt, USB reset %d of 3 (bus %d device %d)\n", n, bus, device);
+    if (n)
+        printf("native_service: failed attempt, USB reset %d of 3 (bus %d device %d)\n", n, bus, device);
+    else   /* a new connection for a setting (reconnect) */
+        printf("native_service: USB reset for a new connection (bus %d device %d)\n", bus, device);
     c = spawn(args, 0, "reset.log");
     limit = ms() + 10000;
     while (alive(&c) && ms() < limit)
@@ -1062,6 +1066,27 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
     return !access("http.ready", F_OK) && alive(ndec);
 }
 
+/* hardware decoder stream shape lock (user 2026-12-08): once nbt_decoder opens a hardware H.264 stream (decoder.hwshape,
+ * e.g. "1280x480" or "1280x720"), switching to a different coded resolution requires a head-unit reboot rather than
+ * falling back to software decoding. 1 = compatible (or no hardware stream opened yet), 0 = mismatch. */
+static int hw_shape_ok(const char* want)
+{
+    FILE* f = fopen("decoder.hwshape", "r");
+    char have[32];
+    size_t n;
+    if (!f)
+        return 1;
+    if (!fgets(have, sizeof(have), f)) {
+        fclose(f);
+        return 1;
+    }
+    fclose(f);
+    n = strlen(have);
+    while (n && (have[n - 1] == '\n' || have[n - 1] == '\r'))
+        have[--n] = 0;
+    return !have[0] || strcmp(have, want) == 0;
+}
+
 /* ---- the car's driving side (2026-12-03, not car-tested) --------------------------------------------------------- */
 
 /* CarPlay's dock and Android Auto's rail are on the driver's side. Decided before every session; the first one found
@@ -1139,6 +1164,46 @@ static void drive_side(void)
     }
 }
 
+/* ---- "Android Auto DPI" (Advanced, user 2026-12-08) ------------------------------------------------------------------ */
+
+/* The size of the phone's interface: the density in the service discovery (NBT_VID_DPI for the core, its fields 5 and
+ * 9: patches/nbt-aad-sdr_builder-pixel-aspect.patch). Decided before every Android Auto session: the package file
+ * interface-dpi (the plugin's gauge, 100 .. 200), else the DPI boot.sh started native_service with (150, 140 in the
+ * classic picture mode, or mode.dpi / vid.dpi). The phone takes it only when it connects, so a change during an Android
+ * Auto session comes with RECONNECT_FILE (the plugin): the session ends and the phone connects again (see main). CarPlay
+ * takes no DPI (user 2026-12-08: Android Auto only). */
+#define DPI_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/interface-dpi"
+#define RECONNECT_FILE "/fs/ram3/nbt-aa-reconnect"
+static char g_dpi_env[16];   /* NBT_VID_DPI as native_service was started with it (read once: we set it after) */
+
+static void interface_dpi(void)
+{
+    static char last[16];
+    char b[32];
+    int dpi = 0;
+    FILE* f = fopen(DPI_PKG, "r");
+    if (f) {
+        if (fgets(b, sizeof(b), f))
+            dpi = atoi(b);
+        fclose(f);
+    }
+    if (dpi >= 60 && dpi <= 400)
+        snprintf(b, sizeof(b), "%d", dpi);
+    else {
+        dpi = 0;
+        snprintf(b, sizeof(b), "%s", g_dpi_env);
+    }
+    if (b[0])
+        setenv("NBT_VID_DPI", b, 1);
+    else
+        unsetenv("NBT_VID_DPI");
+    if (strcmp(b, last)) {
+        printf("[native] Android Auto DPI: %s (%s)\n", b[0] ? b : "the core's default",
+               dpi ? "package file interface-dpi" : "as native_service was started");
+        snprintf(last, sizeof(last), "%s", b);
+    }
+}
+
 /* ---- main ------------------------------------------------------------------------------------------------------------ */
 
 int main(int argc, char** argv)
@@ -1155,10 +1220,12 @@ int main(int argc, char** argv)
     int carplay_failures = 0;
     int kept = 0; /* nbt_decoder left running for the next service run */
     int sess_bus = -1, sess_device = -1; /* the accessory-mode device of the last Android Auto session */
+    int reconnect = 0; /* the session ended for a new DPI (RECONNECT_FILE): the phone again, not a failed attempt */
     (void)argv;
     int guard = -1, lock = -1, bus, device, type, attempts = 0, resets = 0;
     long long absent_since = 0, capture_began = 0;
     int live = 0, wal = 0, gate = 0, hw = 0, res720 = 0, center = 0, ana = 0, right = 0, dmode = 0; /* mode switches */
+    int dmode_sharp = 1, dmode_want60 = 1, dmode_cp480 = 0; /* decoder mode stream shape shared by Android Auto and CarPlay */
     unsigned session = 0;
     char bus_text[16], device_text[16], shadow[200], walargs[160], *wargv[16], ndecargs[160], *ndargv[24];
 
@@ -1236,6 +1303,7 @@ int main(int argc, char** argv)
     setenv("NBT_HU_MODEL", "HU_NBT", 1);
     g_side_env = side_word(getenv("NBT_DRIVE_SIDE"));
     drive_side();
+    snprintf(g_dpi_env, sizeof(g_dpi_env), "%s", getenv("NBT_VID_DPI") ? getenv("NBT_VID_DPI") : "");
     /* Android Auto sound in the car (2026-11-18, aa_media_out.hpp): the media channel (9) is offered to the phone, its
      * sound goes into io-amp input input_multich_0, which plays as main source f3, iDrive's Online Entertainment 1
      * (since 2026-12-06, user, OrpheeGT's finding: 8 channels at 44.1 kHz; f6 with input_stereo_1 until then, which cars
@@ -1367,6 +1435,11 @@ int main(int argc, char** argv)
          * 480 rows (inset 0,240,0,0, as NBT-AAD's own default for this panel) and nbt_decoder shows those rows 1:1:
          * sharp, instead of 800x480 stretched 1.6x horizontally. 2.4x the pixels to decode on the CPU. */
         const int sharp = !gsplit && access("decoder.720", F_OK) == 0;
+        dmode_sharp = sharp;
+        dmode_want60 = want60;
+        dmode_cp480 = sharp && access("carplay.480", F_OK) == 0;
+        if (dmode_cp480)
+            printf("[native] CarPlay legacy 480p video enabled (carplay.480)\n");
         center = right = res720 = 0;
         ana = !gsplit && !sharp;
         setenv("NBT_VID_RES", sharp ? "2" : "1", 1);
@@ -1521,10 +1594,22 @@ int main(int argc, char** argv)
          * and writes the picture into annexb.fifo for nbt_decoder, as oneplus_native does; it ends when the iPhone is
          * unplugged or the session fails. Three short runs in a row: the iPhone is left alone until it is unplugged. */
         if (type == PHONE_CARPLAY || type == PHONE_BRIDGE) {
-            char* args[] = {"./nbt_carplay", 0, 0};
+            const char* want = !dmode_sharp ? "800x480" : dmode_cp480 ? "1280x480" : "1280x720";
+            char* args[8];
+            int na = 0;
             char cpname[40];
             long long began, ran;
             const char* kind = type == PHONE_BRIDGE ? "carplay-wireless" : "carplay";   /* for the journal */
+            if (dmode && !hw_shape_ok(want)) {
+                if (strcmp(g_last_state, "switch_reboot") != 0) {
+                    printf("[native] CarPlay wants %s but hardware decoder is locked to another mode: reboot required\n",
+                           want);
+                    step("Reboot head unit to switch mode");
+                }
+                report("switch_reboot", session);
+                sleep(1);
+                continue;
+            }
             ++session;
             report("starting_decoder", session);
             journal("session %u start kind=%s bus=%d dev=%d", session, kind, bus, device);
@@ -1538,8 +1623,21 @@ int main(int argc, char** argv)
                 continue;
             }
             snprintf(cpname, sizeof(cpname), "carplay-%u.log", session);
+            args[na++] = "./nbt_carplay";
             if (type == PHONE_BRIDGE)   /* waits for iPhones over the board, one session per run */
-                args[1] = "--wireless";
+                args[na++] = "--wireless";
+            if (!dmode_sharp) {   /* split800 / decoder.800: match Android Auto's 800x480 stream */
+                args[na++] = "--size";
+                args[na++] = "800x480";
+            } else if (dmode_cp480) {   /* legacy 480p CarPlay (carplay.480) */
+                args[na++] = "--size";
+                args[na++] = "1280x480";
+            }
+            if (!dmode_want60) {
+                args[na++] = "--fps";
+                args[na++] = "30";
+            }
+            args[na] = 0;
             unlink("/fs/ram3/nbt-aa-media");
             unlink("/fs/ram3/nbt-aa-nowplaying");   /* an Android Auto session's title (nbt_knob's track list) */
             drive_side();
@@ -1639,6 +1737,19 @@ int main(int argc, char** argv)
         }
 
         /* step 3: the video chain for this session */
+        {
+            const char* want = dmode_sharp ? "1280x720" : "800x480";
+            if (dmode && !hw_shape_ok(want)) {
+                if (strcmp(g_last_state, "switch_reboot") != 0) {
+                    printf("[native] Android Auto wants %s but hardware decoder is locked to another mode: reboot required\n",
+                           want);
+                    step("Reboot head unit to switch mode");
+                }
+                report("switch_reboot", session);
+                sleep(1);
+                continue;
+            }
+        }
         report("connecting", session);
         ++attempts;
         ++session;
@@ -1721,6 +1832,8 @@ int main(int argc, char** argv)
                 snprintf(capname, sizeof(capname), "capture-%u.log", session);
                 unlink("/fs/ram3/nbt-aa-media"); /* the phone's media state, written anew by this session */
                 unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (patches/nbt-aad-aa_session-media-title) */
+                unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
+                interface_dpi();
                 drive_side();
                 step("Android Auto: connecting");   /* oneplus_native goes on (aa_video_capture.cpp, the core) */
                 capture = spawn(args, 0, capname);
@@ -1729,10 +1842,17 @@ int main(int argc, char** argv)
             report("running", session);
             {
                 long long began = ms();
+                reconnect = 0;
                 while (!stopping && alive(&capture) && (dmode ? alive(&ndec) : alive(&http)) &&
                        (live || dmode || (alive(&decoder) && (hw || alive(&frames))))) {
                     usleep(200000);
                     keep_reported(session);
+                    if (access(RECONNECT_FILE, F_OK) == 0) {
+                        unlink(RECONNECT_FILE);
+                        reconnect = 1;
+                        printf("[native] a new DPI for session %u: it ends, the phone connects again\n", session);
+                        break;
+                    }
                 }
                 /* a session that ran for a minute was a good one: its end is not a failed attempt (review 2026-11-09:
                  * the counter was only reset by unplugging, so the third normal session end of a drive showed
@@ -1781,6 +1901,18 @@ int main(int argc, char** argv)
         noted(&decoder, "decode_runner");
         noted(&frames, wal ? "nbt_wal_present" : "native_frames");
         noted(&ndec, "nbt_decoder");
+        /* A new DPI (reconnect): not a failed attempt. The phone, still in accessory mode at the same address, gets the
+         * USB reset (the software version of pulling the cable): it comes back in normal mode, step 2 switches it and the
+         * next session gives it the new DPI. A device that left by itself (a wireless adapter) comes back alone. */
+        if (reconnect) {
+            int b2 = -1, d2 = -1;
+            reconnect = 0;
+            attempts = resets = 0;
+            if (find_phone(&b2, &d2) == PHONE_ACCESSORY && b2 == sess_bus && d2 == sess_device)
+                reset_phone(sess_bus, sess_device, PHONE_ACCESSORY, 0);
+            else
+                printf("[native] reconnect: the device left the bus by itself, no USB reset\n");
+        }
         /* The device left the bus by itself (gone, back in normal mode or at another address): not a stuck phone, so
          * no USB reset and no "Reconnect the phone" (car 2026-11-24: a wireless Android Auto adapter drops off and
          * comes back on its own while it connects the phone; our resets on top of that only delayed it). The reset

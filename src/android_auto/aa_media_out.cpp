@@ -2,6 +2,7 @@
 #include "aa_media_out.hpp"
 
 #include <dlfcn.h>
+#include <math.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stdio.h>
@@ -33,6 +34,8 @@ const int kNoBuffer = 0x14;        // GetBuffer: no free buffer yet
 const unsigned kRate = 48000;      // the mix's rate (frames per second); a multichannel output plays kMultiRate
 const unsigned kMultiRate = 44100, kMultiChannels = 8;
 const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";   // the main output is open (nbt_knob asks for f3 after it)
+const char* const kOutWant = "/fs/ram3/nbt-aa-out-want";   // nbt_knob asks us to open input_multich_0 before switching to f3
+const char* const kAuxSourceFile = "/fs/ram3/nbt-aa-auxsource";
 
 long long nowMs() {
     struct timespec ts;
@@ -63,7 +66,7 @@ struct Stream {
         buf = (int16_t*)calloc(cap, 4);
         rd = count = 0; waiting = true; active = false; pos = 0; havePrev = false; prevL = prevR = 0;
         in = out = dry = cut = 0;
-        reported = 0; carry = 0;
+        reported = 0; carry = 0; cutFlag = false;
     }
     void put(int16_t l, int16_t r) {
         if (count == cap) { rd = (rd + 1) % cap; --count; ++cut; }
@@ -97,8 +100,10 @@ struct Stream {
         if (count > maxQueue) {     // the phone ran ahead: keep the delay short
             const unsigned drop = count - cutTo;
             rd = (rd + drop) % cap; count -= drop; cut += drop;
+            cutFlag = true;
         }
     }
+    bool cutFlag;
     // one frame for the mixer; false while collecting the reserve or dry
     bool take(int& l, int& r) {
         if (waiting) {
@@ -146,6 +151,7 @@ void* g_consumedUser = 0;
 const char* const kSourceFile = "/fs/ram3/nbt-aa-source";       // nbt_knob: main source (hex) or "none"
 const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";         // here: a prompt waits, b8 wanted
 const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready"; // nbt_knob: b8 is built
+const char* const kPromptMuteFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/prompts-mute"; // Advanced: always mute via b8
 const long long kPromptWaitMs = 2500, kPromptTailMs = 800;
 unsigned g_aaSource = 0xf3;        // NBT_AUX_SOURCE: Android Auto's source (f6 until 2026-12-06)
 bool g_elsewhere = false;          // prompts go to the prompt output (decided between prompts), under g_mx
@@ -162,41 +168,156 @@ int streamFor(uint8_t ch) { return ch == 9 ? S_MEDIA : ch == 8 ? S_GUIDE : ch ==
 
 void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; }
 
-// "Audio level" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
-// the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
-// calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
-// clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
-// with slope 1 and never reaches full scale (T = 0.7 FS, R = FS - T). Not car-tested.
+// "Audio gain" (Advanced, user 2026-12-06; range -24 .. +24 dB and live scroll 2026-12-08): audio-gain in the package,
+// in dB (-24 .. +24 in 3 dB steps; none = 0 dB, the level as before), plus /fs/ram3/nbt-aa-gain in RAM while turning
+// the gauge (polled every 50 ms outside the audio thread for real-time feedback). Scales the mixed output (media and
+// prompts, not calls, which go through the car's own call path) at once.
+//
+// Stereo-linked 2-band loudness maximizer (2026-12-08): below/at 0 dB pure linear scaling (20 ms click-free smoothing);
+// above 0 dB an exact 250 Hz 2nd-order Linkwitz-Riley crossover (LP + (-HP) = 0.0000 dB flat all-pass) splits bass
+// from mids/highs, compresses each band stereo-linked at 2:1 (instant attack / 40 ms release) into smooth per-band
+// tanh saturation (20k bass / 24k highs) and a -0.34 dBFS (31500) output ceiling so every +3 dB step from 0 to +24 dB
+// raises perceived loudness cleanly without bass-on-vocal intermodulation.
 const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
-const int kGainQ12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   // 10^(dB/20) x 4096, -12 .. +12
+const char* const kGainLive = "/fs/ram3/nbt-aa-gain";
+const int kGainQ12[17] = {
+    258, 365, 516, 728, 1029, 1453, 2053, 2900, 4096,
+    5786, 8173, 11544, 16306, 23034, 32536, 45958, 64917
+};   // 10^(dB/20) x 4096, -24 .. +24 dB
 volatile int g_gainQ12 = 4096;
 pthread_t g_gainThread;
 bool g_gainThreadOn = false;
-int gainOfDb(int db) { if (db < -12) db = -12; if (db > 12) db = 12; return kGainQ12[(db + 13) / 3]; }
-int gainApply(int v, int g) {
-    const long long x = (long long)v * g / 4096;
-    if (g <= 4096) return (int)x;   // cut or unity: no limiter (clamp follows)
-    const long long T = 22937, R = 32767 - T;
-    const long long a = x < 0 ? -x : x;
-    if (a <= T) return (int)x;
-    const long long y = T + R * (a - T) / (R + (a - T));
-    return (int)(x < 0 ? -y : y);
-}
+int gainOfDb(int db) { if (db < -24) db = -24; if (db > 24) db = 24; return kGainQ12[(db + 25) / 3]; }
+
+struct GainLimiter {
+    bool inited;
+    double ll1, ll2, lh1, lh2;
+    double rl1, rl2, rh1, rh2;
+    double envL, envH;
+    double gainSmooth;
+
+    static double softclip(double x, double ceil, double knee) {
+        const double t = knee * ceil;
+        const double r = ceil - t;
+        const double a = x < 0.0 ? -x : x;
+        if (a <= t) return x;
+        const double u = (a - t) / r;
+        double y;
+        if (u >= 3.0) y = ceil;
+        else {
+            const double u2 = u * u;
+            y = t + r * (u * (27.0 + u2) / (27.0 + 9.0 * u2));
+        }
+        return x < 0.0 ? -y : y;
+    }
+
+    void reset(double initGain) {
+        memset(this, 0, sizeof(*this));
+        gainSmooth = initGain > 0.0 ? initGain : 1.0;
+        inited = true;
+    }
+
+    void process(int& l, int& r, int gainQ12) {
+        static const double kB0L =  0.000259224668422;
+        static const double kB1L =  0.000518449336843;
+        static const double kB2L =  0.000259224668422;
+        static const double kB0H =  0.968058313599221;
+        static const double kB1H = -1.936116627198442;
+        static const double kB2H =  0.968058313599221;
+        static const double kA1  = -1.935598177861599;
+        static const double kA2  =  0.936635076535285;
+        static const double kCeil = 31500.0;
+        const double targetG = (double)gainQ12 / 4096.0;
+        if (!inited) reset(targetG);
+        gainSmooth += (targetG - gainSmooth) * (1.0 / 960.0);
+        const double inL = (double)l, inR = (double)r;
+        const double lLp = kB0L * inL + ll1;
+        ll1 = kB1L * inL - kA1 * lLp + ll2;
+        ll2 = kB2L * inL - kA2 * lLp;
+        const double lHp = -(kB0H * inL + lh1);
+        lh1 = kB1H * inL + kA1 * lHp + lh2;
+        lh2 = kB2H * inL + kA2 * lHp;
+        const double rLp = kB0L * inR + rl1;
+        rl1 = kB1L * inR - kA1 * rLp + rl2;
+        rl2 = kB2L * inR - kA2 * rLp;
+        const double rHp = -(kB0H * inR + rh1);
+        rh1 = kB1H * inR + kA1 * rHp + rh2;
+        rh2 = kB2H * inR + kA2 * rHp;
+        double fl, fr;
+        if (gainSmooth <= 1.0) {
+            envL *= (1.0 - 1.0 / 1920.0);
+            envH *= (1.0 - 1.0 / 1920.0);
+            fl = (lLp + lHp) * gainSmooth;
+            fr = (rLp + rHp) * gainSmooth;
+        } else {
+            const double g = gainSmooth;
+            const double xlL = lLp * g, xlR = rLp * g;
+            const double xhL = lHp * g, xhR = rHp * g;
+            const double alL = fabs(xlL), alR = fabs(xlR);
+            const double ahL = fabs(xhL), ahR = fabs(xhR);
+            const double al = alL > alR ? alL : alR;
+            const double ah = ahL > ahR ? ahL : ahR;
+            if (al > envL) envL = al;
+            else envL += (al - envL) * (1.0 / 1920.0);   // 40 ms release at 48 kHz
+            if (ah > envH) envH = ah;
+            else envH += (ah - envH) * (1.0 / 1920.0);
+            const double gl = envL > 16000.0 ? sqrt(16000.0 / envL) : 1.0;
+            const double gh = envH > 16000.0 ? sqrt(16000.0 / envH) : 1.0;
+            const double blL = softclip(xlL * gl, 20000.0, 0.60);
+            const double blR = softclip(xlR * gl, 20000.0, 0.60);
+            const double bhL = softclip(xhL * gh, 24000.0, 0.65);
+            const double bhR = softclip(xhR * gh, 24000.0, 0.65);
+            const double ml = softclip(blL + bhL, kCeil, 0.82);
+            const double mr = softclip(blR + bhR, kCeil, 0.82);
+            if (g < 1.25) {
+                const double wet = (g - 1.0) * 4.0;
+                const double dl = softclip((lLp + lHp) * g, kCeil, 0.85);
+                const double dr = softclip((rLp + rHp) * g, kCeil, 0.85);
+                fl = dl + (ml - dl) * wet;
+                fr = dr + (mr - dr) * wet;
+            } else {
+                fl = ml;
+                fr = mr;
+            }
+        }
+        l = (int)(fl >= 0.0 ? fl + 0.5 : fl - 0.5);
+        r = (int)(fr >= 0.0 ? fr + 0.5 : fr - 0.5);
+    }
+};
+GainLimiter g_mainLim, g_promptLim;
 void* gainPoll(void*) {
     int last = 4096;
+    bool wasLive = false;
+    int flashTicks = 0;
     while (!g_stop) {
         char b[16] = {0};
-        int g = 4096;
-        if (FILE* f = fopen(kGainFile, "r")) {
-            if (fgets(b, sizeof(b), f)) g = gainOfDb(atoi(b));
+        bool have = false, got = false;
+        if (FILE* f = fopen(kGainLive, "r")) {
+            got = fgets(b, sizeof(b), f) != 0;
             fclose(f);
+            wasLive = true;
+            have = true;
+        } else if (wasLive || flashTicks <= 0) {
+            wasLive = false;
+            flashTicks = 20;   // 20 * 50 ms = 1 s
+            if (FILE* f = fopen(kGainFile, "r")) {
+                got = fgets(b, sizeof(b), f) != 0;
+                fclose(f);
+            }
+            have = true;
         }
-        if (g != last) { printf("AA_MEDIA_OUT audio level: x%.2f (%s)\n", g / 4096.0, b[0] ? b : "0 dB"); last = g; }
-        g_gainQ12 = g;
-        for (int i = 0; i < 10 && !g_stop; ++i) usleep(100000);
+        if (have) {
+            const int g = got ? gainOfDb(atoi(b)) : 4096;
+            if (g != last) { printf("AA_MEDIA_OUT audio gain: x%.2f (%s)\n", g / 4096.0, got ? b : "0 dB"); last = g; }
+            g_gainQ12 = g;
+        }
+        --flashTicks;
+        usleep(50000);
     }
     return 0;
 }
+
+double g_mFade = 0.0, g_mLastL = 0.0, g_mLastR = 0.0, g_mTailL = 0.0, g_mTailR = 0.0;
 
 // main output: media, plus guidance / system unless they go elsewhere
 void mixMain(int16_t* o, size_t frames) {
@@ -210,8 +331,31 @@ void mixMain(int16_t* o, size_t frames) {
         const bool prompt = !g_elsewhere && (g || s || !g_s[S_GUIDE].waiting || !g_s[S_SYSTEM].waiting);
         if (prompt && g_duck > kDuck) g_duck -= kDuckStep;
         else if (!prompt && g_duck < 1.0) g_duck += kDuckStep / 10;   // slower back up (0.5 s)
-        int l = gainApply((m ? (int)(ml * g_duck) : 0) + gl + sl, gain);
-        int r = gainApply((m ? (int)(mr * g_duck) : 0) + gr + sr, gain);
+        if (m) {
+            if (g_s[S_MEDIA].cutFlag) {
+                g_s[S_MEDIA].cutFlag = false;
+                g_mFade = 0.0;
+                g_mTailL = g_mLastL;
+                g_mTailR = g_mLastR;
+            }
+            if (g_mFade < 1.0) {
+                g_mFade += 1.0 / 192.0;   // 4 ms click-free fade-in / crossfade on underrun or cut
+                if (g_mFade > 1.0) g_mFade = 1.0;
+            }
+            g_mLastL = (double)ml * g_mFade + g_mTailL * (1.0 - g_mFade);
+            g_mLastR = (double)mr * g_mFade + g_mTailR * (1.0 - g_mFade);
+        } else {
+            g_mFade = 0.0;
+            g_mLastL *= 0.985;   // smooth ~1.4 ms decay on underrun instead of a step click
+            g_mLastR *= 0.985;
+            if (fabs(g_mLastL) < 1.0) g_mLastL = 0.0;
+            if (fabs(g_mLastR) < 1.0) g_mLastR = 0.0;
+            g_mTailL = g_mLastL;
+            g_mTailR = g_mLastR;
+        }
+        int l = (int)(g_mLastL * g_duck) + gl + sl;
+        int r = (int)(g_mLastR * g_duck) + gr + sr;
+        g_mainLim.process(l, r, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -229,7 +373,8 @@ void mixPrompt(int16_t* o, size_t frames) {
             g_s[S_GUIDE].take(gl, gr); g_s[S_SYSTEM].take(sl, sr);
             if (g_voiceMedia) g_s[S_MEDIA].take(ml, mr);
         }
-        int l = gainApply(gl + sl + ml, gain), r = gainApply(gr + sr + mr, gain);
+        int l = gl + sl + ml, r = gr + sr + mr;
+        g_promptLim.process(l, r, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -395,13 +540,56 @@ void fillMulti(int16_t* o, size_t frames) {
     }
 }
 
+int carSource();
+
+// input_multich_0 is shared with Music Collection (HDD) / CD / USB and io-amp only plays the first client to open it.
+// Keep it open only while f3 is active or nbt_knob is switching to f3 (kOutWant), so HDD playback is never muted.
+bool mainWanted() {
+    if (!g_main.multich) return true;
+    if (access(kOutWant, F_OK) == 0) return true;
+    const int src = carSource();
+    if (src == (int)g_aaSource) return true;
+    if (src == -1 && access(kAuxSourceFile, F_OK) != 0) return true;   // standalone run without nbt_knob
+    return false;
+}
+
 void* mainWriter(void*) {
     raisePriority("main");
     unsigned long long writes = 0;
-    long long nextLog = nowMs() + 10000;
+    long long nextLog = nowMs() + 10000, nextWant = 0, retryOpen = 0;
     void (*fill)(int16_t*, size_t) = g_main.multich ? fillMulti : mixMain;
+    static int16_t discard[2 * 960];
     while (!g_stop) {
-        if (pump(g_main, fill)) ++writes;
+        const long long now = nowMs();
+        if (g_main.multich && now >= nextWant) {
+            const bool want = mainWanted();
+            nextWant = now + 20;
+            if (want && !g_main.h && now >= retryOpen) {
+                memset(&g_rs, 0, sizeof(g_rs));
+                g_mainLim.reset((double)g_gainQ12 / 4096.0);
+                g_mFade = g_mLastL = g_mLastR = g_mTailL = g_mTailR = 0.0;
+                if (openOut(g_main)) {
+                    if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }
+                    printf("AA_MEDIA_OUT main: opened on demand (f3 active/requested)\n");
+                } else {
+                    retryOpen = now + 250;
+                }
+            } else if (!want && g_main.h) {
+                unlink(kOutOpen);
+                closeOut(g_main);
+                memset(&g_rs, 0, sizeof(g_rs));
+                g_mainLim.reset((double)g_gainQ12 / 4096.0);
+                g_mFade = g_mLastL = g_mLastR = g_mTailL = g_mTailR = 0.0;
+                printf("AA_MEDIA_OUT main: closed (another car source active)\n");
+            }
+        }
+        if (g_main.h) {
+            if (pump(g_main, fill)) ++writes;
+        } else {
+            mixMain(discard, 960);   // 20 ms at 48 kHz: drain streams and keep Android Auto audio acks flowing
+            reportConsumed();
+            usleep(20000);
+        }
         if (nowMs() >= nextLog) { nextLog = nowMs() + 30000; logStats(); }
     }
     printf("AA_MEDIA_OUT main writer ended after %llu buffers\n", writes);
@@ -423,17 +611,21 @@ int carSource() {
 // prompt control + prompt output (opened only while a prompt goes over b8)
 void* promptWriter(void*) {
     raisePriority("prompt");
-    bool requested = false, gaveUp = false;
-    long long requestedAt = 0, lastPrompt = 0, nextCheck = 0, lastVoiceMedia = 0;
+    bool requested = false, gaveUp = false, muteOnPrompt = false;
+    long long requestedAt = 0, lastPrompt = 0, nextCheck = 0, nextMuteCheck = 0, lastVoiceMedia = 0;
     while (!g_stop) {
         const long long now = nowMs();
         if (now >= nextCheck) {
             nextCheck = now + 50;
+            if (now >= nextMuteCheck) {
+                nextMuteCheck = now + 1000;
+                muteOnPrompt = access(kPromptMuteFile, F_OK) == 0;
+            }
             const int src = carSource();
-            // the user's choice (2026-11-20; written cleanly 2026-12-06): Android Auto's prompts and the Assistant
-            // always go over b8 to the prompt output, also while its own source plays, so the music is muted during a
-            // prompt rather than turned down. The source is only logged.
-            const bool onAa = false;
+            // Default: when listening to Android Auto (f3), mix prompts over music and duck music to 25% (matching
+            // CarPlay). When "Always mute audio when announcing navigation" (prompts-mute) is ticked, always route
+            // prompts over b8 so music is muted instead.
+            const bool onAa = !muteOnPrompt && (src == -1 || src == (int)g_aaSource);
             const bool voice = access(kVoice, F_OK) == 0;
             pthread_mutex_lock(&g_mx);
             const Stream& g = g_s[S_GUIDE];
@@ -520,8 +712,13 @@ bool start(const char* endpoint) {
     if (const char* q = getenv("NBT_A2I_PRIO")) if (*q) g_prio = atoi(q);
     if (g_prio > 60) g_prio = 60;
     snprintf(g_main.endpoint, sizeof(g_main.endpoint), "%s", endpoint);
-    if (!openOut(g_main)) return false;
-    if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }   // nbt_knob: f3 may be built
+    g_main.multich = strstr(g_main.endpoint, "multich") != 0;
+    if (g_main.multich) {
+        unlink(kOutOpen);   // mainWriter opens input_multich_0 on demand for f3
+    } else {
+        if (!openOut(g_main)) return false;
+        if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }
+    }
     // reserve before playing / queue limit / level after a cut (frames at 48 kHz). Prompts may wait up to ~2 s for b8.
     g_s[S_MEDIA].init("media", 48000, 2, 4800, 24000, 9600);     // 100 ms / 500 ms / 200 ms
     g_s[S_GUIDE].init("guidance", 48000, 1, 2400, 92000, 48000); // 50 ms / ~1.9 s
@@ -541,7 +738,7 @@ bool start(const char* endpoint) {
         g_promptThreadOn = pthread_create(&g_promptThread, 0, promptWriter, 0) == 0;
         printf("AA_MEDIA_OUT prompts while another source plays -> %s over b8: %s\n", p, g_promptThreadOn ? "on" : "FAILED");
     }
-    g_gainThreadOn = pthread_create(&g_gainThread, 0, gainPoll, 0) == 0;   // "Audio level"
+    g_gainThreadOn = pthread_create(&g_gainThread, 0, gainPoll, 0) == 0;   // "Audio gain"
     g_running = true;
     return true;
 }

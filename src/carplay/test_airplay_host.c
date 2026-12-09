@@ -103,10 +103,11 @@ int main(int argc, char** argv)
     signal(SIGTERM, stopped);
     signal(SIGINT, stopped);
     g_opt.width = 1280;
-    g_opt.height = 480;
+    g_opt.height = 720;
+    g_opt.view_height = 480;
     g_opt.fps = 60;
     g_opt.width_mm = 243;
-    g_opt.height_mm = 91;
+    g_opt.height_mm = 137;
     g_opt.state_dir = argv[1];
     g_opt.dump = argv[2];
     g_opt.fifo = 0;

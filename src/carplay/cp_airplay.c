@@ -869,21 +869,26 @@ static struct bp* info_plist(void)
     bp_set(disp, "mapAppearanceSetting", bp_int(0));
     list = bp_set(disp, "viewAreas", bp_array());
     area = bp_add(list, bp_dict());
-    bp_set(area, "viewAreaIndex", bp_int(0));
-    bp_set(area, "widthPixels", bp_int(g_opt.width));
-    bp_set(area, "heightPixels", bp_int(g_opt.height));
-    bp_set(area, "originXPixels", bp_int(0));
-    bp_set(area, "originYPixels", bp_int(0));
-    bp_set(area, "viewAreaTransitionControl", bp_int(0));
-    bp_set(area, "viewAreaStatusBarEdge", bp_int(0));
-    bp_set(area, "viewAreaSupportsFocusTransfer", bp_bool(0));
-    if (g_opt.rounded) {   /* rounded corners: the full-screen safe area, as before */
-        safe = bp_set(area, "safeArea", bp_dict());
-        bp_set(safe, "widthPixels", bp_int(g_opt.width));
-        bp_set(safe, "heightPixels", bp_int(g_opt.height));
-        bp_set(safe, "originXPixels", bp_int(0));
-        bp_set(safe, "originYPixels", bp_int(0));
-        bp_set(safe, "drawUIOutsideSafeArea", bp_bool(1));
+    {
+        const int vh = g_opt.view_height > 0 && g_opt.view_height <= g_opt.height ? g_opt.view_height : g_opt.height;
+        bp_set(area, "viewAreaIndex", bp_int(0));
+        bp_set(area, "widthPixels", bp_int(g_opt.width));
+        bp_set(area, "heightPixels", bp_int(vh));
+        bp_set(area, "originXPixels", bp_int(0));
+        bp_set(area, "originYPixels", bp_int(0));
+        bp_set(area, "viewAreaTransitionControl", bp_int(0));
+        bp_set(area, "viewAreaStatusBarEdge", bp_int(0));
+        bp_set(area, "viewAreaSupportsFocusTransfer", bp_bool(0));
+        if (g_opt.rounded) {   /* rounded corners: safe area over the visible view area */
+            safe = bp_set(area, "safeArea", bp_dict());
+            bp_set(safe, "widthPixels", bp_int(g_opt.width));
+            bp_set(safe, "heightPixels", bp_int(vh));
+            bp_set(safe, "originXPixels", bp_int(0));
+            bp_set(safe, "originYPixels", bp_int(0));
+            /* drawUIOutsideSafeArea=0 when the view area is shorter than the stream canvas (1280x480 inside 1280x720)
+             * so all four corners round cleanly to black without wallpaper bleeding behind the dock */
+            bp_set(safe, "drawUIOutsideSafeArea", bp_bool(vh == g_opt.height ? 1 : 0));
+        }
     }
     bp_set(disp, "initialViewArea", bp_int(0));
     bp_set(disp, "adjacentViewAreas", bp_array());
@@ -1907,6 +1912,7 @@ static void handle_command(struct session* s, const struct bp* body)
     log_plist("command", body);
     if (!strcmp(type, "modesChanged") && params) {
         const struct bp* states = bp_get(params, "appStates");
+        const struct bp* resources = bp_get(params, "resources");
         unsigned i;
         if (states && states->type == BP_ARRAY)
             for (i = 0; i < states->n; ++i)
@@ -1917,6 +1923,11 @@ static void handle_command(struct session* s, const struct bp* body)
                     else
                         flag_clear("/fs/ram3/nbt-aa-voice");
                 }
+        if (resources && resources->type == BP_ARRAY)
+            for (i = 0; i < resources->n; ++i)
+                if (bp_num_or(resources->items[i], "resourceID", -1) == 2 &&
+                    bp_num_or(resources->items[i], "entity", -1) == 1)
+                    audio_main_audio_active();
     } else if (!strcmp(type, "disableBluetooth") && params) {
         /* the iPhone's own Bluetooth address: nbt_knob turns the NBT's Bluetooth audio off for it while the file
          * exists (native_service removes it when the session ends), so after a call the music stays with CarPlay */
@@ -1986,7 +1997,8 @@ static void handle(struct session* s, const struct request* q, struct response* 
     }
     if (strstr(q->path, "/info")) {
         struct bp* info = info_plist();
-        say("airplay: /info (%ux%u, %u fps, %s-hand drive)", g_opt.width, g_opt.height, g_opt.fps,
+        say("airplay: /info (%ux%u, view %ux%u, %u fps, %s-hand drive)", g_opt.width, g_opt.height, g_opt.width,
+            g_opt.view_height > 0 && g_opt.view_height <= g_opt.height ? g_opt.view_height : g_opt.height, g_opt.fps,
             g_opt.right_hand_drive ? "right" : "left");
         plist_answer(a, info);
         return;

@@ -166,6 +166,7 @@ if test -f $S/nbt_decoder -a ! -e $P/decoder.off; then
   test -e $P/decoder.800 || touch $R/decoder.720       # full screen 1280x720, top 480 rows 1:1 (default; touch $P/decoder.800 = 800x480 stretched)
   test -e $P/decoder.sw || touch $R/decoder.hw         # the car's hardware H.264 decoder (default since 2026-11-27; $P/decoder.sw = FFmpeg on the CPU, "Use software decoder" in iDrive's menu)
   test -f $P/decoder.delay && cp $P/decoder.delay $R/decoder.delay   # seconds after "MARKER HMIReady" at boot (default 2)
+  test -e $R/decoder.pid || { rm -f $R/carplay.480; test -e $P/carplay.480 && touch $R/carplay.480; }
   echo "video: nbt_decoder (`test -e $R/decoder.60fps && echo 60 || echo 30` fps)"
 fi
 # CarPlay mode (2026-11-23, docs/CARPLAY.md): with nbt_carplay installed, an iPhone gets CarPlay through the same
@@ -194,6 +195,9 @@ if test $MODE != classic; then
   if test -f $P/mode.dpi; then DPI=`sed 1q $P/mode.dpi`; fi
 fi
 echo "picture mode $MODE, dpi $DPI"
+# Android Auto's DPI as native_service starts with it: Advanced > Android Auto DPI (user 2026-12-08) shows it while the
+# package has no interface-dpi; native_service takes that file before every session (nbt_native_service.c)
+echo $DPI > /fs/ram3/nbt-aa-dpi-boot
 # Diagnostic logs on PERSISTENT storage (car 2026-11-07: after an Android Auto drop-out SSH only worked again after a
 # restart, and the RAM logs were gone). This start's set in logs, the one before kept as logs.prev; turned over here,
 # before native_service starts, so that persistent logging (below) writes into this start's folder.

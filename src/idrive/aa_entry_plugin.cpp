@@ -26,6 +26,7 @@
 // TextID(unsigned) = ID(id, 0x28) (libCoreFramework.A.so); focusEvent/parentId are known to this HmiMain3D.
 #include "nbt_image_abi.hpp"
 #include <fcntl.h>
+#include <errno.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,9 +34,12 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/mman.h>
+#include <sys/procfs.h>
 #include <dirent.h>
 #include <spawn.h>
 #include <signal.h>
+#include <setjmp.h>
 #include <pthread.h>
 #include <new>
 extern char** environ;
@@ -43,7 +47,11 @@ namespace bmw {
 class IDispatcher; class Bundle; class IPluginApp;
 // Parcel (libCoreFramework): 0x14 bytes {data, size, capacity, allocator, position} (Parcel() @0xbd46). Parcel(bool)
 // is only used for setProperty below; those parcels are created once and kept (no exported destructor).
-class Parcel { public: Parcel(bool); bool readBool(bool&) const; private: uint32_t storage_[5]; };
+class Parcel { public: Parcel(bool); bool readBool(bool&) const;
+               // a gauge's action ("Audio gain"): its bytes (_ZNK3bmw6Parcel4sizeEv, _ZNK3bmw6Parcel10getRawDataEv;
+               // a Parcel holds its values big-endian, without tags: readInt32 @0xc02e)
+               unsigned size() const; const unsigned char* getRawData() const;
+               private: uint32_t storage_[5]; };
 template<class R,class A1,class A2,class A3,class A4> struct Delegate {
     void* object;
     R (*stub)(void*,A1);
@@ -116,9 +124,8 @@ const unsigned kHoldState=13, kFocus=1, kVisible=11;
 // The status line of the hold state 13, model 761 (user 2026-12-04: iDrive covers the start of the line in full
 // screen): the status texts with leading spaces, ids kHoldPadFirst.. in the order of kHoldPadOf
 // (make_aa_entry_resources.py, HOLD_STATUS). Under it, on two lines, where the settings are (user 2026-12-04): model
-// 762 "Press OPTION for" (XML), model 763 "CarPlay Settings." / Android Auto / both, by the phone (TargetPoll); the same
-// leading spaces.
-const unsigned kHoldStatusModel=761, kHoldPadFirst=70, kHintModel=763;
+// 762 "Press OPTION for" (XML), model 763 "Settings." (XML, text 79); the same leading spaces.
+const unsigned kHoldStatusModel=761, kHoldPadFirst=70;
 // The session's stage (user 2026-12-07): while native_service's state is a session being set up (connecting, starting,
 // running) and /fs/ram3/nbt-aa-step names a stage (not "ready"), label 1084 shows it in place of label 41, on two lines
 // (1084, 1085; words wrapped at kStepWidth characters, English only), with the same leading spaces. Otherwise label 41
@@ -131,6 +138,7 @@ const char* const kStepFile="/fs/ram3/nbt-aa-step";
 const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
 unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
+    if(text==192)return 193;
     return text;
 }
 // --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
@@ -141,35 +149,43 @@ unsigned holdText(unsigned text) {
 //     [x] Listen to CarPlay / Listen to Android Auto (828 / 791, its text by the phone, the only one; user 2026-12-06): ticked while
 //       the main source is Android Auto's / CarPlay's (nbt_knob's nbt-aa-source vs nbt-aa-auxsource); a click asks
 //       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
+//     [x] Resume playback when coming back (1110 / 1109, no resume-back-off, user 2026-12-08: nbt_knob resumes source &
+//       playback when returning to CarPlay / Android Auto if it was playing when we left it),
 //     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
 //     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
-//     Advanced -> page 42 (user 2026-12-06: the rows that open a page first, then the checkboxes, Reboot last; the
+//     Advanced -> page 42 (user 2026-12-06: the rows that open a page first, then the checkboxes, Android Auto DPI and
+//       Reboot last (user 2026-12-08); the
 //       pages they open repeat the row's question in grey): a grey note (* = after a reboot, the last entry), then
 //       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
 //       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
 //       each session start), [x] Hold voice button
-//       for Siri / Android assistant (no voice-off, nbt_knob), Audio level: -12 .. +12 dB (page 47,
-//       audio-gain in dB; 0 = no file), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
+//       for Siri / Android assistant (no voice-off, nbt_knob), Audio gain: -24 .. +24 dB (a gauge since 2026-12-08,
+//       see kGain; audio-gain in dB; 0 = no file; live preview on scroll via changeAction 1111), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
 //       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
 //       Automatic / Day / Night (page 49, color-scheme "day" / "night"), Trip / Vehicle overlay position: Right / Left (page 51,
 //       decoder.altoverlay "left": nbt_decoder's trip box on that side, clear of the phone's navigation bar; a checkbox
-//       until 2026-12-06), [ ] Use large Trip / Vehicle overlay (decoder.panelsize "full"),
+//       until 2026-12-06), [ ] Always mute audio when announcing navigation (prompts-mute: prompts always go over b8,
+//       muting CarPlay / Android Auto music instead of mixing and ducking it), [ ] Use large Trip / Vehicle overlay (decoder.panelsize "full"),
 //       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
 //       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
 //       (decoder.showfps), [ ] Prefer rounded corners in CarPlay / Android Auto (carplay.rounded, from the next
 //       connection; it only changes CarPlay), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
-//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Redirect to
-//       CarPlay / Android Auto: MEDIA, TEL (its text by the ticks; page 50, 2026-12-06: [ ] MEDIA media-to-phone, [ ] TEL tel-to-carplay,
-//       [ ] NAV nav-to-phone: the key opens the phone's own app, nbt_knob at each press; see redirectJump),
+//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Forward to
+//       CarPlay / Android Auto: MEDIA, TEL (its text by the ticks; page 50, 2026-12-06 / 2026-12-08: [ ] MEDIA opens
+//       current music app (media-to-phone), [ ] TEL opens Phone app when no telephone in iDrive (tel-to-carplay),
+//       [ ] NAV opens current navigation app (nav-to-phone): the key opens the phone's own app, nbt_knob; see redirectJump),
 //       Logging (page 56, user 2026-12-07: see "Logging" below; the last row before the checkboxes, user 2026-12-07),
 //       [ ] Steering wheel button shows Favourites first (favourites-first:
 //       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
 //       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
 //       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
 //       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
-//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
-//       (pages 33 / 34)
-//     Reset values -> page 44: Yes / No; Yes removes every flag and selection file below, then both go back to page 40
+//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28),
+//       [ ] Use legacy 480p video in CarPlay * (carplay.480: native 1280x480 CarPlay video instead of 1280x720;
+//       switching between 480p CarPlay and 720p Android Auto requires a reboot, no software fallback),
+//       Android Auto DPI: 100 .. 200 (a gauge, see kDpi; interface-dpi; boot.sh's DPI = no file; a change reconnects a
+//       running Android Auto session), Reset -> page 44: Yes / No (removes every flag and selection file, then both go
+//       back to page 42), Reboot (pages 33 / 34)
 //     About -> page 52 (user 2026-12-06, shorter 2026-12-07): in grey the name, the copyright, the link and the
 //       licence, then each slot's version, the one in use marked (raDataModels, aboutModels), then one button, Reboot
 //       and use slot B (A when B is in use; page 53 asks, Yes leads to page 34 as Reboot does; the slot file is written
@@ -243,12 +259,14 @@ const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telep
 // was ignored, iDrive's OPTION took the focus.
 enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
-            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs, kFlags };
+            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs,
+            kFlagResumeBackOff, kFlagCarPlay480, kFlagPromptsMute, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
                                      "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
-                                     "voice-off","media-to-phone","session-logs"};
+                                     "voice-off","media-to-phone","session-logs","resume-back-off","carplay.480",
+                                     "prompts-mute"};
 // the files "Reset values" removes besides kFlagFile (older settings; maintain-bt-off: Maintain Bluetooth until
 // 2026-12-03, when it was on by default; call-to-carplay: "CALL to CarPlay when BT off" until 2026-12-03;
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob)
@@ -281,7 +299,8 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
                     {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true},
-                    {1092,1093,kFlagSessionLogs,true}};
+                    {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBackOff,false},{1112,1113,kFlagCarPlay480,true},
+                    {1115,1116,kFlagPromptsMute,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
 // page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
@@ -291,17 +310,58 @@ const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
                 const char* const* values; };
 const char* const kOpenValues[]={"never","startup","always"};                       // nbt_knob (openMode)
-const char* const kGainValues[]={"-12","-9","-6","-3","0","3","6","9","12"};        // dB (patch 58: the sound)
+const char* const kGainValues[]={"-24","-21","-18","-15","-12","-9","-6","-3","0","3","6","9","12","15","18","21","24"}; // dB
 const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
 const char* const kSchemeValues[]={"auto","day","night"};                           // patch 57: night mode
 const char* const kOverlayValues[]={"right","left"};                                // nbt_decoder: the trip box
 const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
-                         {"audio-gain","Audio level",9,4,943,952,932,84,kGainValues},
                          {"drive-side","Driver side",3,0,968,971,963,93,kSideValues},
                          {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues},
                          {"decoder.altoverlay","Trip / Vehicle overlay",2,0,1018,1020,1013,140,kOverlayValues}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3+9+3+3+2;
+const int kChoiceSlots=3+3+3+2;
+// "Audio gain" (Advanced, user 2026-12-08): a gauge (component 930) in place of the row and its selection page 47.
+// Its raGaugeModel 933 holds the level in dB (-24 .. +24, increment 3, as the XML says); its changeAction 1111 fires
+// on every rotary step so the plugin writes kGainLive in RAM (polled every 50 ms by cp_audio / aa_media_out) and
+// updates text model 932 ("Audio gain: +3 dB", texts 175 .. 191) in real time; raAction 931 commits audio-gain on
+// flash (none for 0 dB) and removes kGainLive. As a Choice for choiceGet / choiceSet, without actions or option models.
+const Choice kGain={"audio-gain","Audio gain",17,8,0,0,932,175,kGainValues};
+const unsigned kGainAction=931, kGainChangeAction=1111, kGainModel=933;
+const int kGainMin=-24, kGainStep=3;
+const char* const kGainLive="/fs/ram3/nbt-aa-gain";
+// "Android Auto DPI" (Advanced, user 2026-12-08; named so it is clear what it does): a gauge (component 1104) as
+// Audio gain's, for Android Auto's DPI (the size of the phone's interface). Android Auto only (user 2026-12-08):
+// CarPlay takes no DPI, only the screen's physical size, and ChairPlay found on iOS 18.6 that 100 or 400 mm wide draw
+// the same picture. raGaugeModel 1107: 100 .. 200 DPI, increment 10; raAction 1105; text model 1106 ("Android Auto DPI: 150", texts 164 .. 174). The package file
+// interface-dpi, none for the DPI boot.sh starts native_service with (/fs/ram3/nbt-aa-dpi-boot: 150, 140 in the classic
+// picture mode, or mode.dpi / vid.dpi by hand), which is the gauge's default (kDpiBoot); native_service gives it to every
+// Android Auto session (NBT_VID_DPI). The phone takes a DPI only when it connects, so a change during an Android Auto
+// session asks native_service to connect it again (kReconnectFile, user 2026-12-08: right away): ByeBye, a USB reset of
+// the phone, a new session with the new DPI (a few seconds without picture and sound).
+const char* const kDpiValues[]={"100","110","120","130","140","150","160","170","180","190","200"};
+const Choice kDpi={"interface-dpi","Android Auto DPI",11,5,0,0,1106,164,kDpiValues};   // def: dpiChoice()
+const unsigned kDpiAction=1105, kDpiModel=1107;
+const int kDpiMin=100, kDpiStep=10;
+const char* const kDpiBoot="/fs/ram3/nbt-aa-dpi-boot";
+const char* const kReconnectFile="/fs/ram3/nbt-aa-reconnect";   // native_service: end the session, connect again
+// a gauge's value to its step: clamped to the gauge, then the nearest step
+int gaugeStep(int v,int min,int step,int n) {
+    const int max=min+(n-1)*step;
+    if(v<min)v=min;
+    if(v>max)v=max;
+    return (v-min+step/2)/step;
+}
+// kDpi with its default: boot.sh's DPI (its nearest step), 150 when unknown (the service not started yet)
+Choice dpiChoice() {
+    Choice c=kDpi;
+    char b[16]={0};const int fd=open(kDpiBoot,O_RDONLY);
+    if(fd>=0){
+        const int n=read(fd,b,sizeof(b)-1);close(fd);
+        const int dpi=n>0?atoi(b):0;
+        if(dpi>0)c.def=gaugeStep(dpi,kDpiMin,kDpiStep,c.n);
+    }
+    return c;
+}
 int choiceGet(const Choice& c) {
     char path[128];pkgPath(c.file,path,sizeof(path));
     char b[16]={0};const int fd=open(path,O_RDONLY);
@@ -319,6 +379,15 @@ void choiceSet(const Choice& c,int i) {
     char b[16];const int n=snprintf(b,sizeof(b),"%s\n",c.values[i]);
     if(write(fd,b,(size_t)n)!=n){}
     close(fd);
+}
+void writeGainLive(int i) {
+    char tmp[64];snprintf(tmp,sizeof(tmp),"%s.tmp",kGainLive);
+    const int fd=open(tmp,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd<0)return;
+    char b[16];const int n=snprintf(b,sizeof(b),"%s\n",kGain.values[i]);
+    if(write(fd,b,(size_t)n)!=n){}
+    close(fd);
+    rename(tmp,kGainLive);
 }
 const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
 // About (Settings > About, user 2026-12-06): its focus, its raDataModels (each slot's version), the button for the
@@ -359,18 +428,15 @@ char g_pendingSlot=0;   // "Reboot and use slot B / A": set by page 53's focus, 
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
        kTxtServiceDown=8, kTxtSeveral=9, kTxt169=11, kTxtWide=12, kTxt169On=16, kTxtWideOn=17,
-       kTxtReboot=46,
+       kTxtReboot=46, kTxtSwitchReboot=192, kTxtSwitchRebootPad=193,
        kTxtTitleAny=1, kTxtTitleCarPlay=57, kTxtTitleAndroid=58,
-       kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61,
-       kTxtSettings=50, kTxtSettingsCarPlay=62, kTxtSettingsAndroid=63,
-       kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79 };
+       kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61 };
 // By the phone that is connected (user 2026-11-28): the page titles (model 759, TargetPoll) and the "Listen to ..."
 // checkbox (model 757, showModels). Not the entry button (model 3, stays "CarPlay / Android Auto"): with the entry
 // button's model changed at run time, iDrive ignored every focus event of ours after a boot until the app had been
 // entered by hand (car 2026-11-28: start at boot, long BACK).
 const unsigned kTitleModel=759, kListenTextModel=757;
 const unsigned kRedirectRowModel=993, kTxtRedirectFirst=113;   // Advanced's redirect row: 113 + mask (make_aa_entry_resources)
-const unsigned kOptionSettingsModel=758;   // the OPTION panel's button: "CarPlay Settings" / "Android Auto Settings"
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
 // QNX spawn() into a new process group, no zombie, stdin/out/err /dev/null. Rate-limited to one start per 30 s.
@@ -424,9 +490,8 @@ void plog(const char* what,int a=0) {
     int fd=open(path,flags,0644);
     if(fd<0)return;
     struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
-    char line[96]; int n=snprintf(line,sizeof(line),"%ld.%03ld %s %d\n",(long)t.tv_sec,t.tv_nsec/1000000,what,a);
-    // snprintf returns the length the whole text would have had, so for a longer text write() read past the buffer
-    // (stray bytes in the log, the next entry on the same line): only what was stored, ending in a newline
+    /* snprintf returns the untruncated length: clamp to buffer size and keep the trailing newline */
+    char line[256]; int n=snprintf(line,sizeof(line),"%ld.%03ld %s %d\n",(long)t.tv_sec,t.tv_nsec/1000000,what,a);
     if(n>=(int)sizeof(line)){n=(int)sizeof(line)-1;line[n-1]='\n';}
     if(n>0)write(fd,line,(size_t)n);
     close(fd);
@@ -437,6 +502,7 @@ static unsigned statusText(const char* buf, bool* running) {
     if(strstr(buf,"state=running")){*running=true;return kTxtRunning;}
     if(strstr(buf,"state=connecting")||strstr(buf,"state=starting_decoder")||strstr(buf,"state=draining")) return kTxtStarting;
     if(strstr(buf,"state=replug_required")) return kTxtReplug;
+    if(strstr(buf,"state=switch_reboot")) return kTxtSwitchReboot;
     if(strstr(buf,"state=unsupported_device")) return kTxtUnsupported;
     if(strstr(buf,"state=several_devices")) return kTxtSeveral;
     if(strstr(buf,"state=waiting_for_hmi")) return phone?kTxtStarting:kTxtNoPhone;   // request just written
@@ -447,6 +513,7 @@ static unsigned statusText(const char* buf, bool* running) {
 int g_phoneKind=0;   // native_service's kind=: 0 unknown, 1 Android, 2 CarPlay
 unsigned readStatus(bool* running) {
     *running=false;
+    g_phoneKind=0;
     struct stat st;
     if(stat(kState,&st)!=0||time(0)-st.st_mtime>8) return kTxtServiceDown;   // rewritten every 2 s while alive
     char buf[160]; int fd=open(kState,O_RDONLY); if(fd<0) return kTxtServiceDown;
@@ -791,6 +858,8 @@ public:
     BoxSlot boxSlots[kBoxCount];
     ChoiceSlot choiceSlots[kChoiceSlots];
     int shownChoice[kChoiceCount];
+    int shownGain;   // the Audio gain gauge's step as last set (-1: not yet)
+    int shownDpi;    // the Android Auto DPI gauge's step as last set (-1: not yet)
     unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
@@ -801,20 +870,20 @@ public:
     Checker checker;
     Verifier verifier;
     RedirectCheck redirectCheck;
-    BackTo back, backAdvanced, backAbout;   // to page 40 (after Reset), 42 (after Reboot: No), 52 (after a slot's No)
+    BackTo backAdvanced, backAbout;   // to page 42 (after Reset / Reboot: No / selection), 52 (after a slot's No)
     TargetPoll target;
     KeyWatch keyWatch;
     HoldSlot slots[kHoldCount];
-    Entry():back(2,"back to the settings page (BACK), there"),
-            backAdvanced(4,"back to the advanced page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
-        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this; backAbout.e=this;
+    Entry():app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
+            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),
+            backAdvanced(4,"back to the advanced page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
+        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; backAdvanced.e=this; backAbout.e=this;
         shownStep[0]=0;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
         int k=0;
         for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
-        shownRedirectText=0;shownFavEnabled=-1;
+        shownRedirectText=0;shownFavEnabled=-1;shownGain=-1;shownDpi=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -856,10 +925,11 @@ public:
             shownListenText=shownRedirectText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
             for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
+            shownGain=shownDpi=-1;
         }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
-        {   // "Redirect to CarPlay / Android Auto: MEDIA, TEL" (user 2026-12-06): what is ticked on page 50
+        {   // "Forward to CarPlay / Android Auto: MEDIA, TEL" (user 2026-12-06 / 2026-12-08): what is ticked on page 50
             const unsigned mask=(flagSet(kFlagMediaPhone)?1:0)|(flagSet(kFlagTelCp)?2:0)|(flagSet(kFlagNavPhone)?4:0);
             const unsigned rt=kTxtRedirectFirst+mask;
             if(rt!=shownRedirectText){bmw::TextID tr(rt);app->updateModel(kRedirectRowModel,tr);shownRedirectText=rt;}
@@ -871,6 +941,22 @@ public:
             for(int i=0;i<ch.n;++i)app->updateModel(ch.firstModel+i,i==v);
             bmw::TextID tr(ch.firstText+v);app->updateModel(ch.rowModel,tr);
             shownChoice[c]=v;
+        }
+        {   // "Audio gain": the gauge's value in dB and its text
+            const int v=choiceGet(kGain);
+            if(v!=shownGain){
+                app->updateModel(kGainModel,kGainMin+v*kGainStep);
+                bmw::TextID tg(kGain.firstText+v);app->updateModel(kGain.rowModel,tg);
+                shownGain=v;
+            }
+        }
+        {   // "Android Auto DPI": the gauge's value and its text
+            const int v=choiceGet(dpiChoice());
+            if(v!=shownDpi){
+                app->updateModel(kDpiModel,kDpiMin+v*kDpiStep);
+                bmw::TextID td(kDpi.firstText+v);app->updateModel(kDpi.rowModel,td);
+                shownDpi=v;
+            }
         }
         const int favEn=flagSet(kFlagBtOn)?0:1;   // "Show Favourites before Recents": the CarPlay-only call mode only
         if(favEn!=shownFavEnabled){
@@ -924,7 +1010,7 @@ public:
     void showStep(unsigned text) {
         char step[160],line1[96],line2[96];
         step[0]=0;
-        if(text==kTxtRunning||text==kTxtStarting){
+        if(text==kTxtRunning||text==kTxtStarting||text==kTxtSwitchReboot){
             int fd=open(kStepFile,O_RDONLY);
             if(fd>=0){
                 ssize_t n=read(fd,step,sizeof(step)-1);close(fd);
@@ -1076,6 +1162,64 @@ public:
         e->backAdvanced.go(300);
         return true;
     }
+    // The gauges (Audio gain, kGain; Android Auto DPI, kDpi). iDrive's gauge (emulator 2026-12-08): a press starts the
+    // change (its bar turns into steps), the controller moves the value, a second press ends it and only then sends the
+    // raAction (BACK ends it too: the action with the value, then the page goes back). The action's parcel: the action's
+    // id (uint16) and the gauge's value (int32, in the gauge's unit), big-endian as bmw::Parcel writes them, e.g.
+    // "03 a3 00 00 00 09" (action 931, +9 dB): the value is its last 4 bytes.
+    static bool gaugeValue(const bmw::Parcel& p,const char* what,int* value) {
+        const unsigned n=p.size();
+        const unsigned char* d=p.getRawData();
+        if(!d||n<4){plog("gauge without a value, parcel bytes",(int)n);return false;}
+        const unsigned char* v=d+n-4;
+        *value=(int)((unsigned)v[0]<<24|(unsigned)v[1]<<16|(unsigned)v[2]<<8|(unsigned)v[3]);
+        plog(what,*value);
+        return true;
+    }
+    static bool gainChangeAction(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        int db;
+        if(!gaugeValue(p,"audio gain change, dB",&db))return true;
+        const int i=gaugeStep(db,kGainMin,kGainStep,kGain.n);
+        writeGainLive(i);
+        // CAbstractGauge::onModelChanged refreshes both the gauge bar (raGaugeModel) and label (textModel) whenever
+        // either model changes; update raGaugeModel first so updating textModel does not snap the bar back to 0.
+        e->app->updateModel(kGainModel,kGainMin+i*kGainStep);
+        bmw::TextID tg(kGain.firstText+i);e->app->updateModel(kGain.rowModel,tg);
+        return true;
+    }
+    static bool gainAction(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        int db;
+        if(!gaugeValue(p,"audio gain gauge, dB",&db))return true;
+        choiceSet(kGain,gaugeStep(db,kGainMin,kGainStep,kGain.n));
+        unlink(kGainLive);
+        e->shownGain=-1;   // the gauge's value and text again: the snapped step
+        e->showModels(false);
+        return true;
+    }
+    // the Android Auto DPI gauge (see kDpi), as Audio gain's; a new DPI during an Android Auto session: the phone again
+    static bool dpiAction(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        int dpi;
+        if(!gaugeValue(p,"Android Auto DPI gauge",&dpi))return true;
+        const Choice c=dpiChoice();
+        const int before=choiceGet(c), i=gaugeStep(dpi,kDpiMin,kDpiStep,c.n);
+        choiceSet(c,i);
+        e->shownDpi=-1;
+        e->showModels(false);
+        if(i!=before)e->reconnectForDpi(kDpiMin+i*kDpiStep);
+        return true;
+    }
+    // Android Auto's DPI changed (the gauge, Reset): during an Android Auto session native_service connects the phone
+    // again, which takes the DPI then (see kDpi); otherwise the next session takes it
+    void reconnectForDpi(int dpi) {
+        readStatus(&running);
+        if(running&&g_phoneKind==1){
+            touch(kReconnectFile);
+            plog("Android Auto DPI changed during an Android Auto session: reconnect requested",dpi);
+        }else plog("Android Auto DPI changed: for the next Android Auto session",dpi);
+    }
     // "Listen to audio": nbt_knob switches the source and starts the music
     static bool listenAction(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
@@ -1098,22 +1242,28 @@ public:
         if(++count<=50||count%100==0)plog("TerminalUI action, count",count);
         return true;
     }
-    // "Reset values": Yes = every setting to its default; both back to page 40
+    // "Reset values": Yes = every setting to its default; both back to page 42 (Advanced)
     static bool resetYes(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
         char path[128];
         for(int i=0;i<kFlags;++i){pkgPath(kFlagFile[i],path,sizeof(path));unlink(path);}
         for(size_t i=0;i<sizeof(kOldFlags)/sizeof(kOldFlags[0]);++i){pkgPath(kOldFlags[i],path,sizeof(path));unlink(path);}
         for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
+        pkgPath(kGain.file,path,sizeof(path));unlink(path);
+        unlink(kGainLive);
+        const Choice dpi=dpiChoice();
+        const int dpiBefore=choiceGet(dpi);
+        pkgPath(kDpi.file,path,sizeof(path));unlink(path);
         plog("settings reset to their defaults",0);
+        if(dpiBefore!=dpi.def)e->reconnectForDpi(kDpiMin+dpi.def*kDpiStep);
         e->showModels(true);
-        e->back.go(300);
+        e->backAdvanced.go(300);
         return true;
     }
     static bool resetNo(void* self,const bmw::Parcel&) {
         Entry* e=static_cast<Entry*>(self);
         plog("settings reset: no",0);
-        e->back.go(300);
+        e->backAdvanced.go(300);
         return true;
     }
     // "Reboot": No = back to page 42 (Yes is the XML's hmiAction to page 34)
@@ -1309,18 +1459,21 @@ void callScreenStep(Entry* e,long long now,bool running) {
     if(g_cs.endStep==2&&now-g_cs.actMs>=1500)g_cs.on=false;
 }
 
+static void oeDeferredTick();
+static void oeSyncRowLabel(int kind);
+static void oeProcessLeaveBack(Entry* e);
+
 void TargetPoll::run() {
     if(!app||!e||e->stopping){active=false;return;}
+    oeDeferredTick();   // deferred OE hold-state registration & text-id row label once integration finishes
+    oeProcessLeaveBack(e);
     bool running=false;
     readStatus(&running);
+    oeSyncRowLabel(g_phoneKind);
     {
         const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
         if(title!=e->shownTitle){
             bmw::TextID tt(title);app->updateModel(kTitleModel,tt);e->shownTitle=title;
-            bmw::TextID ts(g_phoneKind==2?kTxtSettingsCarPlay:g_phoneKind==1?kTxtSettingsAndroid:kTxtSettings);
-            app->updateModel(kOptionSettingsModel,ts);
-            bmw::TextID th(g_phoneKind==2?kTxtHintCarPlay:g_phoneKind==1?kTxtHintAndroid:kTxtHintAny);
-            app->updateModel(kHintModel,th);
         }
     }
     {   // after the parking assistant (see g_pdcFromAa): iDrive comes back into our app by itself, on the hold state
@@ -1489,6 +1642,7 @@ void KeyWatch::start() { if(!pending&&e&&e->app&&!e->stopping){pending=true;e->a
 void KeyWatch::run() {
     pending=false;
     if(!e||e->stopping||!e->app||!e->holdFocused())return;
+    oeProcessLeaveBack(e);
     if(unlink(kTuiKey)==0){
         static bmw::Parcel* off=new bmw::Parcel(false);
         e->app->setProperty(kHoldState,kTuiFullscreenProperty,*off);
@@ -1647,6 +1801,1163 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
 
 Entry entry;
 bool created=false;
+
+// --- Online Entertainment (OE) service takeover -----------------------------------------------------------------------
+// Takes over BMW's Online Entertainment row in Multimedia (command id 4, audio source f3) so it becomes
+// "CarPlay / Android Auto" (translated via text id kTxtTitleAny = 1), opens our hold state (remote id 13, global HmiId
+// resolved dynamically from CRemoteApplicationIds), keeps native command id 4 so updateSelectionMark ticks it when f3
+// is active, and handles MEDIA presses via our replaced CMultimediaOEService::requestBestState. Works identically
+// whether OE is provisioned or not. No BMW binary is modified on disk; only vtable pointers in writable heap objects
+// are swapped to replacement vtables in our .data section. All addresses and offsets are resolved at runtime by name
+// strings and Itanium C++ ABI RTTI (no hardcoded build addresses).
+static sigjmp_buf g_oeJump;
+static void oeSegvGuard(int) { siglongjmp(g_oeJump,1); }
+static pthread_mutex_t g_oeMu=PTHREAD_MUTEX_INITIALIZER;
+
+struct OeMap { unsigned long long start,end; int x,w; };
+static int oeMaps(procfs_mapinfo* info,int cap,OeMap* out,int omax){
+    int as=open("/proc/self/as",O_RDONLY); if(as<0)return 0;
+    int total=0; if(devctl(as,DCMD_PROC_MAPINFO,NULL,0,&total)!=EOK||total<=0){close(as);return 0;}
+    if(total>cap)total=cap; int got=0;
+    if(devctl(as,DCMD_PROC_MAPINFO,info,total*sizeof(info[0]),&got)!=EOK){close(as);return 0;}
+    close(as);
+    int n=0;
+    for(int i=0;i<got&&n<omax;++i){
+        if(info[i].vaddr>=0xc0000000ULL)continue;
+        if(!(info[i].flags&PROT_READ))continue;
+        out[n].start=info[i].vaddr; out[n].end=info[i].vaddr+info[i].size;
+        out[n].x=(info[i].flags&PROT_EXEC)?1:0; out[n].w=(info[i].flags&PROT_WRITE)?1:0; ++n;
+    }
+    return n;
+}
+static int oeInMaps(const OeMap* m,int n,unsigned long a,int needExec){
+    for(int i=0;i<n;++i) if(a>=m[i].start&&a<m[i].end&&(!needExec||m[i].x))return 1;
+    return 0;
+}
+static int oeInRodata(const OeMap* m,int n,unsigned long a){
+    for(int i=0;i<n;++i) if(a>=m[i].start&&a<m[i].end) return !m[i].w;
+    return 0;
+}
+static const unsigned char* oeFindBytes(const unsigned char* s,const unsigned char* e,const unsigned char* pat,size_t L){
+    if(!L||s+L>e)return 0;
+    const unsigned char first=pat[0];
+    const unsigned char* p=s;
+    while(p+L<=e){
+        const unsigned char* hit=(const unsigned char*)memchr(p,first,(size_t)(e-L-p+1));
+        if(!hit)return 0;
+        if(L==1||memcmp(hit+1,pat+1,L-1)==0)return hit;
+        p=hit+1;
+    }
+    return 0;
+}
+static unsigned long oeFindStr(const OeMap* m,int n,const char* s){
+    static const unsigned long long kTail=8ULL*1024*1024;
+    const size_t L=strlen(s)+1;
+    const unsigned char* pat=(const unsigned char*)s;
+    // Scan HmiMain3D's own image (< 0x10000000) first, checking the tail (.rodata) of large segments before .text;
+    // fall back to remaining non-writable maps if not found.
+    for(int pass=0;pass<2;++pass){
+        for(int i=0;i<n;++i){
+            if(m[i].w)continue;   // name/assert/RTTI strings live in read-only image segments
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* b=(const unsigned char*)(unsigned long)m[i].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
+            if((unsigned long long)(e-b)>kTail){
+                const unsigned char* mid=e-kTail;
+                const unsigned char* hit=oeFindBytes(mid,e,pat,L);
+                if(hit)return (unsigned long)hit;
+                const unsigned char* e1=(mid+L<=e)?(mid+L):e;
+                hit=oeFindBytes(b,e1,pat,L);
+                if(hit)return (unsigned long)hit;
+            } else {
+                const unsigned char* hit=oeFindBytes(b,e,pat,L);
+                if(hit)return (unsigned long)hit;
+            }
+        }
+    }
+    return 0;
+}
+static int oeIsFunc(unsigned long f){
+    return f&&*(unsigned char*)f==0x55&&*(unsigned char*)(f+1)==0x89&&*(unsigned char*)(f+2)==0xe5;
+}
+// find `68 <imm>` (push imm32) in executable maps; walk back to the nearest 55 89 e5; returns the function entry or 0
+static unsigned long oeFuncByPushRef(const OeMap* m,int n,unsigned long imm){
+    const unsigned int want=(unsigned int)imm;
+    for(int pass=0;pass<2;++pass){
+        for(int i=0;i<n;++i){
+            if(!m[i].x)continue;
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* s=(const unsigned char*)(unsigned long)m[i].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
+            const unsigned char* p=s;
+            while(p+5<=e){
+                const unsigned char* hit=(const unsigned char*)memchr(p,0x68,(size_t)(e-5-p+1));
+                if(!hit)break;
+                if(*(const unsigned int*)(hit+1)==want){
+                    for(int b=0;b<0x600&&hit-b>=s;++b)
+                        if(hit[-b]==0x55&&hit[-b+1]==0x89&&hit[-b+2]==0xe5) return (unsigned long)(hit-b);
+                }
+                p=hit+1;
+            }
+        }
+    }
+    return 0;
+}
+static int oeVtableValid(const OeMap* m,int n,unsigned long vt){
+    if(!vt||!oeInRodata(m,n,vt)||!oeInRodata(m,n,vt-8))return 0;
+    if(*(int*)(vt-8)!=0)return 0;
+    const unsigned long f=*(unsigned int*)vt;
+    return oeInMaps(m,n,f,1)&&oeInMaps(m,n,f+2,1)&&oeIsFunc(f);
+}
+static unsigned long oeFindVtableInRange(const OeMap* m,int n,unsigned long ti,
+                                         unsigned long long start,unsigned long long end){
+    const unsigned long long a=(start+3ULL)&~3ULL;
+    if(a+4ULL>end)return 0;
+    const unsigned int* p=(const unsigned int*)(unsigned long)a;
+    const unsigned int* e=(const unsigned int*)(unsigned long)(end&~3ULL);
+    const unsigned int want=(unsigned int)ti;
+    for(;p<e;++p){
+        if(*p!=want)continue;
+        const unsigned long vt=(unsigned long)p+4;
+        if(oeVtableValid(m,n,vt))return vt;
+    }
+    return 0;
+}
+static unsigned long oeVtableForTi(const OeMap* m,int n,unsigned long ti,int preferMap){
+    static const unsigned long long kTail=8ULL*1024*1024;
+    if(preferMap>=0&&!m[preferMap].w){
+        const unsigned long long tail=(m[preferMap].end-m[preferMap].start>kTail)?(m[preferMap].end-kTail):m[preferMap].start;
+        const unsigned long vt=oeFindVtableInRange(m,n,ti,tail,m[preferMap].end);
+        if(vt)return vt;
+    }
+    for(int pass=0;pass<2;++pass){
+        for(int j=0;j<n;++j){
+            if(m[j].w)continue;
+            const int mainImg=(m[j].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned long long tail=(m[j].end-m[j].start>kTail)?(m[j].end-kTail):m[j].start;
+            unsigned long vt=oeFindVtableInRange(m,n,ti,tail,m[j].end);
+            if(vt)return vt;
+            if(tail>m[j].start){
+                vt=oeFindVtableInRange(m,n,ti,m[j].start,tail);
+                if(vt)return vt;
+            }
+        }
+    }
+    return 0;
+}
+// RTTI: mangled name string -> type_info (+4 == nameAddr) -> primary vtable (-4 == typeInfo, -8 == 0)
+static unsigned long oeVtableByRtti(const OeMap* m,int n,unsigned long nameAddr){
+    static const unsigned long long kTail=8ULL*1024*1024;
+    const unsigned int want=(unsigned int)nameAddr;
+    for(int pass=0;pass<2;++pass){
+        for(int i=0;i<n;++i){
+            if(m[i].w)continue;
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned long long tail=(m[i].end-m[i].start>kTail)?(m[i].end-kTail):m[i].start;
+            for(int half=0;half<2;++half){
+                const unsigned long long rs=(half==0)?tail:m[i].start;
+                const unsigned long long re=(half==0)?m[i].end:tail;
+                if(rs>=re)continue;
+                const unsigned int* p=(const unsigned int*)(unsigned long)((rs+3ULL)&~3ULL);
+                const unsigned int* e=(const unsigned int*)(unsigned long)(re&~3ULL);
+                for(;p<e;++p){
+                    if(*p!=want)continue;
+                    const unsigned long ti=(unsigned long)p-4;
+                    const unsigned long vt=oeVtableForTi(m,n,ti,i);
+                    if(vt)return vt;
+                }
+            }
+        }
+    }
+    return 0;
+}
+static const char* oeTiName(const OeMap* m,int n,unsigned long ti){
+    if(!oeInMaps(m,n,ti,0)||!oeInMaps(m,n,ti+11,0))return 0;
+    const unsigned long nm=*(unsigned int*)(ti+4);
+    if(!oeInMaps(m,n,nm,0))return 0;
+    const char c=*(const char*)nm;
+    return (c>='1'&&c<='9')||c=='N'?(const char*)nm:0;
+}
+// Walk Itanium C++ ABI __si_class_type_info / __vmi_class_type_info base tree for base class `want`.
+static long oeBaseOffset(const OeMap* m,int n,unsigned long ti,const char* want,long off,int depth,
+                         long parentEnd,long* end){
+    const char* nm=oeTiName(m,n,ti);
+    if(!nm||depth>8)return -1;
+    if(strcmp(nm,want)==0){ if(end)*end=parentEnd; return off; }
+    const unsigned flags=*(unsigned int*)(ti+8),cnt=*(unsigned int*)(ti+12);
+    if(flags<16&&cnt>0&&cnt<16&&oeInMaps(m,n,ti+16+8*cnt-1,0)){
+        int ok=1;
+        for(unsigned k=0;k<cnt&&ok;++k) if(!oeTiName(m,n,*(unsigned int*)(ti+16+8*k)))ok=0;
+        if(ok){
+            for(unsigned k=0;k<cnt;++k){
+                const long of=*(long*)(ti+20+8*k);
+                if(of&1)continue;   // virtual base
+                long kEnd=parentEnd;
+                for(unsigned j=k+1;j<cnt;++j){ const long oj=*(long*)(ti+20+8*j); if(!(oj&1)){kEnd=off+(oj>>8);break;} }
+                const long r=oeBaseOffset(m,n,*(unsigned int*)(ti+16+8*k),want,off+(of>>8),depth+1,kEnd,end);
+                if(r>=0)return r;
+            }
+            return -1;
+        }
+    }
+    const unsigned long b=*(unsigned int*)(ti+8);
+    return oeTiName(m,n,b)?oeBaseOffset(m,n,b,want,off,depth+1,parentEnd,end):-1;
+}
+// Extract the first %d pushed before a unique OTF trace format string "[CMultimediaActivitySelection::%s] ...(%d..."
+static int oeCmdIdByTrace(const OeMap* m,int n,const char* fmt,int* sites){
+    *sites=0;
+    const unsigned long s=oeFindStr(m,n,fmt); if(!s)return -1;
+    const unsigned int want=(unsigned int)s;
+    int id=-1;
+    for(int pass=0;pass<2&&*sites==0;++pass){
+        for(int i=0;i<n;++i){
+            if(!m[i].x)continue;
+            const int mainImg=(m[i].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* b=(const unsigned char*)(unsigned long)m[i].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)m[i].end;
+            const unsigned char* p=b+10;
+            while(p+5<=e){
+                const unsigned char* hit=(const unsigned char*)memchr(p,0x68,(size_t)(e-5-p+1));
+                if(!hit)break;
+                if(*(const unsigned int*)(hit+1)==want){
+                    ++*sites; id=-1;
+                    if(hit[-5]==0x68){
+                        if(hit[-7]==0x6a)id=(signed char)hit[-6];
+                        else if(hit[-10]==0x68)id=(int)(hit[-9]|(hit[-8]<<8)|(hit[-7]<<16)|((unsigned)hit[-6]<<24));
+                    }
+                }
+                p=hit+1;
+            }
+        }
+    }
+    return *sites==1?id:-1;
+}
+static unsigned long oeClassTi(const OeMap* m,int n,unsigned long x){
+    if(!oeInMaps(m,n,x,0)||!oeInMaps(m,n,x+3,0))return 0;
+    const unsigned long vt=*(volatile unsigned int*)x;
+    if(!oeInRodata(m,n,vt)||!oeInRodata(m,n,vt-4))return 0;
+    const unsigned long ti=*(unsigned int*)(vt-4);
+    return oeTiName(m,n,ti)?ti:0;
+}
+// Decode an x86 GCC non-virtual this-adjustment thunk (`addl $imm, 4(%esp)` + jmp/fallthrough) to its target function.
+static unsigned long oeThunkTarget(const OeMap* m,int n,unsigned long thk){
+    if(!oeInMaps(m,n,thk,1)||!oeInMaps(m,n,thk+15,1))return 0;
+    const unsigned char* p=(const unsigned char*)thk;
+    if(p[0]==0x81&&p[1]==0x44&&p[2]==0x24&&p[3]==0x04) p+=8;      // addl $imm32, 4(%esp)
+    else if(p[0]==0x83&&p[1]==0x44&&p[2]==0x24&&p[3]==0x04) p+=5; // addl $imm8, 4(%esp)
+    else return 0;
+    if(p[0]==0xeb) p+=2+(signed char)p[1];                        // jmp rel8
+    else if(p[0]==0xe9) p+=5+*(const int*)(p+1);                  // jmp rel32
+    else while(p[0]==0x90) ++p;                                   // nop padding before fallthrough
+    const unsigned long tgt=(unsigned long)p;
+    return (oeInMaps(m,n,tgt,1)&&oeInMaps(m,n,tgt+2,1)&&oeIsFunc(tgt))?tgt:0;
+}
+// Copy a vtable plus its 2-dword Itanium header (offset_to_top, type_info*) into `dst`; returns slot count.
+static int oeCopyVtable(const OeMap* m,int n,unsigned long origVt,unsigned long* dst,int maxSlots){
+    if(!oeInRodata(m,n,origVt-8)||!oeInRodata(m,n,origVt))return 0;
+    dst[0]=*(unsigned int*)(origVt-8);
+    dst[1]=*(unsigned int*)(origVt-4);
+    int cnt=0;
+    for(;cnt<maxSlots;++cnt){
+        if(!oeInRodata(m,n,origVt+4*(unsigned long)cnt+3))break;
+        const unsigned long f=*(unsigned int*)(origVt+4*(unsigned long)cnt);
+        if(!oeInMaps(m,n,f,1))break;
+        dst[2+cnt]=f;
+    }
+    return cnt;
+}
+static int oeFindSlot(const unsigned long* vtSlots,int cnt,unsigned long target,int fallback){
+    if(target){
+        for(int i=0;i<cnt;++i) if(vtSlots[i]==target)return i;
+    }
+    return (fallback>=0&&fallback<cnt)?fallback:-1;
+}
+
+// Resolved build-independent symbols, RTTI offsets, live heap objects, and replacement vtables
+static unsigned long g_oeSelVt=0,g_oeSelTi=0;
+static unsigned long g_oeSvcVt=0,g_oeSvcTi=0;
+static unsigned long g_oeBtnVt=0,g_oeBtnTi=0;
+static unsigned long g_oeAppMgrVt=0;
+static unsigned long g_oeAdd=0,g_oeRowVis=0,g_oeRowVisCmd=0,g_oeSetVal=0;
+static long g_oeSelBase=-1,g_oeSelEnd=-1,g_oeSelProvOff=-1,g_oeSelConnOff=-1,g_oeSelCtxOff=-1;
+static long g_oeSvcBspOff=-1,g_oeSvcProvOff=-1,g_oeSvcCtxOff=-1;
+static int g_oeCmdId=-1;
+
+static unsigned long g_oeSelObj=0,g_oeSvcObj=0,g_oeModelQ=0,g_oeAppMgrObj=0;
+static unsigned long g_oeHoldHmiId=0;       // global HmiId for our hold state 13 (e.g., 70001)
+static unsigned long g_oeTitleHandles[3]={0,0,0}; // SHmiResourceHandle for Any(1), Android(58), Apple CarPlay(57)
+static bool g_oeHooked=false;
+static bool g_oeAppMgrHooked=false;
+static bool g_oeRegistered=false;
+static int g_oeAppliedTitleKind=-1;         // -1 = not yet applied; 0 = Any, 1 = Android Auto, 2 = Apple CarPlay
+static bool g_oeGiveUp=false;
+static int g_oeRetries=0;
+static long long g_oeNextTryMs=0;
+static volatile int g_oeLeaveBack=0;
+static long long g_oeLeaveBackAtMs=0;
+static long long g_oeSrcChangeMs=0;   // last onAudioSourceConnected/Disconnected on tHMI_Main (guards oeHookRequestBestState)
+static int g_oeMacroSavedHold=0;
+static int g_oeAudioCmdSlot=-1;
+static unsigned long g_oeGetAudioCmdFn=0;
+static unsigned long g_oeGetAudioDevFn=0,g_oeGetActiveSrcFn=0,g_oeIsMmSrcFn=0;
+
+// Replacement vtables in writable .data (each starts with [0]=offset_to_top, [1]=type_info*, [2..]=slots)
+static unsigned long g_oeSvcVtNew[2+64];
+static unsigned long g_oeSvcBspVtNew[2+32];
+static unsigned long g_oeSvcProvVtNew[2+16];
+static unsigned long g_oeSelVtNew[2+128];
+static unsigned long g_oeSelProvVtNew[2+16];
+static unsigned long g_oeSelConnVtNew[2+8];
+static unsigned long g_oeAppMgrVtNew[2+16];
+static unsigned long g_oeSvcVtOrig=0,g_oeSvcBspVtOrig=0,g_oeSvcProvVtOrig=0;
+static unsigned long g_oeSelVtOrig=0,g_oeSelProvVtOrig=0,g_oeSelConnVtOrig=0,g_oeAppMgrVtOrig=0;
+static unsigned long g_oeOrigGetBestState=0;
+static unsigned long g_oeOrigGetBestStateImpl=0;
+static unsigned long g_oeOrigOnConn0=0,g_oeOrigOnConn1=0;
+static unsigned long g_oeOrigGetActiveApp=0;
+static unsigned long g_oeOrigActivateMacroApp=0;
+
+static int oeIsTableModel(const OeMap* m,int n,unsigned long x){
+    if(!oeClassTi(m,n,x))return 0;
+    for(unsigned long a=*(volatile unsigned int*)x;oeInRodata(m,n,a)&&oeInRodata(m,n,a+3);a+=4){
+        const unsigned long f=*(unsigned int*)a;
+        if(f==g_oeRowVis)return 1;
+        if(!oeInMaps(m,n,f,1))return 0;
+    }
+    return 0;
+}
+static unsigned long oeModelIn(const OeMap* m,int n,unsigned long x,int words,long* at){
+    unsigned long model=0; int hits=0;
+    for(int i=0;i<words;++i){
+        if(!oeInMaps(m,n,x+4*(unsigned long)i,0)||!oeInMaps(m,n,x+4*(unsigned long)i+3,0))break;
+        const unsigned long y=*(volatile unsigned int*)(x+4*(unsigned long)i);
+        if(y&&y!=model&&oeIsTableModel(m,n,y)){ model=y; *at=4*i; ++hits; }
+    }
+    return hits==1?model:0;
+}
+
+static int oeResolve(){
+    if(g_oeSelVt&&g_oeSvcVt&&g_oeBtnVt&&g_oeAdd&&g_oeRowVis&&g_oeRowVisCmd&&g_oeSetVal&&
+       g_oeSelBase>=0&&g_oeSelProvOff>=0&&g_oeSvcBspOff>=0&&g_oeSvcProvOff>=0&&g_oeSvcCtxOff>=0&&g_oeCmdId>=0)
+        return 1;
+    const long long t0=now_ms();
+    static procfs_mapinfo info[2048]; static OeMap maps[1024];
+    const int n=oeMaps(info,2048,maps,1024); if(!n)return 0;
+    char msg[240]; int ok=0;
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        const unsigned long sAdd=oeFindStr(maps,n,"addMainTableState");
+        const unsigned long sRow=oeFindStr(maps,n,"setRowVisible");
+        const unsigned long sCmd=oeFindStr(maps,n,"setRowVisibleForCommandID");
+        const unsigned long sSetVal=oeFindStr(maps,n,"Cached Model but row not in cache: %u");
+        const unsigned long sSel=oeFindStr(maps,n,"28CMultimediaActivitySelection");
+        const unsigned long sSvc=oeFindStr(maps,n,"20CMultimediaOEService");
+        const unsigned long sBtn=oeFindStr(maps,n,"20CAbstractEntryButton");
+        const unsigned long sAppMgr=oeFindStr(maps,n,"22CHmiApplicationManager");
+
+        const unsigned long add=sAdd?oeFuncByPushRef(maps,n,sAdd):0;
+        const unsigned long rowVis=sRow?oeFuncByPushRef(maps,n,sRow):0;
+        const unsigned long rowVisCmd=sCmd?oeFuncByPushRef(maps,n,sCmd):0;
+        const unsigned long setVal=sSetVal?oeFuncByPushRef(maps,n,sSetVal):0;
+        const unsigned long selVt=sSel?oeVtableByRtti(maps,n,sSel):0;
+        const unsigned long svcVt=sSvc?oeVtableByRtti(maps,n,sSvc):0;
+        const unsigned long btnVt=sBtn?oeVtableByRtti(maps,n,sBtn):0;
+        const unsigned long appMgrVt=sAppMgr?oeVtableByRtti(maps,n,sAppMgr):0;
+        const unsigned long selTi=selVt?*(unsigned int*)(selVt-4):0;
+        const unsigned long svcTi=svcVt?*(unsigned int*)(svcVt-4):0;
+        const unsigned long btnTi=btnVt?*(unsigned int*)(btnVt-4):0;
+
+        long selEnd=-1;
+        const long selBase=selTi?oeBaseOffset(maps,n,selTi,"25CHmiSelectionActivityBase",0,0,-1,&selEnd):-1;
+        const long selProv=selTi?oeBaseOffset(maps,n,selTi,"43IDevOnlineEntertainmentProvisioningListener",0,0,-1,NULL):-1;
+        const long selConn=selTi?oeBaseOffset(maps,n,selTi,"28IDevConnectionMasterListener",0,0,-1,NULL):-1;
+        const long selCtx=selTi?oeBaseOffset(maps,n,selTi,"18CHmiContextWrapper",0,0,-1,NULL):-1;
+        long svcBsp=svcTi?oeBaseOffset(maps,n,svcTi,"26CBestStateProviderAbstract",0,0,-1,NULL):-1;
+        if(svcBsp<0&&svcTi) svcBsp=oeBaseOffset(maps,n,svcTi,"18IBestStateProvider",0,0,-1,NULL);
+        const long svcProv=svcTi?oeBaseOffset(maps,n,svcTi,"43IDevOnlineEntertainmentProvisioningListener",0,0,-1,NULL):-1;
+        const long svcCtx=svcTi?oeBaseOffset(maps,n,svcTi,"18CHmiContextWrapper",0,0,-1,NULL):-1;
+
+        int addSites=0,rmSites=0;
+        const int idAdd=oeCmdIdByTrace(maps,n,"[CMultimediaActivitySelection::%s] OE provisioned -> "
+                                       "addMainTableState(%d, [StateId] %d) and setRowVisible(%d)",&addSites);
+        const int idRm=oeCmdIdByTrace(maps,n,"[CMultimediaActivitySelection::%s] OE NOT provisioned -> "
+                                      "removeMainTableState(%d) and setRowVisible(%d)",&rmSites);
+        const int cmdId=(idAdd>=0&&idAdd==idRm)?idAdd:-1;
+
+        // Resolve CMultimediaActivitySelection::getCommandIdForCurrentAudioSource() vtable slot (slot 66, +0x108)
+        // from CHmiActivityEntertainmentSelection::updateSelectionMark's first `call *disp32(%eax)` (ff 90 <disp32>).
+        int audioCmdSlot=-1;
+        const unsigned long sUpdSel=oeFindStr(maps,n,"[CHmiActivityEntertainmentSelection::%s] %s: "
+                                              "Command id from audio is %d, last opened main state [StateId] %d");
+        const unsigned long updSel=sUpdSel?oeFuncByPushRef(maps,n,sUpdSel):0;
+        if(oeIsFunc(updSel)&&oeInMaps(maps,n,updSel+63,1)){
+            const unsigned char* p=(const unsigned char*)updSel;
+            for(int k=0;k<56;++k){
+                if(p[k]==0xff&&p[k+1]==0x90){
+                    const unsigned int disp=*(const unsigned int*)(p+k+2);
+                    if((disp&3)==0&&disp>=0x80&&disp<0x200){ audioCmdSlot=(int)(disp>>2); break; }
+                }
+            }
+        }
+
+        if(oeIsFunc(add)&&oeIsFunc(rowVis)&&oeIsFunc(rowVisCmd)&&oeIsFunc(setVal)&&
+           selVt&&svcVt&&btnVt&&selBase>=0&&selEnd>selBase&&selProv>=0&&
+           svcBsp>=0&&svcProv>=0&&svcCtx>=0&&cmdId>=0){
+            g_oeSelVt=selVt; g_oeSelTi=selTi;
+            g_oeSvcVt=svcVt; g_oeSvcTi=svcTi;
+            g_oeBtnVt=btnVt; g_oeBtnTi=btnTi;
+            g_oeAppMgrVt=appMgrVt;
+            g_oeAdd=add; g_oeRowVis=rowVis; g_oeRowVisCmd=rowVisCmd; g_oeSetVal=setVal;
+            g_oeSelBase=selBase; g_oeSelEnd=selEnd; g_oeSelProvOff=selProv;
+            g_oeSelConnOff=selConn; g_oeSelCtxOff=selCtx;
+            g_oeSvcBspOff=svcBsp; g_oeSvcProvOff=svcProv; g_oeSvcCtxOff=svcCtx;
+            g_oeCmdId=cmdId;
+            g_oeAudioCmdSlot=audioCmdSlot;
+            ok=1;
+        }
+        snprintf(msg,sizeof msg,"oe resolve: selVt=0x%lx svcVt=0x%lx btnVt=0x%lx appMgrVt=0x%lx add=0x%lx setVal=0x%lx cmd=%d audioSlot=%d -> %s (%lld ms)",
+                 selVt,svcVt,btnVt,appMgrVt,add,setVal,cmdId,audioCmdSlot,ok?"OK":"FAIL",now_ms()-t0);
+        plog(msg,0);
+        snprintf(msg,sizeof msg,"oe offsets: selBase=+0x%lx..+0x%lx selProv=+0x%lx selConn=+0x%lx selCtx=+0x%lx svcBsp=+0x%lx svcProv=+0x%lx svcCtx=+0x%lx",
+                 selBase,selEnd,selProv,selConn,selCtx,svcBsp,svcProv,svcCtx);
+        plog(msg,0);
+    } else {
+        plog("oe resolve: fault during resolution",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+    return ok;
+}
+
+// SHmiResourceHandle returned by value from IHmiResourceProvider::getTextHandle (i386 SysV ABI: hidden sret + ret $4)
+struct OeResHandle { uint32_t raw; };
+
+// Walk THmiMap<uint32_t, uint32_t> binary search tree (CRemoteApplicationIds + 128) for key -> value.
+static unsigned long oeBstLookup(const OeMap* m,int n,unsigned long root,unsigned long key){
+    unsigned long cur=root;
+    for(int steps=0;cur&&steps<128;++steps){
+        if(!oeInMaps(m,n,cur,0)||!oeInMaps(m,n,cur+19,0))return 0;
+        const unsigned long k=*(volatile unsigned int*)(cur+12);
+        if(k==key) return *(volatile unsigned int*)(cur+16);
+        cur=*(volatile unsigned int*)(cur+(key<k?0:4));
+    }
+    return 0;
+}
+
+// Read ASCII subset of a UTF-16 CHmiString (len at +20, cap at +24, inline/ptr buffer at +4) into `out`.
+static int oeReadHmiString(const OeMap* m,int n,unsigned long sObj,char* out,size_t cap){
+    if(!cap)return 0;
+    out[0]=0;
+    if(!oeInMaps(m,n,sObj,0)||!oeInMaps(m,n,sObj+27,0))return 0;
+    const unsigned long len=*(volatile unsigned int*)(sObj+20);
+    const unsigned long scap=*(volatile unsigned int*)(sObj+24);
+    if(len==0||len>256)return 0;
+    const unsigned long buf=(scap>7)?*(volatile unsigned int*)(sObj+4):(sObj+4);
+    if(!oeInMaps(m,n,buf,0)||!oeInMaps(m,n,buf+2*len-1,0))return 0;
+    size_t j=0;
+    for(unsigned long i=0;i<len&&j+1<cap;++i){
+        const unsigned short ch=*(volatile unsigned short*)(buf+2*i);
+        out[j++]=(ch>=32&&ch<127)?(char)ch:'?';
+    }
+    out[j]=0;
+    return (int)j;
+}
+
+// Resolve our plugin's hold page global HmiId (remote id kHoldState = 13) and SHmiResourceHandles for our title texts
+// (Any / Android Auto / Apple CarPlay) by locating our integrated CAbstractEntryButton on the heap.
+static void oeResolvePluginIdsLocked(){
+    if(g_oeHoldHmiId&&g_oeTitleHandles[0])return;
+    if(!g_oeBtnVt)return;
+    static procfs_mapinfo info[2048]; static OeMap maps[1024];
+    const int nmaps=oeMaps(info,2048,maps,1024); if(!nmaps)return;
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        const unsigned int btnVt=(unsigned int)g_oeBtnVt;
+        for(int m=0;m<nmaps&&!(g_oeHoldHmiId&&g_oeTitleHandles[0]);++m){
+            if(!maps[m].w||maps[m].end-maps[m].start<0x80)continue;
+            const unsigned int* cur=(const unsigned int*)(unsigned long)maps[m].start;
+            const unsigned int* end=(const unsigned int*)(unsigned long)((maps[m].end-0x80+4)&~3ULL);
+            for(;cur<end&&!(g_oeHoldHmiId&&g_oeTitleHandles[0]);++cur){
+                if(*cur!=btnVt)continue;
+                const unsigned long p=(unsigned long)cur;
+                // Secondary vtable at +4 must share CAbstractEntryButton's type_info with offset-to-top == -4
+                const unsigned long v2=*(volatile unsigned int*)(p+4);
+                if(!oeInRodata(maps,nmaps,v2)||!oeInRodata(maps,nmaps,v2-8))continue;
+                if(*(unsigned int*)(v2-4)!=g_oeBtnTi||*(int*)(v2-8)!=-4)continue;
+
+                const unsigned long btn=(unsigned long)p;
+                // btn->vt[23] (+92): getApplication(); app->vt[30] (+120): getRemoteApplication()
+                const unsigned long app=((unsigned long(*)(unsigned long))(*(unsigned int*)(g_oeBtnVt+92)))(btn);
+                if(!app||!oeInMaps(maps,nmaps,app,0))continue;
+                const unsigned long appVt=*(volatile unsigned int*)app;
+                if(!oeInRodata(maps,nmaps,appVt)||!oeInRodata(maps,nmaps,appVt+123))continue;
+                const unsigned long appDesc=((unsigned long(*)(unsigned long))(*(unsigned int*)(appVt+120)))(app);
+                if(!appDesc||!oeInMaps(maps,nmaps,appDesc,0)||!oeInMaps(maps,nmaps,appDesc+155,0))continue;
+                const unsigned long descVt=*(volatile unsigned int*)appDesc;
+                if(!oeInRodata(maps,nmaps,descVt)||!oeInRodata(maps,nmaps,descVt+15))continue;
+                const unsigned long nameStr=((unsigned long(*)(unsigned long))(*(unsigned int*)(descVt+12)))(appDesc);
+                char appName[64];
+                if(!oeReadHmiString(maps,nmaps,nameStr,appName,sizeof appName))continue;
+                if(!strstr(appName,"NbtAndroidAuto"))continue;
+
+                // CRemoteApplicationIds is at *(appDesc + 152); its +128 BST maps remoteId -> global HmiId
+                const unsigned long remIds=*(volatile unsigned int*)(appDesc+152);
+                if(remIds&&oeInMaps(maps,nmaps,remIds+128,0)&&!g_oeHoldHmiId){
+                    const unsigned long root=*(volatile unsigned int*)(remIds+128);
+                    const unsigned long hmiId=oeBstLookup(maps,nmaps,root,kHoldState);
+                    if(hmiId){
+                        g_oeHoldHmiId=hmiId;
+                        char msg[160];
+                        snprintf(msg,sizeof msg,"oe plugin: app='%s' hold state %u -> HmiId %lu",appName,kHoldState,hmiId);
+                        plog(msg,0);
+                    }
+                }
+                // btn->vt[24] (+96): getResourceProvider(); prov->vt[7] (+28): getTextHandle(textId, 1)
+                if(!g_oeTitleHandles[0]){
+                    const unsigned long prov=((unsigned long(*)(unsigned long))(*(unsigned int*)(g_oeBtnVt+96)))(btn);
+                    if(prov&&oeInMaps(maps,nmaps,prov,0)){
+                        const unsigned long provVt=*(volatile unsigned int*)prov;
+                        if(oeInRodata(maps,nmaps,provVt)&&oeInRodata(maps,nmaps,provVt+31)){
+                            typedef OeResHandle (*GetTextHandleFn)(unsigned long,unsigned,int);
+                            const GetTextHandleFn fn=*(const GetTextHandleFn*)(provVt+28);
+                            static const unsigned kTitleIds[3]={kTxtTitleAny,kTxtTitleAndroid,kTxtTitleCarPlay};
+                            for(int k=0;k<3;++k){
+                                const OeResHandle h=fn(prov,kTitleIds[k],1);
+                                if(((h.raw>>24)&0xff)==0x20) g_oeTitleHandles[k]=h.raw;
+                            }
+                            if(g_oeTitleHandles[0]){
+                                char msg[192];
+                                snprintf(msg,sizeof msg,"oe plugin: title handles any=0x%08lx android=0x%08lx carplay=0x%08lx",
+                                         g_oeTitleHandles[0],g_oeTitleHandles[1],g_oeTitleHandles[2]);
+                                plog(msg,0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        plog("oe plugin: fault while resolving plugin ids",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+}
+
+// Change the OE row's title cell in Multimedia's table model Q using CHmiGfxVariant + setValue to point at our
+// plugin's SHmiResourceHandle for Any ("CarPlay / Android Auto"), Android Auto, or Apple CarPlay.
+static void oeApplyRowLabelLocked(int kind){
+    const int k=(kind==1||kind==2)?kind:0;
+    const volatile int applied=g_oeTitleHandles[k]?k:0;
+    const unsigned long want=g_oeTitleHandles[applied];
+    if(applied==g_oeAppliedTitleKind||!g_oeModelQ||!g_oeSetVal||!want||g_oeCmdId<0)return;
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        const unsigned long qVt=*(volatile unsigned int*)g_oeModelQ;
+        // Q->vt[8] (+32) = getIndexForCommandID(Q, cmdId); Q->vt[17] (+68) = getColCount(Q); Q->vt[3] (+12) = getValue
+        const int idx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+32)))(g_oeModelQ,g_oeCmdId);
+        if(idx>=0){
+            const unsigned cols=((unsigned(*)(unsigned long))(*(unsigned int*)(qVt+68)))(g_oeModelQ);
+            for(unsigned c=0;c<cols&&c<16;++c){
+                unsigned long* cellPtr=((unsigned long*(*)(unsigned long,int,unsigned))(*(unsigned int*)(qVt+12)))(g_oeModelQ,idx,c);
+                if(!cellPtr||!*cellPtr)continue;
+                unsigned long* var=(unsigned long*)(*cellPtr);
+                unsigned long* ft=(unsigned long*)var[0];
+                if(!ft||!ft[4])continue;
+                const char* tname=*(const char**)(ft[4]+4);
+                if(!tname||strcmp(tname,"18SHmiResourceHandle")!=0)continue;
+                const unsigned long curHandle=var[1];
+                if(((curHandle>>24)&0xff)!=0x20)continue;   // 0x20 = eTypeString (skip image/icon columns)
+                unsigned long newVar[3]={ (unsigned long)ft, want, 0 };
+                ((void(*)(unsigned long,unsigned,unsigned,unsigned long*,int,int))g_oeSetVal)(g_oeModelQ,(unsigned)idx,c,newVar,1,0);
+                g_oeAppliedTitleKind=applied;
+                char msg[160];
+                snprintf(msg,sizeof msg,"oe label: row %d col %u kind=%d handle 0x%08lx -> 0x%08lx (setValue=0x%lx)",
+                         idx,c,applied,curHandle,want,g_oeSetVal);
+                plog(msg,0);
+                break;
+            }
+        }
+    } else {
+        plog("oe label: fault during setValue",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+}
+
+// Deferred registration + row label update (runs once integration has assigned our hold state's global HmiId).
+static void oeEnsureDeferredLocked(){
+    if(!g_oeHooked)return;
+    oeResolvePluginIdsLocked();
+    if(!g_oeRegistered&&g_oeHoldHmiId&&g_oeSelObj&&g_oeAdd&&g_oeCmdId>=0){
+        ((void(*)(unsigned long,int,unsigned long,int))g_oeAdd)(g_oeSelObj+(unsigned long)g_oeSelBase,g_oeCmdId,g_oeHoldHmiId,0);
+        if(g_oeModelQ&&g_oeRowVisCmd)
+            ((void(*)(unsigned long,int,int))g_oeRowVisCmd)(g_oeModelQ,g_oeCmdId,1);
+        g_oeRegistered=true;
+        char msg[160];
+        snprintf(msg,sizeof msg,"oe register: addMainTableState(cmd=%d, HmiId=%lu) + row visible",g_oeCmdId,g_oeHoldHmiId);
+        plog(msg,0);
+    }
+    const int kind=(g_phoneKind==1||g_phoneKind==2)?g_phoneKind:0;
+    const int useKind=g_oeTitleHandles[kind]?kind:0;
+    if(g_oeAppliedTitleKind!=useKind&&g_oeTitleHandles[useKind])
+        oeApplyRowLabelLocked(useKind);
+}
+
+static void oeProcessLeaveBack(Entry* e){
+    if(!g_oeLeaveBack||!e||e->stopping||!e->app)return;
+    g_oeLeaveBack=0;
+    if(e->holdFocused()){
+        static bmw::Parcel* off=new bmw::Parcel(false);
+        e->app->setProperty(kHoldState,kTuiFullscreenProperty,*off);   // full screen keeps BACK from iDrive
+        g_backKeyAtMs=now_ms()+300;
+    } else {
+        g_backKeyAtMs=now_ms();
+    }
+    e->showUntilMs=0;
+    plog("oe hook: MEDIA while on hold page -> normal view + BACK to iDrive",0);
+}
+
+// Sync Multimedia's table model Q checkmark on HmiMain3D's own tHMI_Main thread whenever CDevConnectionMaster
+// notifies CMultimediaActivitySelection (IDevConnectionMasterListener::onAudioSourceConnected / Disconnected).
+// - HmiMain3D's own updateSelectionMark() skips Q->setRowSelected() whenever Multimedia's lastMainState is a media
+//   source (e.g. Music collection), relying on mainStateChanged() which never sees our app 16 (CarSharing) hold page.
+// - Running on tHMI_Main on actual audio-source changes has zero polling lag, never races with mainStateChanged() when
+//   clicking Music collection before MOST leaves F3, ticks CarPlay/AA (cmdId 4) only while F3 is active, and always
+//   re-ticks Music collection / CD/DVD / External devices when audio switches back to them (so BACK shows them ticked).
+static void oeHookOnConnSync(void* selfSel,const char* why){
+    g_oeSrcChangeMs=now_ms();
+    if(!selfSel||!g_oeModelQ||g_oeCmdId<0||!g_oeGetAudioCmdFn)return;
+    const int audioCmd=((int(*)(void*))g_oeGetAudioCmdFn)(selfSel);
+    bool isMM=false;
+    if(g_oeSelCtxOff>=0&&g_oeGetAudioDevFn&&g_oeGetActiveSrcFn&&g_oeIsMmSrcFn){
+        void* const dev=((void*(*)(unsigned long))g_oeGetAudioDevFn)((unsigned long)selfSel+(unsigned long)g_oeSelCtxOff);
+        if(dev){
+            const int src=((int(*)(void*,int))g_oeGetActiveSrcFn)(dev,0);
+            isMM=(((unsigned char(*)(void*,int))g_oeIsMmSrcFn)(dev,src)!=0);
+        }
+    } else {
+        isMM=(audioCmd==g_oeCmdId)?Entry::onAaSource():(audioCmd>0);
+    }
+    const unsigned long qVt=*(volatile unsigned int*)g_oeModelQ;
+    typedef void (*SetSelFn)(unsigned long,int,bool);
+    const SetSelFn setSel=*(const SetSelFn*)(qVt+0x54);
+    if(isMM&&audioCmd>0){
+        const int targetIdx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x20)))(g_oeModelQ,audioCmd);
+        if(targetIdx>=0){
+            const int rows=((int(*)(unsigned long))(*(unsigned int*)(qVt+0x40)))(g_oeModelQ);
+            for(int r=0;r<rows&&r<64;++r){
+                const int cmd=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x1c)))(g_oeModelQ,r);
+                if(cmd==100||cmd==101)continue;   // skip Sound / Tone (matches updateSelectionMark)
+                setSel(g_oeModelQ,r,r==targetIdx);
+            }
+        }
+    } else if(audioCmd==g_oeCmdId){
+        const int oeIdx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+0x20)))(g_oeModelQ,g_oeCmdId);
+        if(oeIdx>=0) setSel(g_oeModelQ,oeIdx,false);
+    }
+    char msg[128];
+    snprintf(msg,sizeof msg,"oe checkmark (%s): isMM=%d audioCmd=%d",why,isMM?1:0,audioCmd);
+    plog(msg,0);
+}
+static void oeHookOnConn0(void* selfSel){
+    if(g_oeOrigOnConn0) ((void(*)(void*))g_oeOrigOnConn0)(selfSel);
+    oeHookOnConnSync(selfSel,"conn");
+}
+static void oeHookOnConn0Thunk(void* selfConn){
+    oeHookOnConn0((char*)selfConn-g_oeSelConnOff);
+}
+static void oeHookOnConn1(void* selfSel){
+    if(g_oeOrigOnConn1) ((void(*)(void*))g_oeOrigOnConn1)(selfSel);
+    oeHookOnConnSync(selfSel,"disc");
+}
+static void oeHookOnConn1Thunk(void* selfConn){
+    oeHookOnConn1((char*)selfConn-g_oeSelConnOff);
+}
+
+// --- Replacement virtual methods for CMultimediaOEService, CMultimediaActivitySelection & CHmiApplicationManager ------
+// Hook CHmiApplicationManager::activateMacroApplication(int macroApp, bool open) (slot 6) so that if our hold page
+// (CarPlay / Android Auto) was on screen when PDC / SideView / NightVision opened, closing it always returns directly
+// to our hold page regardless of which audio source is active. All other screens keep stock BMW behavior.
+// Note: on close (open == false), CMacroKeysController already verifies PDC is active (curApp == 10 or state 0x8cab)
+// before calling activateMacroApplication, and curApp is not always 10 when state 0x8cab is active, so we do NOT gate
+// close on inMacro.
+static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
+    const int curApp=g_oeOrigGetActiveApp?((int(*)(void*))g_oeOrigGetActiveApp)(self):-1;
+    const bool inMacro=(curApp==10||curApp==11||curApp==12);
+    if(open){
+        if(!inMacro){
+            g_oeMacroSavedHold=entry.holdFocused()?1:0;
+            char msg[160];
+            snprintf(msg,sizeof msg,"oe hook: activateMacroApplication(app=%d, open=1) curApp=%d holdFocused=%d",
+                     macroApp,curApp,g_oeMacroSavedHold);
+            plog(msg,0);
+        }
+        if(g_oeOrigActivateMacroApp)
+            ((void(*)(void*,int,bool))g_oeOrigActivateMacroApp)(self,macroApp,open);
+        return;
+    }
+    const bool returnToHold=(g_oeMacroSavedHold!=0);
+    g_oeMacroSavedHold=0;
+    {
+        char msg[160];
+        snprintf(msg,sizeof msg,"oe hook: activateMacroApplication(app=%d, open=0) curApp=%d savedHold=%d",
+                 macroApp,curApp,returnToHold?1:0);
+        plog(msg,0);
+    }
+    if(returnToHold){
+        pthread_mutex_lock(&g_oeMu);
+        oeEnsureDeferredLocked();
+        const unsigned long holdId=g_oeHoldHmiId;
+        const unsigned long svcObj=g_oeSvcObj;
+        const long ctxOff=g_oeSvcCtxOff;
+        pthread_mutex_unlock(&g_oeMu);
+        if(holdId&&svcObj&&ctxOff>=0){
+            g_pdcActive=false;
+            g_pdcFromAa=false;
+            g_pdcBack=false;
+            g_pdcReturnUntil=0;
+            const unsigned long ctx=svcObj+(unsigned long)ctxOff;
+            const unsigned long ctxVt=*(unsigned int*)ctx;
+            void* const sm=((void*(*)(unsigned long,int))(*(unsigned int*)(ctxVt+16)))(ctx,10);
+            if(sm){
+                const unsigned long smVt=*(unsigned int*)sm;
+                ((void(*)(void*,unsigned long))(*(unsigned int*)(smVt+52)))(sm,holdId);
+                plog("oe hook: PDC close -> switched directly to hold HmiId",(int)holdId);
+                return;
+            }
+        }
+    }
+    if(g_oeOrigActivateMacroApp)
+        ((void(*)(void*,int,bool))g_oeOrigActivateMacroApp)(self,macroApp,open);
+}
+
+static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int requestFocus,int forceStateChange){
+    // Pressing MEDIA while already on our hold page (CarPlay / AA) invokes requestBestState(..., force=1) because
+    // HmiMain3D sees f3 as the active audio source. Re-opening holdId would leave us on the TerminalUI screen while
+    // nbt_knob has hidden the picture; instead exit fullscreen and send BACK in iDrive to return to Multimedia.
+    // Ignore non-MEDIA row clicks (force=0, which HmiMain3D can fire twice ~5 ms apart), focus transitions that just
+    // happened (<600 ms, e.g. PDC return), and MEDIA presses redirected to the phone (fresh kRedirect).
+    if(entry.holdFocused()){
+        const long long now=now_ms();
+        if(!forceStateChange||now-entry.lastFocusMs<600){
+            plog("oe hook: requestBestState while hold focused (non-MEDIA/recent), ignored",forceStateChange?1:0);
+            return;
+        }
+        // Switching audio from Radio/HDD to F3 while already on CarPlay / AA makes HmiMain3D invoke
+        // requestBestState(..., force=1) ~4 ms after onAudioSourceConnected(F3); do not mistake that for a MEDIA press.
+        if(now-g_oeSrcChangeMs<1500){
+            plog("oe hook: requestBestState while hold focused (audio source just changed), ignored",(int)(now-g_oeSrcChangeMs));
+            return;
+        }
+        struct stat st;
+        const bool redirected=(stat(kRedirect,&st)==0&&time(0)-st.st_mtime<=3);
+        if(redirected){
+            plog("oe hook: requestBestState while hold focused (redirected MEDIA), ignored",0);
+            return;
+        }
+        if(now-g_oeLeaveBackAtMs>=1000){
+            g_oeLeaveBackAtMs=now;
+            g_oeLeaveBack=1;
+            plog("oe hook: MEDIA while hold focused -> BACK to Multimedia",1);
+        }
+        return;
+    }
+
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long selObj=g_oeSelObj;
+    const unsigned long addFn=g_oeAdd;
+    const long selBase=g_oeSelBase;
+    const long ctxOff=g_oeSvcCtxOff;
+    const int cmdId=g_oeCmdId;
+    pthread_mutex_unlock(&g_oeMu);
+
+    char msg[160];
+    snprintf(msg,sizeof msg,"oe hook: requestBestState(focus=%d, force=%d) -> HmiId %lu",
+             requestFocus?1:0,forceStateChange?1:0,holdId);
+    plog(msg,0);
+    if(!holdId)return;
+    if(selObj&&addFn&&selBase>=0&&cmdId>=0)
+        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,holdId,0);
+    // Navigate via IHmiStateManager, identical to CEntertainmentOEServiceAbstract::requestBestState:
+    //   sm = (self + ctxOff)->vt[4](10);
+    //   force ? sm->vt[13](holdId) : sm->vt[11](holdId, requestFocus);
+    if(self&&ctxOff>=0){
+        const unsigned long ctx=(unsigned long)self+(unsigned long)ctxOff;
+        const unsigned long ctxVt=*(unsigned int*)ctx;
+        void* const sm=((void*(*)(unsigned long,int))(*(unsigned int*)(ctxVt+16)))(ctx,10);
+        if(sm){
+            const unsigned long smVt=*(unsigned int*)sm;
+            if(forceStateChange)
+                ((void(*)(void*,unsigned long))(*(unsigned int*)(smVt+52)))(sm,holdId);
+            else
+                ((void(*)(void*,unsigned long,int))(*(unsigned int*)(smVt+44)))(sm,holdId,requestFocus?1:0);
+        }
+    }
+}
+static void oeHookRequestBestStateBsp(void* selfBsp,unsigned userParam,int requestFocus,int forceStateChange){
+    oeHookRequestBestState((char*)selfBsp-g_oeSvcBspOff,userParam,requestFocus,forceStateChange);
+}
+static unsigned long oeHookGetBestState(void* selfBsp,unsigned userParam,int ignoreZone,int trace){
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    pthread_mutex_unlock(&g_oeMu);
+    if(holdId)return holdId;
+    if(g_oeOrigGetBestState)
+        return ((unsigned long(*)(void*,unsigned,int,int))g_oeOrigGetBestState)(selfBsp,userParam,ignoreZone,trace);
+    return 0;
+}
+static unsigned long oeHookGetBestStateImpl(void* self,unsigned userParam){
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    pthread_mutex_unlock(&g_oeMu);
+    if(holdId)return holdId;
+    if(g_oeOrigGetBestStateImpl)
+        return ((unsigned long(*)(void*,unsigned))g_oeOrigGetBestStateImpl)(self,userParam);
+    return 0;
+}
+static unsigned long oeHookGetBestStateImplBsp(void* selfBsp,unsigned userParam){
+    return oeHookGetBestStateImpl((char*)selfBsp-g_oeSvcBspOff,userParam);
+}
+static void oeHookSvcProvChanged(void*){
+    plog("oe hook: CMultimediaOEService::onProvisioningChanged suppressed",0);
+}
+static void oeHookSvcProvChangedThunk(void* selfProv){
+    oeHookSvcProvChanged((char*)selfProv-g_oeSvcProvOff);
+}
+static void oeHookSelProvChanged(void*){
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long selObj=g_oeSelObj;
+    const unsigned long modelQ=g_oeModelQ;
+    const unsigned long addFn=g_oeAdd;
+    const unsigned long visCmd=g_oeRowVisCmd;
+    const long selBase=g_oeSelBase;
+    const int cmdId=g_oeCmdId;
+    pthread_mutex_unlock(&g_oeMu);
+
+    plog("oe hook: CMultimediaActivitySelection::onProvisioningChanged -> provisioned branch",0);
+    if(selObj&&addFn&&selBase>=0&&cmdId>=0&&holdId)
+        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,holdId,0);
+    if(modelQ&&visCmd&&cmdId>=0)
+        ((void(*)(unsigned long,int,int))visCmd)(modelQ,cmdId,1);
+}
+static void oeHookSelProvChangedThunk(void* selfProv){
+    oeHookSelProvChanged((char*)selfProv-g_oeSelProvOff);
+}
+
+// Hook live CHmiApplicationManager singleton (Meyers singleton in .bss, initialized via `movl $vt, addr` = c7 05 addr vt)
+// so activateMacroApplication returns to our hold page after PDC when CarPlay / Android Auto was on screen.
+// Safe to call under g_oeMu + SIGSEGV guard.
+static void oeHookAppMgrLocked(const OeMap* maps,int nmaps){
+    if(g_oeAppMgrHooked||!g_oeAppMgrVt)return;
+    const unsigned int wantVt=(unsigned int)g_oeAppMgrVt;
+    unsigned long mgrObj=0; int hits=0;
+    for(int pass=0;pass<2&&hits==0;++pass){
+        for(int m=0;m<nmaps;++m){
+            if(!maps[m].x)continue;
+            const int mainImg=(maps[m].start<0x10000000ULL);
+            if((pass==0)!=mainImg)continue;
+            const unsigned char* s=(const unsigned char*)(unsigned long)maps[m].start;
+            const unsigned char* e=(const unsigned char*)(unsigned long)maps[m].end;
+            const unsigned char* p=s;
+            while(p+10<=e){
+                const unsigned char* hit=(const unsigned char*)memchr(p,0xc7,(size_t)(e-10-p+1));
+                if(!hit)break;
+                if(hit[1]==0x05&&*(const unsigned int*)(hit+6)==wantVt){
+                    const unsigned long addr=*(const unsigned int*)(hit+2);
+                    if(addr!=mgrObj){ mgrObj=addr; ++hits; }
+                }
+                p=hit+1;
+            }
+        }
+    }
+    char msg[160];
+    if(hits!=1||!mgrObj){
+        snprintf(msg,sizeof msg,"oe appMgr: %d singleton site(s) for vt=0x%lx",hits,g_oeAppMgrVt);
+        plog(msg,0);
+        return;
+    }
+    int writable=0;
+    for(int m=0;m<nmaps;++m){
+        if(maps[m].w&&mgrObj>=maps[m].start&&mgrObj+0x20<=maps[m].end){ writable=1; break; }
+    }
+    if(!writable||*(volatile unsigned int*)mgrObj!=(unsigned int)g_oeAppMgrVt){
+        snprintf(msg,sizeof msg,"oe appMgr: singleton 0x%lx not ready (w=%d cur=0x%x)",
+                 mgrObj,writable,writable?*(volatile unsigned int*)mgrObj:0u);
+        plog(msg,0);
+        return;
+    }
+    const int nMgr=oeCopyVtable(maps,nmaps,g_oeAppMgrVt,g_oeAppMgrVtNew,16);
+    if(nMgr<7){
+        snprintf(msg,sizeof msg,"oe appMgr: unexpected vtable size %d",nMgr);
+        plog(msg,0);
+        return;
+    }
+    g_oeOrigGetActiveApp=g_oeAppMgrVtNew[2+3];
+    g_oeOrigActivateMacroApp=g_oeAppMgrVtNew[2+6];
+    g_oeAppMgrVtNew[2+6]=(unsigned long)&oeHookActivateMacroApplication;
+    g_oeAppMgrObj=mgrObj;
+    g_oeAppMgrVtOrig=g_oeAppMgrVt;
+    *(volatile unsigned int*)mgrObj=(unsigned int)(unsigned long)&g_oeAppMgrVtNew[2];
+    g_oeAppMgrHooked=true;
+    snprintf(msg,sizeof msg,"oe appMgr: hooked obj=0x%lx (slots=%d, getActive=0x%lx, activateMacro=0x%lx)",
+             mgrObj,nMgr,g_oeOrigGetActiveApp,g_oeOrigActivateMacroApp);
+    plog(msg,0);
+}
+
+// Find live CMultimediaActivitySelection & CMultimediaOEService on the heap, swap their vtable pointers to our .data
+// vtables, and show the OE row immediately. Safe to retry until both objects exist.
+static void oeTakeoverAttempt(){
+    pthread_mutex_lock(&g_oeMu);
+    if(g_oeHooked&&(!g_oeAppMgrVt||g_oeAppMgrHooked)){ pthread_mutex_unlock(&g_oeMu); return; }
+    const long long t0=now_ms();
+    if(!oeResolve()){ pthread_mutex_unlock(&g_oeMu); return; }
+    static procfs_mapinfo info[2048]; static OeMap maps[1024];
+    const int nmaps=oeMaps(info,2048,maps,1024);
+    if(!nmaps){ pthread_mutex_unlock(&g_oeMu); return; }
+    char msg[240];
+    struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+    if(sigsetjmp(g_oeJump,1)==0){
+        if(!g_oeAppMgrHooked&&g_oeAppMgrVt) oeHookAppMgrLocked(maps,nmaps);
+        unsigned long selObj=0,svcObj=0;
+        const unsigned long selNeed=(unsigned long)(g_oeSelProvOff+4>g_oeSelEnd?g_oeSelProvOff+4:g_oeSelEnd);
+        const unsigned long svcNeed=(unsigned long)(g_oeSvcProvOff+4>g_oeSvcBspOff+4?g_oeSvcProvOff+4:g_oeSvcBspOff+4);
+        const unsigned int selVt=(unsigned int)g_oeSelVt;
+        const unsigned int svcVt=(unsigned int)g_oeSvcVt;
+        for(int m=0;m<nmaps&&!g_oeHooked&&(!selObj||!svcObj);++m){
+            if(!maps[m].w)continue;
+            const unsigned int* cur=(const unsigned int*)(unsigned long)maps[m].start;
+            const unsigned int* end=(const unsigned int*)(unsigned long)(maps[m].end&~3ULL);
+            for(;cur<end&&(!selObj||!svcObj);++cur){
+                const unsigned int w=*cur;
+                if(w!=selVt&&w!=svcVt)continue;
+                const unsigned long long p=(unsigned long long)(unsigned long)cur;
+                if(!selObj&&w==selVt&&p+selNeed<=maps[m].end){
+                    const unsigned long vBase=*(volatile unsigned int*)(p+(unsigned long)g_oeSelBase);
+                    const unsigned long vProv=*(volatile unsigned int*)(p+(unsigned long)g_oeSelProvOff);
+                    if(oeInRodata(maps,nmaps,vBase)&&oeInRodata(maps,nmaps,vBase-8)&&
+                       *(unsigned int*)(vBase-4)==g_oeSelTi&&*(int*)(vBase-8)==-(int)g_oeSelBase&&
+                       oeInRodata(maps,nmaps,vProv)&&oeInRodata(maps,nmaps,vProv-8)&&
+                       *(unsigned int*)(vProv-4)==g_oeSelTi&&*(int*)(vProv-8)==-(int)g_oeSelProvOff){
+                        selObj=(unsigned long)p;
+                    }
+                } else if(!svcObj&&w==svcVt&&p+svcNeed<=maps[m].end){
+                    const unsigned long vBsp=*(volatile unsigned int*)(p+(unsigned long)g_oeSvcBspOff);
+                    const unsigned long vProv=*(volatile unsigned int*)(p+(unsigned long)g_oeSvcProvOff);
+                    if(oeInRodata(maps,nmaps,vBsp)&&oeInRodata(maps,nmaps,vBsp-8)&&
+                       *(unsigned int*)(vBsp-4)==g_oeSvcTi&&*(int*)(vBsp-8)==-(int)g_oeSvcBspOff&&
+                       oeInRodata(maps,nmaps,vProv)&&oeInRodata(maps,nmaps,vProv-8)&&
+                       *(unsigned int*)(vProv-4)==g_oeSvcTi&&*(int*)(vProv-8)==-(int)g_oeSvcProvOff){
+                        svcObj=(unsigned long)p;
+                    }
+                }
+            }
+        }
+        if(!g_oeHooked){
+            snprintf(msg,sizeof msg,"oe takeover: selObj=0x%lx svcObj=0x%lx",selObj,svcObj);
+            plog(msg,0);
+        }
+        if(!g_oeHooked&&selObj&&svcObj){
+            // Locate Multimedia list widget P and its CHmiDefaultTableModel Q inside CHmiSelectionActivityBase
+            static const int kWindow=64;
+            unsigned long Q=0; long pAt=-1,qAt=-1; int pHits=0;
+            for(long o=g_oeSelBase;o<g_oeSelEnd;o+=4){
+                const unsigned long x=*(volatile unsigned int*)(selObj+(unsigned long)o);
+                const unsigned long xti=oeClassTi(maps,nmaps,x);
+                if(!xti||oeBaseOffset(maps,nmaps,xti,"12CHmiUIObject",0,0,-1,NULL)<0)continue;
+                long at=-1;
+                const unsigned long y=oeModelIn(maps,nmaps,x,kWindow,&at);
+                if(!y)continue;
+                ++pHits; Q=y; pAt=o; qAt=at;
+            }
+            snprintf(msg,sizeof msg,"oe takeover: list P=+0x%lx (%d hit(s)) model Q=0x%lx (P+0x%lx)",pAt,pHits,Q,qAt);
+            plog(msg,0);
+            if(pHits==1&&Q){
+                const unsigned long svcBspOrig=*(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcBspOff);
+                const unsigned long svcProvOrig=*(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcProvOff);
+                const unsigned long selProvOrig=*(volatile unsigned int*)(selObj+(unsigned long)g_oeSelProvOff);
+                const unsigned long selConnOrig=(g_oeSelConnOff>=0)?*(volatile unsigned int*)(selObj+(unsigned long)g_oeSelConnOff):0;
+
+                const int nSvc=oeCopyVtable(maps,nmaps,g_oeSvcVt,g_oeSvcVtNew,64);
+                const int nSvcBsp=oeCopyVtable(maps,nmaps,svcBspOrig,g_oeSvcBspVtNew,32);
+                const int nSvcProv=oeCopyVtable(maps,nmaps,svcProvOrig,g_oeSvcProvVtNew,16);
+                const int nSel=oeCopyVtable(maps,nmaps,g_oeSelVt,g_oeSelVtNew,128);
+                const int nSelProv=oeCopyVtable(maps,nmaps,selProvOrig,g_oeSelProvVtNew,16);
+                const int nSelConn=selConnOrig?oeCopyVtable(maps,nmaps,selConnOrig,g_oeSelConnVtNew,8):0;
+
+                // Match primary slots from secondary thunks (fallback to verified ABI slots 3, 24, 19, 78)
+                const int sReq=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcBspVtNew[2+3]),3);
+                const int sBest=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcBspVtNew[2+8]),24);
+                const int sSvcProv=oeFindSlot(&g_oeSvcVtNew[2],nSvc,oeThunkTarget(maps,nmaps,g_oeSvcProvVtNew[2+0]),19);
+                const int sSelProv=oeFindSlot(&g_oeSelVtNew[2],nSel,oeThunkTarget(maps,nmaps,g_oeSelProvVtNew[2+0]),78);
+                const int sSelConn0=(nSelConn>=2)?oeFindSlot(&g_oeSelVtNew[2],nSel,oeThunkTarget(maps,nmaps,g_oeSelConnVtNew[2+0]),-1):-1;
+                const int sSelConn1=(nSelConn>=2)?oeFindSlot(&g_oeSelVtNew[2],nSel,oeThunkTarget(maps,nmaps,g_oeSelConnVtNew[2+1]),-1):-1;
+
+                if(nSvc>sBest&&nSvcBsp>8&&nSvcProv>=1&&nSel>sSelProv&&nSelProv>=1&&
+                   sReq>=0&&sBest>=0&&sSvcProv>=0&&sSelProv>=0){
+                    g_oeOrigGetBestState=g_oeSvcBspVtNew[2+0];
+                    g_oeOrigGetBestStateImpl=g_oeSvcVtNew[2+sBest];
+                    const int sAudioCmd=(g_oeAudioCmdSlot>=0&&g_oeAudioCmdSlot<nSel)?g_oeAudioCmdSlot:(nSel>66?66:-1);
+                    const unsigned long audioFn=(sAudioCmd>=0)?g_oeSelVtNew[2+sAudioCmd]:0;
+                    g_oeGetAudioCmdFn=(audioFn&&oeIsFunc(audioFn))?audioFn:0;
+                    // Extract first 3 direct calls from getCommandIdForCurrentAudioSource:
+                    //   getAudioDev(selObj + selCtxOff), getActiveAudioSource(dev, 0), isMultimediaAudioSource(dev, src)
+                    if(g_oeGetAudioCmdFn&&oeInMaps(maps,nmaps,g_oeGetAudioCmdFn+63,1)){
+                        unsigned long f[3]={0,0,0}; int fi=0;
+                        const unsigned char* cp=(const unsigned char*)g_oeGetAudioCmdFn;
+                        for(int k=0;k<58&&fi<3;){
+                            if(cp[k]==0xe8){
+                                const unsigned long tgt=(unsigned long)(cp+k+5)+(unsigned long)(*(const int*)(cp+k+1));
+                                if(oeInMaps(maps,nmaps,tgt,1)&&oeInMaps(maps,nmaps,tgt+2,1)&&oeIsFunc(tgt)){
+                                    f[fi++]=tgt; k+=5; continue;
+                                }
+                            }
+                            ++k;
+                        }
+                        if(fi==3){ g_oeGetAudioDevFn=f[0]; g_oeGetActiveSrcFn=f[1]; g_oeIsMmSrcFn=f[2]; }
+                    }
+
+                    // Patch replacement vtables in our .data section
+                    g_oeSvcVtNew[2+sReq]=(unsigned long)&oeHookRequestBestState;
+                    g_oeSvcVtNew[2+sBest]=(unsigned long)&oeHookGetBestStateImpl;
+                    g_oeSvcVtNew[2+sSvcProv]=(unsigned long)&oeHookSvcProvChanged;
+
+                    g_oeSvcBspVtNew[2+0]=(unsigned long)&oeHookGetBestState;
+                    g_oeSvcBspVtNew[2+3]=(unsigned long)&oeHookRequestBestStateBsp;
+                    g_oeSvcBspVtNew[2+8]=(unsigned long)&oeHookGetBestStateImplBsp;
+
+                    g_oeSvcProvVtNew[2+0]=(unsigned long)&oeHookSvcProvChangedThunk;
+
+                    g_oeSelVtNew[2+sSelProv]=(unsigned long)&oeHookSelProvChanged;
+                    g_oeSelProvVtNew[2+0]=(unsigned long)&oeHookSelProvChangedThunk;
+                    if(nSelConn>=2&&sSelConn0>=0&&sSelConn1>=0){
+                        g_oeOrigOnConn0=g_oeSelVtNew[2+sSelConn0];
+                        g_oeOrigOnConn1=g_oeSelVtNew[2+sSelConn1];
+                        g_oeSelVtNew[2+sSelConn0]=(unsigned long)&oeHookOnConn0;
+                        g_oeSelVtNew[2+sSelConn1]=(unsigned long)&oeHookOnConn1;
+                        g_oeSelConnVtNew[2+0]=(unsigned long)&oeHookOnConn0Thunk;
+                        g_oeSelConnVtNew[2+1]=(unsigned long)&oeHookOnConn1Thunk;
+                        g_oeSelConnVtOrig=selConnOrig;
+                    }
+
+                    g_oeSelObj=selObj;
+                    g_oeSvcObj=svcObj;
+                    g_oeModelQ=Q;
+                    g_oeSvcVtOrig=g_oeSvcVt;
+                    g_oeSvcBspVtOrig=svcBspOrig;
+                    g_oeSvcProvVtOrig=svcProvOrig;
+                    g_oeSelVtOrig=g_oeSelVt;
+                    g_oeSelProvVtOrig=selProvOrig;
+
+                    // Swap vtable pointers on the live heap objects
+                    *(volatile unsigned int*)svcObj=(unsigned int)(unsigned long)&g_oeSvcVtNew[2];
+                    *(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcBspOff)=(unsigned int)(unsigned long)&g_oeSvcBspVtNew[2];
+                    *(volatile unsigned int*)(svcObj+(unsigned long)g_oeSvcProvOff)=(unsigned int)(unsigned long)&g_oeSvcProvVtNew[2];
+                    *(volatile unsigned int*)selObj=(unsigned int)(unsigned long)&g_oeSelVtNew[2];
+                    *(volatile unsigned int*)(selObj+(unsigned long)g_oeSelProvOff)=(unsigned int)(unsigned long)&g_oeSelProvVtNew[2];
+                    if(g_oeSelConnVtOrig)
+                        *(volatile unsigned int*)(selObj+(unsigned long)g_oeSelConnOff)=(unsigned int)(unsigned long)&g_oeSelConnVtNew[2];
+                    g_oeHooked=true;
+
+                    // Show the OE row immediately (command id 4 stays intact for native audio-source tick)
+                    ((void(*)(unsigned long,int,int))g_oeRowVisCmd)(Q,g_oeCmdId,1);
+                    snprintf(msg,sizeof msg,"oe takeover: vtables swapped (svc=%d bsp=%d prov=%d sel=%d selProv=%d conn=%d slots=%d,%d,%d,%d connSlots=%d,%d audioFn=0x%lx), row visible (%lld ms)",
+                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,nSelConn,sReq,sBest,sSvcProv,sSelProv,sSelConn0,sSelConn1,g_oeGetAudioCmdFn,now_ms()-t0);
+                    plog(msg,0);
+                } else {
+                    snprintf(msg,sizeof msg,"oe takeover: unexpected vtable sizes (%d,%d,%d,%d,%d) slots (%d,%d,%d,%d)",
+                             nSvc,nSvcBsp,nSvcProv,nSel,nSelProv,sReq,sBest,sSvcProv,sSelProv);
+                    plog(msg,0);
+                }
+            }
+        }
+    } else {
+        plog("oe takeover: fault while scanning/swapping",0);
+    }
+    sigaction(SIGSEGV,&old,NULL);
+    pthread_mutex_unlock(&g_oeMu);
+}
+
+static void oeRestoreVtables(){
+    pthread_mutex_lock(&g_oeMu);
+    if(g_oeHooked||g_oeAppMgrHooked){
+        struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
+        if(sigsetjmp(g_oeJump,1)==0){
+            if(g_oeSvcObj&&g_oeSvcVtOrig&&*(volatile unsigned int*)g_oeSvcObj==(unsigned int)(unsigned long)&g_oeSvcVtNew[2])
+                *(volatile unsigned int*)g_oeSvcObj=(unsigned int)g_oeSvcVtOrig;
+            if(g_oeSvcObj&&g_oeSvcBspOff>=0&&g_oeSvcBspVtOrig&&
+               *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcBspOff)==(unsigned int)(unsigned long)&g_oeSvcBspVtNew[2])
+                *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcBspOff)=(unsigned int)g_oeSvcBspVtOrig;
+            if(g_oeSvcObj&&g_oeSvcProvOff>=0&&g_oeSvcProvVtOrig&&
+               *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcProvOff)==(unsigned int)(unsigned long)&g_oeSvcProvVtNew[2])
+                *(volatile unsigned int*)(g_oeSvcObj+(unsigned long)g_oeSvcProvOff)=(unsigned int)g_oeSvcProvVtOrig;
+            if(g_oeSelObj&&g_oeSelVtOrig&&*(volatile unsigned int*)g_oeSelObj==(unsigned int)(unsigned long)&g_oeSelVtNew[2])
+                *(volatile unsigned int*)g_oeSelObj=(unsigned int)g_oeSelVtOrig;
+            if(g_oeSelObj&&g_oeSelProvOff>=0&&g_oeSelProvVtOrig&&
+               *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)==(unsigned int)(unsigned long)&g_oeSelProvVtNew[2])
+                *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelProvOff)=(unsigned int)g_oeSelProvVtOrig;
+            if(g_oeSelObj&&g_oeSelConnOff>=0&&g_oeSelConnVtOrig&&
+               *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelConnOff)==(unsigned int)(unsigned long)&g_oeSelConnVtNew[2])
+                *(volatile unsigned int*)(g_oeSelObj+(unsigned long)g_oeSelConnOff)=(unsigned int)g_oeSelConnVtOrig;
+            if(g_oeAppMgrObj&&g_oeAppMgrVtOrig&&*(volatile unsigned int*)g_oeAppMgrObj==(unsigned int)(unsigned long)&g_oeAppMgrVtNew[2])
+                *(volatile unsigned int*)g_oeAppMgrObj=(unsigned int)g_oeAppMgrVtOrig;
+            plog("oe takeover: original vtables restored on destroy()",0);
+        } else {
+            plog("oe takeover: fault while restoring vtables on destroy()",0);
+        }
+        sigaction(SIGSEGV,&old,NULL);
+        g_oeHooked=false;
+        g_oeAppMgrHooked=false;
+    }
+    pthread_mutex_unlock(&g_oeMu);
+}
+
+static void oeSyncRowLabel(int kind){
+    const int k=(kind==1||kind==2)?kind:0;
+    const int want=g_oeTitleHandles[k]?k:0;
+    if(!g_oeHooked||g_oeAppliedTitleKind<0||want==g_oeAppliedTitleKind||!g_oeTitleHandles[want])return;
+    pthread_mutex_lock(&g_oeMu);
+    oeApplyRowLabelLocked(want);
+    pthread_mutex_unlock(&g_oeMu);
+}
+
+static void oeDeferredTick(){
+    static const int kOeMaxRetries=20;
+    static const long long kOeRetryMs=2000;
+    if((g_oeHooked&&g_oeRegistered&&g_oeAppliedTitleKind>=0&&(!g_oeAppMgrVt||g_oeAppMgrHooked))||g_oeGiveUp)return;
+    const long long now=now_ms();
+    if(g_oeNextTryMs&&now<g_oeNextTryMs)return;
+    g_oeNextTryMs=now+kOeRetryMs;
+    if(++g_oeRetries>kOeMaxRetries){
+        g_oeGiveUp=true;
+        char msg[160];
+        snprintf(msg,sizeof msg,"oe deferred: retry cap (%d) reached (hooked=%d appMgr=%d reg=%d ren=%d), stopping poll",
+                 kOeMaxRetries,g_oeHooked?1:0,g_oeAppMgrHooked?1:0,g_oeRegistered?1:0,g_oeAppliedTitleKind>=0?1:0);
+        plog(msg,0);
+        return;
+    }
+    if(!g_oeHooked||(g_oeAppMgrVt&&!g_oeAppMgrHooked)) oeTakeoverAttempt();
+    if(!g_oeHooked)return;
+    pthread_mutex_lock(&g_oeMu);
+    oeEnsureDeferredLocked();
+    pthread_mutex_unlock(&g_oeMu);
+}
+
+// Run the first OE takeover attempt asynchronously on PluginApp's thread so create() returns immediately and never
+// stalls HmiMain3D startup or boot.sh launch.
+class OeStart : public bmw::Runnable {
+public:
+    void run() { if(!entry.stopping) oeDeferredTick(); }
+};
+static OeStart g_oeStart;
+
 bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
     if(created)return 0;
     g_startTime=time(0);
@@ -1654,7 +2965,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
-    entry.back.app=app;entry.backAdvanced.app=app;entry.backAbout.app=app;
+    entry.backAdvanced.app=app;entry.backAbout.app=app;
     entry.target.app=app;entry.target.e=&entry;entry.target.active=false;
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
     bmw::ActionDelegate onAdvanced={&entry,&Entry::advancedFocus};
@@ -1686,6 +2997,12 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     }
     bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
     app->addHandler(kRebootNo,onRebootNo);
+    bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
+    app->addHandler(kGainAction,onGain);
+    bmw::ActionDelegate onGainChange={&entry,&Entry::gainChangeAction};
+    app->addHandler(kGainChangeAction,onGainChange);
+    bmw::ActionDelegate onDpi={&entry,&Entry::dpiAction};
+    app->addHandler(kDpiAction,onDpi);
     bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
     app->addHandler(kAboutState,kFocus,onAbout);
     bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
@@ -1709,6 +3026,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start
     plog("app start at create",app->start()?1:0);
+    app->post(&g_oeStart,200);   // run OE takeover off the plugin-load thread so HmiMain3D & boot.sh start without delay
     entry.target.active=true;app->post(&entry.target,5000);   // show requests (Start at boot) before the page is opened
     g_cds.app=app;app->post(&g_cds,3000);
     {
@@ -1724,8 +3042,9 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
 void destroy(bmw::IPluginApp* p) {
     if(!created)return;
     entry.stopping=true;
+    oeRestoreVtables();
     touch(kHidden);
-    entry.checker.e=0;entry.verifier.e=0;entry.back.app=0;entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.app=0;g_sysApp=0;
+    entry.checker.e=0;entry.verifier.e=0;entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.app=0;g_sysApp=0;
     delete reinterpret_cast<bmw::PluginApp*>(p);   // native handler drops the queued runnable (entry is static)
     entry.app=0;
     created=false;
