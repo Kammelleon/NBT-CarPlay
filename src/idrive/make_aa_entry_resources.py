@@ -70,18 +70,62 @@ GERMAN = {
     56: 'Neustart',
     57: 'CarPlay',
     58: 'Android Auto',
-    59: 'Audio hoeren',
+    59: 'CarPlay / Android Auto hoeren',
     60: 'CarPlay hoeren',
     61: 'Android Auto hoeren',
     62: 'CarPlay Einstellungen',
     63: 'Android Auto Einstellungen',
-    64: 'NAV zu CarPlay / Android Auto',
-    65: 'NAV zu CarPlay',
-    66: 'NAV zu Android Auto',
     67: 'OPTION druecken fuer',
     68: 'CarPlay Einstellungen.',
     69: 'Android Auto Einstellungen.',
     79: 'CarPlay / Android Auto Einstellungen.',
+    # Advanced (2026-12-06): the note, the selection rows (by the choice), the TEL and voice rows (by the phone), the
+    # selection pages' titles (aa_entry_plugin.cpp kChoices, kTxtTel*, kTxtVoice*)
+    80: 'Optionen mit * gelten nach Neustart (unten)',
+    81: 'Bei Verbindung oeffnen: Nie',
+    82: 'Bei Verbindung oeffnen: Beim Start',
+    83: 'Bei Verbindung oeffnen: Immer',
+    84: 'Lautstaerke: -12 dB',
+    85: 'Lautstaerke: -9 dB',
+    86: 'Lautstaerke: -6 dB',
+    87: 'Lautstaerke: -3 dB',
+    88: 'Lautstaerke: 0 dB',
+    89: 'Lautstaerke: +3 dB',
+    90: 'Lautstaerke: +6 dB',
+    91: 'Lautstaerke: +9 dB',
+    92: 'Lautstaerke: +12 dB',
+    93: 'Fahrerseite: Automatisch',
+    94: 'Fahrerseite: Links',
+    95: 'Fahrerseite: Rechts',
+    96: 'Farbschema: Automatisch',
+    97: 'Farbschema: Tag',
+    98: 'Farbschema: Nacht',
+    102: 'Sprachtaste halten fuer Siri / Android-Assistent',
+    105: 'Bei Verbindung oeffnen',
+    106: 'Lautstaerke',
+    107: 'Fahrerseite',
+    108: 'Farbschema',
+    # the main page, under the OPTION hint (user 2026-12-06): what a long BACK does there
+    109: 'BACK halten: zurueck zum',
+    110: 'vorherigen iDrive-Bildschirm.',
+    # Advanced (2026-12-06): the row of the redirected buttons and its page's title
+    112: 'Tasten umleiten',
+    # the trip box's side (2026-12-06): Advanced's row by the choice, its page's title and grey question
+    140: 'Position des Trip / Fahrzeug-Overlays: Rechts',
+    141: 'Position des Trip / Fahrzeug-Overlays: Links',
+    142: 'Overlay-Position',
+    143: 'Position des Trip / Fahrzeug-Overlays',
+    # About (Settings, user 2026-12-06)
+    144: 'Info',
+    145: 'NBT AACP',
+    146: 'CarPlay und Android Auto fuer BMW NBT',
+    147: 'Copyright 2026 Valentin Radu',
+    148: 'https://github.com/valinet/nbt-android-auto',
+    149: 'Freie Software, nur nicht-kommerzielle Nutzung.',
+    150: 'Neu starten und Slot A verwenden',
+    151: 'Neu starten und Slot B verwenden',
+    152: 'Head Unit neu starten und Slot A verwenden?',
+    153: 'Head Unit neu starten und Slot B verwenden?',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -139,19 +183,71 @@ ENGLISH = {
     56: 'Reboot',
     57: 'CarPlay',
     58: 'Android Auto',
-    59: 'Listen to audio',
+    59: 'Listen to CarPlay / Android Auto',
     60: 'Listen to CarPlay',
     61: 'Listen to Android Auto',
     62: 'CarPlay Settings',
     63: 'Android Auto Settings',
-    64: 'NAV to CarPlay / Android Auto',
-    65: 'NAV to CarPlay',
-    66: 'NAV to Android Auto',
     67: 'Press OPTION for',
     68: 'CarPlay Settings.',
     69: 'Android Auto Settings.',
     79: 'CarPlay / Android Auto Settings.',
+    # Advanced (2026-12-06): see the German texts above
+    80: 'Options marked * apply after a reboot (last entry)',
+    81: 'Open when connected: Never',
+    82: 'Open when connected: At startup',
+    83: 'Open when connected: Always',
+    84: 'Audio level: -12 dB',
+    85: 'Audio level: -9 dB',
+    86: 'Audio level: -6 dB',
+    87: 'Audio level: -3 dB',
+    88: 'Audio level: 0 dB',
+    89: 'Audio level: +3 dB',
+    90: 'Audio level: +6 dB',
+    91: 'Audio level: +9 dB',
+    92: 'Audio level: +12 dB',
+    93: 'Driver side: Automatic',
+    94: 'Driver side: Left',
+    95: 'Driver side: Right',
+    96: 'Color scheme: Automatic',
+    97: 'Color scheme: Day',
+    98: 'Color scheme: Night',
+    102: 'Hold voice button for Siri / Android assistant',
+    105: 'Open when connected',
+    106: 'Audio level',
+    107: 'Driver side',
+    108: 'Color scheme',
+    109: 'Hold BACK to go to',
+    110: 'previous screen in iDrive.',
+    112: 'Redirect buttons',
+    140: 'Trip / Vehicle overlay position: Right',
+    141: 'Trip / Vehicle overlay position: Left',
+    142: 'Overlay position',
+    143: 'Trip / Vehicle overlay position',
+    # About (Settings, user 2026-12-06; 145..149 the user's words)
+    144: 'About',
+    145: 'NBT AACP',
+    146: 'CarPlay and Android Auto for BMW NBT',
+    147: 'Copyright 2026 Valentin Radu',
+    148: 'https://github.com/valinet/nbt-android-auto',
+    149: 'This is free software. Non-commercial use only.',
+    150: 'Reboot and use slot A',
+    151: 'Reboot and use slot B',
+    152: 'Reboot head unit and use slot A?',
+    153: 'Reboot head unit and use slot B?',
 }
+# The redirected buttons' row in Advanced (user 2026-12-06): 113 + mask, mask 1 MEDIA, 2 TEL, 4 NAV
+# (aa_entry_plugin.cpp kTxtRedirectFirst); its page's question on two grey lines, 121 and 122
+REDIRECT_FIRST = 113
+for texts, row, none, question in (
+        (ENGLISH, 'Redirect to CarPlay / Android Auto: %s', 'None',
+         ('Pressing the following buttons will launch', 'the appropriate feature in CarPlay / Android Auto:')),
+        (GERMAN, 'Zu CarPlay / Android Auto umleiten: %s', 'Keine',
+         ('Diese Tasten oeffnen die passende Funktion', 'in CarPlay / Android Auto:'))):
+    for mask in range(8):
+        keys = [name for bit, name in ((1, 'MEDIA'), (2, 'TEL'), (4, 'NAV')) if mask & bit]
+        texts[REDIRECT_FIRST + mask] = row % (', '.join(keys) if keys else none)
+    texts[121], texts[122] = question
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
 # order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).
@@ -162,8 +258,9 @@ for texts in (GERMAN, ENGLISH):
     for i, base in enumerate(HOLD_STATUS):
         texts[HOLD_FIRST + i] = ' ' * HOLD_PAD + texts[base].strip() if texts[base].strip() else texts[base]
     # the two lines under the status, where the settings are (user 2026-12-04; aa_entry_plugin.cpp kTxtHint*): "Press
-    # OPTION for" (67), then "CarPlay Settings." / Android Auto / both (68 / 69 / 79, by the phone); padded alike
-    for i in (67, 68, 69, 79):
+    # OPTION for" (67), then "CarPlay Settings." / Android Auto / both (68 / 69 / 79, by the phone); under them what a
+    # long BACK does (109 / 110, user 2026-12-06); padded alike
+    for i in (67, 68, 69, 79, 109, 110):
         texts[i] = ' ' * HOLD_PAD + texts[i]
 languages = ['de', 'en-UK', 'en-US', 'es-US', 'es-ES', 'fr-FR', 'fr-CA', 'it', 'pt', 'ru']
 with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Texts.zip', 'w', zipfile.ZIP_DEFLATED) as archive:

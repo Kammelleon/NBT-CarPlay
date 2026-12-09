@@ -213,11 +213,11 @@ paths then fail after 3 s and the call plays in CarPlay's sound, as before.
 3. Only if step 1 shows no StartAudio: the other way, for the service's next run (restart from iDrive's page or
    reboot), by adding `export NBT_AM_REG=payload` as the second line of boot.sh:
 ```
-%CAR% "cat /var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh" > boot.sh
+%CAR% "cat /fs/ram3/nbt-aa-slot/boot.sh" > boot.sh
 ```
    (edit the copy, then)
 ```
-%CAR% "cat > /var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh" < boot.sh
+%CAR% "cat > /fs/ram3/nbt-aa-slot/boot.sh" < boot.sh
 ```
 
 **Send back:** the outputs of steps 1 and 2 (for each way tried), and whether the ring was heard and the radio muted.
@@ -295,8 +295,11 @@ the radio back after the call?).
 ## tel-key-url
 
 **Unknown:** how the car asks the iPhone to open one of its CarPlay apps. nbt_carplay sends the command `requestUI`
-with the parameter `url` = `mobilephone:` (Apple's CarPlay accessory interface as remembered; not in this repository or
-the knowledge base, which only has the iPhone's `requestUI` to the car when the driver chooses the car's icon). Used for
+with the parameter `url` = `mobilephone:`. Known (2026-12-06): `requestUI` is one of the commands the iPhone accepts from
+the head unit (iOS 27, [mib2q-carplay-rgi THIRD_PARTY_NAV_APPS.md](https://github.com/luka-dev/mib2q-carplay-rgi/blob/main/docs/cluster-and-rgi/THIRD_PARTY_NAV_APPS.md)),
+but nothing public gives its parameters. `showUI` `{uuid, url}` is documented there and in ChairPlay
+(`AirPlaySession.showClusterUrl`), though only seen for the instrument cluster's display. The package file
+`carplay.ui-command` containing `showUI` makes nbt_carplay send `showUI` with the main display's uuid instead. Used for
 the controller's TEL key, with "Maintain Bluetooth" unticked and "TEL to CarPlay when BT off" ticked (`cp_tel.c`,
 `ui_if_asked`). The package file `carplay.tel-url` (one line) replaces the URL without a new build (an empty file:
 `mobilephone:` as without it).
@@ -314,6 +317,10 @@ the controller's TEL key, with "Maintain Bluetooth" unticked and "TEL to CarPlay
 3. Afterwards, remove the file again:
 ```
 %CAR% "rm /var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.tel-url"
+```
+4. If nothing opened with `requestUI`, try `showUI` (then step 1 again):
+```
+%CAR% "echo showUI > /var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.ui-command"
 ```
 
 **Send back:** the output of step 1 and what CarPlay showed (Phone app? home screen? nothing?).
@@ -335,6 +342,43 @@ line) replaces the URL without a new build, e.g. `waze://`.
 **Send back:** which app opened each time, and:
 ```
 %CAR% "grep NAV /fs/ram3/nbt-aa-native/carplay-*.log"
+```
+
+## cp-night-mode
+
+**To confirm in this car:** that the iPhone follows day and night. nbt_carplay sends the command `setNightMode` with
+`params` `{nightMode: true / false}` on the event connection, when it is up and whenever the value changes, and declares
+the automatic UI and map appearance in `/info` (`uiAppearanceMode`, `uiAppearanceSetting`, `mapAppearanceMode`,
+`mapAppearanceSetting` = 0 in the display), as ChairPlay does (GPL-3.0, `D:\Personal\ChairPlay\upstream`:
+`AirPlaySession.setNightMode`, `AirPlayInfoPlist`, `docs/TANG21_APPEARANCE.md`; car-tested there on a BYD). Our code:
+`cp_airplay.c`, `airplay_night_poll`. The value comes from "Color scheme" in Advanced (Day / Night), or, with
+Automatic, from the headlights (as Android Auto's).
+
+**In the car** (CarPlay connected, Apple Maps open in CarPlay):
+
+1. Advanced > Color scheme > Night. Within a second CarPlay should turn dark. Then:
+```
+%CAR% "grep 'night mode' /fs/ram3/nbt-aa-native/carplay-*.log"
+```
+2. Color scheme > Day: CarPlay should turn light again. Then Automatic, and switch the headlights on and off.
+
+**Send back:** the output of step 1 and whether CarPlay changed each time.
+
+## media-key-url
+
+**Unknown:** which URL opens CarPlay's audio app. "Redirect these buttons" > MEDIA sends `requestUI` (or `showUI`, see
+tel-key-url) with `music:` (the iPhone's Music app URL, `music://`, as a developer forum names it; no public source gives
+CarPlay's Now Playing URL). The package file `carplay.media-url` (one line) replaces it without a new build.
+
+1. Tick MEDIA on the redirect page, play music in CarPlay, open another CarPlay app, go to iDrive's radio, press MEDIA.
+2. If the Music app did not open, try another URL and press MEDIA again:
+```
+%CAR% "echo nowplaying: > /var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.media-url"
+```
+
+**Send back:** what CarPlay showed each time, and:
+```
+%CAR% "grep -e MEDIA -e Redirect /fs/ram3/nbt-aa-native/carplay-1.log /fs/ram3/nbt-aa-native/knob.log"
 ```
 
 ## display-on-values
@@ -371,6 +415,35 @@ to 120 x 120 at each start), a plain round icon.
 ```
 
 **Send back:** the outputs, and what happened on screen (iDrive's menu, or favourite 8's action).
+
+## usb-stick
+
+**Unknown:** where the NBT mounts a USB stick and whether it is mounted by the time iDrive creates our plugin. The
+loader (`src/idrive/aa_loader.c`) reads `nbt-aa.txt` from `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a stick's
+video file was played from, 2026-11-06) when iDrive creates the plugin, and only then. A stick mounted later counts at
+the next start.
+
+**In the car,** with a FAT32 stick that has a file `nbt-aa.txt` containing the word `normal` (it changes nothing that
+is not already so), plugged in:
+
+1. Where the stick is:
+```
+%CAR% "ls /fs"
+```
+2. Its files:
+```
+%CAR% "ls -l /fs/usb0"
+```
+3. Restart iDrive (the page's Reboot), then whether the loader applied it:
+```
+%CAR% "cat /var/opt/hmi/data/rw/NbtAndroidAutoRT/stick-applied"
+```
+4. What the loader decided:
+```
+%CAR% "cat /fs/ram3/nbt-aa-slot-info"
+```
+
+**Send back:** the four outputs. Step 3 empty or missing: the stick was not mounted yet when iDrive loaded the plugin.
 
 ## How the answers come back
 

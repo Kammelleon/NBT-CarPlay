@@ -1025,25 +1025,24 @@ static struct {
  * CarPlay's dock and Android Auto's rail, the phone's navigation bar, run down the driver's side of the picture
  * (/fs/ram3/nbt-aa-drive-side, written by native_service: "left" or "right"; none = left). Every overlay drawn into
  * the subpicture (the trip box, the volume popup, the frame rate box) stays clear of it:
- *   default: the volume popup centred as before, pushed past the bar only if it would reach it; the trip box at the
- *     edge away from the bar (the right edge as before; the left one for a bar on the right); the frame rate box in the
- *     top corner, past the bar's width when the bar is on its side
- *   "Alternative overlay position" (Advanced, decoder.altoverlay in the package, off by default): the trip box only
- *     (car 2026-12-03: the user wants the volume popup and the frame rate box where they are by default). It goes
- *     next to the bar, ALT_TRIP_INTO_BAR px into the bar's assumed width (the user's place, seen in the car: 33 px
- *     left of the bar's edge with CarPlay's 140) and ALT_TRIP_DROP px below its default height; mirrored with the
- *     bar on the right
+ *   the volume popup centred as before, pushed past the bar only if it would reach it; the frame rate box in the top
+ *     corner, past the bar's width when the bar is on its side
+ *   the trip box (user 2026-12-06: "Trip / Vehicle overlay: Right / Left" in Advanced, decoder.altoverlay in the
+ *     package, none = right; the side is the driver's choice, the steering wheel's side does not move it): at the right
+ *     or left edge as always; when the bar runs down that side, next to it instead, ALT_TRIP_INTO_BAR px into the bar's
+ *     assumed width and ALT_TRIP_DROP px below its default height (the user's place, seen in the car on 2026-12-03:
+ *     33 px left of the bar's edge with CarPlay's 140). Until 2026-12-06 the default was the edge away from the bar
+ *     and the setting ("Alternative overlay position") the place next to it
  * decoder.panelx / decoder.panely still place the trip box exactly when they exist. The bar's width differs:
  * CAR-INPUT(cp-navbar-width) / CAR-INPUT(aa-navbar-width): provisional, a little wider than it looks to be, so the
  * overlays rather keep away too far; decoder.cpbar / decoder.aabar (pixels, in the package) override them while they
  * are measured. Which phone it is: kind= in STATE_FILE (none yet: CarPlay's width, the wider). All of it is read
- * once a second (settings_poll) and applies at once: what is in the picture moves. The alternative place is the user's
- * (2026-12-03, the user's final values: 128 px lower than its default place, 33 px into the bar). */
+ * once a second (settings_poll) and applies at once: what is in the picture moves. */
 enum { CP_NAVBAR_W = 140, AA_NAVBAR_W = 110, ALT_TRIP_DROP = 128, ALT_TRIP_INTO_BAR = 33 };
 static struct {
     int right;   /* the bar is on the right (right-hand drive) */
     int bar;     /* its width now (CarPlay's or Android Auto's) */
-    int alt;     /* decoder.altoverlay */
+    int left;    /* the trip box on the left (decoder.altoverlay), else on the right */
 } g_lay = {0, CP_NAVBAR_W, 0};
 
 /* a palette entry as OnSubPicturePalette reads it: Y, Cr, Cb (BT.601 video range), each colour channel truncated and
@@ -1169,10 +1168,10 @@ static void panel_geometry(void)
     g_panel.h = g_panel.paged ? PANEL_PAGED_H : PANEL_H;
     {   /* clear of the navigation bar (g_lay); decoder.panelx / decoder.panely win when they exist */
         const int fw = g_opt.width, edge = fw - (PANEL_X + PANEL_W);   /* 21 px from the right edge, as always */
-        int x = g_lay.right ? edge : PANEL_X + PANEL_W - g_panel.w, y = PANEL_Y;
-        if (g_lay.alt) {   /* the trip box only: next to the bar, partly into its assumed width */
+        int x = g_lay.left ? edge : PANEL_X + PANEL_W - g_panel.w, y = PANEL_Y;
+        if (g_lay.left != g_lay.right) {   /* the bar runs down the chosen side: next to it, partly into its width */
             const int in = g_lay.bar > ALT_TRIP_INTO_BAR ? g_lay.bar - ALT_TRIP_INTO_BAR : 0;
-            x = g_lay.right ? fw - in - g_panel.w : in;
+            x = g_lay.left ? in : fw - in - g_panel.w;
             y = PANEL_Y + ALT_TRIP_DROP;
         }
         g_sub.x = (int)read_number(RT_DIR "/decoder.panelx", x);
@@ -1701,8 +1700,8 @@ static void layout_poll(void)
     const long wanted = carplay ? read_number(RT_DIR "/decoder.cpbar", CP_NAVBAR_W)
                                 : read_number(RT_DIR "/decoder.aabar", AA_NAVBAR_W);
     const int bar = wanted < 0 ? 0 : wanted > g_sub.fw / 2 ? g_sub.fw / 2 : (int)wanted;
-    const int alt = access(RT_DIR "/decoder.altoverlay", F_OK) == 0;
-    if (right == g_lay.right && bar == g_lay.bar && alt == g_lay.alt)
+    const int left = access(RT_DIR "/decoder.altoverlay", F_OK) == 0;
+    if (right == g_lay.right && bar == g_lay.bar && left == g_lay.left)
         return;
     /* out of the picture at the old places, back in at the new ones */
     const int vol_in = g_sub.vol_in && !g_vol.fade, fps_in = g_sub.fps_in;
@@ -1716,7 +1715,7 @@ static void layout_poll(void)
     box_take();
     g_lay.right = right;
     g_lay.bar = bar;
-    g_lay.alt = alt;
+    g_lay.left = left;
     panel_geometry();
     g_sub.dirty = 1;   /* the box back at its new place (panel_policy) */
     if (vol_in) {
@@ -1725,9 +1724,10 @@ static void layout_poll(void)
     }
     if (fps_in)
         sub_put(fps_x(), fps_y(), FPS_W, FPS_H, g_fps_px);
-    say("overlays: %s's navigation bar on the %s, %d px; %s position (box at %d,%d, volume at %d,%d, frame rate at "
-        "%d,%d)", carplay ? "CarPlay" : "Android Auto", right ? "right" : "left", g_lay.bar,
-        alt ? "alternative" : "default", g_sub.x, g_sub.y, vol_x(), vol_y(), fps_x(), fps_y());
+    say("overlays: %s's navigation bar on the %s, %d px; trip box on the %s%s (box at %d,%d, volume at %d,%d, frame "
+        "rate at %d,%d)", carplay ? "CarPlay" : "Android Auto", right ? "right" : "left", g_lay.bar,
+        left ? "left" : "right", left != right ? ", next to the bar" : "", g_sub.x, g_sub.y, vol_x(), vol_y(), fps_x(),
+        fps_y());
 }
 
 /* once a second: the settings iDrive's menu changes while we run (aa_entry_plugin): the box's size, the volume popup,

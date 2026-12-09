@@ -1,5 +1,6 @@
-// libNbtAndroidAuto.so - the "CarPlay / Android Auto" entry under ConnectedDrive (HMI plugin, in the installed package;
-// under Multimedia until 2026-12-04, see the parking assistant below).
+// libNbtAndroidAutoMain.so - the "CarPlay / Android Auto" app (HMI plugin; its place in iDrive: the XML's
+// applicationType). Since 2026-12-06 (user) it is in a slot, NbtAndroidAutoRT/slot-a or slot-b, and loaded by the
+// loader libNbtAndroidAuto.so that iDrive loads (aa_loader.c: which slot, the "unproven" mark, the stick).
 //
 // The picture is not drawn by this page: nbt_decoder shows the car's video window in front of the HMI. This plugin
 //   - the main page is the hold state 13 (user 2026-12-04: the entry and start at boot open it directly; the menu page
@@ -65,6 +66,9 @@ public:
     // PluginApp::invokeCommand(action id, parcel) calls, libAppFramework.A.so 2026-11-27)
     void addHandler(unsigned,const ActionDelegate&);
     void updateModel(unsigned,bool);  // raBoolModel (checkbox)
+    // _ZN3bmw9PluginApp11updateModelEjPKc (this car's libAppFramework.A.so): an raDataModel's text, as BMW's own pages
+    // fill labels such as "BT Name:" (About, 2026-12-06)
+    void updateModel(unsigned,const char*);
     // this car's libAppFramework.A.so (2026-11-17): start() = state 0/4 -> 1 + PluginAppHandler::start() (the queue of
     // post()ed runnables is served from then on); the HMI calls it only when the page is first opened.
     bool start();
@@ -91,12 +95,13 @@ const char* const kLeave="/fs/ram3/nbt-aa-leave";
 // false -> changeToNormalView). Set on every focus of state 13. Its raAction (726) is what the state sends for the
 // controller events it takes (onViewEvent / mapKeyCodeToA4AParam): only counted and logged for now.
 const unsigned kTuiFullscreenProperty=13, kTuiAction=726;
-// Start at boot (car 2026-11-28): with the TerminalUI hold state in the app, iDrive ignores every focus event of ours
-// until one of our pages has been opened (boot: 8..10 events to 13 and to the status page 14, none taken; with the hold
-// state a plain hmiState again, taken at once). An actionEvent on a combinedAction is performed (HmiMain3D
-// CActionEvent::perform: only a plain hmiAction is refused), so until a page of ours has had the focus, hold() sends
-// actionEvent 785: combinedAction 727 = raAction 728 (logged) + hmiAction 729 to the hold state 13, as if the driver had
-// chosen the entry (to page 10 until 2026-12-04, which then held from there).
+// Bringing the page up (user 2026-12-06: action events only, as OrpheeGT does): hold() sends actionEvent 785, which
+// performs combinedAction 727 = raAction 728 (logged) + hmiAction 729 to the hold state 13, as if the driver had chosen
+// the entry. HmiMain3D's CActionEvent::perform refuses only a plain hmiAction, and has no use counter. Until 2026-12-06
+// this was only the first request after an HMI start (car 2026-11-28: with the TerminalUI hold state in the app, iDrive
+// ignored every focus event of ours until one of our pages had been opened); after that the plugin sent focus events
+// from a pool of 500 (200..699), because CFocusEvent::perform refuses each focus event from its 11th use on (car
+// 2026-11-18) and iDrive often ignored every second one.
 const unsigned kEvOpenApp=785, kOpenAppAction=728;
 // In full screen the state also keeps MENU and BACK from iDrive (car 2026-11-28; OPTION, COM, MEDIA, NAV, MAP still
 // reach it). On MENU and a long BACK (a short one goes to the phone), nbt_knob writes kTuiKey; KeyWatch (every 100 ms
@@ -104,7 +109,7 @@ const unsigned kEvOpenApp=785, kOpenAppAction=728;
 // again) and answers with kRekey, on which nbt_knob sends that key to iDrive once more.
 const char* const kTuiKey="/fs/ram3/nbt-aa-tuikey";
 const char* const kRekey="/fs/ram3/nbt-aa-rekey";
-const unsigned kHoldState=13, kEvHold=52, kFocus=1, kVisible=11;
+const unsigned kHoldState=13, kFocus=1, kVisible=11;
 // The status line of the hold state 13, model 761 (user 2026-12-04: iDrive covers the start of the line in full
 // screen): the status texts with leading spaces, ids kHoldPadFirst.. in the order of kHoldPadOf
 // (make_aa_entry_resources.py, HOLD_STATUS). Under it, on two lines, where the settings are (user 2026-12-04): model
@@ -116,47 +121,121 @@ unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
     return text;
 }
-// --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone): ConnectedDrive ->
-//   "CarPlay / Android Auto" opens the hold state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40:
-//     [x] Connect automatically (827 / model 790): no gate-on in the package; unticked = the phone waits until our page
-//       is opened (kRequest)
-//     [x] Listen to audio (828 / 791): ticked while the main source is Android Auto's / CarPlay's (nbt_knob's
-//       nbt-aa-source vs nbt-aa-auxsource); a click asks nbt_knob (nbt-aa-listen) for that source and play; greyed out
-//       without a session
-//     [x] Hold BACK to show (no hold-back-off),
-//     [ ] Show info overlay (panel-at-start; also on / off at once, user 2026-11-28),
-//     Advanced -> page 42: [x] Full screen display * (no split800), [ ] Use software decoder * (decoder.sw), [ ] Limit frame rate * (decoder.30fps: the phone
-//       is asked for 30 fps), [ ] Show frame rate (decoder.showfps, nbt_decoder's overlay), [x] Display volume changes
-//       (no decoder.novolume), [ ] Use large info overlay (decoder.panelsize "full"), [ ] Alternative overlay position
-//       (decoder.altoverlay: nbt_decoder's trip box next to the phone's navigation bar, lower; 2026-12-03),
-//       [ ] Prefer rounded corners (carplay.rounded: CarPlay's rounded corners, unticked square ones, from the next
-//       connection; CarPlay only), [ ] Maintain Bluetooth * (maintain-bt-on; unticked by default since 2026-12-03, user:
-//       the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), [ ] TEL to CarPlay when BT off
-//       (tel-to-carplay: in that mode the controller's TEL key opens CarPlay's Phone app; nbt_knob at each press),
-//       [ ] Favourites before Recent calls (favourites-first: in that mode the steering wheel's PHONE key shows the
-//       iPhone's favourites first in the cluster, nbt_knob at each press; until 2026-12-03 "CALL to CarPlay when BT
-//       off", call-to-carplay), [ ] NAV to CarPlay / Android Auto (nav-to-phone: the controller's NAV brings the
-//       picture to the front and opens the phone's navigation, nbt_knob at each press; the text follows the phone
-//       connected, model 760), [ ] BMW to favourite 8 (bmw-to-fav8: the car's icon in CarPlay / Android Auto presses
-//       favourite 8 instead of MENU, nbt_knob at each press), [ ] Debug interaction (decoder.debuginteraction: nbt_decoder keeps the picture hidden,
-//       so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot (pages 33 / 34)
-//     Reset values -> page 44: Yes / No; Yes removes every flag below, then both go back to page 40 (BACK)
+// --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
+//   2026-12-06, applicationType CarSharing, application 16: ConnectedDrive left alone): a long BACK and "Open when connected" open the hold
+//   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40 (the texts are the user's, 2026-12-06):
+//     [x] Connect automatically when a device is plugged in (827 / model 790): no gate-on in the package; unticked = the
+//       phone waits until our page is opened (kRequest)
+//     [x] Listen to CarPlay / Listen to Android Auto (828 / 791, its text by the phone, the only one; user 2026-12-06): ticked while
+//       the main source is Android Auto's / CarPlay's (nbt_knob's nbt-aa-source vs nbt-aa-auxsource); a click asks
+//       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
+//     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
+//     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
+//     Advanced -> page 42 (user 2026-12-06: the rows that open a page first, then the checkboxes, Reboot last; the
+//       pages they open repeat the row's question in grey): a grey note (* = after a reboot, the last entry), then
+//       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
+//       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
+//       each session start), [x] Hold voice button
+//       for Siri / Android assistant (no voice-off, nbt_knob), Audio level: -12 .. +12 dB (page 47,
+//       audio-gain in dB; 0 = no file), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
+//       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
+//       Automatic / Day / Night (page 49, color-scheme "day" / "night"), Trip / Vehicle overlay position: Right / Left (page 51,
+//       decoder.altoverlay "left": nbt_decoder's trip box on that side, clear of the phone's navigation bar; a checkbox
+//       until 2026-12-06), [ ] Use large Trip / Vehicle overlay (decoder.panelsize "full"),
+//       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
+//       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
+//       (decoder.showfps), [ ] Prefer rounded corners in CarPlay / Android Auto (carplay.rounded, from the next
+//       connection; it only changes CarPlay), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
+//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Redirect to
+//       CarPlay / Android Auto: MEDIA, TEL (its text by the ticks; page 50, 2026-12-06: [ ] MEDIA media-to-phone, [ ] TEL tel-to-carplay,
+//       [ ] NAV nav-to-phone: the key opens the phone's own app, nbt_knob at each press; see redirectJump),
+//       [ ] Steering wheel button shows Favourites first (favourites-first:
+//       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
+//       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
+//       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
+//       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
+//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28), Reboot
+//       (pages 33 / 34)
+//     Reset values -> page 44: Yes / No; Yes removes every flag and selection file below, then both go back to page 40
+//     About -> page 52 (user 2026-12-06): in grey the name, the copyright, the link and the licence, then which slot
+//       runs and each slot's version (raDataModels, aboutModels), then Reboot and use slot A / B (pages 53 / 54 ask,
+//       Yes leads to page 34 as Reboot does; the slot file is written and that slot's mark cleared only when the reboot
+//       starts, sysGoFocus). The button of an empty slot is greyed out.
 // Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
 // raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
 // nbt_decoder every second); those marked * (in the text) only apply after a reboot.
 const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
+// The slot this plugin was loaded from (user 2026-12-06): the loader writes it to /fs/ram3/nbt-aa-slot-info
+// ("running=a", aa_loader.c). boot.sh, nbt_reset and the other programs of this version are in that slot's folder; the
+// settings stay in kPkgDir, shared by both slots. Not loaded from a slot (no such line): kPkgDir, as before.
+const char* const kSlotInfo="/fs/ram3/nbt-aa-slot-info";
+const char* const kSlotMain="libNbtAndroidAutoMain.so";
+const char* const kSlotMark="unproven";
+char g_slot=0;
+char g_slotDir[128];
+void slotFind() {
+    g_slot=0;
+    char b[64]={0};
+    const int fd=open(kSlotInfo,O_RDONLY);
+    if(fd>=0){if(read(fd,b,sizeof(b)-1)<0)b[0]=0;close(fd);}
+    const char* r=strstr(b,"running=");
+    if(r&&(r[8]=='a'||r[8]=='b'))g_slot=r[8];
+    if(g_slot)snprintf(g_slotDir,sizeof(g_slotDir),"%sslot-%c/",kPkgDir,g_slot);
+    else snprintf(g_slotDir,sizeof(g_slotDir),"%s",kPkgDir);
+}
+void slotPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",g_slotDir,name); }
+bool slotHas(char slot,const char* name) {
+    char p[160];snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,name);
+    return access(p,F_OK)==0;
+}
+// the slot file: the one the loader starts ("a" / "b", a when missing or unreadable, as aa_loader.c reads it)
+char slotSelected() {
+    char p[160];snprintf(p,sizeof(p),"%sslot",kPkgDir);
+    char b[16]={0};
+    const int fd=open(p,O_RDONLY);
+    if(fd<0)return 'a';
+    const int n=read(fd,b,sizeof(b)-1);close(fd);
+    for(int i=0;i<n;++i){if(b[i]=='b'||b[i]=='B')return 'b';if(b[i]=='a'||b[i]=='A')return 'a';}
+    return 'a';
+}
+// "Reboot and use slot A / B": the slot file (replaced in one step) and that slot's mark cleared (another try)
+void slotChoose(char slot) {
+    char p[160],t[168];
+    snprintf(p,sizeof(p),"%sslot",kPkgDir);snprintf(t,sizeof(t),"%s.tmp",p);
+    const int fd=open(t,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd>=0){
+        const char b[2]={slot,'\n'};
+        const bool ok=write(fd,b,2)==2;
+        close(fd);
+        if(ok)rename(t,p); else unlink(t);
+    }
+    snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,kSlotMark);
+    unlink(p);
+}
+// the slot's version file (the installer: "<package version> (installed <date> <time>)"), its first line
+void slotVersion(char slot,char* out,size_t size) {
+    out[0]=0;
+    char p[160];snprintf(p,sizeof(p),"%sslot-%c/version",kPkgDir,slot);
+    const int fd=open(p,O_RDONLY);
+    if(fd<0)return;
+    const int n=read(fd,out,size-1);close(fd);
+    out[n>0?n:0]=0;
+    for(char* c=out;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
+}
 const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
 const unsigned kListenButton=828, kPropEnabled=1;
+const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telephone connection over Bluetooth" is ticked
 // OPTION in Android Auto / CarPlay (user 2026-11-28): the hold state's optionComponents (XML), iDrive's own option
 // panel, titled by model 759, with only Settings (829 -> page 40). Car 2026-11-28: a focus event to page 40 on OPTION
 // was ignored, iDrive's OPTION took the focus.
 enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
-            kFlagNavPhone, kFlagBmwFav8, kFlags };
+            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
-                                     "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8"};
+                                     "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
+                                     "voice-off","media-to-phone"};
 // the files "Reset values" removes besides kFlagFile (older settings; maintain-bt-off: Maintain Bluetooth until
 // 2026-12-03, when it was on by default; call-to-carplay: "CALL to CarPlay when BT off" until 2026-12-03;
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob)
@@ -185,17 +264,55 @@ struct Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
 const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,793,kFlagBackOff,false},
                     {713,794,kFlagPanelAuto,true},{714,795,kFlagLarge,true},{721,796,kFlagSw,true},
                     {722,797,kFlag30,true},{723,798,kFlagFps,true},{724,799,kFlagNoVolume,false},
-                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},{735,787,kFlagAltOverlay,true},
+                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
-                    {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true}};
+                    {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
+                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
+// The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
+// page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
+// keeps exactly one ticked and ticks the chosen one again if a click unticked it). A pick writes the package file (none
+// for the default), sets the row's text and goes back to Advanced (BACK, as after Reset). Option i: action
+// firstAction+i, its raBoolModel firstModel+i, the row's text firstText+i.
+struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
+                const char* const* values; };
+const char* const kOpenValues[]={"never","startup","always"};                       // nbt_knob (openMode)
+const char* const kGainValues[]={"-12","-9","-6","-3","0","3","6","9","12"};        // dB (patch 58: the sound)
+const char* const kSideValues[]={"auto","left","right"};                            // native_service (drive_side)
+const char* const kSchemeValues[]={"auto","day","night"};                           // patch 57: night mode
+const char* const kOverlayValues[]={"right","left"};                                // nbt_decoder: the trip box
+const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
+                         {"audio-gain","Audio level",9,4,943,952,932,84,kGainValues},
+                         {"drive-side","Driver side",3,0,968,971,963,93,kSideValues},
+                         {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues},
+                         {"decoder.altoverlay","Trip / Vehicle overlay",2,0,1018,1020,1013,140,kOverlayValues}};
+const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
+const int kChoiceSlots=3+9+3+3+2;
+int choiceGet(const Choice& c) {
+    char path[128];pkgPath(c.file,path,sizeof(path));
+    char b[16]={0};const int fd=open(path,O_RDONLY);
+    if(fd<0)return c.def;
+    const int n=read(fd,b,sizeof(b)-1);close(fd);
+    if(n<=0)return c.def;
+    for(int i=0;i<c.n;++i){const size_t l=strlen(c.values[i]);if(!strncmp(b,c.values[i],l)&&(b[l]=='\n'||b[l]==0||b[l]=='\r'))return i;}
+    return c.def;
+}
+void choiceSet(const Choice& c,int i) {
+    char path[128];pkgPath(c.file,path,sizeof(path));
+    if(i==c.def){unlink(path);return;}
+    const int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd<0)return;
+    char b[16];const int n=snprintf(b,sizeof(b),"%s\n",c.values[i]);
+    if(write(fd,b,(size_t)n)!=n){}
+    close(fd);
+}
 const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
-const unsigned kEvHoldAlt=54;                        // focus event to hold state 13 (fallback when 52 is ignored)
-// The real reason iDrive "ignored" 52 / 54 (car 2026-11-18, HmiMain3D CFocusEvent::perform @0x88fd70b): every focus
-// event object counts its performs and refuses from the 12th on ("FocusEvent counter > 10"; never reset, only apps with
-// the RHMI permission rhmi.unlimitedfocusevents are exempt). So the XML has a pool of 500 focus events (200..699, all
-// to hold state 13); hold() uses each 10 times, then the next, and moves on at once after an ignored one.
-const unsigned kEvPoolFirst=200, kEvPoolCount=500, kEvPoolUses=10;   // 500 (user 2026-11-18: long drives), was 100
+// About (Settings > About, user 2026-12-06): its focus, its raDataModels (which slot runs, each slot's version), the
+// buttons of the two slots (greyed out when the slot is empty) and the No of pages 53 / 54
+const unsigned kAboutState=52, kSlotAskState[2]={53,54};
+const unsigned kAboutRunModel=1039, kAboutSlotModel[2]={1041,1043}, kAboutSlotButton[2]={1044,1047};
+const unsigned kSlotNo[2]={1055,1061};
+char g_pendingSlot=0;   // "Reboot and use slot A / B": set by page 53 / 54's focus, cleared by page 33's (plain Reboot)
 // text ids in NbtAndroidAuto_ALL_Texts.zip (make_aa_entry_resources.py)
 enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplug=6, kTxtUnsupported=7,
        kTxtServiceDown=8, kTxtSeveral=9, kTxt169=11, kTxtWide=12, kTxt169On=16, kTxtWideOn=17,
@@ -203,25 +320,25 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
        kTxtTitleAny=1, kTxtTitleCarPlay=57, kTxtTitleAndroid=58,
        kTxtListenAny=59, kTxtListenCarPlay=60, kTxtListenAndroid=61,
        kTxtSettings=50, kTxtSettingsCarPlay=62, kTxtSettingsAndroid=63,
-       kTxtNavAny=64, kTxtNavCarPlay=65, kTxtNavAndroid=66, kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79 };
+       kTxtHintCarPlay=68, kTxtHintAndroid=69, kTxtHintAny=79 };
 // By the phone that is connected (user 2026-11-28): the page titles (model 759, TargetPoll) and the "Listen to ..."
 // checkbox (model 757, showModels). Not the entry button (model 3, stays "CarPlay / Android Auto"): with the entry
 // button's model changed at run time, iDrive ignored every focus event of ours after a boot until the app had been
 // entered by hand (car 2026-11-28: start at boot, long BACK).
 const unsigned kTitleModel=759, kListenTextModel=757;
-const unsigned kNavTextModel=760;   // "NAV to CarPlay" / "NAV to Android Auto" / both (Advanced, user 2026-12-03)
+const unsigned kRedirectRowModel=993, kTxtRedirectFirst=113;   // Advanced's redirect row: 113 + mask (make_aa_entry_resources)
 const unsigned kOptionSettingsModel=758;   // the OPTION panel's button: "CarPlay Settings" / "Android Auto Settings"
 void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // --- automatic start of the Android Auto service (boot.sh of the persistent package), like the NBT-AAD reference:
 // QNX spawn() into a new process group, no zombie, stdin/out/err /dev/null. Rate-limited to one start per 30 s.
-const char* const kBoot="/var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh";
 long g_lastLaunch=0;
 long mono_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
 void launchService() {
     long t=mono_s();
     if(g_lastLaunch&&t-g_lastLaunch<30)return;
     g_lastLaunch=t;
-    if(access(kBoot,R_OK)!=0)return;
+    char boot[160];slotPath("boot.sh",boot,sizeof(boot));   // the slot's own (2026-12-06)
+    if(access(boot,R_OK)!=0)return;
     int nul=open("/dev/null",O_RDWR);
     if(nul<0)return;
     int fdmap[3]={nul,nul,nul};
@@ -231,7 +348,7 @@ void launchService() {
     inh.pgroup=SPAWN_NEWPGROUP;
     sigfillset(&inh.sigdefault);
     sigemptyset(&inh.sigmask);
-    char* argv[]={(char*)"/bin/sh",(char*)kBoot,0};
+    char* argv[]={(char*)"/bin/sh",boot,0};
     char* envp[]={(char*)"PATH=/bin:/usr/bin:/sbin:/usr/sbin:/opt/sys/bin",0};
     spawn("/bin/sh",3,fdmap,&inh,argv,envp);
     close(nul);
@@ -240,6 +357,19 @@ void plog(const char* what,int a);
 // started once from create(): factory-time posts did not run on this HMI (2026-11-06), so a detached thread waits
 // no delay (user 2026-11-12): boot.sh is started as soon as the HMI has created the plugin
 void* autostartThread(void*) { launchService(); return 0; }
+// The slot's "unproven" mark (aa_loader.c, user 2026-12-06): this start ran 2 minutes, so the slot is good; a start that
+// does not get so far (iDrive or the head unit went down) leaves it, and the loader starts the other slot next time.
+// A mark newer than this start is the installer's, writing into this very slot (--slot): it stays, the installer
+// removes it when the slot is complete.
+time_t g_startTime=0;
+void* provenThread(void*) {
+    sleep(120);
+    char mark[160];slotPath(kSlotMark,mark,sizeof(mark));
+    struct stat st;
+    if(stat(mark,&st)==0&&st.st_mtime>g_startTime+5){plog("slot ran 2 minutes, its mark is newer (an install): kept",0);return 0;}
+    plog("slot ran 2 minutes, its mark removed",unlink(mark)==0?1:0);
+    return 0;
+}
 long now_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
 long long now_ms() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long long)t.tv_sec*1000+t.tv_nsec/1000000; }
 // small diagnostic log (car 2026-11-07: after a while MENU no longer left Android Auto); bounded to 64 KB
@@ -291,7 +421,7 @@ class Entry;
 // Now: kHoldCount nested inert states (13 .. 13+N-1, each the parent of the next, focus event 52 targets the deepest).
 // 2026-11-17: one hold state only. 2026-11-28: a TerminalUI page in full screen keeps the controller and BACK from
 // iDrive itself; the re-holds after BACK, tilt left / right and side panels are gone. Hold events now only for show
-// requests (a long BACK, start at boot, calls, NAV).
+// requests (a long BACK, start at boot, calls, NAV); since 2026-12-06 actionEvent 785, not focus events.
 const unsigned kHoldCount=1;
 // Decides, shortly after a hold state lost focus, what happened:
 //   another hold state has the focus (BACK climbed a level)         -> nothing
@@ -312,6 +442,14 @@ public:
     Verifier():e(0),pending(false) {}
     void run();
 };
+// 1 s after redirectJump's BACK: our page back, or the action event
+class RedirectCheck : public bmw::Runnable {
+public:
+    Entry* e; bool pending;
+    RedirectCheck():e(0),pending(false) {}
+    void go(unsigned delay);
+    void run();
+};
 struct HoldSlot { Entry* e; unsigned idx; };
 class KeyWatch : public bmw::Runnable {
 public:
@@ -320,7 +458,8 @@ public:
     void start();
     void run();
 };
-// Back to the page before after a question page: to 40 after "Reset" (Yes or No), to 42 after "Reboot" (No). The
+// Back to the page before after a question page: to 40 after "Reset" (Yes or No), to 42 after "Reboot" (No), to 52
+// after "Reboot and use slot A / B" (No). The
 // BACK key, as the driver would press it (nbt_knob sends it: /fs/ram3/nbt-aa-hmi-key 02). Focus events to the page
 // before were not taken from the question page (car 2026-12-01: ten in a row, none took). 1.2 s later it is logged
 // whether that page has the focus (menuMask).
@@ -332,11 +471,15 @@ public:
     void run();
 };
 // Show request (2026-11-17, to replace favourite 8): a program creates /fs/ram3/nbt-aa-show; the poll below removes it
-// and, while Android Auto runs, sends the hold focus event (52/54, through hold(): rate limit and loop guard apply) to
-// bring the picture to the front from wherever iDrive is. Open: whether iDrive honours the focus event while another
-// application is in front: car 2026-11-17, yes - brought to the front at once. The poll starts 5 s after the plugin is
+// and, while Android Auto runs, sends actionEvent 785 (through hold(): rate limit and loop guard apply; focus events
+// until 2026-12-06) to bring the picture to the front from wherever iDrive is (car 2026-11-17, with a focus event: also
+// while another application is in front, at once). The poll starts 5 s after the plugin is
 // created (so it also serves "Start at boot", before the page was ever opened) and again from the focus handlers.
+// The file may name why: "call" (nbt_carplay's ring), "back" (nbt_knob: a long BACK, "Hold BACK button to open ...",
+// user 2026-12-06). "back" opens the page also without a session: it then shows its status (connect a phone); every
+// other request (start at boot, calls, NAV, the parking return) is still ignored without a session.
 const char* const kShowRequest="/fs/ram3/nbt-aa-show";
+const char* const kRedirect="/fs/ram3/nbt-aa-redirect";   // nbt_knob: a redirected key, "<key> front|hidden" (redirectJump)
 // Early start (2026-11-17): car log of 2026-11-17 - nothing post()ed ran before the page was first opened (the HMI calls
 // PluginApp::start() only then), so the show request did nothing at boot. create() now calls start() itself (a later
 // start() from the HMI finds state 1 and just returns true; init()/onInit still come from the HMI as before).
@@ -378,7 +521,8 @@ bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("contr
 //   2026-12-04: the parking screen saves 7 and iDrive comes back into our app by itself). It opened our page 10 then
 //   (the entry's page) and the plugin held from there; since 2026-12-04 (later) the entry's page is the hold state 13
 //   itself, so iDrive's return is the picture (holdFocus). Already back on the hold page (its focus before the parking
-//   assistant's off): the picture again.
+//   assistant's off): the picture again. Since 2026-12-06 applicationType "CarSharing" (application 16; no menu entry,
+//   ConnectedDrive left alone): whether iDrive returns into application 16 the same way is to be tried in the car.
 bool g_pdcFromAa=false;       // the parking assistant came up over the Android Auto picture
 volatile bool g_pdcBack=false; // the parking assistant went off over Android Auto (TargetPoll: see above)
 long long g_pdcReturnUntil=0;  // after the parking assistant's off: iDrive's return expected until then (logged)
@@ -458,7 +602,8 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
 // Auto on screen, or left less than 3 s before (the call screen can come first), is "over Android Auto" until 6 s after
 // it ends. Meanwhile our page losing the focus for 2.5 s without an iDrive key is one of iDrive's call screens (car
 // 2026-11-20: one when the call is made, another ~8 s after the other party answered, which the Checker's hold did not
-// get back). iDrive ignores our focus events while its call screen is up, but a hard key gets it off. NAV brought
+// get back). iDrive ignored our focus events while its call screen was up (whether it takes actionEvent 785 then is
+// not known yet), but a hard key gets it off. NAV brought
 // iDrive's navigation up first (user 2026-11-30: not wanted), so as after the parking assistant (2026-12-01): nbt_knob
 // sends MENU (/fs/ram3/nbt-aa-hmi-key 01: iDrive's home screen), the show request follows 900 ms later; at most every
 // 3 s. An iDrive key (the driver chose iDrive) ends it until the driver comes back to CarPlay / Android Auto (menu entry,
@@ -597,26 +742,34 @@ public:
     void run();
 };
 struct BoxSlot { Entry* e; int i; };
+struct ChoiceSlot { Entry* e; int c, i; };
 class Entry : public bmw::Runnable {
 public:
     BoxSlot boxSlots[kBoxCount];
+    ChoiceSlot choiceSlots[kChoiceSlots];
+    int shownChoice[kChoiceCount];
+    unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset)
-    unsigned shownText, shownListenText, shownTitle, shownNavText; int shownBox[kBoxCount], shownListen, shownListenEnabled;
-    long window; unsigned holds, ignoredHolds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
+    unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
+    long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
     Checker checker;
     Verifier verifier;
-    BackTo back, backAdvanced;   // to page 40 (after Reset), to page 42 (after Reboot: No)
+    RedirectCheck redirectCheck;
+    BackTo back, backAdvanced, backAbout;   // to page 40 (after Reset), 42 (after Reboot: No), 52 (after a slot's No)
     TargetPoll target;
     KeyWatch keyWatch;
     HoldSlot slots[kHoldCount];
     Entry():back(2,"back to the settings page (BACK), there"),
-            backAdvanced(4,"back to the advanced page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownNavText(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),ignoredHolds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),evIdx(kEvPoolCount-1),evUses(kEvPoolUses),evIgnoredSeen(0),opened(false) {
-        checker.e=this; verifier.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this;
+            backAdvanced(4,"back to the advanced page (BACK), there"),backAbout(16,"back to the about page (BACK), there"),app(0),stopping(false),polling(false),running(false),focusMask(0),visibleMask(0),menuMask(0),
+            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
+        checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; back.e=this; backAdvanced.e=this; backAbout.e=this;
         for(unsigned i=0;i<kHoldCount;++i){slots[i].e=this;slots[i].idx=i;}
         for(int i=0;i<kBoxCount;++i){shownBox[i]=-1;boxSlots[i].e=this;boxSlots[i].i=i;}
+        int k=0;
+        for(int c=0;c<kChoiceCount;++c){shownChoice[c]=-1;for(int i=0;i<kChoices[c].n;++i,++k){choiceSlots[k].e=this;choiceSlots[k].c=c;choiceSlots[k].i=i;}}
+        shownRedirectText=0;shownFavEnabled=-1;
     }
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
@@ -637,23 +790,10 @@ public:
         long t=now_s();
         if(t-window>=60){window=t;holds=0;}
         if(counted&&++holds>10){plog("hold refused by loop guard (10/min)");touch(kHidden);return;}
-        // car 2026-11-09: iDrive sometimes ignores 52 for the rest of the drive (entry page shown, picture hidden): after
-        // an ignored attempt the next one uses 54 (to hold state 13), then 52 again, ...
-        if(!opened){   // no page of ours had the focus since the HMI start: open the app first (kEvOpenApp)
-            plog(why,(int)holds);
-            plog("  app not opened yet since the HMI start: action event",(int)kEvOpenApp);
-            app->triggerEvent(kEvOpenApp);
-            verify();
-            return;
-        }
-        if(ignoredHolds!=evIgnoredSeen){evIgnoredSeen=ignoredHolds;evUses=kEvPoolUses;}   // ignored: next event
-        if(evUses>=kEvPoolUses){evIdx=(evIdx+1)%kEvPoolCount;evUses=0;}
-        ++evUses;
-        const unsigned ev=kEvPoolFirst+evIdx;
         plog(why,(int)holds);
-        plog("  focus event",(int)ev);
+        plog("  action event",(int)kEvOpenApp);
         plog("  ms since the last focus change",(int)(tm-lastFocusMs>100000?100000:tm-lastFocusMs));
-        app->triggerEvent(ev);
+        app->triggerEvent(kEvOpenApp);
         verify();
     }
     // "Listen to audio": the main source is Android Auto's / CarPlay's (nbt_knob's files)
@@ -667,11 +807,33 @@ public:
     }
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
-        if(force){shownListenText=shownNavText=0;shownListen=shownListenEnabled=-1;for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;}
+        if(force){
+            shownListenText=shownRedirectText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
+            for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
+            for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
+        }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
-        const unsigned nt=g_phoneKind==2?kTxtNavCarPlay:g_phoneKind==1?kTxtNavAndroid:kTxtNavAny;
-        if(nt!=shownNavText){bmw::TextID tn(nt);app->updateModel(kNavTextModel,tn);shownNavText=nt;}
+        {   // "Redirect to CarPlay / Android Auto: MEDIA, TEL" (user 2026-12-06): what is ticked on page 50
+            const unsigned mask=(flagSet(kFlagMediaPhone)?1:0)|(flagSet(kFlagTelCp)?2:0)|(flagSet(kFlagNavPhone)?4:0);
+            const unsigned rt=kTxtRedirectFirst+mask;
+            if(rt!=shownRedirectText){bmw::TextID tr(rt);app->updateModel(kRedirectRowModel,tr);shownRedirectText=rt;}
+        }
+        for(int c=0;c<kChoiceCount;++c){
+            const Choice& ch=kChoices[c];
+            const int v=choiceGet(ch);
+            if(v==shownChoice[c])continue;
+            for(int i=0;i<ch.n;++i)app->updateModel(ch.firstModel+i,i==v);
+            bmw::TextID tr(ch.firstText+v);app->updateModel(ch.rowModel,tr);
+            shownChoice[c]=v;
+        }
+        const int favEn=flagSet(kFlagBtOn)?0:1;   // "Show Favourites before Recents": the CarPlay-only call mode only
+        if(favEn!=shownFavEnabled){
+            static bmw::Parcel* yes=new bmw::Parcel(true);
+            static bmw::Parcel* no=new bmw::Parcel(false);
+            app->setProperty(kFavFirstButton,kPropEnabled,favEn?*yes:*no);
+            shownFavEnabled=favEn;
+        }
         for(int i=0;i<kBoxCount;++i){
             const int v=flagSet(kBoxes[i].flag)==kBoxes[i].tickedWhenSet?1:0;
             if(v!=shownBox[i]){app->updateModel(kBoxes[i].model,v!=0);shownBox[i]=v;}
@@ -719,7 +881,6 @@ public:
         e->lastFocusMs=now_ms();
         e->target.start();
         plog(what,focused);
-        if(focused)e->opened=true;
         if(focused&&!e->stopping){
             e->showModels(true);
             e->startPolling(50);
@@ -729,6 +890,37 @@ public:
     static bool settingsFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,2,"settings focus"); }
     static bool advancedFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,4,"advanced focus"); }
     static bool resetFocus(void* self,const bmw::Parcel& p) { return menuFocusBit(static_cast<Entry*>(self),p,8,"reset page focus"); }
+    // About: its texts at each focus (the slots only change with an install or a reboot)
+    static bool aboutFocus(void* self,const bmw::Parcel& p) {
+        Entry* e=static_cast<Entry*>(self);
+        menuFocusBit(e,p,16,"about focus");
+        if((e->menuMask&16)&&!e->stopping&&e->app)e->aboutModels();
+        return true;
+    }
+    // "Running: slot A", "Slot A: <version>" / "empty" / " - broken" (a mark on the slot not running: its last start
+    // did not run 2 minutes), "Slot B: ..."; English only (free text, not from the text database)
+    void aboutModels() {
+        const char sel=slotSelected();
+        char line[96];
+        if(!g_slot)snprintf(line,sizeof(line),"Running: not from a slot");
+        else if(sel==g_slot)snprintf(line,sizeof(line),"Running: slot %c",g_slot-'a'+'A');
+        else snprintf(line,sizeof(line),"Running: slot %c (slot %c %s)",g_slot-'a'+'A',sel-'a'+'A',
+                      !slotHas(sel,kSlotMain)?"is empty":slotHas(sel,kSlotMark)?"marked broken":"from the next start");
+        app->updateModel(kAboutRunModel,line);
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        for(int i=0;i<2;++i){
+            const char s=(char)('a'+i);
+            const bool has=slotHas(s,kSlotMain);
+            char v[64];slotVersion(s,v,sizeof(v));
+            if(!has)snprintf(line,sizeof(line),"Slot %c: empty",'A'+i);
+            else snprintf(line,sizeof(line),"Slot %c: %s%s",'A'+i,v[0]?v:"no version file",
+                          s!=g_slot&&slotHas(s,kSlotMark)?" - broken":"");
+            app->updateModel(kAboutSlotModel[i],line);
+            app->setProperty(kAboutSlotButton[i],kPropEnabled,has?*yes:*no);
+        }
+        plog("about: shown, slot selected",sel);
+    }
     // a checkbox (raAction): flip its flag, tick it as the flag now says (one press per 300 ms)
     static bool boxAction(void* self,const bmw::Parcel&) {
         BoxSlot* slot=static_cast<BoxSlot*>(self);
@@ -745,6 +937,21 @@ public:
         plog("checkbox, action",(int)b.action);
         plog("  ticked now",flagSet(b.flag)==b.tickedWhenSet?1:0);
         e->showModels(false);
+        return true;
+    }
+    // a radiobutton of a selection page: that option (see kChoices), then back to Advanced
+    static bool choiceAction(void* self,const bmw::Parcel&) {
+        ChoiceSlot* slot=static_cast<ChoiceSlot*>(self);
+        Entry* e=slot->e;
+        const Choice& ch=kChoices[slot->c];
+        const long long tm=now_ms();
+        if(tm-e->lastBoxMs<300){plog("selection ignored: pressed just before",(int)(ch.firstAction+slot->i));return true;}
+        e->lastBoxMs=tm;
+        choiceSet(ch,slot->i);
+        plog(ch.name,slot->i);
+        e->shownChoice[slot->c]=-1;   // every option's model again: a click on the ticked one may have unticked it
+        e->showModels(false);
+        e->backAdvanced.go(300);
         return true;
     }
     // "Listen to audio": nbt_knob switches the source and starts the music
@@ -775,6 +982,7 @@ public:
         char path[128];
         for(int i=0;i<kFlags;++i){pkgPath(kFlagFile[i],path,sizeof(path));unlink(path);}
         for(size_t i=0;i<sizeof(kOldFlags)/sizeof(kOldFlags[0]);++i){pkgPath(kOldFlags[i],path,sizeof(path));unlink(path);}
+        for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
         plog("settings reset to their defaults",0);
         e->showModels(true);
         e->back.go(300);
@@ -793,14 +1001,21 @@ public:
         e->backAdvanced.go(300);
         return true;
     }
+    // "Reboot and use slot A / B" (pages 53 / 54): No = back to About
+    static bool slotNo(void* self,const bmw::Parcel&) {
+        Entry* e=static_cast<Entry*>(self);
+        plog("reboot and use a slot: no",g_pendingSlot);
+        g_pendingSlot=0;
+        e->backAbout.go(300);
+        return true;
+    }
     long long showUntilMs;   // a show request was handled: until then, a lost focus is taken back once (Checker)
-    // car 2026-11-18: iDrive ignores every second focus event (after one that took, the next is ignored; after an ignored
-    // one, the other event number takes). A show request's event is checked ~1.1 s later (TargetPoll) and, not taken,
-    // sent again at once with the other number instead of hiding after the Verifier's 5 s. Once: the retry itself gets
-    // no retry (car 2026-11-18: retrying the retry sent an event every 1.26 s for as long as iDrive ignored them all).
+    // A show request's event is checked ~1.1 s later (TargetPoll) and, not taken, sent once more instead of hiding after
+    // the Verifier's 5 s; the retry itself gets no retry (car 2026-11-18: retrying the retry sent an event every 1.26 s).
+    // Made for the focus events, of which iDrive ignored every second one (car 2026-11-18); kept with the action event
+    // as insurance (user 2026-12-06): the log shows whether it is ever needed.
     long long showRetryAtMs;
-    unsigned evIdx,evUses,evIgnoredSeen;   // focus event pool (kEvPoolFirst..): current event, its uses, ignoredHolds seen
-    bool opened;                           // one of our pages had the focus since the HMI start (kEvOpenApp)
+    bool showAnyway;                       // that request was a long BACK without a session (its retry too)
     void showHold(const char* why,bool retry=true) {
         const long long before=lastHoldMs;
         hold(why,false);
@@ -814,7 +1029,6 @@ public:
         plog(focused?"hold focus 1, level":"hold focus 0, level",(int)s->idx);
         e->target.start();
         if(focused){
-            e->opened=true;
             // back on CarPlay / Android Auto during a call (user 2026-12-01: the driver's own way back, the menu entry or a
             // long BACK, after an iDrive key had ended it for this call, or a call that began in iDrive): iDrive's call
             // screens are sent back again from now on, as for a call that began over CarPlay / Android Auto
@@ -822,7 +1036,7 @@ public:
                 g_callStartMs=now_ms();g_callOverAa=true;
                 plog("call: CarPlay / Android Auto on screen again: iDrive's call screens are sent back again",0);
             }
-            unlink(kLeave);touch(kRequest);e->ignoredHolds=0;   // the phone for us now (gate-on: it waits for this)
+            unlink(kLeave);touch(kRequest);   // the phone for us now (gate-on: it waits for this)
             if(readStatus(&e->running)==kTxtServiceDown)launchService();   // service not running: start it now
             e->holdView(e->running?"hold state: focus, full screen, picture shown":"hold state: focus, full screen, no session (status)");
             e->startPolling(50);
@@ -831,8 +1045,27 @@ public:
         }
         else {
             if(access(kHidden,F_OK)!=0)g_aaLeftMs=now_ms();   // lost the focus with the picture on screen
+            if(redirectJump(e))return true;   // iDrive's jump after a redirected key: BACK at once (see kRedirect)
             e->check(150);             // decide after the HMI has finished its transition (see Checker)
         }
+        return true;
+    }
+    // "Redirect these buttons to CarPlay / Android Auto" (nbt_knob, 2026-12-06): a redirected MEDIA / TEL / NAV made
+    // iDrive jump to its own screen. Our page losing the focus within 3 s of the key (kRedirect's age) is that jump:
+    // BACK at once (nbt_knob sends it within 20 ms; iDrive's history goes straight back to our page and keeps no trace of
+    // its own screen), checked 1 s later (RedirectCheck: the action event if our page is still not back).
+    static bool redirectJump(Entry* e) {
+        struct stat st;
+        if(g_pdcActive||stat(kRedirect,&st)!=0)return false;
+        const long age=(long)time(0)-(long)st.st_mtime;
+        if(age<0||age>3){unlink(kRedirect);return false;}
+        unlink(kRedirect);
+        const int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+        if(fd>=0){if(write(fd,"02\n",3)!=3){}close(fd);}
+        g_ownBackMs=now_ms();
+        e->showUntilMs=0;
+        e->redirectCheck.go(1000);
+        plog("redirect: iDrive jumped to its own screen -> BACK at once",0);
         return true;
     }
     static bool holdVisibility(void* self,const bmw::Parcel& p) {
@@ -1104,25 +1337,29 @@ void TargetPoll::run() {
         // brought Android Auto back, and so took the screen again; with Android Auto already on screen (NAV pressed in
         // Android Auto) it always did. For 4 s the Checker takes the focus back once more. Not during an iPhone call
         // in the CarPlay-only call mode: the call screen's state does that (CallScreen).
-        if(running)e->showUntilMs=g_cs.on?0:now_ms()+4000;
+        if(running)e->showUntilMs=g_cs.on||!strncmp(showWhy,"redirect",8)?0:now_ms()+4000;   // redirect: see redirectJump
         unlink(kLeave);                    // an iDrive key from before this request (written also while hidden)
-        if(!running)plog("show request ignored: Android Auto not running",0);
+        const bool backAsk=!strncmp(showWhy,"back",4);   // the driver's own way in
+        if(!running&&!backAsk)plog("show request ignored: Android Auto not running",0);
         else if(e->holdFocused()){
             if(!g_pdcActive&&unlink(kHidden)==0)plog("show request: page still focused, picture shown again",0);
             else plog("show request: already on screen",0);
         }
-        else e->showHold("show request");
+        else{
+            e->showAnyway=!running;
+            e->showHold(running?"show request":"show request from the driver (long BACK), no session: the status page");
+        }
     }
 
     if(e->showRetryAtMs&&now_ms()>=e->showRetryAtMs){
         e->showRetryAtMs=0;
+        const bool anyway=e->showAnyway;
+        e->showAnyway=false;
         // the driver left Android Auto with an iDrive key in between (car 2026-11-18: RADIO right after NAV was pulled
         // back): no retry, no follow-up
         if(access(kLeave,F_OK)==0){e->showUntilMs=0;plog("show request retry dropped: Android Auto left",0);}
-        else if(running&&!e->holdFocused()){
-            ++e->ignoredHolds;                                     // next event: the other number
-            e->showHold("show request not taken -> other focus event",false);
-        }
+        else if((running||anyway)&&!e->holdFocused())
+            e->showHold("show request not taken -> action event once more",false);
     }
     app->post(this,250);   // 250 ms: show requests (NAV key, parking assistant) take effect quickly
 }
@@ -1154,11 +1391,18 @@ void Checker::run() {
     plog("check: page left");
     touch(kHidden);                                        // the page was left: hide the picture
 }
+void RedirectCheck::go(unsigned delay) { if(!pending&&e&&e->app&&!e->stopping){pending=true;e->app->post(this,delay);} }
+void RedirectCheck::run() {
+    pending=false;
+    if(!e||e->stopping||!e->app)return;
+    if(e->holdFocused()){plog("redirect: our page back after BACK",0);return;}
+    if(access(kLeave,F_OK)==0){plog("redirect: the driver chose iDrive meanwhile",0);return;}
+    e->showHold("redirect: our page not back 1 s after BACK -> action event",false);
+}
 void Verifier::run() {
     pending=false;
     if(!e||e->stopping||!e->app||e->holdFocused())return;
     plog("verify: no hold state focused -> hide");
-    ++e->ignoredHolds;
     touch(kHidden);
 }
 void BackTo::run() {
@@ -1184,14 +1428,14 @@ void BackTo::run() {
 //   - at most one start per 30 s (lifted again when the attempt failed)
 // Page 34 says why nothing happens: a guard's reason, or nbt_reset's result. nbt_reset runs through /bin/sh, which
 // writes its exit code to /fs/ram3/nbt-reboot.rc; a Runnable on the HMI thread polls that file every 500 ms for 20 s.
-// The gateway address comes from the file "gateway" in the package (one line, e.g. 169.254.102.32); without it
-// nbt_reset tries the HSFZ broadcast. nbt_reset's output: /fs/ram3/nbt-reboot.log.
+// The gateway address comes from the file "gateway" in the package (one line, e.g. 169.254.102.32); nbt_reset tries it
+// first and, when it does not answer or is missing, searches (HSFZ broadcasts, the ARP table; 2026-12-06) and stores the
+// address it found there. nbt_reset's output: /fs/ram3/nbt-reboot.log.
 const unsigned kSysAskState=33, kSysGoState=34, kSysModel=85;
 enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenAgain=27, kTxtSysNoGateway=28,
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
 const char* const kSysRc="/fs/ram3/nbt-reboot.rc";
 const char* const kSysLog="/fs/ram3/nbt-reboot.log";
-const char* const kSysTool="/var/opt/hmi/data/rw/NbtAndroidAutoRT/nbt_reset";
 const char* const kSysGatewayFile="/var/opt/hmi/data/rw/NbtAndroidAutoRT/gateway";
 const long kSysBootGuard=30, kSysAskWindow=120, kSysRepeatGuard=30;
 long g_sysAsk=-100000, g_sysLastRun=-100000;
@@ -1223,8 +1467,9 @@ bool sysRunReset() {
     sigfillset(&inh.sigdefault);
     sigemptyset(&inh.sigmask);
     // through /bin/sh only to get the exit code into kSysRc (gw: digits and dots only, see sysGateway)
+    char tool[160];slotPath("nbt_reset",tool,sizeof(tool));   // the slot's own (2026-12-06)
     char cmd[256];
-    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",kSysTool,gw,kSysRc);
+    snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",tool,gw,kSysRc);
     char* argv[]={(char*)"/bin/sh",(char*)"-c",cmd,0};
     // the HMI's own environment: its LD_LIBRARY_PATH finds libsocket.so.3 (car 2026-11-12: with PATH only, the loader
     // failed with "Could not load library libsocket.so.3")
@@ -1245,8 +1490,9 @@ public:
         if(!g_sysApp)return;
         int fd=open(kSysRc,O_RDONLY);
         if(fd<0){
-            if(mono_s()-started<20){active=true;g_sysApp->post(this,500);return;}
-            plog("system restart: no result from nbt_reset within 20 s",0);
+            // 60 s (20 until 2026-12-06): nbt_reset may search for the gateway (broadcasts, the ARP table) first
+            if(mono_s()-started<60){active=true;g_sysApp->post(this,500);return;}
+            plog("system restart: no result from nbt_reset within 60 s",0);
             sysShow(kTxtSysNoAnswer);g_sysLastRun=-100000;
             return;
         }
@@ -1263,9 +1509,16 @@ SysPoll g_sysPoll;
 int g_sysHandlerObject=0;   // a null delegate object makes the HMI skip the handler (car 2026-11-12)
 bool sysAskFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
-    if(focused){g_sysAsk=mono_s();plog("system restart page focus",1);}
+    if(focused){g_sysAsk=mono_s();g_pendingSlot=0;plog("system restart page focus",1);}
     return true;
 }
+bool slotAskFocus(char slot,const bmw::Parcel& p) {
+    bool focused=false;p.readBool(focused);
+    if(focused){g_sysAsk=mono_s();g_pendingSlot=slot;plog("reboot and use a slot: page focus, slot",slot);}
+    return true;
+}
+bool slotAskFocusA(void*,const bmw::Parcel& p) { return slotAskFocus('a',p); }
+bool slotAskFocusB(void*,const bmw::Parcel& p) { return slotAskFocus('b',p); }
 bool sysGoFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
     if(!focused)return true;
@@ -1274,6 +1527,11 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
     if(t-g_sysAsk>kSysAskWindow){plog("system restart ignored: page 33 not opened just before",0);sysShow(kTxtSysOpenAgain);return true;}
     if(t-g_sysLastRun<kSysRepeatGuard){plog("system restart ignored: already started",0);sysShow(kTxtSysRunning);return true;}
     g_sysLastRun=t;
+    if(g_pendingSlot){   // "Reboot and use slot A / B": from this reboot on (2026-12-06)
+        slotChoose(g_pendingSlot);
+        plog("reboot: slot chosen, its mark cleared",g_pendingSlot);
+        g_pendingSlot=0;
+    }
     plog("system restart requested, running nbt_reset",0);
     sysShow(kTxtSysRestarting);
     unlink(kSysRc);
@@ -1286,10 +1544,12 @@ Entry entry;
 bool created=false;
 bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
     if(created)return 0;
+    g_startTime=time(0);
+    slotFind();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
-    entry.back.app=app;entry.backAdvanced.app=app;
+    entry.back.app=app;entry.backAdvanced.app=app;entry.backAbout.app=app;
     entry.target.app=app;entry.target.e=&entry;entry.target.active=false;
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
     bmw::ActionDelegate onAdvanced={&entry,&Entry::advancedFocus};
@@ -1311,8 +1571,20 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kTuiAction,onTui);
     app->addHandler(kResetYes,onYes);
     app->addHandler(kResetNo,onNo);
+    {
+        int k=0;
+        for(int c=0;c<kChoiceCount;++c)
+            for(int i=0;i<kChoices[c].n;++i,++k){
+                bmw::ActionDelegate onChoice={&entry.choiceSlots[k],&Entry::choiceAction};
+                app->addHandler(kChoices[c].firstAction+i,onChoice);
+            }
+    }
     bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
     app->addHandler(kRebootNo,onRebootNo);
+    bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
+    app->addHandler(kAboutState,kFocus,onAbout);
+    bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
+    for(int i=0;i<2;++i)app->addHandler(kSlotNo[i],onSlotNo);
     for(unsigned i=0;i<kHoldCount;++i){
         bmw::ActionDelegate onHold={&entry.slots[i],&Entry::holdFocus};
         bmw::ActionDelegate onHoldVisible={&entry.slots[i],&Entry::holdVisibility};
@@ -1324,6 +1596,10 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     bmw::ActionDelegate onSysGo={&g_sysHandlerObject,&sysGoFocus};
     app->addHandler(kSysAskState,kFocus,onSysAsk);
     app->addHandler(kSysGoState,kFocus,onSysGo);
+    bmw::ActionDelegate onSlotAskA={&g_sysHandlerObject,&slotAskFocusA};
+    bmw::ActionDelegate onSlotAskB={&g_sysHandlerObject,&slotAskFocusB};
+    app->addHandler(kSlotAskState[0],kFocus,onSlotAskA);
+    app->addHandler(kSlotAskState[1],kFocus,onSlotAskB);
     created=true;
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start
@@ -1334,6 +1610,8 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
         pthread_attr_t at; pthread_t th;
         pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
         pthread_create(&th,&at,autostartThread,0);
+        plog("loaded from slot",g_slot);
+        if(g_slot)pthread_create(&th,&at,provenThread,0);
         pthread_attr_destroy(&at);
     }
     return reinterpret_cast<bmw::IPluginApp*>(app);
@@ -1342,7 +1620,7 @@ void destroy(bmw::IPluginApp* p) {
     if(!created)return;
     entry.stopping=true;
     touch(kHidden);
-    entry.checker.e=0;entry.verifier.e=0;entry.back.app=0;entry.backAdvanced.app=0;entry.target.app=0;g_sysApp=0;
+    entry.checker.e=0;entry.verifier.e=0;entry.back.app=0;entry.backAdvanced.app=0;entry.backAbout.app=0;entry.target.app=0;g_sysApp=0;
     delete reinterpret_cast<bmw::PluginApp*>(p);   // native handler drops the queued runnable (entry is static)
     entry.app=0;
     created=false;

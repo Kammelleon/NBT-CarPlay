@@ -168,7 +168,7 @@ python scripts\build_all.py --emulator D:\BMW-NBT-Emulator
 ```
 
 Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emulator` alone. It works together with
-`--install`.
+`--install`. With the payload already built, `scripts\emulator.py <emulator folder>` deploys without a full build.
 
 - The emulator has to be cloned with Git LFS (its image is otherwise a 134-byte pointer) and to have run once from
   its own `RUN_NBT.cmd` (which installs its Python requirements). Close it before building: a running emulator stops
@@ -180,9 +180,37 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
 - 45 s after the HMI starts, the plugin's log (`/fs/ram3/nbt-aa-plugin.log`) and the HMI's trace file are copied
   into the run's `serial_com1.log` (newest `work\graphics-port\hmi-runner\runs\run-*` folder of the emulator),
   between `NBT_AA_PLUGIN_LOG_BEGIN` / `NBT_AA_PLUGIN_LOG_END` and `NBT_OTF_DUMP_BEGIN` / `NBT_OTF_DUMP_END`.
-- The HMI loads the plugin late: the entry shows up under ConnectedDrive only about 2 minutes after the start (about 90 s
-  of the emulator's guest time, whose clock runs slower than real time). Wait before browsing for it.
+- The HMI loads the plugin late, about 2 minutes after the start (about 90 s of the emulator's guest time, whose clock
+  runs slower than real time). Not the plugin's doing (emulator 2026-12-06): HmiMain3D starts at about 8 s, and its
+  whole start up to the main menu takes until about 95 s; the plugin is created near the end of it, the main menu
+  right after. Nothing it waits on was found (the coding arrives at once, the MOST input is up after 5 s). There is no menu entry since 2026-12-06 (applicationType CarSharing): with the emulated
+  phone the page opens by itself then; else hold BACK (the viewer's Back button held, or Esc / Backspace held).
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
+- The emulator plays the car's parts our programs talk to (`scripts\emulator.py`): nbt_knob runs there as
+  native_service starts it; the iDrive controller sends its keys on MOST as the car's does
+  (`scripts/emulator/ccs_controller.py`, which replaces the emulator's keyboard path), so iDrive and nbt_knob both
+  get them; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
+  the plugin takes an older file as "service down" and ignores show requests). HmiMain3D's trace goes unfiltered, and
+  the plugin's log is copied again at 150 s and 260 s. nbt_knob is built with the QNX
+  toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
+  nbt_knob does not build, only the plugin goes in. `--phone none` (on `build_all.py --emulator` or
+  `scripts\emulator.py`) plays native_service without a phone instead (`--phone android` an Android Auto session).
+  The viewer's buttons and keys hold as the car's controller does:
+  the press when the mouse button or key goes down, the release when it comes up, so a long BACK can be held from the
+  window. RADIO does nothing there (it is not on the controller). To drive it from a script, append
+  `{"action": "press:back"}`, `"release:back"`, `"tilt_left"`, `"menu"`, ... lines to the run's
+  `controller-actions.jsonl`. `"stop"` ends the run (the viewer's window stays: close it).
+- In the emulator, HmiMain3D's threads run at priority 12 and keep the CPU busy: a program started at the default 10
+  gets no CPU after a moment. nbt_knob and the session loop are started with `on -p 13`.
+- The plugin goes in as the installer puts it (2026-12-06): the loader and the manifest in `Plugins/NbtAndroidAuto`,
+  the real plugin, its XML and texts in `NbtAndroidAutoRT/slot-a`, the slot file `a`. `NBT_EMULATOR_SETUP` (shell
+  commands, run right after that) sets up other cases. Emulator 2026-12-06: the loader loaded slot A; About showed the
+  slots; "Reboot and use slot A" wrote the slot file (nbt_reset is not in the emulator's slot); with slot B selected
+  and marked, A started and About said so; a stick file (`/fs/usb0` linked to a folder) with `  SLOT-B` cleared B's
+  mark and B started; with `disable` no plugin was loaded and iDrive ran on normally (its menus, Telephone):
+```
+set NBT_EMULATOR_SETUP=/boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b; echo x > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b/unproven; echo b > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot;
+```
 
 What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 
@@ -194,7 +222,8 @@ What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 | `native_service`, `decode_runner` | C, `-O2` |
 | `fifo_http`, `accessory_window` | C, no optimisation (as shipped) |
 | `nbt_knob`, `nbt_hwvideo`, `nbt_cluster` | C++ `-O1`, with the MOST/DSI client from `knob/ref/` |
-| `libNbtAndroidAuto.so` | C++ shared library without exceptions/RTTI, linked against the two HMI libraries |
+| `libNbtAndroidAutoMain.so` | the iDrive plugin (in a slot): C++ shared library without exceptions/RTTI, linked against the two HMI libraries |
+| `libNbtAndroidAuto.so` | the loader iDrive loads (`src/idrive/aa_loader.c`): C, `-nostdlib`, no library named; `build_qnx.py` stops if it names one or imports more than `LOADER_IMPORTS` from the libc iDrive runs on |
 
 **Verified on 2026-12-08** (release 2026.12.08 of JayJay3071/nbt-android-auto, built from the merged tree with the
 commands of `build_all.py` run by the QNX 6.5 toolchain inside a QNX VM) against the fork's release 2026.12.04.13:

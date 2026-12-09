@@ -1085,14 +1085,17 @@ int main(int argc, char** argv)
     g_side_env = side_word(getenv("NBT_DRIVE_SIDE"));
     drive_side();
     /* Android Auto sound in the car (2026-11-18, aa_media_out.hpp): the media channel (9) is offered to the phone, its
-     * sound goes into io-amp input input_stereo_1, which plays as main source f6 (car-tested: built without a medium,
-     * kept by iDrive, no iDrive player on the steering wheel). nbt_knob treats f6 as the Android Auto audio source (play /
-     * NAV in Android Auto switch to it, leaving it pauses the phone) and leaves iDrive's AUX alone. The file media-jack in
+     * sound goes into io-amp input input_multich_0, which plays as main source f3, iDrive's Online Entertainment 1
+     * (since 2026-12-06, user, OrpheeGT's finding: 8 channels at 44.1 kHz; f6 with input_stereo_1 until then, which cars
+     * with rear-seat screens refuse, GitHub issue #73; the car accepted f3 on 2026-11-18). The same for CarPlay
+     * (nbt_carplay). nbt_knob treats f3 as the Android Auto audio source (play / NAV in Android Auto switch to it,
+     * leaving it pauses the phone) and leaves iDrive's AUX alone; choosing it in iDrive (cars with Online Entertainment
+     * coded have its row in Multimedia) brings the picture up (NBT_AUX_OPENS_AA). The file media-jack in
      * the runtime directory brings back the cable setup: no media channel (the phone plays on its own jack), the
      * Android Auto source is AUX (bb) and choosing AUX opens Android Auto, as before. */
     if (access("media-jack", F_OK) != 0) {
         setenv("NBT_SDR_DROP", "2,4", 1); /* services not offered to the phone (see NBT-AAD sdr_builder) */
-        setenv("NBT_AA_MEDIA_OUT", "input_stereo_1", 0);
+        setenv("NBT_AA_MEDIA_OUT", "input_multich_0", 0);
         /* keep channel 8 a GUIDANCE sink (car 2026-11-18: the NBT-AAD SDR builder retypes it to SYSTEM_AUDIO in its
          * Bluetooth audio mode, "nav prompts over Bluetooth"; without Bluetooth audio the phone then spoke the
          * navigation prompts on its own speaker) */
@@ -1101,8 +1104,8 @@ int main(int argc, char** argv)
          * = only on Android Auto's own source */
         if (access("prompts-off", F_OK) != 0) setenv("NBT_AA_PROMPT_OUT", "input_stereo_3", 0);
         else { unsetenv("NBT_AA_PROMPT_OUT"); setenv("NBT_PROMPT_CONN", "0", 1); }
-        setenv("NBT_AUX_SOURCE", "f6", 0);
-        setenv("NBT_AUX_OPENS_AA", "0", 0);
+        setenv("NBT_AUX_SOURCE", "f3", 0);
+        setenv("NBT_AUX_OPENS_AA", "1", 0);
     } else {
         setenv("NBT_SDR_DROP", "2,4,9", 1);
         unsetenv("NBT_AA_MEDIA_OUT");

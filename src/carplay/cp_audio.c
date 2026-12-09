@@ -618,7 +618,17 @@ void audio_feedback(struct bp* streams, unsigned long long ntp)
     }
 }
 
-/* ---- the outputs ---- */
+/* ---- the outputs ----
+ * F3 (user 2026-12-04/06, OrpheeGT's finding): our music plays as main source f3, iDrive's Online Entertainment 1,
+ * instead of f6 (GitHub issue #73: in cars with rear-seat screens f6 belongs to the rear and the car refuses it, so no
+ * music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz: left on channel 0, right on
+ * 1, zeros on 2..7, in 4096-byte buffers (256 frames, 5.8 ms; 11 in flight = about 64 ms of reserve as before, 3 if the
+ * input refuses 11). Only the first program to open that input is heard: it is opened at the session start and kept
+ * open, and nbt_knob asks for f3 only once /fs/ram3/nbt-aa-out-open says so. The mix stays 48 kHz stereo; one linear
+ * 48 -> 44.1 kHz step at this output. The car accepted f3 on 2026-11-18 (no OE coding). */
+#define MULTI_RATE 44100
+#define MULTI_CHANNELS 8
+#define OUT_OPEN_FLAG "/fs/ram3/nbt-aa-out-open"   /* the main output is open: nbt_knob asks for f3 after it */
 
 struct out {
     const char* name;
@@ -626,29 +636,35 @@ struct out {
     void* h;
     unsigned primed;
     long long last_write, package_ms;
+    int multich;                   /* input_multich_0 (f3): 8 channels at 44.1 kHz, else 2 at 48 kHz */
+    unsigned rate, frame_bytes, buffers;
 };
 
 static struct a2i g_a2i;
-static struct out g_main = {"main", "", 0, 0, 0, 0}, g_prompt = {"prompt", "", 0, 0, 0, 0};
+static struct out g_main = {"main", "", 0, 0, 0, 0, 0, 0, 0, 0}, g_prompt = {"prompt", "", 0, 0, 0, 0, 0, 0, 0, 0};
 static pthread_t g_main_thread, g_prompt_thread;
 static int g_running, g_prompt_on;
 static volatile int g_audio_stop;
 static int g_elsewhere, g_ready;   /* prompts to the prompt output / b8 is built; under g_m */
 static double g_duck = 1.0;
 
-static int out_open(struct out* o)
+static int out_open_with(struct out* o, unsigned buffers)
 {
     struct a2i_config c;
     int r;
     memset(&c, 0, sizeof(c));
+    o->multich = strstr(o->endpoint, "multich") != 0;
+    o->rate = o->multich ? MULTI_RATE : RATE;
+    o->frame_bytes = (o->multich ? MULTI_CHANNELS : 2) * 2;
+    o->buffers = buffers;
     c.magic = 0x02000000;
     c.direction = 0;
     c.one = 1;
-    c.buffers = 3;
+    c.buffers = buffers;
     c.buffer_bytes = 4096;
-    c.channels = 2;
+    c.channels = o->multich ? MULTI_CHANNELS : 2;
     c.bytes_per_sample = 2;
-    c.rate = RATE;
+    c.rate = o->rate;
     c.endpoint = o->endpoint;
     c.interleaved = 1;
     c.cookie = 0x05555555;
@@ -658,13 +674,23 @@ static int out_open(struct out* o)
     o->last_write = 0;
     r = g_a2i.open(&o->h, &c);
     if (r || !o->h) {
-        say("audio: %s output %s: open failed (%d %s)", o->name, o->endpoint, r, g_a2i.error ? g_a2i.error(r) : "");
+        say("audio: %s output %s (%u x 4096 bytes, %u ch %u Hz): open failed (%d %s)", o->name, o->endpoint, buffers,
+            c.channels, o->rate, r, g_a2i.error ? g_a2i.error(r) : "");
         o->h = 0;
         return -1;
     }
-    o->package_ms = 4096 / 4 * 1000 / RATE;
-    say("audio: %s output %s open", o->name, o->endpoint);
+    o->package_ms = 4096 / o->frame_bytes * 1000 / o->rate;
+    if (o->package_ms < 1)
+        o->package_ms = 1;
+    say("audio: %s output %s open (%u x 4096 bytes, %u ch %u Hz)", o->name, o->endpoint, buffers, c.channels, o->rate);
     return 0;
+}
+
+static int out_open(struct out* o)
+{
+    if (strstr(o->endpoint, "multich"))   /* f3, see above */
+        return out_open_with(o, 11) && out_open_with(o, 3) ? -1 : 0;
+    return out_open_with(o, 3);
 }
 
 static void out_close(struct out* o)
@@ -684,9 +710,60 @@ static void clamp(int* v)
         *v = -32768;
 }
 
+/* "Audio level" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
+ * the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
+ * calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
+ * clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
+ * with slope 1 and never reaches full scale (T = 0.7 FS, R = FS - T). Not car-tested. */
+#define GAIN_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain"
+static const int k_gain_q12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   /* 10^(dB/20) x 4096 */
+static volatile int g_gain_q12 = 4096;
+
+static int gain_apply(int v, int g)
+{
+    const long long x = (long long)v * g / 4096;
+    const long long t = 22937, r = 32767 - t;
+    long long a, y;
+    if (g <= 4096)
+        return (int)x;   /* cut or unity: no limiter (clamp follows) */
+    a = x < 0 ? -x : x;
+    if (a <= t)
+        return (int)x;
+    y = t + r * (a - t) / (r + (a - t));
+    return (int)(x < 0 ? -y : y);
+}
+
+/* once a second, from nbt_carplay's watch thread (not the audio threads: the file is on flash) */
+void audio_gain_poll(void)
+{
+    static long long next;
+    static int last = 4096;
+    char b[16];
+    int n, g = 4096, db;
+    if (ms_now() < next)
+        return;
+    next = ms_now() + 1000;
+    n = file_read(GAIN_FILE, b, sizeof(b) - 1);
+    if (n > 0) {
+        b[n] = 0;
+        db = atoi(b);
+        if (db < -12)
+            db = -12;
+        if (db > 12)
+            db = 12;
+        g = k_gain_q12[(db + 13) / 3];
+    }
+    if (g != last) {
+        say("audio: level x%.2f (%d dB in the settings)", g / 4096.0, n > 0 ? atoi(b) : 0);
+        last = g;
+    }
+    g_gain_q12 = g;
+}
+
 static void mix_main(short* o, unsigned frames)
 {
     unsigned i;
+    const int gain = g_gain_q12;
     pthread_mutex_lock(&g_m);
     for (i = 0; i < frames; ++i) {
         int ml = 0, mr = 0, pl = 0, pr = 0, l, r;
@@ -696,8 +773,8 @@ static void mix_main(short* o, unsigned frames)
             g_duck -= 1.0 / 2400;
         else if (!p && g_duck < 1.0)
             g_duck += 1.0 / 24000;
-        l = (m && !g_calls ? (int)(ml * g_duck) : 0) + pl;
-        r = (m && !g_calls ? (int)(mr * g_duck) : 0) + pr;
+        l = gain_apply((m && !g_calls ? (int)(ml * g_duck) : 0) + pl, gain);
+        r = gain_apply((m && !g_calls ? (int)(mr * g_duck) : 0) + pr, gain);
         clamp(&l);
         clamp(&r);
         o[2 * i] = (short)l;
@@ -709,24 +786,30 @@ static void mix_main(short* o, unsigned frames)
 static void mix_prompt(short* o, unsigned frames)
 {
     unsigned i;
+    const int gain = g_gain_q12;
     pthread_mutex_lock(&g_m);
     for (i = 0; i < frames; ++i) {
         int l = 0, r = 0;
         if (g_elsewhere && g_ready)
             q_take(&g_q[Q_PROMPT], &l, &r);
+        l = gain_apply(l, gain);
+        r = gain_apply(r, gain);
+        clamp(&l);
+        clamp(&r);
         o[2 * i] = (short)l;
         o[2 * i + 1] = (short)r;
     }
     pthread_mutex_unlock(&g_m);
 }
 
-/* one buffer: wait until the input wants it, fill, hand it over; 0 = nothing done */
+/* one buffer: wait until the input wants it, fill, hand it over; 0 = nothing done. The first buffers are filled at once
+ * (2, as before; with more than 3 in flight, all but one: f3's 11), then one per package time. */
 static int pump(struct out* o, void (*fill)(short*, unsigned))
 {
     void* b = 0;
     size_t size = 0;
     int r;
-    if (o->primed >= 2) {
+    if (o->primed >= (o->buffers > 3 ? o->buffers - 1 : 2)) {
         const long long due = o->last_write + o->package_ms - 2, now = ms_now();
         if (due - now > 1) {
             sleep_ms((unsigned)(due - now));
@@ -742,7 +825,7 @@ static int pump(struct out* o, void (*fill)(short*, unsigned))
         sleep_ms(2);
         return 0;
     }
-    fill((short*)b, (unsigned)(size / 4));
+    fill((short*)b, (unsigned)(size / o->frame_bytes));
     r = g_a2i.write(o->h, b, size, 0);
     if (r) {
         say("audio: %s output: write failed (%d)", o->name, r);
@@ -763,13 +846,61 @@ static void raise_priority(void)
     pthread_setschedparam(pthread_self(), SCHED_RR, &p);
 }
 
+/* the main output on input_multich_0 (f3): the 48 kHz stereo mix, linearly to 44.1 kHz, as 8 channels (L, R, 6
+ * zeros); the mix is taken 64 frames ahead */
+static struct {
+    double pos;
+    int pl, pr, cl, cr, started;
+    short blk[2 * 64];
+    unsigned n, i;
+} g_rs;
+
+static void rs_next(int* l, int* r)
+{
+    if (g_rs.i >= g_rs.n) {
+        mix_main(g_rs.blk, 64);
+        g_rs.n = 64;
+        g_rs.i = 0;
+    }
+    *l = g_rs.blk[2 * g_rs.i];
+    *r = g_rs.blk[2 * g_rs.i + 1];
+    ++g_rs.i;
+}
+
+static void fill_multi(short* o, unsigned frames)
+{
+    const double step = (double)RATE / MULTI_RATE;
+    unsigned k, ch;
+    if (!g_rs.started) {
+        rs_next(&g_rs.pl, &g_rs.pr);
+        rs_next(&g_rs.cl, &g_rs.cr);
+        g_rs.pos = 0;
+        g_rs.started = 1;
+    }
+    for (k = 0; k < frames; ++k) {
+        short* f = o + MULTI_CHANNELS * k;
+        while (g_rs.pos >= 1.0) {
+            g_rs.pl = g_rs.cl;
+            g_rs.pr = g_rs.cr;
+            rs_next(&g_rs.cl, &g_rs.cr);
+            g_rs.pos -= 1.0;
+        }
+        f[0] = (short)(g_rs.pl + (int)((g_rs.cl - g_rs.pl) * g_rs.pos));
+        f[1] = (short)(g_rs.pr + (int)((g_rs.cr - g_rs.pr) * g_rs.pos));
+        for (ch = 2; ch < MULTI_CHANNELS; ++ch)
+            f[ch] = 0;
+        g_rs.pos += step;
+    }
+}
+
 static void* main_thread(void* arg)
 {
     long long next = ms_now() + 30000;
+    void (*fill)(short*, unsigned) = g_main.multich ? fill_multi : mix_main;
     (void)arg;
     raise_priority();
     while (!g_audio_stop) {
-        pump(&g_main, mix_main);
+        pump(&g_main, fill);
         if (ms_now() >= next) {
             int i;
             next = ms_now() + 30000;
@@ -880,6 +1011,7 @@ int audio_start(void)
     snprintf(g_main.endpoint, sizeof(g_main.endpoint), "%s", g_opt.media_out);
     if (out_open(&g_main))
         return -1;
+    flag_set(OUT_OPEN_FLAG, g_main.endpoint);   /* nbt_knob: f3 may be built now */
     g_audio_stop = 0;
     if (pthread_create(&g_main_thread, 0, main_thread, 0)) {
         out_close(&g_main);
@@ -904,5 +1036,6 @@ void audio_stop(void)
     if (g_prompt_on)
         pthread_join(g_prompt_thread, 0);
     out_close(&g_main);
+    flag_clear(OUT_OPEN_FLAG);
     g_running = 0;
 }

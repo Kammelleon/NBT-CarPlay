@@ -48,10 +48,10 @@ From upstream, unchanged in this fork:
 | **Steering wheel** | Roller = next / previous track, push = play / pause on the phone's source. Long press on the voice button = Google Assistant / Siri, short press = BMW voice control |
 | **Car microphone** | The voice assistant hears the car's microphones |
 | **Calls** | A call in iDrive pauses the phone's music and resumes it afterwards |
-| **Night mode** | Android Auto: maps go dark with the headlights on |
+| **Night mode** | Maps go dark with the headlights on, or always day / night ("Color scheme" in the settings; CarPlay's not car-tested yet) |
 | **Trip computer widget** | A small box over the picture with trip and car data; long NAV switches pages or hides it |
 | **Parking assistant** | The phone's screen steps aside for park distance control and comes back when it closes |
-| **iDrive page** | *ConnectedDrive → CarPlay / Android Auto*: the picture, or the connection status without a phone; OPTION: start at boot, picture and decoder settings, widget size, **Restart service**, **Restart system** |
+| **iDrive page** | No menu entry: **hold BACK** on any iDrive screen opens the picture, or the connection status without a phone; it can also open by itself when a phone connects. OPTION there: the settings, **Reboot** |
 | **Wireless CarPlay** | Through a small Linux board on the USB port (Radxa ZERO 3W) that brings the Bluetooth and Wi-Fi; picture, sound, controller and microphone as over USB ([docs/WIRELESS-BRIDGE.md](docs/WIRELESS-BRIDGE.md)) |
 | **Wireless Android Auto** | With a wired-to-wireless adapter on the USB port (tested: E-Boda AA30) ([docs/WIRELESS.md](docs/WIRELESS.md)) |
 | **Recovers by itself** | Unplug and replug, ignition off and on, service restarts: the session comes back without a reboot |
@@ -69,7 +69,8 @@ From upstream, unchanged in this fork:
 
 ## Requirements
 
-- BMW with the **original NBT**.
+- BMW with the **original NBT**, coded with **REMOTE_HMI** and **TERMINALUI** active: the iDrive page is a plugin of
+  iDrive's own remote HMI, of its TerminalUI page type. Without them iDrive does not load it (nothing shows up).
 - **SSH root access** to the NBT. The stock NBT does not allow it; it has to be unlocked once, for example with
   FeatureInstaller, or yourself through the debug serial port ([docs/SSH-ACCESS-SERIAL.md](docs/SSH-ACCESS-SERIAL.md)).
 - A laptop connected with an **ENET cable** (the NBT usually answers at `169.254.199.99`).
@@ -89,10 +90,14 @@ Installers of this fork will be published under [Releases](../../releases). Unti
 1. Connect the ENET cable, ignition on, start the installer, enter the IP address and root password, click
    **Install / Update**.
 2. Restart the head unit: answer the installer's question with yes, or click **Restart NBT**.
-3. Plug in the phone and open **ConnectedDrive → CarPlay / Android Auto**.
+3. Plug in the phone. CarPlay / Android Auto comes up by itself at the first connection after the car starts; later
+   **hold BACK** on any iDrive screen to bring it up (MENU goes back to iDrive).
 
 The installer writes only its own two folders, checks every file it copies, never stores the password and can remove
-everything again ([installer/README.md](installer/README.md)).
+everything again ([installer/README.md](installer/README.md)). It keeps two versions, slot A and slot B: a new one goes
+next to the running one, iDrive's Settings > About switches between them, and a version whose start crashes is not
+started again. A file on a USB stick can switch everything off
+([installer/README.md](installer/README.md#slots-and-the-usb-stick)).
 
 ## Reporting problems
 

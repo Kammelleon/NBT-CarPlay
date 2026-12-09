@@ -13,6 +13,10 @@ gateway address goes into the file `gateway` (one line) in `/var/opt/hmi/data/rw
 writes it: the address from its Gateway field (or `--gateway`), else it keeps a stored one, else it finds the gateway
 from the laptop with the same HSFZ broadcast (the Search button does only that).
 
+Right before the reset, nbt_reset removes the running slot's "unproven" mark (`/fs/ram3/nbt-aa-slot/unproven`,
+2026-12-06): a reboot of ours is no crash, so the loader must not take the slot for broken. Since the slots it is in
+each slot's folder (`/fs/ram3/nbt-aa-slot/nbt_reset` for the running one).
+
 Log: `/fs/ram3/nbt-reboot.log` (nbt_reset's output), the plugin's decisions in `/fs/ram3/nbt-aa-plugin.log`.
 Test the tool without a reset: `nbt_reset -n <gateway>`. It needs `libsocket.so.3`, which a command run directly
 through `ssh host "..."` does not find (no login profile); there, prefix the HMI's library path:

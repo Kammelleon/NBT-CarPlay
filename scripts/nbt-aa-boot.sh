@@ -1,54 +1,20 @@
 #!/bin/sh
-# Android Auto on the original NBT: start the service from the PERSISTENT package (installed by car-aa-autostart-install.sh).
-# Started by the "Android Auto" HMI plugin (libNbtAndroidAuto.so) ~15 s after the HMI loaded it, and again when the page
-# is opened while the service is not running. Also usable by hand: sh /var/opt/hmi/data/rw/NbtAndroidAutoRT/boot.sh
+# Android Auto and CarPlay on the original NBT: start the service from the persistent package.
+# Started by the HMI plugin (libNbtAndroidAutoMain.so) as soon as the HMI created it, and again when the page is opened
+# while the service is not running. The plugin runs the boot.sh of the slot it was loaded from (user 2026-12-06:
+# NbtAndroidAutoRT/slot-a or slot-b, each a complete version; the loader libNbtAndroidAuto.so picks one, see
+# src/idrive/aa_loader.c): the programs come from this script's own folder ($S), the settings from the package folder
+# ($P), shared by both slots. By hand: sh /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a/boot.sh
 # Hardware video path (VideoApp, car-proven 2026-11-07), iDrive controller (nbt_knob), RAM only at runtime.
-# Disable the automatic start: touch /var/opt/hmi/data/rw/NbtAndroidAutoRT/disabled
+# Disable everything: touch /var/opt/hmi/data/rw/NbtAndroidAutoRT/disabled (the loader then loads no plugin either)
 P=/var/opt/hmi/data/rw/NbtAndroidAutoRT
+case $0 in */*) S=${0%/*} ;; *) S=. ;; esac
 R=/fs/ram3/nbt-aa-native
 LOG=/fs/ram3/nbt-aa-boot.log
 exec >> $LOG 2>&1
-echo "=== boot.sh `date`"
-# Emergency switch without a laptop (2026-12-08): a USB stick that has, in its top folder, a file whose name starts
-# with NBTAAOFF (any case, any ending, empty is fine) switches the whole package off for good: the service (the file
-# "disabled") and the menu entry (the plugin's manifest is moved out of the plugin folder to $P/manifest.off, so iDrive
-# does not load the plugin at its next start: HmiMain3D looks for ".manifest" files under "/Plugins/", and a plugin
-# folder without its manifest is what a first installation leaves for a moment, the manifest is written last).
-# The stick's place: BMW's own files name two, and which one this head unit uses for a stick is not known, so both are
-# looked at: /fs/usb* (/etc/mcd.cfg; /fs/usb0 in /opt/sys/bin/mc-upload.sh, /opt/sys/etc/SPOT/srm_startup.cfg and
-# /opt/car/bin/run_performancetest.sh) and /mnt/umass* (/etc/mcd.cfg; mc-upload.sh looks there for a folder in a
-# stick's top folder).
-# Looked for here, before anything else, and every 5 s during the first 3 minutes of a start of the head unit (a stick
-# the head unit mounts later; that only marks the package as off for the next start and stops nothing that runs).
-# What was really written is checked and logged; the look every 5 s goes on until it worked.
-# On again: take the stick out, then "Install / Update" in the installer.
-# NOT car-tested: when the head unit mounts a stick compared with the start of this script, and iDrive's start with
-# the manifest moved away.
-PL=/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto
-stick_off() {
-  for f in /fs/usb*/[Nn][Bb][Tt][Aa][Aa][Oo][Ff][Ff]* /mnt/umass*/[Nn][Bb][Tt][Aa][Aa][Oo][Ff][Ff]*; do
-    if test -f "$f"; then return 0; fi
-  done
-  return 1
-}
-switch_off() {
-  touch $P/disabled
-  if test -f $PL/NbtAndroidAuto.manifest; then mv $PL/NbtAndroidAuto.manifest $P/manifest.off; fi
-  if test -e $P/disabled -a ! -e $PL/NbtAndroidAuto.manifest; then
-    echo "`date` switched off by a USB stick with NBTAAOFF ($1)" >> $P/boot.guard.log
-    return 0
-  fi
-  echo "`date` USB stick with NBTAAOFF ($1): the switch-off could NOT be written" >> $P/boot.guard.log
-  return 1
-}
-if stick_off; then
-  if switch_off 'seen at the start'; then
-    echo 'USB stick with NBTAAOFF: the package is switched off (service and menu entry). On again: take the stick out, then "Install / Update" in the installer.'
-  else
-    echo 'USB stick with NBTAAOFF: the switch-off could NOT be written. Nothing is started in this run.'
-  fi
-  exit 0
-fi
+echo "=== boot.sh `date` (programs from $S)"
+# The USB stick that switches the package off is the loader's business since the slots (src/idrive/aa_loader.c): it reads
+# the stick before any plugin is loaded and writes "disabled", which this script obeys below.
 # Start history (2026-12-08), once per start of the head unit (/fs/ram3 is empty then): when the start before began,
 # when it was last seen and in which state, from the file "alive" that the loop at the end rewrites (after 0, 15 and
 # 30 s, 1, 2, 3 and 5 minutes, then every 5 minutes, and whenever the service's state changes). It tells a head unit
@@ -64,15 +30,6 @@ if mkdir /fs/ram3/nbt-aa-start 2>/dev/null; then
     rm -f $P/alive
   fi
   tail -40 $P/boot.history > $P/boot.history.tmp && mv $P/boot.history.tmp $P/boot.history
-  # the stick, once more every 5 s for 3 minutes
-  ( n=0
-    while test $n -lt 36; do
-      sleep 5
-      if stick_off; then
-        if switch_off 'seen later'; then break; fi
-      fi
-      n=$((n+1))
-    done ) </dev/null >/dev/null 2>&1 &
 fi
 # The restart guard runs before everything else of this script, also before the hands-free library link
 # below (a head unit that restarts again and again must not get that link either); not while the package is
@@ -120,6 +77,7 @@ fi
 # A disabled package starts nothing and links nothing (2026-12-08): before, the hands-free library link below was still
 # made with "Maintain Bluetooth" ticked, although nothing of the package would use it. The restart guard above leaves
 # before that link for the same reason. The installer's first step ("menu entry only") relies on this.
+# first (2026-12-06): disabled starts nothing, not even the shim's link for natp below
 if test -e $P/disabled; then echo 'disabled'; exit 0; fi
 # CarPlay calls in the car's call audio (docs/CARPLAY.md): at every boot the shim is linked as natp's liba2i_client.so
 # (process manager link, memory only) before the starter launches natp, which waits for the HMI. Guard: a2i-shim.trying
@@ -147,9 +105,9 @@ elif pidin -p natp arg 2>/dev/null | grep -q natp; then
 elif test -e $P/a2i-shim.trying; then
   rm -f $P/a2i-shim.trying
   echo "a2i-shim: the last boot with it did not get natp through 60 s: not linked this time"
-elif test -f $P/libnbt_a2i_shim.so; then
+elif test -f $S/libnbt_a2i_shim.so; then
   touch $P/a2i-shim.trying
-  if ln -sP $P/libnbt_a2i_shim.so /opt/speech/lib/liba2i_client.so; then
+  if ln -sP $S/libnbt_a2i_shim.so /opt/speech/lib/liba2i_client.so; then
     echo "a2i-shim: linked before natp"
     (sleep 60
      if pidin -p natp mem 2>/dev/null | grep -q nbt-a2i-real; then
@@ -162,17 +120,16 @@ elif test -f $P/libnbt_a2i_shim.so; then
     rm -f $P/a2i-shim.trying
   fi
 fi
-if test -e $P/disabled; then echo 'disabled'; exit 0; fi
 if test -e $R/service.lock; then echo 'service already running (lock)'; exit 0; fi
 mkdir -p $R
 chmod 700 $R
 for f in native_service oneplus_native nbt_knob nbt_hwvideo decode_runner accessory_window fifo_http; do
-  cp $P/$f $R/$f && chmod 700 $R/$f
+  cp $S/$f $R/$f && chmod 700 $R/$f
 done
 # io-nme's global options as they are at boot, saved by decode_runner on its first start (2026-11-12, see
 # nbt_decode_runner.c): a new boot takes a new copy
 rm -f $R/nme-options.saved $R/nme-options.saved.tmp
-cp $P/cert.pem $P/key.pem $P/ca.pem $R/ && chmod 600 $R/*.pem
+cp $S/cert.pem $S/key.pem $S/ca.pem $R/ && chmod 600 $R/*.pem
 cp /opt/mm/bin/NmeCmdLine /opt/mm/lib/cinemo/cinemo_classes.xml /opt/mm/lib/cinemo/cinemo_links.xml $R/
 chmod 700 $R/NmeCmdLine
 touch $R/hw.mode
@@ -195,8 +152,8 @@ if test -e $P/gate-on; then touch $R/gate.mode; echo 'gate on'; fi
 rm -f $R/decoder.mode $R/decoder.60fps $R/decoder.bgvideo $R/decoder.args $R/decoder.stale $R/decoder.delay $R/decoder.720
 test -e $R/decoder.pid || rm -f $R/nbt_decoder
 rm -f $R/decoder.hw $R/decoder.hwfail
-if test -f $P/nbt_decoder -a ! -e $P/decoder.off; then
-  test -e $R/decoder.pid || { cp $P/nbt_decoder $R/nbt_decoder && chmod 700 $R/nbt_decoder; }
+if test -f $S/nbt_decoder -a ! -e $P/decoder.off; then
+  test -e $R/decoder.pid || { cp $S/nbt_decoder $R/nbt_decoder && chmod 700 $R/nbt_decoder; }
   test -x $R/nbt_decoder && touch $R/decoder.mode
   test -e $P/decoder.30fps || touch $R/decoder.60fps
   test -e $P/decoder.bgvideo && touch $R/decoder.bgvideo   # keep decoding while the page is not on screen (as before 2026-11-25)
@@ -210,8 +167,8 @@ fi
 # CarPlay mode (2026-11-23, docs/CARPLAY.md): with nbt_carplay installed, an iPhone gets CarPlay through the same
 # decoder and window (decoder mode only). touch $P/carplay.off = Apple devices left alone, as before.
 rm -f $R/nbt_carplay
-if test -f $P/nbt_carplay -a ! -e $P/carplay.off -a -e $R/decoder.mode; then
-  cp $P/nbt_carplay $R/nbt_carplay && chmod 700 $R/nbt_carplay && echo "CarPlay: nbt_carplay"
+if test -f $S/nbt_carplay -a ! -e $P/carplay.off -a -e $R/decoder.mode; then
+  cp $S/nbt_carplay $R/nbt_carplay && chmod 700 $R/nbt_carplay && echo "CarPlay: nbt_carplay"
 fi
 DPI=140
 if test -f $P/vid.dpi; then DPI=`sed 1q $P/vid.dpi`; fi
@@ -239,11 +196,11 @@ echo "native_service started pid=$!"
 
 # Android Auto turn-by-turn in the instrument cluster (arrow, distance, street, road shield, lanes; nbt_cluster draws only
 # while the phone guides and yields to the iDrive navigation). Disable: touch $P/cluster-off
-if test -f $P/nbt_cluster -a ! -e $P/cluster-off; then
+if test -f $S/nbt_cluster -a ! -e $P/cluster-off; then
   # stop a running copy first: a running binary cannot be overwritten (car 2026-11-10: "cp: Resource busy")
   slay nbt_cluster 2>/dev/null
   sleep 1
-  cp $P/nbt_cluster $R/nbt_cluster && chmod 700 $R/nbt_cluster
+  cp $S/nbt_cluster $R/nbt_cluster && chmod 700 $R/nbt_cluster
   (cd $R; LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster </dev/null > /fs/ram3/nbt-cluster.log 2>&1 &)
   echo 'cluster guidance started'
 fi
@@ -262,8 +219,8 @@ if test -e $P/trace-most -a -x $R/nbt_knob; then
   echo 'most boot trace started'
 fi
 # iDrive graphics hang recorder (2026-11-26): snapshots every 20 s from the first NVRM wait on, see gpu-watch.sh
-if test ! -e $P/gpu-watch.off -a -f $P/gpu-watch.sh; then
-  sh $P/gpu-watch.sh </dev/null >/dev/null 2>&1 &
+if test ! -e $P/gpu-watch.off -a -f $S/gpu-watch.sh; then
+  sh $S/gpu-watch.sh </dev/null >/dev/null 2>&1 &
 fi
 # optional read-only observer for the cluster investigation (touch $P/trace-cluster; writes $L/cluster-trace.txt)
 if test -e $P/trace-cluster -a -f $P/cluster-trace.sh; then

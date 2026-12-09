@@ -860,6 +860,13 @@ static struct bp* info_plist(void)
      * Apple's AirPlay constants, xcertplay only uses 1) */
     bp_set(disp, "features", bp_int(0x02));
     bp_set(disp, "primaryInputDevice", bp_int(3));
+    /* the initial UI and map appearance: automatic (0), so the iPhone follows setNightMode (see airplay_night_poll);
+     * the keys ChairPlay (GPL-3.0, upstream docs/TANG21_APPEARANCE.md: car-tested there, CarPlay followed the head
+     * unit's light / dark only once these were declared) sends, written here again */
+    bp_set(disp, "uiAppearanceMode", bp_int(0));
+    bp_set(disp, "uiAppearanceSetting", bp_int(0));
+    bp_set(disp, "mapAppearanceMode", bp_int(0));
+    bp_set(disp, "mapAppearanceSetting", bp_int(0));
     list = bp_set(disp, "viewAreas", bp_array());
     area = bp_add(list, bp_dict());
     bp_set(area, "viewAreaIndex", bp_int(0));
@@ -1295,16 +1302,81 @@ void airplay_key_frame(void)
     send_simple("forceKeyFrame", 0);
 }
 
-/* the iPhone is asked to show one of its CarPlay apps: requestUI with the app's URL ("mobilephone:" for Phone; none:
- * CarPlay's home). The name and its "url" parameter are those of Apple's CarPlay accessory interface as remembered,
- * not in this repository or the knowledge base shared with us (there only the iPhone's requestUI to the car, when the
- * driver chooses the car's icon): CAR-INPUT(tel-key-url). 2026-12-03, not car-tested. */
+/* the iPhone is asked to show one of its CarPlay apps by its URL ("mobilephone:" for Phone, "maps:" for Maps; none:
+ * CarPlay's home). What is known (2026-12-06): requestUI is one of the commands the iPhone accepts from the head unit
+ * (iOS 27's carEndpoint_processEventCreatingResponse, github.com/luka-dev/mib2q-carplay-rgi, docs/cluster-and-rgi/
+ * THIRD_PARTY_NAV_APPS.md), but nothing public gives its parameters; showUI {uuid, url} is documented there and in
+ * ChairPlay (GPL-3.0, upstream AirPlaySession.showClusterUrl), though only seen for the cluster display. So: requestUI
+ * {url} (as since 2026-12-03), or, with the package file carplay.ui-command saying showUI, showUI {uuid: the main
+ * display's, url}: one car test decides (CAR-INPUT(tel-key-url)). Not car-tested. */
 void airplay_request_ui(const char* url)
 {
     struct bp* p = bp_dict();
+    char how[16] = {0};
+    const int show = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.ui-command", how, sizeof(how) - 1) > 0 &&
+                     !strncmp(how, "showUI", 6);
+    if (show)
+        bp_set(p, "uuid", bp_str(MAIN_UUID));
     if (url && *url)
         bp_set(p, "url", bp_str(url));
-    send_simple("requestUI", p);
+    send_simple(show ? "showUI" : "requestUI", p);
+    say("airplay: %s %s", show ? "showUI" : "requestUI", url && *url ? url : "(CarPlay's home)");
+}
+
+/* Night mode (user 2026-12-06: "Color scheme" in Advanced, color-scheme in the package: "day" / "night"; none =
+ * Automatic, by the headlights as for Android Auto: the HMI plugin writes CDS controls.headlights to
+ * /fs/ram3/nbt-aa-headlights as '{"headlights":N}', 0 = day). The iPhone is told with the command setNightMode
+ * {params: {nightMode: bool}} on the event connection, once it is up and whenever the value changes (checked once a
+ * second, airplay_night_poll from nbt_carplay's watch thread), as ChairPlay (GPL-3.0, upstream AirPlaySession
+ * setNightMode: a pending value sent when the event channel is ready) does; /info declares the automatic UI and map
+ * appearance it needs (the display's uiAppearance* / mapAppearance* keys). Not car-tested here. */
+#define COLOR_SCHEME_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/color-scheme"
+#define HEADLIGHTS_FILE "/fs/ram3/nbt-aa-headlights"
+static int g_night_told = -1;   /* what the iPhone was told on this event connection; -1 nothing yet */
+
+/* 1 night, 0 day, -1 unknown (Automatic without the headlights' value: the iPhone keeps its own) */
+static int night_wanted(const char** why)
+{
+    char b[96];
+    int n = file_read(COLOR_SCHEME_FILE, b, sizeof(b) - 1);
+    const char* p;
+    if (n > 0) {
+        b[n] = 0;
+        if (!strncmp(b, "night", 5)) { *why = "Color scheme: Night"; return 1; }
+        if (!strncmp(b, "day", 3)) { *why = "Color scheme: Day"; return 0; }
+    }
+    n = file_read(HEADLIGHTS_FILE, b, sizeof(b) - 1);
+    if (n <= 0)
+        return -1;
+    b[n] = 0;
+    p = strstr(b, "\"headlights\":");
+    if (!p || p[13] < '0' || p[13] > '9')
+        return -1;
+    *why = "Automatic, the headlights";
+    return atoi(p + 13) != 0;
+}
+
+void airplay_night_poll(void)
+{
+    static long long next;
+    const char* why = "";
+    struct bp* p;
+    int n;
+    if (ms_now() < next)
+        return;
+    next = ms_now() + 1000;
+    if (!airplay_connected()) {
+        g_night_told = -1;   /* a new event connection is told again */
+        return;
+    }
+    n = night_wanted(&why);
+    if (n < 0 || n == g_night_told)
+        return;
+    p = bp_dict();
+    bp_set(p, "nightMode", bp_bool(n));
+    send_simple("setNightMode", p);
+    g_night_told = n;
+    say("airplay: night mode %s (%s)", n ? "on" : "off", why);
 }
 
 int airplay_connected(void)

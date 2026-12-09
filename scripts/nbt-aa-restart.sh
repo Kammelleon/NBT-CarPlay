@@ -5,6 +5,8 @@
 # has no sound after switching between media and radio) into $P/snapshots, the newest 5 are kept.
 P=/var/opt/hmi/data/rw/NbtAndroidAutoRT
 R=/fs/ram3/nbt-aa-native
+# boot.sh from this script's own slot (NbtAndroidAutoRT/slot-a or slot-b, 2026-12-06), as the plugin runs it
+case $0 in */*) SLOT=${0%/*} ;; *) SLOT=`pwd` ;; esac
 cd $P || exit 1
 D=$P/snapshots
 mkdir -p $D
@@ -31,4 +33,4 @@ i=0
 while test -e $R/service.lock -a $i -lt 20; do sleep 1; i=$((i+1)); done
 slay -f -Q -s KILL native_service
 rm -f $R/service.lock
-sh $P/boot.sh
+sh $SLOT/boot.sh

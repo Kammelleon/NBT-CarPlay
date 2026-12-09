@@ -31,7 +31,9 @@ git am "%USERPROFILE%\Downloads\<patch file>.patch"
 python scripts\build_all.py --install
 ```
 Files already on the head unit with the same content are not written again (`same` in the output). To write
-everything anyway, add `--force`; another head unit address: `--car <ip>`.
+everything anyway, add `--force`; another head unit address: `--car <ip>`. It installs into the slot that is not
+running (2026-12-06), so the version before stays as the fallback; to keep a trusted version in one slot and test in
+the other, install with the installer's `--slot b` (Settings > About in iDrive shows and switches the slots).
 
 Separately: `python scripts\build_all.py` only builds; `python installer\nbt_aa_installer.py --cli install` installs
 the last payload; `python installer\nbt_aa_installer.py --cli reboot` reboots. Or on the car: ConnectedDrive → CarPlay /
@@ -88,7 +90,7 @@ Off by default (software decoding). Applies from the next session: replug the ph
 
 ## Android Auto sound: USB or cable
 
-By default the phone's sound comes over USB into the car (source `f6`). To use the 3.5 mm cable on AUX instead:
+By default the phone's sound comes over USB into the car (source `f3`, `f6` until 2026-12-06). To use the 3.5 mm cable on AUX instead:
 
 | What | Command |
 | --- | --- |

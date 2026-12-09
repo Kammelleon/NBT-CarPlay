@@ -30,7 +30,9 @@ typedef int (*write_t)(void*, const void*, size_t, uint32_t);
 typedef const char* (*err_t)(int);
 
 const int kNoBuffer = 0x14;        // GetBuffer: no free buffer yet
-const unsigned kRate = 48000;      // output rate (frames per second)
+const unsigned kRate = 48000;      // the mix's rate (frames per second); a multichannel output plays kMultiRate
+const unsigned kMultiRate = 44100, kMultiChannels = 8;
+const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";   // the main output is open (nbt_knob asks for f3 after it)
 
 long long nowMs() {
     struct timespec ts;
@@ -136,7 +138,7 @@ ConsumedFn g_consumed = 0;
 void* g_consumedUser = 0;
 
 // ---- prompts while another source plays (2026-11-18) -------------------------------------------------------------
-// The main output only plays while the car's source is Android Auto's (f6). On any other source (radio, Bluetooth,
+// The main output only plays while the car's source is Android Auto's (f3; f6 until 2026-12-06). On any other source (radio, Bluetooth,
 // AUX, none) guidance and system sounds go to the second output (NBT_AA_PROMPT_OUT, input_stereo_3), which the
 // amplifier plays while connection b8 (browser, interrupting: the main source is muted meanwhile) is built. nbt_knob
 // owns the MOST link: it writes the current main source to kSourceFile, builds b8 while kPromptReq exists and writes
@@ -145,7 +147,7 @@ const char* const kSourceFile = "/fs/ram3/nbt-aa-source";       // nbt_knob: mai
 const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";         // here: a prompt waits, b8 wanted
 const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready"; // nbt_knob: b8 is built
 const long long kPromptWaitMs = 2500, kPromptTailMs = 800;
-unsigned g_aaSource = 0xf6;        // NBT_AUX_SOURCE: Android Auto's source
+unsigned g_aaSource = 0xf3;        // NBT_AUX_SOURCE: Android Auto's source (f6 until 2026-12-06)
 bool g_elsewhere = false;          // prompts go to the prompt output (decided between prompts), under g_mx
 bool g_ready = false;              // b8 built: the prompt output may take them, under g_mx
 // Google Assistant while another source plays (car 2026-11-20: its reply came on the media stream, so it went to the
@@ -160,8 +162,45 @@ int streamFor(uint8_t ch) { return ch == 9 ? S_MEDIA : ch == 8 ? S_GUIDE : ch ==
 
 void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; }
 
+// "Audio level" (Advanced, user 2026-12-06): audio-gain in the package, in dB (-12 .. +12 in 3 dB steps; none = 0 dB,
+// the level as before), read once a second outside the audio thread. It scales the mixed output (media and prompts, not
+// calls, which go through the car's own call path) at once. Above 0 dB a soft limiter keeps loud passages from
+// clipping: up to 0.7 of full scale the gain is plain; above, y = T + R u / (1 + u), u = (|x| - T) / R, which joins
+// with slope 1 and never reaches full scale (T = 0.7 FS, R = FS - T). Not car-tested.
+const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
+const int kGainQ12[9] = {1029, 1453, 2053, 2900, 4096, 5786, 8173, 11544, 16306};   // 10^(dB/20) x 4096, -12 .. +12
+volatile int g_gainQ12 = 4096;
+pthread_t g_gainThread;
+bool g_gainThreadOn = false;
+int gainOfDb(int db) { if (db < -12) db = -12; if (db > 12) db = 12; return kGainQ12[(db + 13) / 3]; }
+int gainApply(int v, int g) {
+    const long long x = (long long)v * g / 4096;
+    if (g <= 4096) return (int)x;   // cut or unity: no limiter (clamp follows)
+    const long long T = 22937, R = 32767 - T;
+    const long long a = x < 0 ? -x : x;
+    if (a <= T) return (int)x;
+    const long long y = T + R * (a - T) / (R + (a - T));
+    return (int)(x < 0 ? -y : y);
+}
+void* gainPoll(void*) {
+    int last = 4096;
+    while (!g_stop) {
+        char b[16] = {0};
+        int g = 4096;
+        if (FILE* f = fopen(kGainFile, "r")) {
+            if (fgets(b, sizeof(b), f)) g = gainOfDb(atoi(b));
+            fclose(f);
+        }
+        if (g != last) { printf("AA_MEDIA_OUT audio level: x%.2f (%s)\n", g / 4096.0, b[0] ? b : "0 dB"); last = g; }
+        g_gainQ12 = g;
+        for (int i = 0; i < 10 && !g_stop; ++i) usleep(100000);
+    }
+    return 0;
+}
+
 // main output: media, plus guidance / system unless they go elsewhere
 void mixMain(int16_t* o, size_t frames) {
+    const int gain = g_gainQ12;
     pthread_mutex_lock(&g_mx);
     for (size_t i = 0; i < frames; ++i) {
         int ml = 0, mr = 0, gl = 0, gr = 0, sl = 0, sr = 0;
@@ -171,8 +210,8 @@ void mixMain(int16_t* o, size_t frames) {
         const bool prompt = !g_elsewhere && (g || s || !g_s[S_GUIDE].waiting || !g_s[S_SYSTEM].waiting);
         if (prompt && g_duck > kDuck) g_duck -= kDuckStep;
         else if (!prompt && g_duck < 1.0) g_duck += kDuckStep / 10;   // slower back up (0.5 s)
-        int l = (m ? (int)(ml * g_duck) : 0) + gl + sl;
-        int r = (m ? (int)(mr * g_duck) : 0) + gr + sr;
+        int l = gainApply((m ? (int)(ml * g_duck) : 0) + gl + sl, gain);
+        int r = gainApply((m ? (int)(mr * g_duck) : 0) + gr + sr, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -183,13 +222,14 @@ void mixMain(int16_t* o, size_t frames) {
 void mixPrompt(int16_t* o, size_t frames) {
     pthread_mutex_lock(&g_mx);
     const bool go = g_elsewhere && g_ready;
+    const int gain = g_gainQ12;
     for (size_t i = 0; i < frames; ++i) {
         int gl = 0, gr = 0, sl = 0, sr = 0, ml = 0, mr = 0;
         if (go) {
             g_s[S_GUIDE].take(gl, gr); g_s[S_SYSTEM].take(sl, sr);
             if (g_voiceMedia) g_s[S_MEDIA].take(ml, mr);
         }
-        int l = gl + sl + ml, r = gr + sr + mr;
+        int l = gainApply(gl + sl + ml, gain), r = gainApply(gr + sr + mr, gain);
         clamp(l); clamp(r);
         o[2 * i] = (int16_t)l; o[2 * i + 1] = (int16_t)r;
     }
@@ -207,6 +247,13 @@ void reportConsumed() {
 }
 
 // ---- one A2I output -------------------------------------------------------------------------------------------------
+// F3 (user 2026-12-04/06, OrpheeGT's finding): our music plays as main source f3, iDrive's Online Entertainment 1,
+// instead of f6 (GitHub issue #73: in cars with rear-seat screens f6 belongs to the rear and the car refuses it, so no
+// music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz: left on channel 0, right on
+// 1, zeros on 2..7, in 4096-byte buffers (256 frames, 5.8 ms; 11 in flight = about 64 ms of reserve as before, 3 if the
+// input refuses 11). Only the first program to open that input is heard: it is opened at the session start and kept
+// open, and nbt_knob asks for f3 only once /fs/ram3/nbt-aa-out-open says so. The mix stays 48 kHz stereo; one linear
+// 48 -> 44.1 kHz step at this output. The car accepted f3 on 2026-11-18 (no OE coding).
 // Package size (2026-11-18): 1024-byte packages (5.3 ms) meant ~190 packages a second, and the writer polled
 // GetNotification every millisecond in between: about 1000 wakeups a second per output, competing with the session
 // and the decoder for the CPU (knob input on the Android Auto picture became slow). Now 4096-byte packages (21 ms), and
@@ -217,12 +264,14 @@ struct Out {
     char endpoint[48];
     void* h;
     unsigned primed;
-    unsigned pkgBytes, pkgs;       // what the input was opened with
+    bool multich;                  // input_multich_0 (f3): 8 channels at 44.1 kHz, else 2 at 48 kHz
+    unsigned rate, frameBytes;     // what the input was opened with
+    unsigned pkgBytes, pkgs;
     long long pkgMs;               // play time of one package
     long long lastWrite;           // ms of the last Out_Write
     unsigned long long polls, writes;   // GetNotification calls / packages written (stats)
 };
-Out g_main = {"main", "", 0, 0, 0, 0, 0, 0, 0, 0}, g_prompt = {"prompt", "", 0, 0, 0, 0, 0, 0, 0, 0};
+Out g_main = {"main", "", 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0}, g_prompt = {"prompt", "", 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0};
 // Car 2026-11-18 with the decoder mode: our queue never ran dry and the phone was paced by the acks, yet the sound was
 // choppy at times while the CPU peaked (94 % over 0.1 s): with 2 packages io-amp has only one package (21 ms) of slack,
 // so a writer thread that runs late leaves a gap. Now 3 packages (one more in reserve, 64 ms in all) and the writer
@@ -246,20 +295,26 @@ bool g_promptThreadOn = false;
 bool openWith(Out& o, unsigned bytes, unsigned pkgs) {
     A2ICfg cfg;
     memset(&cfg, 0, sizeof(cfg));
+    o.multich = strstr(o.endpoint, "multich") != 0;
+    o.rate = o.multich ? kMultiRate : kRate;
+    o.frameBytes = (o.multich ? kMultiChannels : 2) * 2;
     cfg.magic = 0x02000000; cfg.direction = 0; cfg.field_08 = 1; cfg.mode = pkgs; cfg.buffer_size = bytes;
-    cfg.channels = 2; cfg.bytes_per_sample = 2; cfg.sample_rate = kRate; cfg.endpoint_name = o.endpoint;
+    cfg.channels = o.multich ? kMultiChannels : 2; cfg.bytes_per_sample = 2; cfg.sample_rate = o.rate;
+    cfg.endpoint_name = o.endpoint;
     cfg.channel_type = 1; cfg.sample_bits = 0; cfg.field_34 = 0x05555555; cfg.timeout_ms = 2000;
     o.h = 0; o.primed = 0; o.lastWrite = 0;
     const int rc = a_open(&o.h, &cfg);
-    printf("AA_MEDIA_OUT %s: A2I_Client_Open('%s', %u bytes x%u) rc=%d %s\n", o.name, o.endpoint, bytes, pkgs, rc,
-           rc && a_err ? a_err(rc) : "");
+    printf("AA_MEDIA_OUT %s: A2I_Client_Open('%s', %u bytes x%u, %u ch %u Hz) rc=%d %s\n", o.name, o.endpoint, bytes,
+           pkgs, o.frameBytes / 2, o.rate, rc, rc && a_err ? a_err(rc) : "");
     if (rc || !o.h) { o.h = 0; return false; }
     o.pkgBytes = bytes; o.pkgs = pkgs;
-    o.pkgMs = (long long)bytes / 4 * 1000 / kRate;
+    o.pkgMs = (long long)bytes / o.frameBytes * 1000 / o.rate;
+    if (o.pkgMs < 1) o.pkgMs = 1;
     return true;
 }
 
 bool openOut(Out& o) {
+    if (strstr(o.endpoint, "multich")) return openWith(o, 4096, 11) || openWith(o, 4096, 3);   // f3, see above
     if (openWith(o, g_pkgBytes, g_pkgs)) return true;
     if (g_pkgBytes == 1024 && g_pkgs == 2) return false;
     return openWith(o, 1024, 2);   // car-tested 2026-11-18
@@ -269,11 +324,13 @@ void closeOut(Out& o) {
     if (o.h) { a_close(&o.h); o.h = 0; printf("AA_MEDIA_OUT %s: closed\n", o.name); }
 }
 
-// one buffer: wait for the input to ask, fill, hand back. false = nothing done (caller loops)
+// one buffer: wait for the input to ask, fill, hand back. false = nothing done (caller loops). The first buffers are
+// filled at once (2, as before; with more than 3 in flight, all but one: f3's 11), then one per package time.
+unsigned primeCount(const Out& o) { return o.pkgs > 3 ? o.pkgs - 1 : 2; }
 bool pump(Out& o, void (*fill)(int16_t*, size_t)) {
     void* buf = 0;
     size_t size = 0;
-    if (o.primed >= 2) {
+    if (o.primed >= primeCount(o)) {
         // the next package is due about one package time after the last write; sleep until 2 ms before, then poll
         const long long due = o.lastWrite + o.pkgMs - 2, now = nowMs();
         if (due - now > 1) { usleep((useconds_t)(due - now) * 1000); return false; }
@@ -281,9 +338,9 @@ bool pump(Out& o, void (*fill)(int16_t*, size_t)) {
         if (a_notify(o.h) != 0) { usleep(1000); return false; }
     }
     int rc = a_getbuf(o.h, &buf, &size);
-    if (rc == kNoBuffer && o.primed < 2) { usleep(2000); return false; }
+    if (rc == kNoBuffer && o.primed < primeCount(o)) { usleep(2000); return false; }
     if (rc || !buf || !size) { usleep(2000); return false; }
-    fill((int16_t*)buf, size / 4);
+    fill((int16_t*)buf, size / o.frameBytes);
     reportConsumed();
     rc = a_write(o.h, buf, size, 0);
     if (rc) {
@@ -302,7 +359,8 @@ void logStats() {
     static long long lastAt = 0;
     const long long now = nowMs();
     if (lastAt && now > lastAt)
-        printf("AA_MEDIA_OUT main: %u bytes x%u, %llu polls / %llu packages in %lld s\n", g_main.pkgBytes, g_main.pkgs,
+        printf("AA_MEDIA_OUT main: %u bytes x%u (%u ch), %llu polls / %llu packages in %lld s\n", g_main.pkgBytes, g_main.pkgs,
+               g_main.frameBytes / 2,
                g_main.polls - lastPolls, g_main.writes - lastWrites, (now - lastAt) / 1000);
     lastPolls = g_main.polls; lastWrites = g_main.writes; lastAt = now;
     pthread_mutex_lock(&g_mx);
@@ -315,12 +373,35 @@ void logStats() {
     pthread_mutex_unlock(&g_mx);
 }
 
+// the main output on input_multich_0 (f3): the 48 kHz stereo mix, linearly to 44.1 kHz, as 8 channels (L, R, 6 zeros);
+// the mix is taken 64 frames ahead
+struct Resample { double pos; int pl, pr, cl, cr; int16_t blk[2 * 64]; unsigned n, i; bool started; };
+Resample g_rs = {0, 0, 0, 0, 0, {0}, 0, 0, false};
+void rsNext(int& l, int& r) {
+    if (g_rs.i >= g_rs.n) { mixMain(g_rs.blk, 64); g_rs.n = 64; g_rs.i = 0; }
+    l = g_rs.blk[2 * g_rs.i]; r = g_rs.blk[2 * g_rs.i + 1];
+    ++g_rs.i;
+}
+void fillMulti(int16_t* o, size_t frames) {
+    const double step = (double)kRate / kMultiRate;
+    if (!g_rs.started) { rsNext(g_rs.pl, g_rs.pr); rsNext(g_rs.cl, g_rs.cr); g_rs.pos = 0; g_rs.started = true; }
+    for (size_t k = 0; k < frames; ++k) {
+        while (g_rs.pos >= 1.0) { g_rs.pl = g_rs.cl; g_rs.pr = g_rs.cr; rsNext(g_rs.cl, g_rs.cr); g_rs.pos -= 1.0; }
+        int16_t* f = o + kMultiChannels * k;
+        f[0] = (int16_t)(g_rs.pl + (int)((g_rs.cl - g_rs.pl) * g_rs.pos));
+        f[1] = (int16_t)(g_rs.pr + (int)((g_rs.cr - g_rs.pr) * g_rs.pos));
+        for (unsigned c = 2; c < kMultiChannels; ++c) f[c] = 0;
+        g_rs.pos += step;
+    }
+}
+
 void* mainWriter(void*) {
     raisePriority("main");
     unsigned long long writes = 0;
     long long nextLog = nowMs() + 10000;
+    void (*fill)(int16_t*, size_t) = g_main.multich ? fillMulti : mixMain;
     while (!g_stop) {
-        if (pump(g_main, mixMain)) ++writes;
+        if (pump(g_main, fill)) ++writes;
         if (nowMs() >= nextLog) { nextLog = nowMs() + 30000; logStats(); }
     }
     printf("AA_MEDIA_OUT main writer ended after %llu buffers\n", writes);
@@ -349,8 +430,11 @@ void* promptWriter(void*) {
         if (now >= nextCheck) {
             nextCheck = now + 50;
             const int src = carSource();
-            const bool onAa = src == -1 || src == (int)g_aaSource;   // unknown: keep everything on the main output
-            bool* bbbb = (bool*)&onAa; *bbbb = false; const bool voice = access(kVoice, F_OK) == 0;
+            // the user's choice (2026-11-20; written cleanly 2026-12-06): Android Auto's prompts and the Assistant
+            // always go over b8 to the prompt output, also while its own source plays, so the music is muted during a
+            // prompt rather than turned down. The source is only logged.
+            const bool onAa = false;
+            const bool voice = access(kVoice, F_OK) == 0;
             pthread_mutex_lock(&g_mx);
             const Stream& g = g_s[S_GUIDE];
             const Stream& s = g_s[S_SYSTEM];
@@ -437,6 +521,7 @@ bool start(const char* endpoint) {
     if (g_prio > 60) g_prio = 60;
     snprintf(g_main.endpoint, sizeof(g_main.endpoint), "%s", endpoint);
     if (!openOut(g_main)) return false;
+    if (FILE* f = fopen(kOutOpen, "w")) { fprintf(f, "%s\n", g_main.endpoint); fclose(f); }   // nbt_knob: f3 may be built
     // reserve before playing / queue limit / level after a cut (frames at 48 kHz). Prompts may wait up to ~2 s for b8.
     g_s[S_MEDIA].init("media", 48000, 2, 4800, 24000, 9600);     // 100 ms / 500 ms / 200 ms
     g_s[S_GUIDE].init("guidance", 48000, 1, 2400, 92000, 48000); // 50 ms / ~1.9 s
@@ -456,6 +541,7 @@ bool start(const char* endpoint) {
         g_promptThreadOn = pthread_create(&g_promptThread, 0, promptWriter, 0) == 0;
         printf("AA_MEDIA_OUT prompts while another source plays -> %s over b8: %s\n", p, g_promptThreadOn ? "on" : "FAILED");
     }
+    g_gainThreadOn = pthread_create(&g_gainThread, 0, gainPoll, 0) == 0;   // "Audio level"
     g_running = true;
     return true;
 }
@@ -466,6 +552,9 @@ void stop() {
     pthread_join(g_mainThread, 0);
     if (g_promptThreadOn) pthread_join(g_promptThread, 0);
     g_promptThreadOn = false;
+    if (g_gainThreadOn) pthread_join(g_gainThread, 0);
+    g_gainThreadOn = false;
+    unlink(kOutOpen);
     closeOut(g_main);
     g_running = false;
     printf("AA_MEDIA_OUT closed\n");
