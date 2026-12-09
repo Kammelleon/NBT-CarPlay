@@ -25,11 +25,7 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
    - macOS: `NBT-AndroidAuto-Installer.app`; the first time open it with right-click → Open (the app is not signed).
 3. Read the safety warnings and the disclaimer on the first page, tick both boxes if they apply, click **Continue**.
    Without both ticks the installer does nothing.
-4. Enter the IP address and the password, click **Install / Update**. The **Gateway** field (for **Restart NBT** here
-   and **Restart system** on the iDrive page) can stay empty: the installer then looks up the car's gateway itself, or
-   keeps the one already stored. **Search** fills the field from the car; an address typed in replaces the stored one.
-   If nothing is found, the log says so and the page answers "Gateway not reachable": type the gateway's IP address
-   (shown e.g. by ISTA or E-Sys) into the field and install again.
+4. Enter the IP address and the password, click **Install / Update**.
    - A package of JayJay3071's nbt-android-auto 2026.11.28 or older on the head unit (it has other files and another
      menu place): the installer writes nothing and says so. Click **Uninstall** first, restart the NBT, then install.
 5. Restart the head unit: click **Reboot head unit** or hold the power button for about 30 s.
@@ -43,51 +39,17 @@ the phone's name, serial numbers and telephone numbers are taken out (`privacy.t
 please still look through the zip before posting it), and `summary.txt` says how the last sessions ended.
 **Credits / licenses** shows who wrote what and under which license.
 
-**Restart NBT** sends the reset from the laptop straight to the car's gateway (UDS hard reset of the head unit through
-port 6801, as `nbt_reset` does on the head unit); it needs no login and nothing installed.
-
-## A head unit you are not sure about: install in steps
-
-Nobody can promise that the package runs on every NBT build. The installer says in its log whether the iDrive files
-the menu entry is built against are the same as in the test car (`iDrive files: ...`); if they are not, or if you
-simply want to go carefully, install in three steps. Keep the laptop connected the whole time.
-
-1. Tick **First installation in steps: menu entry only, service off** and click **Install / Update**. Everything is
-   written, but the package is marked as disabled: from the next start of the head unit on the start script starts
-   nothing and links nothing, no phone is talked to, only iDrive loads the menu entry. (On a head unit where the
-   package already runs, the running service only stops with that restart.)
-2. Click **Restart NBT**, then **Watch after restart**. The installer logs in again and again and reports `CALM` once
-   the head unit stayed reachable for 3 minutes in a row with the same iDrive process, and says whether iDrive loaded
-   the menu entry in this start. It only reads. It cannot tell whether the head unit was restarted at all, and it
-   cannot see the screen: look yourself, the menu entry should be there.
-3. Unplug the phone, untick the box, click **Install / Update** again (this switches the service on), restart and
-   watch again. Only then plug in the phone.
+**Reboot head unit** restarts the head unit: over SSH with `nbt_reset` when a password is entered, otherwise (or before
+`nbt_reset` is installed) straight through the car's gateway.
 
 ## If the head unit restarts again and again
 
 - Unplug the phone first.
 - The start script's restart guard: after three starts in a row that each ended within three minutes of the service's
   start, the next start goes without the service; if that happens twice, the service stays off until the next
-  **Install / Update**. It does not see restarts that come later than three minutes, and it does not switch the menu
-  entry off.
-- **Emergency: switch package off** (terminal: `--cli rescue`): the installer keeps trying to log in for up to 15
-  minutes and, with the first login that works, switches the service and the menu entry off with one command. It
-  deletes nothing: it writes the file `disabled`, moves the plugin's manifest to `NbtAndroidAutoRT/manifest.off`
-  (iDrive finds plugins by their manifest, so it should no longer load the menu entry from its next start on) and
-  stops the running service. It reports `SWITCHED OFF` only after it has seen both changes again 5 seconds later,
-  and says so if the service is still running or if nothing could be written.
-- Without a laptop: put an empty file named `NBTAAOFF` (or `NBTAAOFF.txt`) into the top folder of a FAT-formatted USB
-  stick and plug it into the car. The start script looks for it when it starts and for three minutes after that, and
-  then marks the package as disabled and moves the manifest away the same way (it does not stop a service that
-  already runs; that ends with the next restart). This only works while the start script still gets to run.
-- On again in every case: take the stick out first, then **Install / Update** (without the tick for the first step).
-  With the stick still in, **Install / Update** stops at its start, before it writes anything. If the stick is
-  plugged in while the installation runs, the installer sets the package off again (the file `disabled`, the
-  manifest moved away) and says so.
-
-Not tested in a car yet: the USB stick (when the head unit mounts it is not known), the emergency switch-off on a
-head unit that is really restarting, and iDrive's start with the manifest moved away. Tested on a PC only
-(`scripts/test-boot-guard.sh`, `installer/test_installer_safety.py`).
+  **Install / Update**. It does not see restarts that come later than three minutes. Tested on a PC only
+  (`scripts/test-boot-guard.sh`).
+- Without a laptop: the USB stick of the next section switches everything off, the page included.
 
 ## Slots and the USB stick
 
@@ -136,9 +98,9 @@ python3 nbt_aa_installer.py --cli install
 The first line installs paramiko (version 4 no longer supports the NBT's old `ssh-rsa`), the second opens the window,
 the third installs from the terminal (`--slot a` / `--slot b` chooses the slot). Install and uninstall in the terminal
 show the safety warnings and the disclaimer first and go on only after "yes"; `--accept-warnings` confirms them without
-asking (for scripts). Other commands without a window: `--cli uninstall`, `--cli logs`, `--cli credits`, `--cli watch`
-(Watch after restart), `--cli rescue` (Emergency: switch package off), `--cli reboot` (reboots the head unit over SSH
-with `nbt_reset`; without a password, or before `nbt_reset` is installed, straight through the car's gateway). The
+asking (for scripts). Other commands without a window: `--cli uninstall`, `--cli logs`, `--cli credits`,
+`--cli reboot` (reboots the head unit over SSH with `nbt_reset`; without a password, or before `nbt_reset` is
+installed, straight through the car's gateway). `--dry-run` sends only the commands that read. The
 `payload/` folder must be next to the script.
 
 ## For developers

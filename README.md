@@ -89,7 +89,7 @@ Installers of this fork will be published under [Releases](../../releases). Unti
 
 1. Connect the ENET cable, ignition on, start the installer, enter the IP address and root password, click
    **Install / Update**.
-2. Restart the head unit: answer the installer's question with yes, or click **Restart NBT**.
+2. Restart the head unit: click **Reboot head unit**, or hold the power button for about 30 s.
 3. Plug in the phone. CarPlay / Android Auto comes up by itself at the first connection after the car starts; later
    **hold BACK** on any iDrive screen to bring it up (MENU goes back to iDrive).
 

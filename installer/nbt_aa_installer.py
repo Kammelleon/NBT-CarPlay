@@ -19,6 +19,9 @@ together: written into NbtAndroidAutoRT/plugin.new and swapped in with two renam
 two directories. In memory only (gone at the next reboot): the loader's link /fs/ram3/nbt-aa-slot, boot.sh's link of
 the CarPlay call library for natp (/opt/speech/lib/liba2i_client.so), /fs/ram3, /dev/shmem.
 
+Before anything changes on the head unit the user confirms the safety warnings and the disclaimer: in the window on its
+first page, without it by typing "yes" (or --accept-warnings).
+
 GUI:  python3 nbt_aa_installer.py
 CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot [--host 169.254.199.99] [--slot a|b] [--dry-run]
 Needs: Python 3.8+ with tkinter (GUI) and paramiko (pip install paramiko). The release builds bundle both.
@@ -32,6 +35,7 @@ import locale
 import os
 import posixpath
 import queue
+import re
 import shlex
 import socket
 import struct
@@ -223,11 +227,138 @@ T = {
                   'Slot %s is complete and is used from the next start on.'),
     'old_payload': ('Das Paket ist von vor den Slots (2026-12-06): mit make_payload.py neu bauen.',
                     'The package is from before the slots (2026-12-06): rebuild it with make_payload.py.'),
+    'credits': ('Credits / Lizenzen', 'Credits / licenses'),
+    'old_package': ('Auf dem NBT liegt ein Paket von 2026.11.28 oder aelter (%s). Dieses Paket hat andere Dateien und '
+                    'einen anderen Menueplatz: bitte zuerst "Deinstallieren", das NBT neu starten und dann noch einmal '
+                    '"Installieren / Aktualisieren". Es wurde nichts geschrieben.',
+                    'The head unit has a package of 2026.11.28 or older (%s). This package has other files and another '
+                    'menu place: please click "Uninstall" first, restart the NBT and then click "Install / Update" '
+                    'again. Nothing was written.'),
+    'guard_was': ('HINWEIS: Der Neustart-Schutz hatte den automatischen Start abgeschaltet (%s). Das NBT war mehrmals '
+                  'kurz nach dem Start des Dienstes neu gestartet. Der Schutz ist jetzt zurueckgesetzt. Tritt es wieder '
+                  'auf: Telefon abstecken und die Diagnose-Logs melden.',
+                  'NOTE: the restart guard had switched the automatic start off (%s). The head unit had restarted '
+                  'several times shortly after the service started. The guard is reset now. If it happens again: '
+                  'unplug the phone and report the diagnostic logs.'),
+    'privacy_done': ('Vor dem Speichern gefiltert (Adressen, Telefonname, Seriennummern): %d Stellen, siehe '
+                     'privacy.txt im Zip. Bitte das Zip vor dem Veroeffentlichen trotzdem durchsehen.',
+                     'Filtered before saving (addresses, phone name, serial numbers): %d places, see '
+                     'privacy.txt in the zip. Please still look through the zip before posting it.'),
+    'consent_title': ('Bitte vor dem Fortfahren lesen', 'Please read before you continue'),
+    'consent_intro': ('Experimentelle Software, die die Head Unit des Fahrzeugs veraendert. Installation oder Nutzung '
+                      'koennen die Head Unit unbrauchbar machen, unerwartete Neustarts verursachen oder Kamera, '
+                      'Parkassistent und andere Funktionen beeintraechtigen. Der vollstaendige Haftungsausschluss '
+                      '(englisch):',
+                      'Experimental software that modifies the vehicle\'s head unit. Installation or use may cause an '
+                      'inoperable head unit, unexpected restarts, or loss of camera, parking-assistance and other '
+                      'functionality. The full disclaimer:'),
+    'consent_read': ('Ich habe die Sicherheitshinweise und den Haftungsausschluss gelesen und verstehe, dass diese '
+                     'experimentelle Software die Head Unit beschaedigen oder Fahrzeugfunktionen beeintraechtigen kann.',
+                     'I have read the safety warnings and the disclaimer and understand that this experimental '
+                     'software may damage the head unit or affect vehicle functions.'),
+    'consent_risk': ('Ich installiere und nutze sie auf eigenes Risiko, wie im Haftungsausschluss beschrieben.',
+                     'I install and use it at my own risk, as described in the disclaimer.'),
+    'consent_continue': ('Weiter', 'Continue'),
+    'consent_quit': ('Beenden', 'Quit'),
+    'consent_cli': ('"yes" eingeben, wenn beides zutrifft (oder mit --accept-warnings starten): ',
+                    'Type "yes" if both apply (or start with --accept-warnings): '),
+    'consent_refused': ('Abgebrochen: die Hinweise wurden nicht bestaetigt.',
+                        'Cancelled: the warnings were not confirmed.'),
+    'consent_given': ('Sicherheitshinweise und Haftungsausschluss bestaetigt.',
+                      'Safety warnings and disclaimer confirmed.'),
 }
 
+# Shown before anything else in the window, and before install / uninstall without it. The same text as the section
+# "Disclaimer and limitation of liability" of the repository's README.md: change both together.
+DISCLAIMER = '''\
+Unofficial, experimental project. NBT-CarPlay is an independent, non-commercial hobby project. It is not affiliated \
+with, authorised by, sponsored by or endorsed by BMW AG, Harman, Apple Inc. or Google LLC. BMW, iDrive, CarPlay and \
+Android Auto are trademarks of their respective owners. References to these names identify the systems with which the \
+project is intended to interact and do not imply official approval.
 
+For the purposes of this notice, "Software" includes the project's source code, binaries, installers, scripts, \
+configuration files and accompanying documentation.
+
+No warranty. To the maximum extent permitted by applicable law, the Software is provided "AS IS" and "AS AVAILABLE", \
+without warranties or conditions of any kind, whether express, implied or statutory, including merchantability, \
+fitness for a particular purpose and non-infringement. No assurance is given that the Software is error-free, secure, \
+reliable or compatible with any particular vehicle, head unit, firmware version, phone or other equipment, or that it \
+will remain compatible after updates.
+
+Installation and use at your own risk. Obtaining root access and installing, updating, configuring or removing the \
+Software may modify the head unit beyond its original configuration. These modifications may cause instability, \
+crashes, loss of functionality, data loss, security vulnerabilities or permanent damage, including an inoperable \
+("bricked") head unit. They may also interfere with other vehicle functions, including the reversing camera, park \
+distance control, displays and audible alerts.
+
+Diagnosis, recovery, reprogramming, repair or replacement may require specialist assistance and involve substantial \
+costs. Modifications may also affect manufacturer warranty coverage or eligibility for manufacturer-supported service, \
+subject to applicable law and the relevant warranty terms.
+
+You are responsible for deciding whether to install and use the Software and for taking appropriate precautions for \
+your particular setup, including backups where available. Installation and use are at your own risk to the extent \
+permitted by applicable law.
+
+Limitation of liability. Subject to the mandatory legal protections below and to the maximum extent permitted by \
+applicable law, the authors, maintainers, contributors and copyright holders of this project and its upstream \
+components shall not be liable to you for any claim, damage, loss or expense arising out of or relating to the \
+Software, its installation, updating, configuration, removal, use or inability to be used, or reliance on its \
+documentation.
+
+This limitation includes direct, indirect, incidental, special and consequential losses; damage to a vehicle, head \
+unit, phone or other property; diagnosis, recovery, repair, replacement, reprogramming and towing costs; loss of use; \
+and loss or corruption of data. It applies regardless of the legal basis of the claim, including contract, tort \
+(including negligence) or otherwise, even if the possibility of such damage has been advised.
+
+Safety guidance. Perform installation, updates, configuration and initial testing only while the vehicle is safely \
+parked. Camera images, displays and parking alerts may be unavailable, delayed or incorrect. Never rely solely on \
+them: check your surroundings directly and use appropriate precautions when manoeuvring. Do not operate your phone or \
+configure the Software while driving. If a modification affects safe vehicle operation, have the problem addressed \
+before driving.
+
+Legal compliance and third-party terms. You are responsible for ensuring that your installation and use comply with \
+applicable laws and any third-party terms that apply to you. This notice does not grant permission to use third-party \
+proprietary software, services or trademarks beyond the rights otherwise available to you.
+
+No commitment to support. Unless required by applicable law or expressly agreed in writing, no author, maintainer or \
+contributor undertakes to provide support, maintenance, security fixes, bug fixes, updates or continued compatibility.
+
+Mandatory legal protections. Nothing in this notice excludes or limits liability for fraud or intentional misconduct, \
+or any other liability that cannot lawfully be excluded or limited. This includes liability for gross negligence or \
+death or personal injury where applicable law prohibits its exclusion or limitation. Nothing in this notice waives any \
+non-waivable statutory rights.
+
+Applicable licences. The Software and its components remain subject to their respective licences and third-party \
+notices. This notice supplements those licences; it does not replace them or impose additional restrictions on the \
+rights they grant. If there is a conflict, the applicable licence governs the relevant component.
+'''
 def tr(key):
     return T[key][0 if GERMAN else 1]
+
+
+# Who wrote what, shown at the start and under "Credits / licenses".
+SOURCE_URL = 'https://github.com/Kammelleon/NBT-CarPlay'
+CREDITS = ('Built on Valentin Radu\'s fork, https://github.com/valinet/nbt-android-auto: the picture (nbt_decoder), '
+           'CarPlay (nbt_carplay), the sound through the car, calls, the instrument cluster\'s lists, the iDrive pages '
+           'and the head unit reset (nbt_reset) are his work. '
+           'Copyright (c) 2026 Valentin Radu <valentin.radu@valinet.ro>\n'
+           'Installer, instrument cluster navigation and radio panel keys: JayJay3071, '
+           'https://github.com/JayJay3071/nbt-android-auto\n'
+           'Android Auto core and controller code: NBT-AAD, Copyright (c) 2026 nanaisu, '
+           'https://github.com/Sq00ky/Supra-iDrive6-Android-Auto\n'
+           'Source of everything, licenses: ' + SOURCE_URL)
+
+
+def credits_text():
+    """CREDITS plus the licenses of the programs (NOTICE.md in the source)."""
+    return ('%s\n\n'
+            'Required Notice: Copyright (c) 2026 Valentin Radu <valentin.radu@valinet.ro>\n'
+            'Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD '
+            '(https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)\n'
+            'Required Notice: Copyright (c) 2026 JayJay3071 and the NBT Android Auto contributors\n\n'
+            'nbt_decoder, nbt_carplay, nbt_reset and this installer are licensed under the GNU General Public '
+            'License version 3, the other programs under the PolyForm Noncommercial License 1.0.0 (noncommercial use '
+            'only). Details and source: %s (NOTICE.md)' % (CREDITS, SOURCE_URL))
 
 
 class InstallError(Exception):
@@ -472,6 +603,13 @@ def install(nbt, log, root='', force=False, slot=None):
     if manifest.get('layout') != 'slots':
         raise InstallError(tr('old_payload'))
     log('Package %s, %d files' % (manifest.get('version', '?'), len(manifest['files'])))
+    # Before anything is written (preflight() below already makes the folders and a test file), because the answer
+    # promises that nothing was written: the package up to 2026.11.28 (sound as a Bluetooth music device: iap.sh) has
+    # other programs, settings files and another menu place. This one has only been installed on a head unit without
+    # it, so it does not go on top of it.
+    if nbt.run("test -f '%s/iap.sh'" % (root + RT_DIR), check=False)[0] == 0:
+        _, before, _ = nbt.run("cat '%s/VERSION'" % (root + RT_DIR), check=False)
+        raise InstallError(tr('old_package') % (before.decode('ascii', 'replace').strip() or '?'))
     preflight(nbt, log, root)
     nbt.run("chmod 700 '%s'" % (root + RT_DIR))
     running, selected = slot_state(nbt, root)
@@ -514,6 +652,12 @@ def install(nbt, log, root='', force=False, slot=None):
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
     nbt.run("rm -f '%s/disabled'" % (root + RT_DIR))
+    # the restart guard of boot.sh ("<fast starts> <starts skipped>"): an install / update gives it a fresh start
+    _, guard, _ = nbt.run("cat '%s/boot.guard'" % (root + RT_DIR), check=False)
+    guard = guard.decode('ascii', 'replace').split()
+    if len(guard) == 2 and guard[1].isdigit() and int(guard[1]) > 0:
+        log(tr('guard_was') % ' '.join(guard))
+    nbt.run("rm -f '%s/boot.guard'" % (root + RT_DIR))
     # the car's gateway address, stored until 2026-12-07 for nbt_reset: it now talks to the head unit's own diagnostic
     # server (src/idrive/reboot/hsfz.h)
     nbt.run("rm -f '%s/gateway'" % (root + RT_DIR), check=False)
@@ -544,27 +688,181 @@ def uninstall(nbt, log, root=''):
     log(tr('done_uninstall'))
 
 
+# What the saved zip should not carry: it is made to be attached to a public report. Applied on the PC to every text
+# file that goes into the zip; the files on the head unit are not touched. The shapes are the ones the logs really
+# have (the CarPlay session log prints the phone's SETUP request with  name: "..."  and  deviceID: "aa:bb:..."; the
+# system log's Bluetooth lines carry addresses). Of an address the first three bytes stay: they name the maker and
+# tell two devices apart in most cases. This is a filter of shapes, not a promise: privacy.txt in the zip says what
+# was changed, and the zip is still to be looked through before it is posted.
+PRIVACY_RULES = [
+    ('device address (last three bytes)',
+     re.compile(rb'(?<![0-9A-Fa-f:-])((?:[0-9A-Fa-f]{2}[:-]){2}[0-9A-Fa-f]{2})(?:[:-][0-9A-Fa-f]{2}){3}(?![0-9A-Fa-f:-])'),
+     rb'\1:xx:xx:xx'),
+    # a name may have a quotation mark in it: up to the mark that is followed by what follows a name in that line
+    ('phone name', re.compile(rb'(?<![A-Za-z])name: "[^\r\n]*?"(?=, [A-Za-z]+: |[ \t]*[}\r\n]|$)'), rb'name: "<removed>"'),
+    # nbt_carplay's own lines (src/carplay): airplay: iPhone "<name>" (...);  Wi-Fi "<network name>", channel ...;
+    # InitiateCall <number as dialled, with or without +> (nbt_knob, ...);  pair: ... (HostID <id>);
+    # airplay: identity <id>, key ...;  airplay: pair-setup M5 / pair-verify ...: iPhone <id> ...
+    ('phone name', re.compile(rb'(?<![A-Za-z])iPhone "[^\r\n]*"(?= \()'), rb'iPhone "<removed>"'),
+    ('Wi-Fi network name', re.compile(rb'(?<![A-Za-z])Wi-Fi "[^\r\n]*"(?=, channel| \()'), rb'Wi-Fi "<removed>"'),
+    ('dialled number', re.compile(rb'InitiateCall (?!redial \()[^\r\n]*? \(nbt_knob'), rb'InitiateCall <removed> (nbt_knob'),
+    ('pairing identifier', re.compile(rb'\bHostID [^\s)]+'), rb'HostID <removed>'),
+    ('pairing identifier', re.compile(rb'(airplay: (?:new )?identity) [^\s,]+(?:, key [0-9A-Fa-f]+\.*)?'), rb'\1 <removed>'),
+    # nbt_knob's lines about the instrument cluster's telephone lists (knob.log): the rows are names and numbers
+    ('dialled number', re.compile(rb'(\[Cluster\] to the iPhone: dial) [^\r\n]*'), rb'\1 <removed>'),
+    ('dialled number', re.compile(rb'(\[Cluster\] push on "dial) [^\r\n]*(?=" \()'), rb'\1 <removed>'),
+    ('rows of a telephone list',
+     re.compile(rb'(\[Cluster\] (?:recent calls|favourites|incoming call|dialling|call|call ended) \([^)\r\n]*\), '
+                rb'list [0-9A-Fa-f]{2}: )[^\r\n]*(?=; focus [0-9])'), rb'\1<removed>'),
+    ('pairing identifier', re.compile(rb'(pair-setup M5|pair-verify(?: done)?): iPhone [^\s,]+'), rb'\1: iPhone <removed>'),
+    # an IPv6 link-local address is made from the device address
+    ('link-local network address', re.compile(rb'(?i)(?<![0-9a-f:])fe80:[0-9a-f:]*[0-9a-f](?:%[0-9A-Za-z]+)?'),
+     rb'fe80::<removed>'),
+    ('serial number', re.compile(rb'(?i)(?<![A-Za-z])(serial(?:[ _]?number)?|udid|imei)("?[ \t]*[:=][ \t]*"?)[^\s",}]+'),
+     rb'\1\2<removed>'),
+    ('17 characters shaped like a vehicle number',
+     re.compile(rb'(?<![A-Za-z0-9])(?=[A-HJ-NPR-Z0-9]{0,16}[A-HJ-NPR-Z])(?=[A-HJ-NPR-Z0-9]{0,16}[0-9])'
+                rb'[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])'), b'<17 characters removed>'),
+    ('telephone number', re.compile(rb'(?<![0-9A-Za-z])\+[0-9]{9,15}(?![0-9])'), b'<number removed>'),
+]
+
+
+def scrub(data):
+    """data (bytes of one file for the zip) with PRIVACY_RULES applied, and {rule name: places changed}. A file with
+    more than four zero bytes that are also more than one byte in a hundred is taken as not being text and returned
+    as it is, with None in place of the counts (a log stays a log with a stray zero byte in it: one such byte must
+    not switch the filter off for the whole file, however short it is)."""
+    zeros = data.count(b'\x00')
+    if zeros > 4 and zeros * 100 > len(data):
+        return data, None
+    counts = {}
+    for name, pattern, replacement in PRIVACY_RULES:
+        data, n = pattern.subn(replacement, data)
+        if n:
+            counts[name] = counts.get(name, 0) + n
+    return data, counts
+
+
+def sessions_summary(journal):
+    """What native_service's session journal (sessions.log.1 + sessions.log, as text) says, as the text of summary.txt
+    in the saved zip: how many sessions, how each kind of end was counted, the last ones in full. The journal's lines
+    are  <seconds since the head unit started> <text>  with  service start,  session N start kind=...  and
+    session N end kind=... session_ms=... result=... phase=...  A session whose end line is missing when the service
+    starts again was cut off with the service (a reset of the head unit, power off, or the service was stopped),
+    unless the journal's own limit (30 lines in any 60 s, native_service) may have left the end line out: then it
+    is LINES_LEFT_OUT, because nothing can be said."""
+    starts, sessions, open_session = 0, [], None
+    times = []     # when the lines of the present run of the service were written
+
+    def limit_reached(since):
+        """Could a line written at `since` or later have been left out? Only with 30 written lines inside 60 s that
+        reach to within 60 s of it."""
+        return any(times[i + 29] - times[i] < 60 and times[i] > since - 60 for i in range(len(times) - 29))
+
+    for line in journal.splitlines():
+        found = re.match(r'\s*(\d+\.\d+) (.*)$', line)
+        if not found:
+            continue
+        at, text = found.group(1), found.group(2)
+        if text.startswith('service start'):
+            starts += 1
+            if open_session:
+                open_session['result'] = 'LINES_LEFT_OUT' if limit_reached(float(open_session['at'])) else 'CUT_OFF'
+                open_session = None
+            times = [float(at)]     # the limit counts this line too
+            continue
+        times.append(float(at))
+        found = re.match(r'session (\d+) (start|end)\b(.*)$', text)
+        if not found:
+            continue
+        fields = dict(re.findall(r'(\w+)=(\S+)', found.group(3)))
+        if found.group(2) == 'start':
+            open_session = {'n': found.group(1), 'at': at, 'kind': fields.get('kind', '?'), 'result': 'NO_END_LINE'}
+            sessions.append(open_session)
+        else:
+            if not open_session or open_session['n'] != found.group(1):   # its start line is in an older, deleted part
+                sessions.append({'n': found.group(1), 'at': '?', 'kind': fields.get('kind', '?')})
+            sessions[-1].update(fields)
+            sessions[-1].setdefault('result', '')
+            if not sessions[-1]['result'] or sessions[-1]['result'] == 'NO_END_LINE':
+                sessions[-1]['result'] = 'NO_SUMMARY'
+            open_session = None
+    lines = ['From the session journal (sessions.log; times are seconds since the head unit started).',
+             'CUT_OFF: the service started again with this session still open (reset of the head unit, power off or',
+             'a restart of the service). NO_END_LINE: the last session in the journal has no end line (it may be',
+             'running, or it ended with the head unit). NO_SUMMARY: the program ended without its summary line.',
+             'LINES_LEFT_OUT: no end line, and the journal was at its limit of 30 lines a minute, so the line may',
+             'just not have been written.', '',
+             'starts of the service: %d' % starts, 'sessions: %d' % len(sessions)]
+    if not sessions:
+        return '\n'.join(lines) + '\n'
+    counts = {}
+    for one in sessions:
+        key = '%s %s' % (one['kind'], one['result']) + (' in ' + one['phase'] if one.get('phase') else '')
+        counts[key] = counts.get(key, 0) + 1
+    lines += ['', 'how they ended:'] + ['  %3d x %s' % (n, key) for key, n in sorted(counts.items(), key=lambda i: (-i[1], i[0]))]
+    lines += ['', 'the last sessions (oldest first):']
+    for one in sessions[-12:]:
+        rest = ' '.join('%s=%s' % (key, one[key]) for key in sorted(one) if key not in ('n', 'at', 'kind', 'result'))
+        lines.append('  at %s session %s %s: %s %s' % (one['at'], one['n'], one['kind'], one['result'], rest))
+    return '\n'.join(lines).rstrip() + '\n'
+
+
 def save_logs(nbt, log, target_zip, root=''):
     nbt.root = root
+    rt = root + RT_DIR
     sources = []
-    for directory in (root + RT_DIR + '/logs', root + RT_DIR + '/logs.prev', root + RT_DIR + '/snapshots'):
+    for directory in (rt + '/logs', rt + '/logs.prev', rt + '/snapshots'):
         if nbt.run("test -d '%s'" % directory, check=False)[0] == 0:
             sources += [directory + '/' + name for name in listing(nbt, directory)]
     sources += ['/fs/ram3/nbt-aa-plugin.log', '/fs/ram3/nbt-aa-boot.log', '/fs/ram3/nbt-aa-state', '/fs/ram3/nbt-cluster.log',
-                '/fs/ram3/nbt-aa-native/native.log', SLOT_INFO, root + SLOT_FILE, root + RT_DIR + '/slot-a/version',
-                root + RT_DIR + '/slot-b/version', root + RT_DIR + '/vid.dpi', '/fs/ram3/nbt-reboot.log']
+                '/fs/ram3/nbt-aa-native/native.log', '/fs/ram3/nbt-aa-native/native.log.1',
+                '/fs/ram3/nbt-aa-native/native.log.head', '/fs/ram3/nbt-a2i-shim.log', '/fs/ram3/nbt-cp-bt-mode',
+                '/fs/ram3/nbt-aa-native/decoder.notes', SLOT_INFO, root + SLOT_FILE, rt + '/slot-a/version',
+                rt + '/slot-b/version', rt + '/vid.dpi', '/fs/ram3/nbt-reboot.log',
+                rt + '/sessions.log', rt + '/sessions.log.1', rt + '/boot.guard', rt + '/boot.guard.log',
+                rt + '/boot.history', rt + '/alive']
     count = 0
+    places = 0
+    journal = False   # the session journal is there, for summary.txt
+    changed = []      # (name in the zip, {rule: places}) or (name, None) for a file left as it is
     with zipfile.ZipFile(target_zip, 'w', zipfile.ZIP_DEFLATED) as archive:
+        def add(name, data):
+            if isinstance(data, str):
+                data = data.encode('utf-8', 'replace')
+            data, counts = scrub(data)
+            if counts is None or counts:
+                changed.append((name, counts))
+            archive.writestr(name, data)
+
         for path in sources:
             code, data, _ = nbt.run("cat '%s'" % path, check=False)
             if code == 0:
-                archive.writestr(path.lstrip('/'), data)
+                add(path.lstrip('/'), data)
                 count += 1
+                if path.rsplit('/', 1)[1] in ('sessions.log', 'sessions.log.1'):
+                    journal = True
         _, data, _ = nbt.run('uname -a; ls -l %s %s/slot-a %s/slot-b %s; pidin 2>&1 | grep -e native_service -e nbt_ '
-                             '-e NmeCmdLine' % (root + RT_DIR, root + RT_DIR, root + RT_DIR, root + PLUGIN_DIR),
-                             check=False)
-        archive.writestr('overview.txt', data)
+                             '-e NmeCmdLine' % (rt, rt, rt, root + PLUGIN_DIR), check=False)
+        add('overview.txt', data)
+        if journal:
+            # both parts once more in one command: read one after the other (above), the journal could be moved to
+            # its .1 in between, and the same lines would be counted twice
+            _, data, _ = nbt.run("cat '%s/sessions.log.1' '%s/sessions.log' 2>/dev/null; true" % (rt, rt), check=False)
+            add('summary.txt', sessions_summary(data.decode('utf-8', 'replace')))
+        lines = ['What was changed in the files of this zip before they were saved (on the PC; the head unit keeps',
+                 'its files as they are). A filter of shapes: please look through the files before posting them.', '']
+        for name, counts in changed:
+            if counts is None:
+                lines.append('%s: not text, saved as it is' % name)
+            else:
+                places += sum(counts.values())
+                lines.append('%s: %s' % (name, ', '.join('%s x%d' % item for item in sorted(counts.items()))))
+        if not changed:
+            lines.append('nothing')
+        archive.writestr('privacy.txt', '\n'.join(lines) + '\n')
     log('%d files saved: %s' % (count, target_zip))
+    log(tr('privacy_done') % places)
 
 
 def _enet_source(nbt_host):
@@ -718,7 +1016,25 @@ def reboot(nbt, log, host=DEFAULT_HOST):
 
 
 # --------------------------------------------------------------------------------------------------------------------
+def cli_consent(args):
+    """Install and uninstall change the head unit: the warnings and the disclaimer first, confirmed with "yes" (or
+    --accept-warnings, e.g. for scripts)."""
+    if args.cli not in ('install', 'uninstall') or args.accept_warnings:
+        return
+    print('%s\n\n%s\n%s\n\n- %s\n- %s\n' % (tr('consent_title'), tr('consent_intro'), DISCLAIMER, tr('consent_read'),
+                                            tr('consent_risk')))
+    try:
+        answer = input(tr('consent_cli'))
+    except EOFError:
+        answer = ''
+    if answer.strip().lower() != 'yes':
+        sys.exit(tr('consent_refused'))
+
+
 def run_cli(args):
+    if args.cli == 'credits':
+        print(credits_text())
+        return
     if args.dry_run and args.cli == 'reboot':
         print('  dry run, no reboot')
         return
@@ -727,6 +1043,8 @@ def run_cli(args):
         return
     if paramiko is None:
         sys.exit(tr('no_paramiko'))
+    if not args.dry_run:   # a dry run changes nothing
+        cli_consent(args)
     password = None if args.key else getpass.getpass('%s %s@%s: ' % (tr('password'), args.user, args.host))
     if args.cli == 'reboot' and not password and not args.key:
         reboot(None, print, host=args.host)
@@ -748,6 +1066,48 @@ def run_cli(args):
         nbt.close()
 
 
+def gui_consent(root):
+    """The first page of the window: the warnings, the disclaimer and two boxes to tick. True = both ticked and
+    Continue; False = Quit or the window closed."""
+    import tkinter as tk
+    from tkinter import scrolledtext, ttk
+
+    page = ttk.Frame(root, padding=12)
+    page.pack(fill='both', expand=True)
+    ttk.Label(page, text=tr('consent_title'), font=('TkDefaultFont', 11, 'bold')).pack(anchor='w')
+    ttk.Label(page, text=tr('consent_intro'), wraplength=600, justify='left').pack(anchor='w', pady=(6, 6))
+    text = scrolledtext.ScrolledText(page, height=14, wrap='word')
+    text.insert('1.0', DISCLAIMER)
+    text.configure(state='disabled')
+    text.pack(fill='both', expand=True)
+    answer = tk.IntVar(value=0)   # 1 continue, 2 quit
+    ticks = []
+    bar = ttk.Frame(page)
+    go = ttk.Button(bar, text=tr('consent_continue'), state='disabled', command=lambda: answer.set(1))
+
+    def ticked(*_):
+        go.configure(state='normal' if all(v.get() for v in ticks) else 'disabled')
+
+    for key in ('consent_read', 'consent_risk'):
+        var = tk.BooleanVar(value=False)
+        ticks.append(var)
+        row = ttk.Frame(page)
+        row.pack(anchor='w', fill='x', pady=(8, 0))
+        ttk.Checkbutton(row, variable=var, command=ticked).pack(side='left', anchor='n')
+        label = ttk.Label(row, text=tr(key), wraplength=580, justify='left')
+        label.pack(side='left', anchor='w')
+        # the text ticks the box too (a ttk.Checkbutton cannot wrap its own text)
+        label.bind('<Button-1>', lambda _e, v=var: (v.set(not v.get()), ticked()))
+    bar.pack(anchor='e', pady=(12, 0))
+    ttk.Button(bar, text=tr('consent_quit'), command=lambda: answer.set(2)).pack(side='right')
+    go.pack(side='right', padx=(0, 8))
+    root.protocol('WM_DELETE_WINDOW', lambda: answer.set(2))
+    root.wait_variable(answer)
+    page.destroy()
+    root.protocol('WM_DELETE_WINDOW', root.destroy)
+    return answer.get() == 1
+
+
 def run_gui(args):
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, ttk
@@ -755,6 +1115,9 @@ def run_gui(args):
     root = tk.Tk()
     root.title(APP_NAME)
     root.minsize(640, 460)
+    if not gui_consent(root):
+        root.destroy()
+        return
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
@@ -874,7 +1237,8 @@ def run_gui(args):
         threading.Thread(target=work, daemon=True).start()
 
     for column, (key, command) in enumerate([('install', lambda: start('install')), ('uninstall', do_uninstall),
-                                             ('logs', do_logs), ('reboot', do_reboot)]):
+                                             ('logs', do_logs), ('reboot', do_reboot),
+                                             ('credits', lambda: log(credits_text()))]):
         button = ttk.Button(buttons, text=tr(key), command=command)
         button.grid(row=0, column=column, padx=(0, 8))
         widgets.append(button)
@@ -885,13 +1249,15 @@ def run_gui(args):
         log('%s: payload: %s' % (tr('error'), exc))
     if paramiko is None:
         log(tr('no_paramiko'))
+    log(tr('consent_given'))
     pump()
     root.mainloop()
 
 
 def main():
     parser = argparse.ArgumentParser(description=APP_NAME)
-    parser.add_argument('--cli', choices=['install', 'uninstall', 'logs', 'reboot'], help='run without a window')
+    parser.add_argument('--cli', choices=['install', 'uninstall', 'logs', 'reboot', 'credits'],
+                        help='run without a window')
     parser.add_argument('--host', default=DEFAULT_HOST)
     parser.add_argument('--port', type=int, default=22)
     parser.add_argument('--user', default='root')
@@ -899,6 +1265,9 @@ def main():
     parser.add_argument('--force', action='store_true', help='install: write every file, also the unchanged ones')
     parser.add_argument('--dry-run', action='store_true',
                         help='send only the commands that read; print the ones that would change something')
+    parser.add_argument('--accept-warnings', action='store_true',
+                        help='install / uninstall: confirm the safety warnings and the disclaimer (README.md) without '
+                             'being asked')
     parser.add_argument('--slot', type=str.lower, choices=['a', 'b'],
                         help='install: into this slot (default: the one not running; the other keeps its version)')
     # development only: key login and installing below a test directory (e.g. in a QNX build VM)

@@ -6,12 +6,8 @@ Settings > About shows it for each slot.
 
 ## Unreleased (NBT-CarPlay, on valinet/nbt-android-auto `fbab094`)
 
-- **Safer installation (tested on a PC only, not in a car yet):** the installer can install in steps (first only the
-  menu entry with the service off), watch the head unit after a restart, and switch the package off on a head unit
-  that restarts again and again (**Emergency: switch package off**); it reports whether the iDrive files the menu
-  entry is built against are the same as in the test car. The start script switches the package off for a USB stick
-  with a file named `NBTAAOFF`, and keeps a history of the last 40 starts (`boot.history`, in the diagnostic zip).
-  See [installer/README.md](installer/README.md).
+- **Start history:** the start script keeps a history of the last 40 starts (`boot.history`, in the diagnostic zip).
+  Tested on a PC only, not in a car yet.
 - **What a report says by itself (log keeping only; tested on a PC only, not in a car yet):** a journal of sessions
   on flash (`sessions.log`: every session's start and end, the program's exit status, and for CarPlay how far the
   connection came and why it ended: `result=` and `phase=`, from the last line of `nbt_carplay`'s log; its exit
@@ -39,11 +35,17 @@ Settings > About shows it for each slot.
   `ctx-log.off` leaves it out). The logs are also copied when reverse gear or the hidden picture changes, and with
   `logs.fast` every 5 s for a minute after a change and once a minute during a session. See
   [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md).
+- **valinet/nbt-android-auto merged up to `8b619f4` (2026-12-09):** slots A / B with the loader, the settings pages,
+  the Online Entertainment row, audio gain, persistent session logs, the installer's safety net and everything else
+  of its changelog below. Where both had the same thing, valinet's stayed: his USB stick (`disable_aacp.txt`, read by
+  the loader) instead of this fork's `NBTAAOFF` stick, his **Reboot head unit** instead of **Restart NBT**; the
+  install in steps, "Watch after restart" and "Emergency: switch package off" are gone with the menu entry they were
+  built around. Built with the open toolchain (nbt_carplay, nbt_decoder) and tested on a PC only, not in a car.
 - **JayJay3071's nbt-android-auto 2026.12.08 merged**
   ([JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto), its changelog has the details):
-  - its installer, with this fork's confirmation page: **Restart NBT** goes from the laptop straight to the car's
-    gateway, the installer refuses to write on top of its package of 2026.11.28 or older, *Install / Update* resets the
-    restart guard, *Credits / licenses* shows who wrote what; every file is written again on an update;
+  - from its installer, on top of valinet's slot installer and with this fork's confirmation page: the refusal to
+    write on top of its package of 2026.11.28 or older, *Install / Update* resets the restart guard, *Credits /
+    licenses* shows who wrote what (its **Restart NBT** gave way to valinet's **Reboot head unit**);
   - the start script's restart guard: after three starts of the head unit in a row that each ended within three
     minutes of the service's start, the next start goes without the service;
   - CarPlay navigation in the instrument cluster with roundabout exits and lanes; the radio panel's skip keys; the
