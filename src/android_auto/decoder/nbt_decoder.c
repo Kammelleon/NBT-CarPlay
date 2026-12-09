@@ -176,7 +176,9 @@ static struct {
     pthread_cond_t posted;
     pthread_cond_t state;
 } g_box = {.writing = 0, .newest = 1, .showing = 2, .lock = PTHREAD_MUTEX_INITIALIZER,
-           .posted = PTHREAD_COND_INITIALIZER, .state = PTHREAD_COND_INITIALIZER};
+           .state = PTHREAD_COND_INITIALIZER};
+/* g_box.posted is made in main(): it waits on CLOCK_MONOTONIC (the display thread's timed wait) */
+static clockid_t g_wait_clock = CLOCK_MONOTONIC;   /* the clock that wait really counts on (main()) */
 
 static struct {
     volatile int shown;   /* -1 not set yet */
@@ -1900,8 +1902,11 @@ static void* display_thread(void* arg)
                 pthread_cond_wait(&g_box.posted, &g_box.lock);
                 continue;
             }
+            /* on the clock g_box.posted waits on (main()): the car sets its calendar clock while it runs, and a
+             * wait against that one ends far too early or, after a step back, that much too late: no repeats then,
+             * and the car fades a window that gets no picture */
             struct timespec until;
-            clock_gettime(CLOCK_REALTIME, &until);
+            clock_gettime(g_wait_clock, &until);
             until.tv_nsec += g_opt.repeat_ms % 1000 * 1000000;
             until.tv_sec += g_opt.repeat_ms / 1000 + until.tv_nsec / 1000000000;
             until.tv_nsec %= 1000000000;
@@ -2705,6 +2710,23 @@ int main(int argc, char** argv)
     }
     if (!g_opt.input)
         return usage();
+    {   /* as nbt_carplay's cond_init_mono() (cp_clock.h), which runs on the same head unit */
+        pthread_condattr_t a;
+        int made = 0;
+        if (pthread_condattr_init(&a) == 0) {
+            if (pthread_condattr_setclock(&a, CLOCK_MONOTONIC) == 0)
+                made = pthread_cond_init(&g_box.posted, &a) == 0;
+            pthread_condattr_destroy(&a);
+        }
+        if (!made) {   /* as it was before: the calendar clock, for the wait and for its end alike */
+            g_wait_clock = CLOCK_REALTIME;
+            say("nbt_decoder: no condition variable on CLOCK_MONOTONIC: the repeat timer counts on the calendar clock");
+            if (pthread_cond_init(&g_box.posted, 0) != 0) {
+                say("nbt_decoder: no condition variable");
+                return 2;
+            }
+        }
+    }
     g_opt.stale_ms = read_number("decoder.stale", 5000);
     g_opt.repeat_ms = read_number(RT_DIR "/decoder.repeat", 50);
     signal(SIGTERM, on_signal);
