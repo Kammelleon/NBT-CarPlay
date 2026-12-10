@@ -1,13 +1,4 @@
-/*
- * nbt_a2i_beep - write K short 880 Hz beeps (48 kHz, 16 bit, stereo PCM) directly into one io-amp input through the
- * NBT's A2I client library (/opt/sys/lib/liba2i_client.so), to find out which input is audible (2026-11-07, step
- * towards Android Auto media audio without Bluetooth). API and 76-byte config layout from the NBT-AAD reference
- * (include/a2i_client.h, audio/a2i_stream.cpp), dlopen only.
- *
- * usage: nbt_a2i_beep ENDPOINT BEEPS [COOKIE]      e.g. nbt_a2i_beep input_stereo_0 2
- *   COOKIE: legacy (0x05555555, default: the library starts the stream on the 2nd write) or factory (0x0ABABABA)
- * The process ends itself after at most 15 s (alarm).
- */
+/* writes beeps into one io-amp input through the A2I client library; see README.md, "nbt_a2i_beep" */
 #include <dlfcn.h>
 #include <math.h>
 #include <stdint.h>
@@ -60,7 +51,7 @@ int main(int argc, char **argv)
     rc = a_open(&h, &cfg);
     printf("A2I_Client_Open('%s', cookie 0x%08X) rc=%d %s\n", argv[1], cookie, rc, rc && a_err ? a_err(rc) : "");
     if (rc || !h) return 4;
-    /* K beeps of 0.25 s with 0.3 s gaps, 0.5 s lead-in, 1 s tail */
+    /* beeps of 0.25 s with 0.3 s gaps, 0.5 s lead-in, 1 s tail */
     total = (unsigned long long)(48000 * (0.5 + beeps * 0.55 + 1.0));
     for (;;) {
         void *buf = 0; size_t size = 0;

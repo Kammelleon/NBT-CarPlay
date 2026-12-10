@@ -1,26 +1,7 @@
-/* nbt_hmi_peek: watches values in the running HMI (HmiMain3D) through /proc/<pid>/as, read only.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * Why (2026-12-04, the parking screen that is not left over CarPlay / Android Auto): HmiMain3D's
- * CHmiApplicationManager::activateMacroApplication (0x80b64a8 in the analysed build) keeps the application to return
- * to when the parking / side view / night vision screen goes, in a global (0x98bf47c): set from the active
- * application when the parking screen opens (unless that is a macro application itself: 10 parking, 11 side view,
- * 12 night vision), used when it closes. For 1 and 2 (radio, multimedia: the entertainment applications) the return
- * goes to the screen of the current audio source (CHmiBestStateService), for 0 / 14 to state 0x35a, for any other
- * application to that application itself. As applicationType "Multimedia" (until 2026-12-04) the value was 1 and
- * the parking screen stayed (our source f6 has no screen of its own in the front HMI); as "OnlineServices" (since then)
- * it is 7 and iDrive comes back into our app. This tool shows the value as it changes, with the parking state
- * (/fs/ram3/nbt-aa-pdc, the plugin's CDS copy) and whether our picture is hidden: a diagnostic, kept for the next
- * time the return goes wrong.
- *
- * It reads only, nothing is written to the HMI. It first checks that the running HmiMain3D is the analysed build
- * (the bytes of the instructions that use the global) and does nothing otherwise.
- *
- * usage: nbt_hmi_peek [-o FILE] [-d] [seconds (default 120)] [address ...]   (addresses in hex: more u32 values)
- *   -o FILE  writes the log there itself, every line at once; -d (with -o) runs in the background, off the session
- * NBT_HMI_PID=<pid> names the HMI process when the search by name fails.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Valentin Radu */
+
+/* watches values in the running HMI (HmiMain3D) through /proc/<pid>/as, read only; see README.md, "nbt_hmi_peek" */
 #include <devctl.h>
 #include <dirent.h>
 #include <errno.h>
@@ -45,8 +26,7 @@ static long long now_ms(void)
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-/* a process's executable path, as pidin gets it: DCMD_PROC_MAPDEBUG_BASE on /proc/<pid>/as (car 2026-12-04:
- * /proc/<pid>/exefile found nothing on this QNX) */
+/* executable path of a process, as pidin gets it: DCMD_PROC_MAPDEBUG_BASE; /proc/<pid>/exefile finds nothing */
 static int process_name(const char* pid, char* out, unsigned size)
 {
     struct {
@@ -69,8 +49,7 @@ static int process_name(const char* pid, char* out, unsigned size)
     return 0;
 }
 
-/* the pid of HmiMain3D (NBT_HMI_PID overrides): the process whose executable path holds "HmiMain"; none: the
- * processes with "hmi" in theirs are listed */
+/* pid of HmiMain3D (NBT_HMI_PID overrides); when none is found, the processes with "hmi" in their path are listed */
 static int hmi_pid(void)
 {
     DIR* d;
@@ -120,7 +99,7 @@ static void small_file(const char* path, char* out, unsigned size)
     out[strcspn(out, "\r\n")] = 0;
 }
 
-/* one line of the log, flushed at once (car 2026-12-04: buffered, the file stayed empty while the tool ran) */
+/* one line of the log, flushed at once: a buffered file stayed empty while the tool ran */
 static void say(const char* fmt, ...)
 {
     va_list ap;

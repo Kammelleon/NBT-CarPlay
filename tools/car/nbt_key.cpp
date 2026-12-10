@@ -1,52 +1,4 @@
-// nbt_key - TEST TOOL: send an iDrive controller key to the HMI as if the controller had sent it (2026-11-12).
-//
-// Why: in the Android Auto split-screen mode a tilt right moves the iDrive focus into the split screen, and the plugin's
-// focus event does not bring it back quickly. A BACK pressed right after fixes it (user, car 2026-11-12). nbt_knob only
-// observes, so iDrive cannot be kept from seeing the tilt; the idea is to answer it with a BACK.
-//
-// This car's controller speaks the older "CCS" protocol (car 2026-11-12, nbt_key --watch), not C46/C47:
-//   E5/01 fkt C20 PushButton, op Status, src 3002 -> dst 2025 (the HMI's MOST client), 7 bytes, one event per message:
-//     [0] sender 01 [1] receiver 1D [2] message counter (+1 per C20 message) [3] 1 pressed / 0 released
-//     [4] tilt (2 = right) [5] cluster: 00 hard keys / 1D tilt [6] sensor: hard key bit (02 = BACK) / 01 for tilts
-//   seen: BACK  01 1d 67 01 00 00 02 / 01 1d 68 00 00 00 02     tilt right  01 1d 69 01 02 1d 01 / 01 1d 6a 00 00 1d 01
-// The first try (C47 to our own device id 0x2065, sender filled with ours) did nothing.
-// Now the message is a copy of the controller's: same src (3002) and dst (2025) as the controller's last C20, its
-// counter continued. Open: does the MOST server deliver a message to a local client (2025) when it comes from another
-// local client, and does the HMI accept a faked sender.
-//
-//   nbt_key --watch [N]     print every E5 message for N s (default 15)
-//   nbt_key back [N]        wait up to N s (default 20) for a tilt right; when it is released, send BACK (pressed,
-//                           100 ms later released) with the controller's addresses and the next counters.
-//   nbt_key source [N]      2026-11-13 TEST: ask the audio source master for the current source and print every
-//                           FBlock 03 message for N s (default 5). Source status as seen on the car: 100E -> HMI,
-//                           03/00 fkt C03 op Status, 5 bytes, byte 3 = source (BB AUX, C7 Bluetooth, 01 radio). Sends
-//                           (a) Get 03/00 C03 and (b) a notification registration 03/00 fkt 001 {01, our id, 0C 03},
-//                           both to 100E from our own device id, so the answer comes back to us. Reads only.
-//   nbt_key cm <fkt> <op> [hex bytes...]   2026-11-17 TEST: send one ConnectionMaster message (03/00) to 100E from our
-//                           own device id and print every FBlock 03 answer for 2 s. MOST error answers (op F) are
-//                           decoded (05 = wrong length, 06 = parameter n wrong, ...). For finding the source switch
-//                           command: the HMI sends 03/00 fkt 053 op 6 (StartResultAck) to 100E on every switch.
-//                           ConnectionMaster methods (car 2026-11-18; HmiMain3D CPxyConnectionMaster method table):
-//                             053 BuildHighSyncConnection   {handle hi, lo, connection hi, lo}  (4 bytes; 5 = error 05)
-//                             054 RemoveHighSyncConnection  {handle hi, lo, connection hi, lo}
-//                             C03 HighSyncConnectionTable   status: {00 00} then per connection {id hi, lo, state}
-//                             C05 HighSyncConnectionControl (not used)
-//                           state 00 = playing, 04 = muted by an interrupting connection. Examples:
-//                             cm 053 6 00 10 00 bb   AUX as the main source
-//                             cm 053 6 00 11 00 b8   browser (interrupting: the main source is muted, input_stereo_3
-//                                                    is heard; the steering wheel still acts on the main source)
-//                             cm 054 6 00 12 00 b8   remove the browser connection again (main source back)
-//   nbt_key trip [N] [address]   2026-11-23 TEST: the trip computer as iDrive gets it from the cluster. HmiMain3D's
-//                           CPxyKombiInterface is FBlock E0 instance 00 (factory: new CPxyKombiInterface(0), base
-//                           constructor (0xE0, inst)); its properties are registered with function ids (0x8bd0019..):
-//                             509 BordcomputerAverage     status: u16, u16 x4 (12 bit), u8 (0..3), u8 (0..7)
-//                             510 BordcomputerTravelStart status: u16, u16, u8, u8, u8, u8 (0..15)
-//                             511 BordcomputerTravelData  status: u16, u16 (12 bit), u8, u16, s16
-//                           (field ranges from each property's decoder, vtable slot 6; meanings not traced). Sends Get
-//                           for 509/510/511 and a notification registration {01, our id, fkt} for each to the address
-//                           (default 0101, the cluster, as HUDTerminal), then prints every E0 message for N s (default
-//                           30). Reads only.
-// Needs LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib (DSI library).
+// test tool: sends an iDrive controller key to the HMI as if the controller had sent it; see README.md, "nbt_key"
 #include "most/client.hpp"
 #include <pthread.h>
 #include <signal.h>
@@ -121,11 +73,11 @@ nbt::most::Msg fb03Msg(uint16_t src, uint16_t fkt, uint8_t op, const uint8_t* d,
     return m;
 }
 
-uint8_t nextCounter(uint8_t c) { c = (uint8_t)(c + 1); return c == 0xFF ? 0 : c; }   // 0xFF = "ignore" (firmware)
+uint8_t nextCounter(uint8_t c) { c = (uint8_t)(c + 1); return c == 0xFF ? 0 : c; }  // 0xFF is ignored by the firmware
 
 nbt::most::Msg backMsg(uint16_t src, uint16_t dst, uint8_t counter, bool down) {
     nbt::most::Msg m;
-    m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends (vehicle-tested)
+    m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends
     m.dst = dst; m.src = src; m.fblock = 0xE5; m.inst = 0x01; m.fkt = 0xC20; m.opType = 0xC; m.hdrTag = 0xFFFFu;
     const uint8_t d[7] = { 0x01, 0x1D, counter, (uint8_t)(down ? 1 : 0), 0x00, 0x00, 0x02 };
     m.data.assign(d, d + 7);
@@ -153,7 +105,7 @@ int main(int argc, char** argv) {
     const uint16_t tripAddr = trip && argc == 4 ? (uint16_t)strtoul(argv[3], 0, 16) : 0x0101;
 
     static nbt::most::Client most;
-    // the same device controller keys nbt_knob registers, so the E5 messages are delivered to us
+    // the controller keys nbt_knob registers, so the E5 messages are delivered to us
     static const uint16_t keys[] = { 0xE510, 0xE503, 0xE505, 0xE512, 0xE514, 0xE501, 0xE502 };
     if (trip) {
         if (!most.addRoute(0xE0, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onE0, NULL)) return 3;
