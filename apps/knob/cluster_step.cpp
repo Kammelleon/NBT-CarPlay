@@ -58,6 +58,30 @@ void subscribe(nbt::most::Client& most, bool set) {
     printf("[Cluster] notification %s for the HMI's cluster lists (FBlock CA)\n", set ? "set" : "cleared");
 }
 
+// the shown list: closed, refreshed for a new title, or shown again over the HMI's own
+static void upkeep(nbt::most::Client& most, long long now, long long hmi) {
+    if (g_cur.kind == kNone) return;
+    if (!sessionRunning()) { close(most, "no session"); return; }
+    if ((g_cur.kind == kRing && g_call.st != 2) || (g_cur.kind == kDial && !(g_call.st == 1 || g_call.st == 3))) {
+        close(most, "call state");
+        return;
+    }
+    if (g_cur.until && now >= g_cur.until) { close(most, "time"); return; }
+    if (g_cur.kind == kMedia && now - g_titlePollMs >= 300) {
+        g_titlePollMs = now;
+        if (shownTitle() != g_title) {
+            const long long until = g_cur.until;
+            mediaList(g_cur.focus);
+            g_cur.until = until;
+            show(most, "title");
+            return;
+        }
+    }
+    if (hmi > g_cur.sentMs && now - hmi >= kHmiAfterMs) { show(most, "again, over the HMI's"); return; }
+    if (g_cur.againAt && now >= g_cur.againAt) { g_cur.againAt = 0; show(most, "again, after the HMI's own"); return; }
+    if (g_cur.lateAt && now >= g_cur.lateAt) { g_cur.lateAt = 0; show(most, "again, after the HMI's close"); }
+}
+
 void step(nbt::most::Client& most) {
     if (most.state() != nbt::most::kUp) { g_subscribeAt = 0; return; }
     Event q[32];
@@ -92,26 +116,7 @@ void step(nbt::most::Client& most) {
         else if (q[i].ev == kSkip) onSkip(q[i].arg);
         else if (q[i].ev == kPhone && phoneMode) onPhone(most);
     }
-    if (g_cur.kind == kNone) return;
-    if (!sessionRunning()) { close(most, "no session"); return; }
-    if ((g_cur.kind == kRing && g_call.st != 2) || (g_cur.kind == kDial && !(g_call.st == 1 || g_call.st == 3))) {
-        close(most, "call state");
-        return;
-    }
-    if (g_cur.until && now >= g_cur.until) { close(most, "time"); return; }
-    if (g_cur.kind == kMedia && now - g_titlePollMs >= 300) {
-        g_titlePollMs = now;
-        if (shownTitle() != g_title) {
-            const long long until = g_cur.until;
-            mediaList(g_cur.focus);
-            g_cur.until = until;
-            show(most, "title");
-            return;
-        }
-    }
-    if (hmi > g_cur.sentMs && now - hmi >= kHmiAfterMs) { show(most, "again, over the HMI's"); return; }
-    if (g_cur.againAt && now >= g_cur.againAt) { g_cur.againAt = 0; show(most, "again, after the HMI's own"); return; }
-    if (g_cur.lateAt && now >= g_cur.lateAt) { g_cur.lateAt = 0; show(most, "again, after the HMI's close"); }
+    upkeep(most, now, hmi);
 }
 
 void finish(nbt::most::Client& most) {
