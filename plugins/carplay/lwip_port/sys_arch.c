@@ -1,7 +1,7 @@
-/* lwIP operating system layer for nbt_carplay: semaphores, mutexes, mailboxes and threads on POSIX threads.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * lwIP operating system layer for nbt_carplay: semaphores, mutexes */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <errno.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -44,11 +44,8 @@ void sys_init(void)
 {
 }
 
-/* Timed waits (semaphores, a mailbox's arrivals) run on CLOCK_MONOTONIC (2026-12-03; before, CLOCK_REALTIME: the car
- * sets its wall clock while running, which ended lwIP's timeouts early or stretched them): those condition variables
- * are made with cond_init_mono() and their deadlines come from deadline_mono() (cp_clock.h, cp_util.c). */
-
-/* ---- semaphores ---- */
+/* Timed waits (semaphores, a mailbox's arrivals) run on CLOCK_MONOTONIC: those condition variables are made with
+ * cond_init_mono() and their deadlines come from deadline_mono() (cp_clock.h, cp_util.c) */
 
 err_t sys_sem_new(sys_sem_t* sem, u8_t count)
 {
@@ -106,8 +103,6 @@ void sys_sem_free(sys_sem_t* sem)
     *sem = 0;
 }
 
-/* ---- mutexes ---- */
-
 err_t sys_mutex_new(sys_mutex_t* mutex)
 {
     struct sys_mutex* m = (struct sys_mutex*)calloc(1, sizeof(*m));
@@ -136,8 +131,6 @@ void sys_mutex_free(sys_mutex_t* mutex)
     free(*mutex);
     *mutex = 0;
 }
-
-/* ---- mailboxes ---- */
 
 err_t sys_mbox_new(sys_mbox_t* mbox, int size)
 {
@@ -259,8 +252,6 @@ void sys_mbox_free(sys_mbox_t* mbox)
     *mbox = 0;
 }
 
-/* ---- threads ---- */
-
 struct start {
     lwip_thread_fn fn;
     void* arg;
@@ -295,8 +286,6 @@ sys_thread_t sys_thread_new(const char* name, lwip_thread_fn thread, void* arg, 
     return (sys_thread_t)t;
 }
 
-/* ---- one semaphore per thread ---- */
-
 static pthread_key_t g_key;
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
 
@@ -329,8 +318,6 @@ sys_sem_t* cp_thread_sem(void)
 void cp_thread_sem_free(void)
 {
 }
-
-/* ---- light protection (lwIP's own short critical sections) ---- */
 
 static pthread_mutex_t g_protect;
 static pthread_once_t g_protect_once = PTHREAD_ONCE_INIT;
