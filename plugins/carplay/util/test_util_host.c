@@ -334,8 +334,6 @@ static void test_names(void)
     check("a phase that is not in the list is ?", !strcmp(cp_phase_name(PH_N), "?") && !strcmp(cp_phase_name(-1), "?"));
 }
 
-static void test_summary_limits(void);
-
 static void test_summary_text(void)
 {
     struct cp_summary s;
@@ -372,7 +370,6 @@ static void test_summary_text(void)
     s.usb_ms = s.pair_ms = -1;
     cp_summary_text(b, sizeof(b), &s);
     check("summary: nothing reached", !strcmp(b, "summary: result=USAGE phase=START ran_ms=0"));
-    test_summary_limits();
 }
 
 /* the longest lines: every result and phase with the largest numbers */
@@ -508,6 +505,7 @@ int main(int argc, char** argv)
     test_threads();
     test_names();
     test_summary_text();
+    test_summary_limits();
     test_session();
     remove(g_file);
     printf("%d checks, %s\n", g_checks, g_failed ? "FAILED" : "all passed");
