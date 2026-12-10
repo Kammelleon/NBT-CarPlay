@@ -15,6 +15,7 @@
 #include "apps/supervisor/status.c"
 #include "apps/supervisor/android_usb.c"
 #include "apps/supervisor/decoder.c"
+#include "apps/supervisor/car_config.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 
