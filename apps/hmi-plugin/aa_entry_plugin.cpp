@@ -24,6 +24,7 @@
 #include "core/contract/ram3_screen.h"
 #include "apps/hmi-plugin/plugin_app_abi.hpp"
 #include "apps/hmi-plugin/log.hpp"
+#include "apps/hmi-plugin/slot.hpp"
 extern char** environ;
 using namespace hmi_plugin;
 namespace {
@@ -50,62 +51,6 @@ const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
 unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
     return text;
-}
-const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
-// the loader writes the running slot here ("running=a"); programs are in its folder, settings stay in kPkgDir
-const char* const kSlotInfo=RAM3_SLOT_INFO;
-const char* const kSlotMain="libNbtAndroidAutoMain.so";
-const char* const kSlotMark="unproven";
-char g_slot=0;
-char g_slotDir[128];
-void slotFind() {
-    g_slot=0;
-    char b[64]={0};
-    const int fd=open(kSlotInfo,O_RDONLY);
-    if(fd>=0){if(read(fd,b,sizeof(b)-1)<0)b[0]=0;close(fd);}
-    const char* r=strstr(b,"running=");
-    if(r&&(r[8]=='a'||r[8]=='b'))g_slot=r[8];
-    if(g_slot)snprintf(g_slotDir,sizeof(g_slotDir),"%sslot-%c/",kPkgDir,g_slot);
-    else snprintf(g_slotDir,sizeof(g_slotDir),"%s",kPkgDir);
-}
-void slotPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",g_slotDir,name); }
-bool slotHas(char slot,const char* name) {
-    char p[160];snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,name);
-    return access(p,F_OK)==0;
-}
-// the slot file: a or b as aa_loader.c reads it, a when missing or unreadable
-char slotSelected() {
-    char p[160];snprintf(p,sizeof(p),"%sslot",kPkgDir);
-    char b[16]={0};
-    const int fd=open(p,O_RDONLY);
-    if(fd<0)return 'a';
-    const int n=read(fd,b,sizeof(b)-1);close(fd);
-    for(int i=0;i<n;++i){if(b[i]=='b'||b[i]=='B')return 'b';if(b[i]=='a'||b[i]=='A')return 'a';}
-    return 'a';
-}
-// "Reboot and use slot A / B": the slot file (replaced in one step) and that slot's mark cleared (another try)
-void slotChoose(char slot) {
-    char p[160],t[168];
-    snprintf(p,sizeof(p),"%sslot",kPkgDir);snprintf(t,sizeof(t),"%s.tmp",p);
-    const int fd=open(t,O_WRONLY|O_CREAT|O_TRUNC,0644);
-    if(fd>=0){
-        const char b[2]={slot,'\n'};
-        const bool ok=write(fd,b,2)==2;
-        close(fd);
-        if(ok)rename(t,p); else unlink(t);
-    }
-    snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,kSlotMark);
-    unlink(p);
-}
-// first line of the slot's version file (written by the installer)
-void slotVersion(char slot,char* out,size_t size) {
-    out[0]=0;
-    char p[160];snprintf(p,sizeof(p),"%sslot-%c/version",kPkgDir,slot);
-    const int fd=open(p,O_RDONLY);
-    if(fd<0)return;
-    const int n=read(fd,out,size-1);close(fd);
-    out[n>0?n:0]=0;
-    for(char* c=out;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
 }
 const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
 const unsigned kListenButton=828, kPropEnabled=1, kPropVisible=3;
