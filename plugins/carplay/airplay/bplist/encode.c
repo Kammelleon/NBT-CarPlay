@@ -192,12 +192,70 @@ static void emit_string(struct out* o, const char* s, unsigned n)
     }
 }
 
+static void emit_object(struct out* o, const struct obj* ob, unsigned refsize)
+{
+    const struct bp* v = ob->v;
+    unsigned k;
+    if (ob->key) {
+        emit_string(o, ob->key, (unsigned)strlen(ob->key));
+        return;
+    }
+    switch (v->type) {
+    case BP_BOOL: {
+        const unsigned char m = v->u ? 0x09 : 0x08;
+        emit(o, &m, 1);
+        break;
+    }
+    case BP_INT:
+        if ((long long)v->u < 0 && !v->big)
+            emit_real(o, (double)(long long)v->u);
+        else
+            emit_int(o, v->u, v->big);
+        break;
+    case BP_REAL:
+        emit_real(o, v->r);
+        break;
+    case BP_STR:
+        emit_string(o, v->s, v->n);
+        break;
+    case BP_DATA:
+        emit_marker(o, 4, v->n);
+        emit(o, v->d, v->n);
+        break;
+    default:
+        emit_marker(o, v->type == BP_DICT ? 0xd : 0xa, v->type == BP_DICT ? ob->nrefs / 2 : ob->nrefs);
+        for (k = 0; k < ob->nrefs; ++k)
+            emit_be(o, ob->refs[k], refsize);
+        break;
+    }
+}
+
+static void emit_trailer(struct out* o, unsigned offsize, unsigned refsize, unsigned count, unsigned table)
+{
+    unsigned char t[32];
+    memset(t, 0, sizeof(t));
+    t[6] = (unsigned char)offsize;
+    t[7] = (unsigned char)refsize;
+    emit(o, t, 8);
+    emit_be(o, count, 8);
+    emit_be(o, 0, 8);
+    emit_be(o, table, 8);
+}
+
+static void free_objects(struct enc* e)
+{
+    unsigned i;
+    for (i = 0; i < e->n; ++i)
+        free(e->o[i].refs);
+    free(e->o);
+}
+
 unsigned char* bp_encode(const struct bp* root, unsigned* n)
 {
     struct enc e;
     struct out o;
     unsigned* offsets = 0;
-    unsigned i, k, refsize, offsize, table;
+    unsigned i, refsize, offsize, table;
     memset(&e, 0, sizeof(e));
     memset(&o, 0, sizeof(o));
     flatten(&e, root);
@@ -209,68 +267,22 @@ unsigned char* bp_encode(const struct bp* root, unsigned* n)
     refsize = e.n > 0xffff ? 4 : e.n > 0xff ? 2 : 1;
     emit(&o, "bplist00", 8);
     for (i = 0; i < e.n; ++i) {
-        const struct obj* ob = &e.o[i];
-        const struct bp* v = ob->v;
         offsets[i] = o.n;
-        if (ob->key) {
-            emit_string(&o, ob->key, (unsigned)strlen(ob->key));
-            continue;
-        }
-        switch (v->type) {
-        case BP_BOOL: {
-            const unsigned char m = v->u ? 0x09 : 0x08;
-            emit(&o, &m, 1);
-            break;
-        }
-        case BP_INT:
-            if ((long long)v->u < 0 && !v->big)
-                emit_real(&o, (double)(long long)v->u);
-            else
-                emit_int(&o, v->u, v->big);
-            break;
-        case BP_REAL:
-            emit_real(&o, v->r);
-            break;
-        case BP_STR:
-            emit_string(&o, v->s, v->n);
-            break;
-        case BP_DATA:
-            emit_marker(&o, 4, v->n);
-            emit(&o, v->d, v->n);
-            break;
-        default:
-            emit_marker(&o, v->type == BP_DICT ? 0xd : 0xa, v->type == BP_DICT ? ob->nrefs / 2 : ob->nrefs);
-            for (k = 0; k < ob->nrefs; ++k)
-                emit_be(&o, ob->refs[k], refsize);
-            break;
-        }
+        emit_object(&o, &e.o[i], refsize);
     }
     table = o.n;
     offsize = table > 0xffffff ? 4 : table > 0xffff ? 3 : table > 0xff ? 2 : 1;
     for (i = 0; i < e.n; ++i)
         emit_be(&o, offsets[i], offsize);
-    {
-        unsigned char t[32];
-        memset(t, 0, sizeof(t));
-        t[6] = (unsigned char)offsize;
-        t[7] = (unsigned char)refsize;
-        emit(&o, t, 8);
-        emit_be(&o, e.n, 8);
-        emit_be(&o, 0, 8);
-        emit_be(&o, table, 8);
-    }
+    emit_trailer(&o, offsize, refsize, e.n, table);
     if (o.failed)
         goto fail;
-    for (i = 0; i < e.n; ++i)
-        free(e.o[i].refs);
-    free(e.o);
+    free_objects(&e);
     free(offsets);
     *n = o.n;
     return o.b;
 fail:
-    for (i = 0; i < e.n; ++i)
-        free(e.o[i].refs);
-    free(e.o);
+    free_objects(&e);
     free(offsets);
     free(o.b);
     return 0;
