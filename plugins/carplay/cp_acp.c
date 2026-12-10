@@ -1,12 +1,7 @@
-/* nbt_carplay: the car's Apple authentication chip (ACP 2.0B on I2C bus 0, dev-i2c node below).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * Car 2026-11-23 (nbt_carplay_probe acp): registers are read by writing the register number and reading after a
- * pause (an immediate read fails with EIO while the chip wakes up); version 03 = 2.0B, protocol 2.0, RSA-1024 /
- * SHA-1, certificate 908 bytes; a signature takes about 1.5 s. Used by iAP2 (authentication) and AirPlay
- * (auth-setup), one at a time.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the car's Apple authentication chip (ACP 2.0B on I2C bus 0, dev-i2c node below). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -80,7 +75,7 @@ int acp_open(void)
         say("acp: %s: %s", ACP_NODE, strerror(errno));
         goto fail;
     }
-    /* the first answer after a pause can be ff ff ff ff (car 2026-11-23): asked again */
+    /* the first answer after a pause can be ff ff ff ff: asked again */
     for (tries = 0; tries < 3; ++tries)
         if (!reg_read(0x00, g_version, 4) && g_version[0] != 0xff)
             break;
@@ -100,9 +95,6 @@ int acp_open(void)
     for (i = 0; i * 128 < g_certn; ++i)
         if (reg_read(0x31 + i, g_cert + i * 128, g_certn - i * 128 < 128 ? g_certn - i * 128 : 128))
             goto fail;
-    /* diagnostic: the car's own iPod handler can read the same chip at the same time. A checksum (FNV-1a) of what was
-     * read tells a damaged read from a certificate the iPhone refuses for another reason: it must be the same in
-     * every session; a slow read is a hint of the same clash */
     for (i = 0; i < g_certn; ++i)
         sum = (sum ^ g_cert[i]) * 16777619u;
     say("acp: certificate %u bytes, checksum %08x, read in %lld ms", g_certn, sum, ms_now() - began);
