@@ -164,3 +164,156 @@ plugin was not loaded from a slot (no such line), `kPkgDir` itself is used.
   the dispatcher. `~PluginApp` only calls `deactivate()` in state 2 and skips `stop()`.
 - `setProperty(component, property id, value)`: RHMI property ids 1 enabled, 2 selectable, 3 visible (as in
   BimmerGestalt's RHMIProperty).
+
+## OPTION panel
+
+The hold state's `optionComponents` (XML) give iDrive's own option panel, titled by model 759, with only Settings (829
+leads to page 40). A focus event to page 40 on OPTION is ignored: iDrive's OPTION takes the focus.
+
+## Old setting files
+
+"Reset values" removes the files of `kFlagFile` and these old ones: `maintain-bt-off` (Maintain Bluetooth, when it was
+on by default), `call-to-carplay` ("CALL to CarPlay when BT off"), `decoder.panelpage2` (the overlay's "Vehicle" page
+kept by the cluster's overlay menu, nbt_knob), `carplay.480` (the legacy 480p option, from before in-place hardware
+decoder reconfiguration made 480p CarPlay the default) and a few older flag names.
+
+## Selection pages
+
+A row in Advanced, its text showing the choice ("Driver side: Automatic"), opens a page of radiobuttons: iDrive's
+one-of-many look, a checkmark with no box. The checkbox class is underneath, so the plugin keeps exactly one ticked and
+ticks the chosen one again if a click unticked it. A pick writes the package file (none for the default), sets the
+row's text and goes back to Advanced (BACK, as after Reset). Option i has action `firstAction + i`, raBoolModel
+`firstModel + i` and row text `firstText + i`.
+
+## Audio gain
+
+A gauge (component 930) in place of the row and its selection page 47. Its raGaugeModel 933 holds the level in dB
+(-24 .. +24, increment 3, as the XML says). Its changeAction 1111 fires on every rotary step, so the plugin writes
+`kGainLive` in RAM (polled every 50 ms by cp_audio and aa_media_out) and updates text model 932 ("Audio gain: +3 dB",
+texts 175 .. 191) at once. raAction 931 commits `audio-gain` on flash (none for 0 dB) and removes `kGainLive`. The gain
+is a `Choice` for `choiceGet` / `choiceSet`, without actions or option models.
+
+## Android Auto DPI
+
+A gauge (component 1104) like Audio gain's, for the DPI of Android Auto's interface (the size of the phone's
+interface). CarPlay takes no DPI, only the screen's physical size, and the ChairPlay measurement showed that 100 or
+400 mm wide draw the same picture. The gauge has raGaugeModel 1107 (100 .. 200 DPI, increment 10), raAction 1105 and
+text model 1106 ("Android Auto DPI: 150", texts 164 .. 174).
+
+The package file `interface-dpi` is absent for the DPI that boot.sh starts native_service with
+(`/fs/ram3/nbt-aa-dpi-boot`: 150, 140 in the classic picture mode, or `mode.dpi` / `vid.dpi` by hand); that DPI is the
+gauge's default (`kDpiBoot`). native_service gives it to every Android Auto session (`NBT_VID_DPI`). The phone takes a
+DPI only when it connects, so a change during an Android Auto session asks native_service to connect again
+(`kReconnectFile`): ByeBye, a USB reset of the phone and a new session with the new DPI (a few seconds without picture
+and sound).
+
+## Logging page
+
+Page 56. [ ] Enable persistent logging * (`session-logs` in the package, off by default). boot.sh reads it at the next
+start of the service: the session programs' logs go to the package's logs folder instead of RAM, and native_service
+keeps that folder and `logs.prev` under 20 MB (`installer/payload/slot/boot.sh`). Under it, in grey and only while
+logging is on or was on at this start (`/fs/ram3/nbt-aa-logging`, boot.sh): whether it runs ("since the last start",
+"starts after a reboot", "stops after a reboot"), the sessions logged (CarPlay's and Android Auto's session logs in
+`logs` and `logs.prev`), the space the two folders take of the 20 MB, and the free and whole size of the storage they
+are on. The lines are free text, English only, read at each focus of the page and after each tick; nothing runs in the
+background.
+
+## Page titles by phone
+
+The page titles (model 759, `TargetPoll`) and the "Listen to ..." checkbox (model 757, `showModels`) follow the phone
+that is connected. The entry button (model 3) stays "CarPlay / Android Auto": when its model is changed at run time,
+iDrive ignores every focus event of the app after a boot until the app has been entered by hand.
+
+## Hold states
+
+Tilts left acted as BACK and tilts right opened the split screen; each was undone with a focus event (`triggerEvent
+52`). After a few dozen of them the HMI stopped honouring the event and the picture was gone until a reboot. The answer
+is inert hold states: `kHoldCount` nested states (13 up, each the parent of the next; the focus event targets the
+deepest). With a TerminalUI page in full screen, which keeps the controller and BACK from iDrive itself, one hold state
+is enough and the re-holds after BACK, tilt left / right and side panels are not needed. Hold events are sent only for
+show requests (a long BACK, start at boot, calls, NAV), as actionEvent 785.
+
+The Checker decides shortly after a hold state lost the focus:
+
+| What happened | Result |
+| --- | --- |
+| another hold state has the focus (BACK climbed a level) | nothing |
+| a hard key was pressed (flag from nbt_knob) | hide |
+| a hold state is still visible (side panel, popup) | one re-hold (rate-limited), else wait |
+| anything else (MENU, MEDIA ... left the page) | hide |
+
+The Verifier is the safety net: 2.5 s after a re-hold attempt a hold state must have the focus, otherwise the picture
+is hidden, so turns and presses never drive an invisible iDrive page underneath.
+
+## Question pages
+
+After a question page the plugin goes back to the page before: to 40 after "Reset" (Yes or No), to 42 after "Reboot"
+(No), to 52 after "Reboot and use slot A / B" (No). It sends the BACK key as the driver would press it (nbt_knob sends
+it through `/fs/ram3/nbt-aa-hmi-key 02`), because focus events to the page before are not taken from the question page
+(ten in a row, none took). 1.2 s later it is logged whether that page has the focus (`menuMask`).
+
+## Show request
+
+A program creates `/fs/ram3/nbt-aa-show`; the poll removes it and, while Android Auto runs, sends actionEvent 785
+through `hold()` (rate limit and loop guard apply) to bring the picture to the front from wherever iDrive is, also while
+another application is in front. The poll starts 5 s after the plugin is created, so it also serves "Start at boot"
+before the page was ever opened, and again from the focus handlers.
+
+The file may name why: "call" (nbt_carplay's ring) or "back" (nbt_knob: a long BACK, "Hold BACK button to open ...").
+"back" opens the page also without a session; it then shows its status (connect a phone). Every other request (start
+at boot, calls, NAV, the parking return) is ignored without a session.
+
+## Early start
+
+Nothing `post()`ed runs before the page is first opened, because the HMI calls `PluginApp::start()` only then, so the
+show request did nothing at boot. `create()` calls `start()` itself. A later `start()` from the HMI finds state 1 and
+returns true; `init()` and `onInit` still come from the HMI.
+
+## Car data (CDS)
+
+The CDS properties `driving.gear` and `sensors.PDCStatus` (names from NBT-AAD's EVO app) are subscribed 3 s after
+`create()`. Every change goes to the plugin log and to `/fs/ram3/nbt-aa-gear` and `/fs/ram3/nbt-aa-pdc`. Both exist on
+the NBT: `{"PDCStatus":1}` means the parking assistant is on screen, 2 means off; gear reads `{"gear":15}` in P.
+
+When PDCStatus becomes 1 while the picture is on screen (no `nbt-aa-hidden` yet: the PDC value comes about 150 ms before
+the page loses the focus), its end (2) creates the show request, so Android Auto comes back; otherwise iDrive returns to
+its last screen, not to Android Auto.
+
+## Night mode
+
+The core advertises the NIGHT_MODE sensor but nothing fed it, so the phone always got day (Waze stayed white at night).
+NBT-AAD's `vehicle.dayNightChangeOver` answers `{"error":400}` on this NBT: HmiMain3D's CDS table has no day/night
+property. `controls.headlights` (`{"headlights":%d}`) is used instead and goes to `/fs/ram3/nbt-aa-headlights`, read by
+the session: headlights on means night.
+
+## Parking assistant
+
+- On: the Checker sometimes saw the hold page still visible under it and took the focus back, so the picture covered the
+  parking assistant. The picture is hidden at once and nothing is held while the assistant is on.
+- "Was Android Auto on screen": iDrive takes the focus from our page about 0.9 s before PDCStatus becomes 1, so the
+  hidden flag alone says no. Our page losing the focus with the picture shown less than 3 s before counts too.
+- Off with its button: iDrive returns to the application it saved when the parking screen opened (HmiMain3D,
+  `docs/PARKING-RETURN.md`). As applicationType "Multimedia" that was application 1, whose return is the screen of the
+  current audio source; the plugin's has none, so iDrive stayed on its inactive parking screen, took no focus event and
+  only a controller key got it off. As "OnlineServices" (application 7, the ConnectedDrive menu) the parking screen
+  saves 7 and iDrive comes back into the app by itself. Because the entry's page is the hold state 13, iDrive's return
+  is the picture (`holdFocus`). Already back on the hold page (its focus before the parking assistant's off): the
+  picture again. The plugin is now applicationType "CarSharing" (application 16, no menu entry; ConnectedDrive is left
+  alone). That iDrive returns into application 16 the same way is not confirmed on the car.
+
+## Display coming on
+
+With the car unlocked, the NBT starts with its display off. CarPlay / Android Auto connects and is shown; when the
+driver presses START the display comes on, the picture shows for a second, then iDrive puts its own pages in front.
+CDS `driving.keyPosition` (the key / terminal state) and `hmi.display` (the display's state) are watched. Their values
+are not known, so every value goes to the plugin log ("CDS driving.keyPosition = ...") and any change of either opens a
+12 s window (`g_powerChangeMs`). In it, if our page lost the focus while the picture was the last thing the driver had
+(shown or focused after their last iDrive key), the show request brings it back, at most 3 times, 2 s apart
+(`TargetPoll::run`). Not confirmed on the car.
+
+## Graphical context
+
+`sensors.PDCStatus` can stay 1 long after reverse, also in P and while driving on, and the picture stays hidden for as
+long; what is missing is a sign that iDrive's parking screen itself is gone. What iDrive reports as its current screen
+goes into the plugin log on the same clock as the PDC entries, at most 5 entries a second; nothing is decided from it.
+The value can hold a menu title, so the log stays on the car and the PC.
