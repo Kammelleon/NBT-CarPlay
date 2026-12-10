@@ -8,8 +8,8 @@ What it does:
      scripts/ffmpeg_qnx.py) and assembles its assembly with yasm 1.3.0 (downloaded once on Windows); clones lwIP
      2.2.1, Monocypher 4.0.2, libopus 1.5.2 and FAAD2 2.11.2 once into local/ for nbt_carplay (commits checked,
      see scripts/carplay_deps.py)
-  3. prepares the NBT-AAD core: upstream milestone-7 + scripts/aa_session_overlay.py + plugins/android-auto/patches/*.patch + our
-     Mbed TLS crypto backend (plugins/android-auto/aa_cryptor_mbedtls.cpp)
+  3. prepares the NBT-AAD core: upstream milestone-7 + scripts/aa_session_overlay.py +
+     plugins/android-auto/patches/*.patch + our Mbed TLS crypto backend (plugins/android-auto/aa_cryptor_mbedtls.cpp)
   4. puts all of it with src/ into build/qnx-build-<time>/work/ and compiles it there (scripts/build_qnx.py)
   5. writes the programs to build/qnx-build-<time>/programs/ and creates the plugin's text/image files
   6. optionally compares the result with an installer payload (byte by byte, also with symbols stripped)
@@ -162,7 +162,7 @@ def add_nbt_aad(archive, checkout):
 
 
 def add_repo_sources(archive):
-    for folder in ("src/android_auto", "src/idrive", "plugins/carplay", "plugins/android-auto", "platform", "apps", "tools/car"):
+    for folder in ("apps", "plugins", "platform", "tools/car"):
         for path in sorted((ROOT / folder).rglob("*")):
             if path.is_file() and path.suffix in (".c", ".cpp", ".h", ".hpp"):
                 archive.add(path.relative_to(ROOT).as_posix(), text(path))

@@ -1,7 +1,7 @@
 """Compile every program of the installed package with the QNX SDP 6.5.0 cross toolchain on this PC (local/QNX650).
 
 Started by scripts/build_all.py, which prepares the work folder:
-  src/                 this repository's src/ folder
+  apps/ plugins/ platform/ tools/car/   this repository's sources
   reference/           NBT-AAD milestone-7 src/ and include/ with our overlay and patches applied
   mbedtls-3.6.7/       Mbed TLS release with the legacy-UTCTime patch and the QNX config
   ffmpeg/, ffmpeg-config/, ffmpeg-asm/   FFmpeg for nbt_decoder (scripts/ffmpeg_qnx.py)
