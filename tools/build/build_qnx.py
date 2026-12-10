@@ -334,9 +334,28 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
         "core/ipv6/ethip6.c", "core/ipv6/icmp6.c", "core/ipv6/inet6.c", "core/ipv6/ip6.c", "core/ipv6/ip6_addr.c",
         "core/ipv6/ip6_frag.c", "core/ipv6/mld6.c", "core/ipv6/nd6.c", "api/api_lib.c", "api/api_msg.c", "api/err.c",
         "api/netbuf.c", "api/sockets.c", "api/tcpip.c", "netif/ethernet.c"]
-CARPLAY = ["nbt_carplay", "cp_util", "cp_acp", "cp_usb", "cp_lockdown", "cp_iap2", "cp_ncm", "cp_net_lwip", "cp_bplist",
-           "cp_crypto", "cp_airplay", "cp_screen", "cp_audio", "cp_codec", "cp_mic", "cp_input", "cp_tel",
-           "cp_callplan", "lwip_port/sys_arch"]
+# (source without .c, object name); the object names fix the link order, which sorts them by name
+CARPLAY = [
+    ("plugins/carplay/nbt_carplay", "cp-nbt_carplay"),
+    ("plugins/carplay/cp_util", "cp-cp_util"),
+    ("plugins/carplay/cp_acp", "cp-cp_acp"),
+    ("plugins/carplay/cp_usb", "cp-cp_usb"),
+    ("plugins/carplay/cp_lockdown", "cp-cp_lockdown"),
+    ("plugins/carplay/cp_iap2", "cp-cp_iap2"),
+    ("plugins/carplay/cp_ncm", "cp-cp_ncm"),
+    ("plugins/carplay/cp_net_lwip", "cp-cp_net_lwip"),
+    ("plugins/carplay/cp_bplist", "cp-cp_bplist"),
+    ("plugins/carplay/cp_crypto", "cp-cp_crypto"),
+    ("plugins/carplay/cp_airplay", "cp-cp_airplay"),
+    ("plugins/carplay/cp_screen", "cp-cp_screen"),
+    ("plugins/carplay/cp_audio", "cp-cp_audio"),
+    ("plugins/carplay/cp_codec", "cp-cp_codec"),
+    ("plugins/carplay/cp_mic", "cp-cp_mic"),
+    ("plugins/carplay/cp_input", "cp-cp_input"),
+    ("plugins/carplay/cp_tel", "cp-cp_tel"),
+    ("plugins/carplay/cp_callplan", "cp-cp_callplan"),
+    ("plugins/carplay/lwip_port/sys_arch", "cp-sys_arch"),
+]
 
 
 def carplay(b, tlsinc, tlslibs):
@@ -371,9 +390,9 @@ def carplay(b, tlsinc, tlslibs):
                           "-DHAVE_LRINTF=1", '-DPACKAGE_VERSION="2.11.2"', "-I" + (w / "faad2/include").as_posix(),
                           "-I" + (w / "faad2/libfaad").as_posix(), "-c", c.as_posix(),
                           "-o", (objects / ("faad-" + c.stem + ".o")).as_posix()), w))
-    for c in CARPLAY:
-        jobs.append((b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *inc, "-c", c + ".c",
-                          "-o", (objects / ("cp-" + c.split("/")[-1] + ".o")).as_posix()), w / "plugins/carplay"))
+    for source, name in CARPLAY:
+        jobs.append((b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *inc, "-c", source + ".c",
+                          "-o", (objects / (name + ".o")).as_posix()), w))
     ok = all(b.run_all(jobs))
     # relative object names: one command line for a few hundred objects stays short
     link = sorted("carplay-obj/" + p.name for p in objects.glob("*.o"))
@@ -450,8 +469,8 @@ def compile_all(b, work, out, hmi_libs):
     b.must(b.cc("-Wall", top, (w / "tools/car/nbt_a2i_beep.c").as_posix(), "-o", o("nbt_a2i_beep"), "-lm"), w)
 
     b.section("libnbt_a2i_shim.so (CarPlay calls in the car's call audio, loaded into natp by a2i-shim.sh)")
-    if not b.run(b.cc("-O2", "-Wall", "-shared", "-fPIC", top, "nbt_a2i_shim.c", "-o", o("libnbt_a2i_shim.so")),
-                 w / "plugins/carplay"):
+    if not b.run(b.cc("-O2", "-Wall", "-shared", "-fPIC", top, (w / "plugins/carplay/nbt_a2i_shim.c").as_posix(),
+                      "-o", o("libnbt_a2i_shim.so")), w):
         b.say("SKIPPED: libnbt_a2i_shim.so did not compile (see above)")
 
     b.section("nbt_decoder (decoder mode: FFmpeg 2.8.22 H.264 decoder + the car's video interface)")
@@ -481,8 +500,9 @@ def compile_all(b, work, out, hmi_libs):
     b.must(b.cc("-O2", "-Wall", "-Wextra", top, "nbt_reset.c", "-lsocket", "-o", o("nbt_reset")), w / "apps/reset")
 
     b.section("nbt_carplay_probe (test: CarPlay first steps, docs/CARPLAY.md)")
-    if not b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *tlsinc, top, "nbt_carplay_probe.c", *tlslibs,
-                      "-lusbdi", "-o", o("nbt_carplay_probe")), w / "plugins/carplay"):
+    if not b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *tlsinc, top,
+                      (w / "plugins/carplay/nbt_carplay_probe.c").as_posix(), *tlslibs,
+                      "-lusbdi", "-o", o("nbt_carplay_probe")), w):
         b.say("SKIPPED: nbt_carplay_probe did not compile (see above)")
 
     b.section("nbt_carplay (CarPlay: lwIP, Monocypher, Mbed TLS, libopus, FAAD2; docs/CARPLAY.md)")
