@@ -60,5 +60,9 @@ AA_HIDDEN int oeInRodata(const OeMap* m,int n,unsigned long a);
 AA_HIDDEN unsigned long oeFindStr(const OeMap* m,int n,const char* s);
 AA_HIDDEN int oeIsFunc(unsigned long f);
 AA_HIDDEN unsigned long oeFuncByPushRef(const OeMap* m,int n,unsigned long imm);
+AA_HIDDEN unsigned long oeVtableByRtti(const OeMap* m,int n,unsigned long nameAddr);
+AA_HIDDEN const char* oeTiName(const OeMap* m,int n,unsigned long ti);
+AA_HIDDEN long oeBaseOffset(const OeMap* m,int n,unsigned long ti,const char* want,long off,int depth,
+                            long parentEnd,long* end);
 }
 #endif
