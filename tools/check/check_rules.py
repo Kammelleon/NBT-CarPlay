@@ -55,9 +55,10 @@ def check_include(rel, target, report):
         report("a plugin includes another plugin: %s" % target)
     folder = module_of(target)
     outside = not module_of(rel).startswith(folder)
-    if outside and Path(target).stem != folder.split("/")[-1]:
+    shared = any(folder.startswith(s) for s in SHARED_CORE)
+    if outside and not shared and Path(target).stem != folder.split("/")[-1]:
         report("private header of another module: %s" % target)
-    if own == other == "core" and outside and not any(folder.startswith(s) for s in SHARED_CORE):
+    if own == other == "core" and outside and not shared:
         if folder.split("/")[1] != rel.split("/")[1]:
             report("core module includes another core module: %s" % target)
 
