@@ -103,7 +103,7 @@ They contain no code from NBT-AAD:
 - the CarPlay work: everything in `plugins/carplay/` (`nbt_carplay`, its parts and host tests, `lwip_port/`, the probe),
   `docs/CARPLAY.md`, `tools/build/mbedtls_empty_name.py`, `tools/build/carplay_deps.py`, `tools/test/carplay_test.py`,
   `tools/test/carplay_wireless_test.py`
-- the wireless CarPlay bridge board: everything in `radxa/`, `docs/WIRELESS-BRIDGE.md`
+- the wireless CarPlay bridge board: everything in `tools/wireless-bridge/`, `docs/WIRELESS-BRIDGE.md`
 - `docs/DECODER.md`, `docs/FORK-CHANGES.md`, `docs/WORKFLOW.md`, `docs/SSH-ACCESS-SERIAL.md`, `docs/WIRELESS.md`
 - `apps/knob/kombi_list.hpp` with its host test `test_kombi_list_host.cpp` (the instrument cluster's list
   messages), `tools/car/nbt_hmi_peek.c`, `apps/boot/nbt-a2i-shim.sh`, and every other file that carries
