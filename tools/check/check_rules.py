@@ -1,0 +1,147 @@
+"""Checks the rules of docs/CODE-RULES.md that a script can see.
+
+SPDX-License-Identifier: GPL-3.0-only
+
+  python tools/check/check_rules.py [FILE or FOLDER ...]
+
+Without arguments it checks apps/, plugins/, core/ and platform/. Exit code 1 when any rule is broken.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LAYERS = ["apps", "plugins", "core", "platform"]
+FOREIGN = ["platform/most/", "platform/dsi/", "plugins/android-auto/session/", "third_party/"]
+SHARED_CORE = ["core/base", "core/contract"]
+SOURCES = {".c", ".h", ".cpp", ".hpp"}
+LIMITS = {"file": 150, "function": 50, "line": 120, "comment": 2}
+BANNED = [
+    (re.compile(r"\b20\d\d-\d\d(-\d\d)?\b"), "date in a comment"),
+    (re.compile(r"car[- ]?(tested|proven|test)|tested on|not tested|user asked|\(user\b|\(car\b", re.I),
+     "test or request record in a comment"),
+    (re.compile(r"\bon (the|my|a|an) [EFG]\d\d\b|\b(F|E|G)\d\d (car|test|log)\b"), "car a change was tried on"),
+    (re.compile(r"\b(previously|was moved|moved from|used to be)\b", re.I), "history in a comment"),
+    (re.compile(r"[-=*#]{3,}|->|=>|\bNote:", re.I), "decoration in a comment"),
+    (re.compile(r"\b(simply|just|safely|properly|robust|ensures?|make sure)\b", re.I), "filler word in a comment"),
+    (re.compile(r"\bTODO\b(?!\s*\(?#\d+)"), "TODO without an issue number"),
+    (re.compile(r"\b(this function|here we)\b", re.I), "comment retells the code"),
+]
+STRINGS = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
+INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
+OPENS_SCOPE = re.compile(r"^\s*(namespace\b|extern\s+\"C\")")
+OPENS_TYPE = re.compile(r"^\s*(typedef\s+)?(struct|class|enum|union)\b|=\s*\{?\s*$")
+
+
+def layer_of(rel):
+    parts = rel.split("/")
+    return parts[0] if parts[0] in LAYERS else None
+
+
+def module_of(rel):
+    parts = rel.split("/")
+    return "/".join(parts[:-1])
+
+
+def check_include(rel, target, report):
+    if "/" not in target:
+        return report("include without the full path: %s" % target)
+    own, other = layer_of(rel), layer_of(target)
+    if other is None:
+        return None if target.startswith("third_party/") else report("include outside the layers: %s" % target)
+    if LAYERS.index(other) < LAYERS.index(own):
+        report("include goes up a layer: %s" % target)
+    if own == other == "plugins" and rel.split("/")[1] != target.split("/")[1]:
+        report("a plugin includes another plugin: %s" % target)
+    folder = module_of(target)
+    outside = not module_of(rel).startswith(folder)
+    if outside and Path(target).stem != folder.split("/")[-1]:
+        report("private header of another module: %s" % target)
+    if own == other == "core" and outside and not any(folder.startswith(s) for s in SHARED_CORE):
+        if folder.split("/")[1] != rel.split("/")[1]:
+            report("core module includes another core module: %s" % target)
+
+
+def comments(lines):
+    """Yields (line number, text, whole line is a comment) for every comment line."""
+    in_block = False
+    for n, raw in enumerate(lines, 1):
+        line = STRINGS.sub('""', raw)
+        if in_block:
+            end = line.find("*/")
+            yield n, line[:end] if end >= 0 else line, True
+            in_block = end < 0
+            continue
+        for marker in ("//", "/*"):
+            at = line.find(marker)
+            if at >= 0:
+                text = line[at + 2:]
+                if marker == "/*" and "*/" not in text:
+                    in_block = True
+                yield n, text.split("*/")[0], not line[:at].strip()
+                break
+
+
+def check_comments(lines, report):
+    run, last = 0, -1
+    for n, text, alone in comments(lines):
+        run = run + 1 if alone and n == last + 1 else (1 if alone else 0)
+        last = n
+        if run == LIMITS["comment"] + 1:
+            report("comment longer than %d lines" % LIMITS["comment"], n)
+        for pattern, what in BANNED:
+            if pattern.search(text):
+                report(what, n)
+
+
+def check_functions(lines, report):
+    stack, start = [], None
+    for n, raw in enumerate(lines, 1):
+        line = STRINGS.sub('""', raw.split("//")[0])
+        for ch in line:
+            if ch == "{":
+                kind = "scope" if OPENS_SCOPE.match(line) else "type" if OPENS_TYPE.search(line) else "code"
+                if kind == "code" and all(k == "scope" for k in stack):
+                    start = n
+                stack.append(kind)
+            elif ch == "}" and stack:
+                if stack.pop() == "code" and all(k == "scope" for k in stack) and start:
+                    if n - start + 1 > LIMITS["function"]:
+                        report("function of %d lines" % (n - start + 1), start)
+                    start = None
+
+
+def check_file(path):
+    rel = path.resolve().relative_to(ROOT).as_posix()
+    problems = []
+
+    def report(what, line=None):
+        problems.append("%s:%s: %s" % (rel, line or 1, what))
+
+    if any(rel.startswith(f) for f in FOREIGN):
+        return problems
+    lines = path.read_text(errors="replace").splitlines()
+    if len(lines) > LIMITS["file"]:
+        report("file of %d lines" % len(lines))
+    for n, line in enumerate(lines, 1):
+        if len(line) > LIMITS["line"]:
+            report("line of %d columns" % len(line), n)
+        match = INCLUDE.match(line)
+        if match and layer_of(rel):
+            check_include(rel, match.group(1), lambda what: report(what, n))
+    check_comments(lines, report)
+    check_functions(lines, report)
+    return problems
+
+
+def main(args):
+    targets = [Path(a) for a in args] or [ROOT / layer for layer in LAYERS]
+    files = [p for t in targets if t.exists() for p in ([t] if t.is_file() else sorted(t.rglob("*")))
+             if p.suffix in SOURCES]
+    problems = [p for f in files for p in check_file(f)]
+    print("\n".join(problems + ["%d files, %d problems" % (len(files), len(problems))]))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

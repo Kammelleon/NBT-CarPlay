@@ -1,0 +1,74 @@
+"""Cases for check_rules.py: a clean tree passes and every broken rule is reported.
+
+SPDX-License-Identifier: GPL-3.0-only
+
+  python tools/check/test_check_rules.py
+"""
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_rules  # noqa: E402
+
+CLEAN = {
+    "core/base/base.h": "// SPDX-License-Identifier: GPL-3.0-only\n// time and logging\nlong now_ms(void);\n",
+    "core/video/window/window.h": "// SPDX-License-Identifier: GPL-3.0-only\n// the video window\n"
+                                  '#include "core/base/base.h"\n#include "platform/wal/wal.h"\n',
+    "core/video/window/policy.c": '#include "core/video/window/window.h"\n#include "core/video/window/rect.h"\n'
+                                  "// QNX printf drops non-ASCII bytes from the format string\n"
+                                  "static int paused;  // under lock\nint f(void)\n{\n    return paused;\n}\n",
+    "plugins/carplay/usb/usb.c": '#include "core/video/window/window.h"\nstruct s {\n    int a;\n};\n',
+    "platform/most/client.cpp": "// --- foreign code keeps its shape (2026-11-06) ---\n" * 3,
+}
+
+BROKEN = {
+    "core/base/x.c": ('#include "base.h"\n', "include without the full path"),
+    "platform/wal/x.c": ('#include "core/base/base.h"\n', "include goes up a layer"),
+    "plugins/carplay/x.c": ('#include "plugins/android-auto/usb/usb.h"\n', "a plugin includes another plugin"),
+    "plugins/dashboard/x.c": ('#include "core/video/window/rect.h"\n', "private header of another module"),
+    "core/audio/source/x.c": ('#include "core/video/window/window.h"\n', "core module includes another"),
+    "core/a/long.c": ("int x;\n" * 151, "file of 151 lines"),
+    "core/a/wide.c": ("int " + "x" * 120 + ";\n", "line of 125 columns"),
+    "core/a/func.c": ("void f(void)\n{\n" + "    g();\n" * 49 + "}\n", "function of 51 lines"),
+    "core/a/block.c": ("// one\n// two\n// three\nint x;\n", "comment longer than 2 lines"),
+    "core/a/date.c": ("int x;  // since 2026-12-08\n", "date in a comment"),
+    "core/a/car.c": ("// car-tested on the F11\nint x;\n", "test or request record"),
+    "core/a/model.c": ("// accepted by iOS 27 on the F07\nint x;\n", "car a change was tried on"),
+    "core/a/user.c": ("int x;  // (user 2026-11-06) wanted\n", "test or request record"),
+    "core/a/history.c": ("// previously in nbt_knob\nint x;\n", "history in a comment"),
+    "core/a/banner.c": ("// --- volume ---\nint x;\n", "decoration in a comment"),
+    "core/a/arrow.c": ("// turn -> rotary\nint x;\n", "decoration in a comment"),
+    "core/a/filler.c": ("// simply ensure it is closed\nint x;\n", "filler word"),
+    "core/a/todo.c": ("// TODO split\nint x;\n", "TODO without an issue number"),
+    "core/a/retell.c": ("/* this function opens the pipe */\nint x;\n", "comment retells the code"),
+}
+
+
+def run(files):
+    with tempfile.TemporaryDirectory() as root:
+        check_rules.ROOT = Path(root).resolve()
+        for name, text in files.items():
+            path = check_rules.ROOT / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        return {name: check_rules.check_file(check_rules.ROOT / name) for name in files}
+
+
+def main():
+    failed = 0
+    for name, problems in run(CLEAN).items():
+        if problems:
+            failed += 1
+            print("FAIL clean %s: %s" % (name, problems))
+    for name, problems in run({n: t for n, (t, _) in BROKEN.items()}).items():
+        wanted = BROKEN[name][1]
+        if not any(wanted in p for p in problems):
+            failed += 1
+            print("FAIL %s: wanted '%s', got %s" % (name, wanted, problems))
+    print("%d cases, %d failed" % (len(CLEAN) + len(BROKEN), failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
