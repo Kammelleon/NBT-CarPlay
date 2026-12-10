@@ -49,28 +49,88 @@ static int send_syn(struct link* l)
     return link_packet(l, 0x80, l->sent_seq, 0, l->mode == IAP2_BLUETOOTH ? bt : wired, 19);
 }
 
+/* up to the next frame start (ff 5a); the iPhone's markers on the way are noted */
+static void skip_to_frame(struct link* l)
+{
+    unsigned skip = 0;
+    while (skip + 1 < l->inn && !(l->in[skip] == 0xff && l->in[skip + 1] == 0x5a)) {
+        if (l->in[skip] == 0xff && skip + 6 <= l->inn && l->in[skip + 1] == 0x55) {
+            skip += 6;   /* the iPhone's marker */
+            if (!l->marker_seen) {
+                l->marker_seen = 1;
+                say("%s: the iPhone's marker", l->name);
+                if (l->mode == IAP2_BLUETOOTH && !l->syn_sent)
+                    send_syn(l);
+            }
+            continue;
+        }
+        ++skip;
+    }
+    if (skip) {
+        memmove(l->in, l->in + skip, l->inn - skip);
+        l->inn -= skip;
+    }
+}
+
+static void syn_in(struct link* l, unsigned seq, const unsigned char* pl, unsigned pn)
+{
+    if (pn >= 10) {
+        l->peer_window = pl[1] ? pl[1] : 1;
+        l->peer_maxlen = get16(pl + 2);
+        l->peer_acks = pl[9];
+        say("%s: the iPhone's link: %u outstanding, %u bytes, retransmission %u ms, acknowledgement %u ms, "
+            "%u cumulative", l->name, pl[1], l->peer_maxlen, get16(pl + 4), get16(pl + 6), pl[9]);
+    }
+    l->last_rx = seq;
+    l->synced = 1;
+    link_packet(l, 0x40, l->sent_seq, 0, 0, 0);
+}
+
+static void link_up(struct link* l)
+{
+    l->normal = 1;
+    say("%s: link up", l->name);
+    cp_phase(PH_IAP2_LINK);
+    cp_step(STEP_IDENTIFY, l->mode == IAP2_WIRED ? "CarPlay: the iPhone is checking the car"
+                                                 : "CarPlay: identification and authentication");
+}
+
+static void data_in(struct link* l, unsigned seq, unsigned session, const unsigned char* pl, unsigned pn)
+{
+    if (seq == ((l->last_rx + 1) & 0xff)) {
+        l->last_rx = seq;
+        if (session == CONTROL)
+            csm_in(l, pl, pn);
+    } else if (!l->skipped++)   /* diagnostic: the first one said, all counted (iap2_run's last lines) */
+        say("%s: packet %u is not the next one (%u expected): dropped, as every such packet", l->name, seq,
+            (l->last_rx + 1) & 0xff);
+    if (l->peer_acks)
+        link_packet(l, 0x40, l->sent_seq, 0, 0, 0);
+}
+
+/* a frame with good checksums that is not a reset */
+static void frame_in(struct link* l, unsigned control, unsigned seq, unsigned session, const unsigned char* pl,
+                     unsigned pn)
+{
+    if (control & 0x80)
+        syn_in(l, seq, pl, pn);
+    if (control & 0x40) {
+        l->acked = l->in[6];
+        if (l->queued)
+            flush(l);
+    }
+    if ((control & 0x40) && !l->normal && l->synced)
+        link_up(l);
+    if (control == 0x40 && pn)
+        data_in(l, seq, session, pl, pn);
+}
+
 static void link_in(struct link* l)
 {
     for (;;) {
-        unsigned skip = 0, len, control, seq, session, pn;
+        unsigned len, control, seq, session, pn;
         const unsigned char* pl;
-        while (skip + 1 < l->inn && !(l->in[skip] == 0xff && l->in[skip + 1] == 0x5a)) {
-            if (l->in[skip] == 0xff && skip + 6 <= l->inn && l->in[skip + 1] == 0x55) {
-                skip += 6;   /* the iPhone's marker */
-                if (!l->marker_seen) {
-                    l->marker_seen = 1;
-                    say("%s: the iPhone's marker", l->name);
-                    if (l->mode == IAP2_BLUETOOTH && !l->syn_sent)
-                        send_syn(l);
-                }
-                continue;
-            }
-            ++skip;
-        }
-        if (skip) {
-            memmove(l->in, l->in + skip, l->inn - skip);
-            l->inn -= skip;
-        }
+        skip_to_frame(l);
         if (l->inn < 9)
             return;
         if (csum(l->in, 8) != l->in[8]) {
@@ -95,43 +155,8 @@ static void link_in(struct link* l)
             say("%s: the iPhone reset the link", l->name);
             end_reason(l, CP_R_IAP2_RESET);
             l->failed = 1;
-        } else {
-            if (control & 0x80) {
-                if (pn >= 10) {
-                    l->peer_window = pl[1] ? pl[1] : 1;
-                    l->peer_maxlen = get16(pl + 2);
-                    l->peer_acks = pl[9];
-                    say("%s: the iPhone's link: %u outstanding, %u bytes, retransmission %u ms, acknowledgement %u ms, "
-                        "%u cumulative", l->name, pl[1], l->peer_maxlen, get16(pl + 4), get16(pl + 6), pl[9]);
-                }
-                l->last_rx = seq;
-                l->synced = 1;
-                link_packet(l, 0x40, l->sent_seq, 0, 0, 0);
-            }
-            if (control & 0x40) {
-                l->acked = l->in[6];
-                if (l->queued)
-                    flush(l);
-            }
-            if ((control & 0x40) && !l->normal && l->synced) {
-                l->normal = 1;
-                say("%s: link up", l->name);
-                cp_phase(PH_IAP2_LINK);
-                cp_step(STEP_IDENTIFY, l->mode == IAP2_WIRED ? "CarPlay: the iPhone is checking the car"
-                                                             : "CarPlay: identification and authentication");
-            }
-            if (control == 0x40 && pn) {
-                if (seq == ((l->last_rx + 1) & 0xff)) {
-                    l->last_rx = seq;
-                    if (session == CONTROL)
-                        csm_in(l, pl, pn);
-                } else if (!l->skipped++)   /* diagnostic: the first one said, all counted (iap2_run's last lines) */
-                    say("%s: packet %u is not the next one (%u expected): dropped, as every such packet", l->name, seq,
-                        (l->last_rx + 1) & 0xff);
-                if (l->peer_acks)
-                    link_packet(l, 0x40, l->sent_seq, 0, 0, 0);
-            }
-        }
+        } else
+            frame_in(l, control, seq, session, pl, pn);
         memmove(l->in, l->in + len, l->inn - len);
         l->inn -= len;
     }
