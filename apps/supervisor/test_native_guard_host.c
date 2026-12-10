@@ -25,6 +25,7 @@
 #include "apps/supervisor/android_capture.c"
 #include "apps/supervisor/android_session.c"
 #include "apps/supervisor/carplay_session.c"
+#include "apps/supervisor/phone_loop.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 
