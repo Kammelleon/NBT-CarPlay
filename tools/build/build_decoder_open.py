@@ -2,8 +2,8 @@
 
 SPDX-License-Identifier: GPL-3.0-only
 
-  python tools/build/build_decoder_open.py <work folder> [--source <tree>] [--yasm <yasm 1.3.0>] [--release <its nbt_decoder>]
-                                       [--ffmpeg-from <earlier work folder>]
+  python tools/build/build_decoder_open.py <work folder> [--source <tree>] [--layout single|split] [--yasm <yasm 1.3.0>]
+                                       [--release <its nbt_decoder>] [--ffmpeg-from <earlier work folder>]
 
 The steps are not written by hand: tools/build/ffmpeg_qnx.py's add_ffmpeg() prepares FFmpeg (its files SHA-256 checked, its
 assembly assembled with yasm 1.3.0) and tools/build/build_qnx.py's own ffmpeg() runs against a builder that sends every
@@ -14,6 +14,8 @@ processor qcc builds for, "-Wc,X" becomes "X", and -I / -L for what the open sys
 build_carplay_open.py: its 64 bit types' alignment above all).
 --source takes apps/decoder from another tree (the release's commit, to compare what the toolchain makes of
 the same source with the release's binary: tools/build/compare_with_release.py).
+--layout: split (the default) compiles the files of this repository's build_qnx.DECODER, which must all be in the
+tree's decoder folder; single compiles its nbt_decoder.c alone, for a tree from before the split (every release so far).
 --yasm: a yasm 1.3.0 already on this computer instead of the official yasm-1.3.0-win64.exe ffmpeg_qnx.py downloads.
 --release: the release's nbt_decoder; the build fails if ours imports a name that one does not (a name the head unit's
 libraries are not known to have).
@@ -166,18 +168,16 @@ class Builder:
         return [True] * len(results)
 
 
-def decoder_sources(source, present):
-    """The .c files to compile: nbt_decoder.c alone for a tree from before the split (its nbt_decoder.c does not
-    include apps/decoder/base.h), otherwise all of this repository's build_qnx.DECODER, which must be there."""
-    if "nbt_decoder.c" not in present:
-        raise SystemExit("%s: no nbt_decoder.c" % source)
-    lines = (source / "nbt_decoder.c").read_bytes().splitlines()
-    if not any(line.strip() == b'#include "apps/decoder/base.h"' for line in lines):
+def decoder_sources(layout, present):
+    """The .c files to compile: nbt_decoder.c alone (--layout single) or this repository's build_qnx.DECODER, which
+    must all be among the staged names (--layout split)."""
+    if layout == "single":
         return ["nbt_decoder.c"]
     listed = ["%s.c" % name for name in build_qnx.DECODER]
     missing = [name for name in listed if name not in present]
     if missing:
-        raise SystemExit("%s: a split decoder without %s of build_qnx.DECODER" % (source, ", ".join(missing)))
+        raise SystemExit("the decoder folder lacks %s of build_qnx.DECODER (a tree from before the split needs "
+                         "--layout single)" % ", ".join(missing))
     return listed
 
 
@@ -185,6 +185,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
     parser.add_argument("--source", type=Path, default=ROOT, help="the tree whose apps/decoder is built")
+    parser.add_argument("--layout", choices=("single", "split"), default="split",
+                        help="single: nbt_decoder.c alone (a tree from before the split); split: build_qnx.DECODER")
     parser.add_argument("--yasm", help="a yasm 1.3.0 on this computer")
     parser.add_argument("--cpu", default=CPU)
     parser.add_argument("--release", type=Path, help="the release's nbt_decoder: no import beyond its ones")
@@ -206,7 +208,7 @@ def main():
     if not source.is_dir():
         raise SystemExit("%s: no decoder folder (apps/decoder or src/android_auto/decoder)" % args.source)
     files = sorted(item for item in source.iterdir() if item.is_file())
-    sources = decoder_sources(source, [item.name for item in files])
+    sources = decoder_sources(args.layout, [item.name for item in files])
     for item in files:
         if item.suffix in (".c", ".h"):
             stage.add("apps/decoder/" + item.name, text(item))
