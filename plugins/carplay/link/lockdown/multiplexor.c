@@ -123,6 +123,27 @@ int mux_tcp_send(struct tcpc* c, unsigned flags, const unsigned char* payload, u
     return 0;
 }
 
+/* a segment's data (len bytes after its header of hl) and its FIN, each acknowledged */
+static void tcp_segment_in(struct tcpc* c, const unsigned char* t, unsigned hl, unsigned len, unsigned flags)
+{
+    if (len) {
+        if (len > sizeof(c->data) - c->datan) {
+            say("tcp %u: receive buffer full", c->dport);
+            c->closed = 2;
+            return;
+        }
+        memcpy(c->data + c->datan, t + hl, len);
+        c->datan += len;
+        c->tack += len;
+        mux_tcp_send(c, TCP_ACK, 0, 0);
+    }
+    if (flags & TCP_FIN) {
+        c->tack += 1;
+        mux_tcp_send(c, TCP_ACK, 0, 0);
+        c->closed = 1;
+    }
+}
+
 /* one frame to its connection: 1 = a frame, 0 = none, -1 = the multiplexor failed */
 int mux_tcp_poll(unsigned ms)
 {
@@ -130,7 +151,7 @@ int mux_tcp_poll(unsigned ms)
     unsigned n, k;
     const int r = mux_frame(f, &n, ms);
     const unsigned char* t;
-    unsigned hl, flags, port, len;
+    unsigned hl, flags, port;
     struct tcpc* c = 0;
     if (r <= 0)
         return r;
@@ -157,23 +178,7 @@ int mux_tcp_poll(unsigned ms)
         mux_tcp_send(c, TCP_ACK, 0, 0);
         return 1;
     }
-    len = n - 16 - hl;
-    if (len) {
-        if (len > sizeof(c->data) - c->datan) {
-            say("tcp %u: receive buffer full", c->dport);
-            c->closed = 2;
-            return 1;
-        }
-        memcpy(c->data + c->datan, t + hl, len);
-        c->datan += len;
-        c->tack += len;
-        mux_tcp_send(c, TCP_ACK, 0, 0);
-    }
-    if (flags & TCP_FIN) {
-        c->tack += 1;
-        mux_tcp_send(c, TCP_ACK, 0, 0);
-        c->closed = 1;
-    }
+    tcp_segment_in(c, t, hl, n - 16 - hl, flags);
     return 1;
 }
 
