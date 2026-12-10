@@ -1,7 +1,7 @@
-/* lwIP operating system layer for nbt_carplay: POSIX threads (QNX 6.5, Linux).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * lwIP operating system layer for nbt_carplay: POSIX threads (QNX 6.5, Linux). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_LWIP_SYS_ARCH_H
 #define NBT_CARPLAY_LWIP_SYS_ARCH_H
 
