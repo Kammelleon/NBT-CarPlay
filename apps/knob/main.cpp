@@ -36,26 +36,23 @@ static bool parseSend(char* arg, std::vector<nbt::most::Msg>& sends) {
     return true;
 }
 
+// --filter / --notify: comma-separated hex FBlocks, at most max in the list
+static void parseHexList(char* s, int* list, int& n, int max) {
+    while (*s && n < max) {
+        list[n++] = (int)strtoul(s, &s, 16); if (*s == ',') ++s; else break;
+    }
+}
+
 // the command line; -1: go on, else the exit code
 static int parseArgs(int argc, char** argv, long& seconds, bool& trace, std::vector<nbt::most::Msg>& sends) {
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--probe")) return probe();
         if (!strcmp(argv[i], "--trace")) trace = true;
-        else if (!strcmp(argv[i], "--filter") && i + 1 < argc) {
-            char* s = argv[++i];
-            while (*s && g_filter_n < 8) {
-                g_filter[g_filter_n++] = (int)strtoul(s, &s, 16); if (*s == ',') ++s; else break;
-            }
-        }
+        else if (!strcmp(argv[i], "--filter") && i + 1 < argc) parseHexList(argv[++i], g_filter, g_filter_n, 8);
         else if (!strcmp(argv[i], "--send") && i + 1 < argc) {
             if (!parseSend(argv[++i], sends)) return 2;
         }
-        else if (!strcmp(argv[i], "--notify") && i + 1 < argc) {
-            char* s = argv[++i];
-            while (*s && g_notify_n < 4) {
-                g_notify[g_notify_n++] = (int)strtoul(s, &s, 16); if (*s == ',') ++s; else break;
-            }
-        }
+        else if (!strcmp(argv[i], "--notify") && i + 1 < argc) parseHexList(argv[++i], g_notify, g_notify_n, 4);
         else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atol(argv[++i]);
         else if (!strcmp(argv[i], "--fifo") && i + 1 < argc) g_fifo = argv[++i];
         else { fprintf(stderr, "usage: %s --probe | [--seconds N] [--fifo " RAM3_ROOT "/...]\n", argv[0]); return 2; }
