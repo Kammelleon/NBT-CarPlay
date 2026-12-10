@@ -1088,8 +1088,7 @@ static int read_session(int fd)
 {
     size_t fill = 0, scan = 0;
     long start = -1;   /* the NAL unit being read */
-    g_au_len = 0;
-    g_au_slices = 0;
+    feed_reset();
     while (!g_quit) {
         if (!g_opt.bench) {
             window_policy();

@@ -15,8 +15,7 @@ void decoder_reset(void);
 void decode_access_unit(uint8_t* data, size_t size);
 void picture_out(const AVFrame* f);
 extern uint8_t g_input[INPUT_SIZE];
-extern size_t g_au_len;
-extern int g_au_slices;
+void feed_reset(void);
 long feed_scan(size_t fill, size_t scan, long start);
 void feed_end(size_t fill, long start);
 

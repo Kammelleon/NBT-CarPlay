@@ -10,8 +10,15 @@
 
 uint8_t g_input[INPUT_SIZE];
 static uint8_t g_au[AU_SIZE + AV_INPUT_BUFFER_PADDING_SIZE];
-size_t g_au_len;
-int g_au_slices;
+static size_t g_au_len;
+static int g_au_slices;
+
+/* no access unit begun: a new writer starts from nothing */
+void feed_reset(void)
+{
+    g_au_len = 0;
+    g_au_slices = 0;
+}
 
 /* a NAL unit with its start code; a new access unit starts with AUD, SPS, PPS, SEI or types 14-18 after a slice, or
  * with a slice whose first_mb_in_slice is 0 (its first bit is 1) */
