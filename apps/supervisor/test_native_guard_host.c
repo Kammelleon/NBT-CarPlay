@@ -8,6 +8,7 @@
 #define main service_main
 #include "apps/supervisor/clock.c"
 #include "apps/supervisor/journal.c"
+#include "apps/supervisor/log_guard.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 
