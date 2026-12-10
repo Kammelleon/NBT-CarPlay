@@ -11,6 +11,7 @@
 #include "apps/decoder/options.h"
 #include "apps/decoder/car.h"
 #include "apps/decoder/hw.h"
+#include "apps/decoder/nbt_hwdec.h"
 
 struct hw_decoder g_hw;
 

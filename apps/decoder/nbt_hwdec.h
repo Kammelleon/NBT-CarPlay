@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Valentin Radu. GNU GPL version 3 with the additional permission in NOTICE.md (GPLv3 parts). */
 
-/* the car's hardware H.264 decoder (libnmsdk) behind FFmpeg's VDPAU interface, for nbt_decoder.c; see README.md */
+/* the car's hardware H.264 decoder (libnmsdk) behind FFmpeg's VDPAU interface, for hw.c; see README.md */
 #ifndef NBT_HWDEC_H
 #define NBT_HWDEC_H
 
 #include <stdint.h>
 #include <string.h>
 #include <vdpau/vdpau.h>
+#include "apps/decoder/hw.h"   /* BSP_SIZE */
 
 enum {
-    BSP_SIZE = 0x600,           /* the library reads up to 0x4e8 */
     BSP_FLAGS = 0x10,           /* bit 0 reference, bit 2 field, bit 3 bottom field */
     BSP_SCALING = 0x30,         /* != 0: own scaling matrices; only flat ones (0) are handed over */
     BSP_LOG2_MAX_FRAME_NUM = 0x154, BSP_POC_TYPE = 0x158, BSP_LOG2_MAX_POC_LSB = 0x15c, BSP_DELTA_POC_ZERO = 0x160,
@@ -26,7 +26,7 @@ enum {
 static void bsp_int(uint8_t* b, int off, int32_t v) { memcpy(b + off, &v, 4); }
 
 /* 1 if the 4x4 and 8x8 scaling lists are all flat (16): the only case the hand-over below covers */
-static int __attribute__((unused)) hw_flat_scaling(const VdpPictureInfoH264* p)
+static int hw_flat_scaling(const VdpPictureInfoH264* p)
 {
     for (int i = 0; i < 6; ++i)
         for (int j = 0; j < 16; ++j)
@@ -41,7 +41,7 @@ static int __attribute__((unused)) hw_flat_scaling(const VdpPictureInfoH264* p)
 
 /* VdpPictureInfoH264 to nvh264bspPictureDecode; row_of(surface) gives a reference's row in the reference table,
  * negative when unknown (returns -1 then) */
-static int __attribute__((unused)) hw_bsp_fill(uint8_t* b, const VdpPictureInfoH264* p, int (*row_of)(VdpVideoSurface))
+static int hw_bsp_fill(uint8_t* b, const VdpPictureInfoH264* p, int (*row_of)(VdpVideoSurface))
 {
     memset(b, 0, BSP_SIZE);
     bsp_int(b, BSP_FLAGS, (p->is_reference ? 1 : 0) | (p->field_pic_flag ? 4 : 0) | (p->bottom_field_flag ? 8 : 0));

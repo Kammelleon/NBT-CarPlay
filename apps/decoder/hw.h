@@ -9,7 +9,8 @@
 #include <libavcodec/avcodec.h>
 #include <libavcodec/vdpau.h>
 #include "apps/decoder/car.h"
-#include "apps/decoder/nbt_hwdec.h"
+
+enum { BSP_SIZE = 0x600 };   /* the picture description handed to VideoDecode; the library reads up to 0x4e8 */
 
 struct hw_decoder {
     int active;                       /* this stream is decoded by the car */
