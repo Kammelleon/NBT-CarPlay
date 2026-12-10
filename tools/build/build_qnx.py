@@ -486,6 +486,10 @@ def build(work, out, hmi_libs, log_path, jobs=None):
             b.pool.shutdown()
 
 
+# native_service, compiled in apps/supervisor
+SUPERVISOR_SOURCES = ("nbt_native_service.c", "clock.c")
+
+
 def compile_all(b, work, out, hmi_libs):
     def o(name):
         return (out / name).as_posix()
@@ -519,7 +523,7 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("native_service, decode_runner, fifo_http, accessory_window")
     video = w / "apps" / "legacy-video"
-    b.must_all([(b.cc("-O2", "-Wall", "-Wextra", top, "nbt_native_service.c", "-o", o("native_service")),
+    b.must_all([(b.cc("-O2", "-Wall", "-Wextra", top, *SUPERVISOR_SOURCES, "-o", o("native_service")),
                  w / "apps" / "supervisor"),
                 (b.cc("-O2", "-Wall", "-Wextra", top, "nbt_decode_runner.c", "-o", o("decode_runner")), video),
                 (b.cc("-Wall", "-Wextra", top, "nbt_fifo_http.c", "-lsocket", "-o", o("fifo_http")), video),  # no -O

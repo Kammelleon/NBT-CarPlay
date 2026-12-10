@@ -6,6 +6,7 @@
 #define JOURNAL_FILE "guard-test-journal.log"
 #define GUARD_EVERY_MS 0
 #define main service_main
+#include "apps/supervisor/clock.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 

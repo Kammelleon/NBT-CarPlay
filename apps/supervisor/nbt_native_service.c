@@ -14,6 +14,7 @@
 #include <dirent.h>
 
 #include "apps/supervisor/nbt_journal.h"
+#include "apps/supervisor/clock.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
 #include "core/contract/ram3_package.h"
@@ -36,13 +37,6 @@ static void stopped(int signal_number)
 {
     (void)signal_number;
     stopping = 1;
-}
-
-static long long ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
 /* sessions.log on flash: one short line per event, opened, written once and closed for every line; every failure is
@@ -621,7 +615,6 @@ static void keep_reported(unsigned session)
         report(g_last_state, session);
 }
 
-
 /* phone detection: every USB device that is not the head unit's own, Apple, a hub or of another class, and not
  * refused by the AOA probe is a candidate; exactly one is required (see README.md, Phone detection) */
 #define USB_VENDOR_PEIKER 0x2239
@@ -764,7 +757,6 @@ static int find_phone(int* bus, int* device)
                                                                        : 1;
     return matches == 1 ? result : 0;
 }
-
 
 /* 1 if the file contains token on one of its lines */
 static int log_has(const char* path, const char* token)
@@ -974,7 +966,6 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
     return !access("http.ready", F_OK) && alive(ndec);
 }
 
-
 /* the car's driving side (CarPlay's dock and Android Auto's rail sit on the driver's side), decided before every
  * session (see README.md, Driving side) */
 #define DRIVE_SIDE_FILE RAM3_DRIVE_SIDE
@@ -1042,7 +1033,6 @@ static void drive_side(void)
     }
 }
 
-
 /* the density of the phone's interface in the service discovery, decided before every Android Auto session (see
  * README.md, Android Auto DPI) */
 #define DPI_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/interface-dpi"
@@ -1076,7 +1066,6 @@ static void interface_dpi(void)
         snprintf(last, sizeof(last), "%s", b);
     }
 }
-
 
 int main(int argc, char** argv)
 {
