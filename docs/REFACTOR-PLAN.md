@@ -1,0 +1,223 @@
+# Refactor plan
+
+The target layout and the rules for code and comments are in [CODE-RULES.md](CODE-RULES.md). This file says what
+moves where and in which order.
+
+The function map in section 4 comes from function names and their position in today's files. Single functions may
+end up in another module once their bodies are read.
+
+## 1. Ground rules
+
+- The names of the programs in the package stay (`nbt_knob`, `native_service`, `nbt_decoder` and so on). Only the
+  source layout changes, so the installer and `boot.sh` stay as they are.
+- Every stage has its own proof. The next stage starts only when the proof passes.
+- A stage is one or a few commits that can be reverted as a whole.
+- Code under another licence (`knob/ref`, the NBT-AAD session core, FFmpeg) is moved but not split or rewritten.
+  `NOTICE.md` gets the new paths in the same commit as the move.
+
+## 2. Stages
+
+| Stage | What | Proof | Car run |
+|---|---|---|---|
+| 0 | Preparation: valinet merged, rule checker, same-build proof | done | no |
+| 1 | Dead code and one-off scripts to the `attic` branch | programs identical | no |
+| 2 | Moves only, into the new tree | programs identical | no |
+| 3 | One list of `/fs/ram3` names in `core/contract/` | programs identical | no |
+| 4 | Comments and documentation by the rules | programs identical | no |
+| 5 | Splitting the programs into modules, one program at a time | host tests, emulator, stand-ins, then a drive | yes |
+| 6 | CarPlay and Android Auto code out of the shared programs | as stage 5 | yes |
+
+"Programs identical" means `python scripts/prove_same_build.py BASE NEW` reports no difference: every built file is
+the same byte for byte, or has the same machine code where only a path in `__FILE__` changed.
+
+Stage 2 also wires `tools/check/check_rules.py` into the build. Stage 4 translates the German documents
+(`docs/history/`, `docs/CLUSTER-HUDTERMINAL.md`, `docs/HW-VIDEO-PATH.md`, `docs/AA-AUDIO-PLAN.md`) into English.
+
+### Stage 5 order
+
+From the programs that can be checked best on a PC to those only the car can check.
+
+| Order | Program | Checked before the car with |
+|---|---|---|
+| 1 | `nbt_carplay` | 9 host tests; the `cp_*` files are already split by topic |
+| 2 | `nbt_decoder` | `--bench` on QNX in QEMU and stand-ins for the car's libraries |
+| 3 | `native_service` | host tests of the journal and the restart guard, the `boot.sh` tests |
+| 4 | HMI plugin | the NBT emulator |
+| 5 | `nbt_cluster` | the `kombi_list` host test only |
+| 6 | `nbt_knob` | nothing; dozens of shared globals under locks, car only |
+
+Android Auto (`oneplus_native`) goes through stages 1 to 4 only. Its code is not split until someone with an Android
+phone can test it in a car.
+
+## 3. File map
+
+### 3.1. Shared programs
+
+| Today | After |
+|---|---|
+| `src/android_auto/nbt_native_service.c` | `apps/supervisor/main.c` + `core/supervisor/*` |
+| `src/android_auto/nbt_journal.h` | `core/journal/` |
+| `src/android_auto/decoder/nbt_decoder.c` | `apps/decoder/main.c` + `core/video/*` + `platform/nvideo`, `platform/wal`, `platform/kd` |
+| `src/android_auto/decoder/nbt_hwdec.h` | `core/video/decode/picture_info.h` |
+| `src/android_auto/decoder/nbt_panel_font.h` | `core/video/panel/font.h` |
+| `src/android_auto/decoder/ffmpeg/` | `third_party/ffmpeg-config/` |
+| `src/android_auto/knob/nbt_knob.cpp` | `apps/knob/main.cpp` + `core/input/*`, `core/audio/*`, `core/telephony/*`, `core/cluster/lists/` |
+| `src/android_auto/knob/nbt_cluster.cpp`, `kombi_list.hpp` | `apps/cluster/main.cpp` + `core/cluster/*` |
+| `src/android_auto/knob/log_stamp.hpp` | `core/base/log_stamp.hpp` |
+| `src/android_auto/knob/ref/most/`, `ref/dsi_client.*` | `platform/most/`, `platform/dsi/` (content unchanged) |
+| `src/android_auto/knob/ref/car/`, `ref/aa_keys.hpp`, `ref/nbt_env.hpp` | `core/input/controller/` (content unchanged) |
+| `src/idrive/aa_entry_plugin.cpp` | `apps/hmi-plugin/entry.cpp` + `core/hmi/*` |
+| `src/idrive/aa_loader.c` | `apps/hmi-loader/loader.c` |
+| `src/idrive/NbtAndroidAuto.xml`, `.manifest`, `make_aa_entry_resources.py` | `core/hmi/resources/` |
+| `src/idrive/nbt_image_abi.hpp` | `core/hmi/abi/` |
+| `src/idrive/reboot/` | `apps/reset/` |
+| `scripts/nbt-aa-boot.sh`, `nbt-aa-restart.sh`, `nbt-gpu-watch.sh`, `nbt-a2i-shim.sh` | `core/boot/` |
+
+### 3.2. CarPlay
+
+| Today (`src/carplay/`) | After (`plugins/carplay/`) |
+|---|---|
+| `nbt_carplay.c` | `apps/carplay/main.c` |
+| `cp.h` (345 lines, shared) | split into the modules' headers |
+| `cp_util.c`, `cp_clock.h` | `core/base/` (the shared part) and `util/` |
+| `cp_usb.*` | `usb/` |
+| `cp_ncm.c`, `cp_net_lwip.c`, `cp_net_posix.c`, `lwip_port/` | `net/` |
+| `cp_lockdown.*`, `cp_acp.c` | `link/lockdown/`, `link/acp/` |
+| `cp_iap2.c` (1320) | `link/iap2/`: session, messages, media, calls, route guidance |
+| `cp_airplay.c` (2212) | `airplay/`: pairing, session, streams |
+| `cp_bplist.*`, `cp_crypto.*` | `airplay/bplist/`, `airplay/crypto/` |
+| `cp_screen.c`, `cp_annexb.h` | `screen/` |
+| `cp_audio.c` (1526), `cp_codec.c`, `cp_mic.c` | `audio/`: mix, codecs, microphone |
+| `cp_tel.*`, `cp_callplan.*`, `cp_callshm.h`, `cp_a2i.h`, `nbt_a2i_shim.c` | `calls/` |
+| `cp_input.c` | `input/` |
+| `nbt_carplay_probe.c` (1966) | `tools/car/carplay_probe/` |
+| `test_*_host.c` | next to the module they test |
+
+### 3.3. Android Auto
+
+| Today (`src/android_auto/`) | After (`plugins/android-auto/`) |
+|---|---|
+| `oneplus_aoa.c` | `apps/android-auto/` + `usb/aoa.c` |
+| `aa_video_capture.*`, `h264_annexb.hpp`, `h264_sps_timing.hpp` | `video/` |
+| `aa_media_out.*`, `aa_mic.*` | `audio/` |
+| `aa_cryptor*.{hpp,cpp}`, `tls_usb_probe.*` | `tls/` |
+| `LICENSE.NBT-AAD.md`, `patches/nbt-aad-*.patch` | `session/` |
+| Android Auto `test_*` files | next to their module |
+
+Open: `nbt_decode_runner.c`, `nbt_fifo_http.c`, `accessory_window.c` and `knob/nbt_hwvideo.cpp` are in the package but
+belong to the video path used before `nbt_decoder`. Either `apps/legacy-video/`, or out of the package once it is
+shown that `boot.sh` no longer starts them.
+
+### 3.4. To the `attic` branch (stage 1)
+
+No build script and no package uses them:
+
+- in `src/android_auto/`: `nbt_aa_ipod.c`, `nbt_ipod_tap.c`, `nbt_aa_wms.c`, `nbt_bt_inject.c`, `nbt_a2i_play.c`,
+  `audio/nbt_a2i_beep.c`, `connection_inventory.c`, `usb_inventory.c`, `tls_capabilities.c`;
+- `src/hello_nbt.c`, `src/idrive/check_plugin.c`;
+- all of `experiments/` (60 files).
+
+`nbt_key.cpp` and `nbt_hmi_peek.c` are built but are diagnostic tools: `tools/car/`.
+
+### 3.5. `scripts/` (67 files)
+
+| Group | Files | After |
+|---|---|---|
+| Build | `build_*.py`, `ffmpeg_qnx.py`, `build-ffmpeg-qnx.sh`, `carplay_deps.py`, `mbedtls_*.py`, `gen_panel_font.py`, `local_setup.py`, `compare_with_release.py`, `prove_same_build.py`, `Invoke-QnxBuild.ps1` | `tools/build/` |
+| Emulator | `emulator.py`, `emulator/` | `tools/emulator/` |
+| Tests | `carplay_test.py`, `carplay_wireless_test.py`, `Test-*.py`, `test-boot-*.sh`, `test_*.py` | `tools/test/` or next to the code |
+| Package | `nbt-aa-boot.sh`, `nbt-aa-restart.sh`, `nbt-gpu-watch.sh`, `nbt-a2i-shim.sh` | `core/boot/` |
+| Car | `car-*.sh`, `Inspect-*`, `Start-Nbt*.ps1`, `Install-*`, `Restore-*`, `Upload-*`, `Update-*`, `nbt-cluster-trace.sh`, `nbt_reset.py` and the rest | one by one: used ones to `tools/car/`, one-off ones to `attic` |
+
+`radxa/` goes to `tools/wireless-bridge/`, `tools/*.py` to `tools/car/`, `config/` stays.
+
+## 4. Function map of the large files
+
+Line numbers come from the files before the merge of `4355f6b`. After it, `nbt_knob.cpp` is about 60 lines longer
+from line 2400 on (new volume handlers) and the other files differ by a few lines.
+
+### 4.1. `nbt_knob.cpp`
+
+| Lines | Functions | Module |
+|---|---|---|
+| 131–233 | `forward`, `onC20`, `onE5`, `hardKeyMsg`, `rebaseMsg` | `core/input/controller/` |
+| 235–416 | `wheelKey` … `wheelLongIfNeeded`, `onPanelSkip` | `core/input/wheel/` |
+| 423–453 | `sessionRunning`, `carPlaySession`, `mediaState` | `core/contract/session` |
+| 454–671, 2093–2218, 2269–2355 | `sourceNotification` … `onSourceResult`, `onSource`, `playSwitchIfNeeded`, `restoreSourceIfNeeded` | `core/audio/source/` |
+| 672–1162 | `telModeOff`, `bt*` (20 functions) | `core/audio/bluetooth/` |
+| 1163–1217, 1342–1480 | `isBmwMicConnection`, `noPlayInCall`, `onHfData`, `hf*`, `siriMicIfNeeded` | `core/telephony/handsfree/`, `voice/` |
+| 1218–1341 | `onScr*`, `screenIfNeeded`, `redirect*`, `telPhoneApp` | `core/input/redirect/` |
+| 1481–1792 | `onAmData`, `amSend`, `tel*` (12 functions), `nadRemove` | `core/telephony/call/` |
+| 1793–1846 | `voiceResume`, `onVoiceButton`, `voiceIfNeeded` | `core/telephony/voice/` |
+| 1847–2092 | `callOver`, `callState`, `onTelephone`, `telStatusIfNeeded`, `telCpOnly`, `callIfNeeded` | `core/telephony/call/` |
+| 2225–2268, 2538–2655 | `favMsg`, `pressFavourite`, `favouritesIfNeeded` | `core/input/favourites/` |
+| 2356–2447 | `onTripStatus`, `onVolume` and the wheel and knob volume handlers, `tripIfNeeded` | `core/status/` |
+| 2448–2751 | `listenIfNeeded`, `resumeBackIfNeeded`, `openMode`, `leaveForIdrive`, `tuiKeysIfNeeded`, `oemIfNeeded`, `sendHmiKey` | `core/input/hmi_keys/` |
+| 2752–2898 | `onKnob` | `core/input/controller/dispatch` |
+| 2899–3007 | `notifyAll`, `onTap`, `probe` | `tools/car/` |
+| 3008–3503 | `onKombi`, lists and menus (40 functions) | `core/cluster/lists/` |
+| 3504– | `main` | `apps/knob/main.cpp` |
+
+### 4.2. `aa_entry_plugin.cpp`
+
+| Lines | Functions | Module |
+|---|---|---|
+| 144–210 | `holdText` | `core/hmi/pages/hold/` |
+| 211–282 | `slot*` | `core/hmi/slots/` |
+| 283–405 | `flagSet`, `flagWrite`, `gaugeStep`, `dpiChoice`, `choice*`, `writeGainLive` | `core/hmi/settings/` |
+| 406–452 | `logCount` | `core/hmi/pages/logging/` |
+| 453–613 | `launchService`, `provenThread`, `plog`, `statusText`, `readStatus` | `core/hmi/service/` |
+| 614–825 | `cds*`, `powerValue`, `onKeyPosition`, `onHmiDisplay`, `onPdc`, `onCallInfo`, `onTrip` | `core/hmi/cds/` |
+| 826–1390 | page classes, to be mapped when the file is split | `core/hmi/pages/` |
+| 1391–1502 | `showTooEarly`, `csBack`, `callScreenStep` | `core/hmi/call_screen/` |
+| 1503–1733 | `TargetPoll`, `KeyWatch`, `Checker`, `RedirectCheck`, `Verifier`, `BackTo` | `core/hmi/focus/` |
+| 1734–1840 | `runSlotProgram`, `sysAskFocus`, `slotAskFocus`, `sysGoFocus` | `core/hmi/pages/restart/` |
+| 1855–1944 | `oeMaps` … `oeFuncByPushRef` | `core/hmi/takeover/memory` |
+| 1945–2161 | `oeVtable*`, `oeTiName`, `oeBaseOffset`, `oeCopyVtable`, `oeFindSlot` | `core/hmi/takeover/rtti` |
+| 2162–2465 | `oeResolve*`, `oeApplyRowLabelLocked`, `oeProcessLeaveBack` | `core/hmi/takeover/resolve` |
+| 2466–2753 | `oeHook*` (17 functions) | `core/hmi/takeover/hooks` |
+| 2754–2997 | `oeTakeoverAttempt`, `oeRestoreVtables`, `oeDeferredTick` | `core/hmi/takeover/attempt` |
+| 2998– | `create`, `destroy` | `apps/hmi-plugin/entry.cpp` |
+
+### 4.3. `nbt_decoder.c`
+
+| Lines | Functions | Module |
+|---|---|---|
+| 224–264 | `now_us`, `say`, `read_number`, `on_signal` | `core/base/` |
+| 265–586 | `car_open`, `car_stream_with`, `car_release`, `car_close`, `car_present*`, `window_set` | `platform/nvideo/`, `platform/wal/` |
+| 587–945 | `panel_glyph` … `panel_compose` | `core/video/panel/` |
+| 946–1386 | `shape_samples`, `corner_mask`, `sub_*`, `panel_open`, `box_*` | `core/video/panel/subpicture` + `platform/nvideo/subpicture` |
+| 1387–1601 | `vol_*`, `seg_dist2` | `core/video/panel/volume` |
+| 1602–1702 | `round_cover`, `fps_*` | `core/video/panel/fps` |
+| 1703–1850 | `side_of`, `layout_poll`, `settings_poll`, `panel_policy` | `core/video/panel/policy` |
+| 1851–1960 | `display_pause`, `display_resume`, `display_thread`, `post_picture` | `core/video/present/` |
+| 1961–2114 | `session_running`, `car_value`, `camera_coming`, `window_policy`, `stats_maybe` | `core/video/window/` |
+| 2115–2331 | `hw_*`, `car_reconfigure_hw` | `core/video/decode/hw` |
+| 2332–2505 | `decoder_open`, `decoder_reset`, `to_nv12`, `decode`, `picture_out` | `core/video/decode/` |
+| 2506–2601 | `nal_unit`, `read_session` | `core/video/feed/` |
+| 2602– | `run`, `kd_main`, `usage`, `main` | `apps/decoder/main.c` |
+
+The frame path (`nal_unit`, `decode`, `hw_render`, `post_picture`) stays in as few files as possible: qcc 4.4.2 does
+not optimise across files.
+
+### 4.4. `nbt_native_service.c`
+
+| Lines | Functions | Module |
+|---|---|---|
+| 63–98 | `stopped`, `ms` | `core/base/` |
+| 99–177 | `journal` | `core/journal/` |
+| 178–383 | `guard_*`, `log_guard`, `old_logs`, `own_log_appends` | `core/supervisor/logs/guard` |
+| 384–509 | `alive`, `end`, `status_text`, `noted`, `file_tail`, `session_end_noted` | `core/supervisor/children/`, `state/` |
+| 510–601 | `log_kind`, `log_scan`, `log_trim`, `log_place` | `core/supervisor/logs/` |
+| 602–739 | `spawn`, `report`, `step`, `keep_reported` | `core/supervisor/children/`, `state/` |
+| 740–901 | `ignored`, `ignore_dev`, `find_phone`, `log_has`, `reset_phone` | `core/supervisor/phones/` |
+| 959–1085 | `is_decoder`, `keep_decoder`, `decoder_ready` | `core/supervisor/decoder/` |
+| 1086–1186 | `side_*`, `drive_side`, `interface_dpi` | `core/supervisor/car_config/` |
+| 1187– | `main` (731 lines) | `apps/supervisor/main.c` + the session loop; in stage 6 each plugin's start moves to `plugins/*/launch` |
+
+## 5. Open decisions
+
+1. Whether to offer valinet stages 1 to 4 (the programs stay identical, so they are easy to take) or keep the layout
+   to this fork.
+2. Whether the old video path (`decode_runner`, `fifo_http`, `accessory_window`, `nbt_hwvideo`) stays.
+3. Who can test Android Auto in a car if its code is ever split.

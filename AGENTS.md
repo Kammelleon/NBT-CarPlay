@@ -11,3 +11,4 @@ Follow the [documented NBT reset procedure](src/idrive/reboot/README.md).
 
 Layout, size limits and comment rules are in [docs/CODE-RULES.md](docs/CODE-RULES.md). Follow them in every new or
 moved file.
+The refactor towards that layout follows [docs/REFACTOR-PLAN.md](docs/REFACTOR-PLAN.md).
