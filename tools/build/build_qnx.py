@@ -353,6 +353,11 @@ DECODER_PARTS = (
     "panel_text", "panel_compose", "panel_shape", "panel_palette", "panel_open", "vol_shape", "vol_policy", "fps_box",
     "layout_settings", "panel_policy", "read_loop",
 )
+# the local headers the split decoder includes
+DECODER_HEADERS = (
+    "base.h", "car.h", "decode.h", "display.h", "hw.h", "hw_bsp.h", "nbt_hwdec.h", "nbt_panel_font.h", "options.h",
+    "overlay.h", "panel.h", "window.h",
+)
 
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
