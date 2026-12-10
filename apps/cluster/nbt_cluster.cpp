@@ -1,6 +1,6 @@
 // nbt_cluster: Android Auto turn-by-turn in the 6WA and 6WB instrument clusters over MOST (see README.md)
 // usage: nbt_cluster [--seconds N]; needs LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib (DSI library)
-#include "most/client.hpp"
+#include "platform/most-dsi/most/client.hpp"
 #include <ctype.h>
 #include <math.h>
 #include <pthread.h>
