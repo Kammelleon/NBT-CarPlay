@@ -135,7 +135,7 @@ def main():
         files = list(files) + [(carplay, 'slot/nbt_carplay', SLOT + '/nbt_carplay', '700')]
         print('including', carplay, '(CarPlay mode, used unless carplay.off is on the car)')
     # CarPlay's car icon (2026-12-03): local/carplay.oem-icon.png, the driver's own picture (local/ is not committed),
-    # goes to the package when it is there; nbt_carplay takes it before the car's own logo (plugins/carplay/airplay/airplay.c, oem_icon).
+    # goes to the package when it is there; nbt_carplay takes it before the car's own logo (plugins/carplay/airplay/icon.c, oem_icon).
     # Shared by both slots, as the settings: the driver's picture, not part of a version
     icon = REPO / 'local' / 'carplay.oem-icon.png'
     if icon.is_file():

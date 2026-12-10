@@ -2825,7 +2825,7 @@ void endedList() {
     addText(callName(), "");
     addText("Call ended", "");
 }
-// a command for the iPhone (nbt_carplay, plugins/carplay/link/iap2/iap2.c)
+// a command for the iPhone (nbt_carplay, plugins/carplay/link/iap2/call.c)
 void command(const std::string& c) {
     touchFile(RAM3_CP_CMD ".new", (c + "\n").c_str());
     rename(RAM3_CP_CMD ".new", RAM3_CP_CMD);
