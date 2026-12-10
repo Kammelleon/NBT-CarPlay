@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * host test of the log size guard of nbt_native_service.c with real files and writers; needs fork(), so Linux or QNX */
+ * host test of the supervisor's log size guard with real files and writers; needs fork(), so Linux or QNX */
 
 /* gcc -std=gnu99 -O1 -Wall -Wextra -I../.. test_native_guard_host.c -o test_native_guard_host -lrt
  * (cd <an empty folder> && <path>/test_native_guard_host)      exit 0 = every check passed */

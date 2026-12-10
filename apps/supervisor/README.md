@@ -5,6 +5,20 @@
 child processes and RAM files; the stock io-nme media service and the HMI are never signalled. The pure parts of its
 journal and log guard are in `nbt_journal.h`; PC tests are `test_native_journal_host.c` and `test_native_guard_host.c`.
 
+`main` only keeps the order of the steps. The steps live in files of their own:
+
+| File | What it holds |
+| --- | --- |
+| `startup.c`, `environment.c`, `modes.c`, `decoder_mode.c` | the FIFOs, whole-run programs, environment and mode files |
+| `phone_loop.c` | the loop over the phones: gate, no phone, USB reset, switch to accessory mode |
+| `carplay_session.c` | a CarPlay session and the count of early runs |
+| `android_chain.c`, `android_capture.c`, `android_session.c` | an Android Auto session: video chain, capture, teardown |
+| `finish.c` | the end of a run |
+| `child.c`, `ended.c`, `decoder.c` | starting and ending child programs, their end in the journal, the kept nbt_decoder |
+| `phone_usb.c`, `phone_ignored.c`, `android_usb.c` | finding the phone on USB, devices left alone, the USB reset |
+| `status.c`, `journal.c`, `log_guard.c`, `log_cut.c`, `log_copy.c`, `program_logs.c` | state for the HMI, journal, logs |
+| `car_config.c`, `words.c`, `clock.c` | drive side and DPI, mode-file lines, the millisecond clock |
+
 ## What the service does
 
 In a loop, for as long as it runs:
@@ -190,9 +204,9 @@ CarPlay takes no DPI.
 ## Log guard
 
 The runtime directory is a RAM disk shared with the car's own programs, and a program that logs in a loop could fill
-it. Every log the service gives a child (`spawn`) and its own `native.log` (`own_log_appends`) is opened with
+it. Every log the service gives a child (`child_spawn`) and its own `native.log` (`own_log_appends`) is opened with
 `O_APPEND` and looked at every 5 s (`log_guard`, from `report`). One over 128 KB is copied to `<name>.1` (the first
-time to `<name>.head`, so a log's beginning is kept) and cut to 0 bytes (open with `O_TRUNC`, as `spawn` does). The
+time to `<name>.head`, so a log's beginning is kept) and cut to 0 bytes (open with `O_TRUNC`, as `child_spawn` does). The
 program that writes it keeps its descriptor and goes on at the new end.
 
 - It is not verified on the head unit's RAM file system that an `O_APPEND` writer really goes on at the new end after

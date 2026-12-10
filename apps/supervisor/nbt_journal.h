@@ -1,4 +1,4 @@
-/* the journal and log guard parts of nbt_native_service.c that need no system call (see README.md, Session journal) */
+/* the journal and log guard parts of the supervisor that need no system call (see README.md, Session journal) */
 #ifndef NBT_JOURNAL_H
 #define NBT_JOURNAL_H
 
