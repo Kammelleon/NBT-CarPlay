@@ -253,7 +253,7 @@ What `build_all.py` puts together and `scripts/build_qnx.py` compiles:
 | `oneplus_native` | `oneplus_aoa.c` (`-DNBT_AA_TLS_HANDSHAKE -DNBT_AA_CAPTURE`), `aa_video_capture.cpp`, `tls_usb_probe.cpp` + core + Mbed TLS, `-lsocket -lm -lusbdi` |
 | `native_service`, `decode_runner` | C, `-O2` |
 | `fifo_http`, `accessory_window` | C, no optimisation (as shipped) |
-| `nbt_knob`, `nbt_hwvideo`, `nbt_cluster` | C++ `-O1`, with the MOST/DSI client from `knob/ref/` |
+| `nbt_knob`, `nbt_hwvideo`, `nbt_cluster` | C++ `-O1`, with the MOST/DSI client from `platform/most-dsi/` |
 | `libNbtAndroidAutoMain.so` | the iDrive plugin (in a slot): C++ shared library without exceptions/RTTI, linked against the two HMI libraries |
 | `libNbtAndroidAuto.so` | the loader iDrive loads (`apps/hmi-loader/aa_loader.c`): C, `-nostdlib`, no library named; `build_qnx.py` stops if it names one or imports more than `LOADER_IMPORTS` from the libc iDrive runs on |
 

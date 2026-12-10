@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Kammelleon
  *
- *   gcc -std=gnu99 -Wall -Wextra -Isrc/carplay plugins/carplay/test_input_host.c -lpthread -o test_input
+ *   gcc -std=gnu99 -Wall -Wextra -Iplugins/carplay plugins/carplay/test_input_host.c -lpthread -o test_input
  *   ./test_input        (exit 0 = every check passed)
  *
  * Checks what a tilt sends (the end of the axis in its direction, the rest report TILT_MS later, nothing on the

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Valentin Radu
  *
- *   gcc -std=gnu99 -Wall -Wextra -Isrc/carplay plugins/carplay/test_bplist_host.c plugins/carplay/cp_bplist.c -o test_bplist
+ *   gcc -std=gnu99 -Wall -Wextra -Iplugins/carplay plugins/carplay/test_bplist_host.c plugins/carplay/cp_bplist.c -o test_bplist
  *   ./test_bplist        (exit 0 = every check passed)
  *
  * Strings outside ASCII round trip as UTF-16BE, also 4-byte UTF-8 (an emoji in an iPhone's name: a surrogate pair);

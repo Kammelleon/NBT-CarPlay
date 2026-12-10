@@ -7,7 +7,7 @@
 #          after the next start of the head unit.
 # remove:  the kept files come back; nbt_decoder, nbt_carplay and their switches are deleted.
 # page:    the beta's Android Auto page (restart button, decoder button; no picture modes): plugin library, page XML and
-#          texts from -Source <folder made by src\idrive\make_aa_entry_resources.py with libNbtAndroidAuto.so in it>;
+#          texts from -Source <folder made by apps\hmi-plugin\make_aa_entry_resources.py with libNbtAndroidAuto.so in it>;
 #          the old three files are kept as *.pre-decoder. Active after the next start of the head unit.
 # page-remove: the kept page files come back.
 # Without a PC: touch /var/opt/hmi/data/rw/NbtAndroidAutoRT/decoder.off = the old picture path from the next start.

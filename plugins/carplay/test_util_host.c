@@ -2,7 +2,7 @@
  * (cp_util.c).
  * SPDX-License-Identifier: GPL-3.0-only
  *
- *   gcc -std=gnu99 -Wall -Wextra -Isrc/carplay -I<work>/mbedtls-3.6.7/include plugins/carplay/test_util_host.c \
+ *   gcc -std=gnu99 -Wall -Wextra -Iplugins/carplay -I<work>/mbedtls-3.6.7/include plugins/carplay/test_util_host.c \
  *       -o test_util -lpthread
  *   ./test_util [FILE]      (exit 0 = every check passed; FILE: where the log lines under test are kept meanwhile,
  *                            default test_util_host.tmp in the current folder)

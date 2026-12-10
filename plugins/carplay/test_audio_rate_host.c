@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Kammelleon
  *
- *   gcc -std=gnu99 -O1 -Wall -Wextra -Isrc/carplay plugins/carplay/test_audio_rate_host.c -lpthread -lrt -ldl -lm -o test_rate
+ *   gcc -std=gnu99 -O1 -Wall -Wextra -Iplugins/carplay plugins/carplay/test_audio_rate_host.c -lpthread -lrt -ldl -lm -o test_rate
  *   ./test_rate        (exit 0 = every check passed)
  *
  * With the mix at the main output's 44.1 kHz: resample() hands a 44.1 kHz stream's frames on unchanged, the output

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Valentin Radu
  *
- *   gcc -std=gnu99 -Wall -Wextra -Isrc/carplay plugins/carplay/test_callplan_host.c plugins/carplay/cp_callplan.c -o test_callplan
+ *   gcc -std=gnu99 -Wall -Wextra -Iplugins/carplay plugins/carplay/test_callplan_host.c plugins/carplay/cp_callplan.c -o test_callplan
  *   ./test_callplan        (exit 0 = every check passed)
  *
  * The iPhone's sequences as the knowledge base shared with us describes them (bench and car): incoming answered and
