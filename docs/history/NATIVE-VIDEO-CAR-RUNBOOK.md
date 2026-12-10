@@ -1,60 +1,60 @@
-# Fahrzeug-Termin: native Videoausgabe über den Stock-Cinemo-Pfad
-Stand 6. November 2026. Vorbereitet ohne Fahrzeug. Nichts hiervon wurde bisher auf dem NBT ausgeführt.
+# Car appointment: native video output over the stock Cinemo path
+Status 6 November 2026. Prepared without a vehicle. None of this has been run on the NBT so far.
 
-## Was offline belegt ist
-- `NmeCmdLine` (Cinemo 1.24.13, Plattform `qnx_gf650`, Harman-NBT-Branch) hat eingebaute Optionen für die Videoausgabe:
-  `-vd <Gerät>`, `-vi <Geräte-ID>`, `-vl <GF-Videolayer>`, `-vs <GF-Untertitellayer>`, `-x/-y/-xx/-yy` (Fenstergröße/Position),
-  `-va <1 erhalten|2 füllen|3 strecken>`, `-f` (Vollbild). `-n` setzt NUR Null-Renderer (das nutzt der PNG-Pfad).
-- `libNmeVideoDevice.so` enthält die Geräteklassen `NmeDeviceScreen` (libscreen), `NmeDeviceGF` (libgf), `NmeDeviceIow` (libiow),
+## What is proven offline
+- `NmeCmdLine` (Cinemo 1.24.13, platform `qnx_gf650`, Harman NBT branch) has built-in options for video output:
+  `-vd <device>`, `-vi <device ID>`, `-vl <GF video layer>`, `-vs <GF subtitle layer>`, `-x/-y/-xx/-yy` (window size/position),
+  `-va <1 keep|2 fill|3 stretch>`, `-f` (full screen). `-n` sets ONLY the null renderer (that is what the PNG path uses).
+- `libNmeVideoDevice.so` contains the device classes `NmeDeviceScreen` (libscreen), `NmeDeviceGF` (libgf), `NmeDeviceIow` (libiow),
   `NmeDeviceCallbackVideo`, `NmeDeviceNullVideo`, `NmeDeviceConsole`.
-- Die Geräte lesen ihre Einstellungen aus der Geräte-ID als URL-Parameter-String: `irgendwas?schlüssel=wert&schlüssel2=wert2`
-  (Parser `NmeString::get_url_parameter` in libNmeBaseClasses: erst `?`, dann Trennung an `&`, Vergleich `schlüssel=`).
-  Bekannte Schlüssel: `hmi-window-class`, `video-window-class`, `video-subpicture-window-class`, `hmi-layer-id`, `video-layer-id`,
+- The devices read their settings from the device ID as a URL parameter string: `something?key=value&key2=value2`
+  (parser `NmeString::get_url_parameter` in libNmeBaseClasses: first `?`, then split at `&`, compare `key=`).
+  Known keys: `hmi-window-class`, `video-window-class`, `video-subpicture-window-class`, `hmi-layer-id`, `video-layer-id`,
   `video-subpicture-layer-id`, `video-output-id` (GF), `display`, `windowpos`, `windowsize`, `handle-events`, `video-subpicture-sw-scale`.
-  Welche Werte die Serie benutzt, steht NICHT offline fest. Das liefert die Inventur.
-- Stock-Prozesse (alte Prozessliste): `io-nme -vv` (Cinemo-Dienst, /dev/io-nme), `io-media-cinemo -c /opt/mm/etc/io-media-cinemo.cfg -D`,
+  Which values the series uses is NOT established offline. The inventory provides that.
+- Stock processes (old process list): `io-nme -vv` (Cinemo service, /dev/io-nme), `io-media-cinemo -c /opt/mm/etc/io-media-cinemo.cfg -D`,
   `io-media-generic -c /opt/mm/etc/io-media-generic.cfg -D`, `mme-becker -c /opt/mm/etc/mme.conf -v -S`, `io-msvdx -v`,
-  `/bin/screen`, `DisplayManagerScreen`, `WalServer 72`, `nvkdserver`, `HmiMain3D`. Hardware: Intel Poulsbo (`pci-poulsbo`, /dev/msvdx) plus NVIDIA-GPU.
-- Hypothese (hohe, aber nicht bewiesene Wahrscheinlichkeit): `NmeCmdLine` ist nur Client des geteilten `io-nme`; das Videogerät wird im
-  Dienst erzeugt. Dazu passt der Kommentar in `test_decoder_deadline.c` und der SIGPIPE-Leseguard der Roh-FIFO. Die Inventur
-  (`libs`: geladene Bibliotheken und offene Dateien von io-nme) entscheidet das.
+  `/bin/screen`, `DisplayManagerScreen`, `WalServer 72`, `nvkdserver`, `HmiMain3D`. Hardware: Intel Poulsbo (`pci-poulsbo`, /dev/msvdx) plus NVIDIA GPU.
+- Hypothesis (high but unproven probability): `NmeCmdLine` is only a client of the shared `io-nme`; the video device is created in the
+  service. The comment in `test_decoder_deadline.c` and the SIGPIPE read guard of the raw FIFO fit this. The inventory
+  (`libs`: loaded libraries and open files of io-nme) decides this.
 
-## Vorbereitete Werkzeuge
-| Werkzeug | Zweck |
+## Prepared tools
+| Tool | Purpose |
 |---|---|
-| `scripts/Inspect-NbtVideoRoute.sh` | nur lesende Inventur, abschnittsweise, jeder Abschnitt begrenzt (in der VM trocken geprüft) |
-| `scripts/Collect-NbtVideoRoute.ps1` | führt alle Abschnitte über die offene SSH-Sitzung aus, Ergebnisse nach `build/native-video-route-20261106/vehicle-<zeit>/` |
-| `src/android_auto/nbt_video_runner.c` | begrenzter Starter für einen eigenen `NmeCmdLine` mit frei wählbaren Argumenten (SIGTERM, dann SIGKILL, keine Core-Dumps) |
-| `scripts/Test-NbtNativeVideo.ps1` | `Stage` (Binärdatei und Clip ins RAM, Rücklesen per SHA-256), `Run`, `Status`, `Cleanup` |
-| `build/native-video-test-20261106/` | `video_runner` (in der VM gebaut, getestet), `pattern-800x480.mp4/.h264`, `manifest.json` |
+| `scripts/Inspect-NbtVideoRoute.sh` | read-only inventory, section by section, each section bounded (dry-checked in the VM) |
+| `scripts/Collect-NbtVideoRoute.ps1` | runs all sections over the open SSH session, results to `build/native-video-route-20261106/vehicle-<time>/` |
+| `src/android_auto/nbt_video_runner.c` | bounded starter for a custom `NmeCmdLine` with freely selectable arguments (SIGTERM, then SIGKILL, no core dumps) |
+| `scripts/Test-NbtNativeVideo.ps1` | `Stage` (binary and clip into RAM, read-back via SHA-256), `Run`, `Status`, `Cleanup` |
+| `build/native-video-test-20261106/` | `video_runner` (built and tested in the VM), `pattern-800x480.mp4/.h264`, `manifest.json` |
 
-In der VM geprüft: Kompilierung, Fehlerfälle (rc 2), Zeitlimit (`forced=1`, rc 124), normales Ende (rc 0). Stage, Rücklesen, Run, Status und
-Cleanup wurden mit einem Test-Worker gegen die VM durch das echte `nbt_request.py`-Protokoll geprobt (Dateien byte-identisch zurückgelesen).
-Nicht geprüft: echtes Rendering. Das geht nur im Fahrzeug.
+Checked in the VM: compilation, error cases (rc 2), time limit (`forced=1`, rc 124), normal end (rc 0). Stage, read-back, Run, Status and
+Cleanup were rehearsed with a test worker against the VM through the real `nbt_request.py` protocol (files read back byte-identical).
+Not checked: real rendering. That is only possible in the vehicle.
 
-## Ablauf im Auto
-0. Kabel und Zündung. `Ethernet` muss „Connected“ sein. In einem eigenen Terminal `python .local\nbt_ssh_session.py` starten und das Root-Passwort selbst eingeben. Fenster offen lassen.
-1. Inventur (nur lesend, ca. 1–2 Minuten):
+## Procedure in the car
+0. Cable and ignition. `Ethernet` must be "Connected". In a separate terminal start `python .local\nbt_ssh_session.py` and enter the root password yourself. Keep the window open.
+1. Inventory (read only, about 1–2 minutes):
    `.\scripts\Collect-NbtVideoRoute.ps1`
-   Danach sind Ergebnisse da für: Prozesse, geladene Bibliotheken und offene Dateien von io-nme/io-media-cinemo/mme-becker/Screen/Wal/HMI,
-   `/opt/mm/etc/io-media-cinemo.cfg`, gefilterte `mme.conf`, Gerätedateien, Grafikkonfiguration, `use`-Texte, gefilterte slog-Zeilen.
-2. Auswertung (hier, offline): Aus `io-media-cinemo.cfg` und den geladenen Bibliotheken von io-nme werden Gerät (`NmeDeviceScreen|Iow|GF`),
-   Geräte-ID und ggf. Layer der Serienwiedergabe abgelesen. Erst danach gibt es Testparameter. Nichts raten.
-3. Klartest mit bekanntem Clip (RAM, rückstandsfrei):
+   Afterwards there are results for: processes, loaded libraries and open files of io-nme/io-media-cinemo/mme-becker/Screen/Wal/HMI,
+   `/opt/mm/etc/io-media-cinemo.cfg`, filtered `mme.conf`, device files, graphics configuration, `use` texts, filtered slog lines.
+2. Evaluation (here, offline): From `io-media-cinemo.cfg` and the loaded libraries of io-nme, the device (`NmeDeviceScreen|Iow|GF`),
+   device ID and possibly the layer of the series playback are read off. Only then are there test parameters. Do not guess.
+3. Plain test with a known clip (RAM, leaving no residue):
    `.\scripts\Test-NbtNativeVideo.ps1 -Action Stage`
-   `.\scripts\Test-NbtNativeVideo.ps1 -Action Run -Device <aus Inventur> -DeviceId '<aus Inventur>' -Layer <aus Inventur> -Seconds 8`
-   Nutzer beobachtet das Display. Ein Lauf ist auf höchstens 20 s begrenzt. Danach `-Action Cleanup`.
-4. Abbruchkriterien: HMI flackert/hängt, iDrive startet neu, `io-nme` verschwindet, Audio der Serienfunktionen bricht weg → sofort stoppen, Befund
-   dokumentieren, den Versuch NICHT wiederholen. Ein früherer EGL-Versuch endete mit Absturz und Neustart.
-5. Wenn der Clip sichtbar und sauber endet: Live-Anbindung (siehe unten). PNG-Pfad bleibt als Rückfall unverändert.
+   `.\scripts\Test-NbtNativeVideo.ps1 -Action Run -Device <from inventory> -DeviceId '<from inventory>' -Layer <from inventory> -Seconds 8`
+   The user watches the display. A run is limited to at most 20 s. Then `-Action Cleanup`.
+4. Abort criteria: HMI flickers/hangs, iDrive restarts, `io-nme` disappears, audio of the series functions drops out → stop immediately, document
+   the finding, do NOT repeat the attempt. An earlier EGL attempt ended with a crash and restart.
+5. If the clip is visible and ends cleanly: live connection (see below). The PNG path stays unchanged as a fallback.
 
-## Live-Anbindung nach bestandenem Clip-Test (noch nicht umgesetzt)
-`nbt_native_service.c` startet heute `fifo_http`, `native_frames` (PNG) und `decode_runner` (`-n ... -dv raw.fifo`). Für die native Ausgabe wird
-im selben Dienst, abhängig von einer optionalen Datei `native-video.args` im Laufzeitordner, stattdessen `video_runner 0 ./NmeCmdLine <Argumente>
-http://127.0.0.1:18765/live.h264` gestartet und `native_frames` ausgelassen. Ohne die Datei bleibt das Verhalten unverändert. Das wird erst
-umgesetzt, wenn die Parameter aus Schritt 2/3 bekannt sind, damit der funktionierende Stand nicht ohne Belegbarkeit verändert wird.
+## Live connection after a passed clip test (not yet implemented)
+`nbt_native_service.c` today starts `fifo_http`, `native_frames` (PNG) and `decode_runner` (`-n ... -dv raw.fifo`). For native output, in
+the same service, depending on an optional file `native-video.args` in the runtime folder, `video_runner 0 ./NmeCmdLine <arguments>
+http://127.0.0.1:18765/live.h264` is started instead and `native_frames` is left out. Without the file the behavior stays unchanged. This will only be
+implemented once the parameters from step 2/3 are known, so that the working state is not changed without evidence.
 
-## Ehrliche Einordnung
-Fertig im Sinne von „native Videoausgabe belegt“ ist heute realistisch, wenn die Inventur eindeutige Serienparameter liefert und der Clip-Test sauber läuft.
-Nicht Teil davon und weiter offen: Bildrate und Latenz im Livebetrieb (20–30 fps sind ein Ziel, kein Nachweis), Vollbild-Policy mit der HMI,
-Audio, Controller-Eingabe, Boot-Autostart, Langzeitstabilität.
+## Honest assessment
+Done in the sense of "native video output proven" is realistic today if the inventory delivers unambiguous series parameters and the clip test runs cleanly.
+Not part of that and still open: frame rate and latency in live operation (20–30 fps is a goal, not proof), full-screen policy with the HMI,
+audio, controller input, boot autostart, long-term stability.
