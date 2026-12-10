@@ -2466,6 +2466,42 @@ static void nal_unit(const uint8_t* nal, size_t len)
     g_au_slices += slice;
 }
 
+/* the start codes from scan on: each NAL unit before one to nal_unit; returns where the last one starts */
+static long feed_scan(size_t fill, size_t scan, long start)
+{
+    for (size_t i = scan; i + 3 <= fill; ++i) {
+        if (g_input[i + 2] > 1) {
+            i += 2;   /* no start code can end before i + 3 */
+            continue;
+        }
+        if (g_input[i] || g_input[i + 1] || g_input[i + 2] != 1)
+            continue;
+        const size_t at = i && !g_input[i - 1] ? i - 1 : i;
+        if (start >= 0 && at > (size_t)start)
+            nal_unit(g_input + start, at - (size_t)start);
+        start = (long)at;
+        /* an access unit delimiter ends the picture before it: decode now, not when the next frame comes (the
+         * writer puts one after each frame) */
+        const size_t h = g_input[at + 2] == 1 ? at + 3 : at + 4;
+        if (h < fill && (g_input[h] & 0x1f) == 9 && g_au_slices) {
+            decode(g_au, g_au_len);
+            g_au_len = 0;
+            g_au_slices = 0;
+        }
+        i += 2;
+    }
+    return start;
+}
+
+/* the writer closed: the last NAL unit and access unit decoded */
+static void feed_end(size_t fill, long start)
+{
+    if (start >= 0)
+        nal_unit(g_input + start, fill - (size_t)start);
+    if (g_au_slices)
+        decode(g_au, g_au_len);
+}
+
 /* one writer, until it closes the FIFO (0) or the program is told to stop (-1) */
 static int read_session(int fd)
 {
@@ -2492,10 +2528,7 @@ static int read_session(int fd)
         }
         const ssize_t n = read(fd, g_input + fill, INPUT_SIZE - fill);
         if (n == 0) {
-            if (start >= 0)
-                nal_unit(g_input + start, fill - (size_t)start);
-            if (g_au_slices)
-                decode(g_au, g_au_len);
+            feed_end(fill, start);
             return 0;
         }
         if (n < 0) {
@@ -2505,27 +2538,7 @@ static int read_session(int fd)
             return 0;
         }
         fill += (size_t)n;
-        for (size_t i = scan; i + 3 <= fill; ++i) {
-            if (g_input[i + 2] > 1) {
-                i += 2;   /* no start code can end before i + 3 */
-                continue;
-            }
-            if (g_input[i] || g_input[i + 1] || g_input[i + 2] != 1)
-                continue;
-            const size_t at = i && !g_input[i - 1] ? i - 1 : i;
-            if (start >= 0 && at > (size_t)start)
-                nal_unit(g_input + start, at - (size_t)start);
-            start = (long)at;
-            /* an access unit delimiter ends the picture before it: decode now, not when the next frame comes (the
-             * writer puts one after each frame) */
-            const size_t h = g_input[at + 2] == 1 ? at + 3 : at + 4;
-            if (h < fill && (g_input[h] & 0x1f) == 9 && g_au_slices) {
-                decode(g_au, g_au_len);
-                g_au_len = 0;
-                g_au_slices = 0;
-            }
-            i += 2;
-        }
+        start = feed_scan(fill, scan, start);
         if (start > 0) {
             memmove(g_input, g_input + start, fill - (size_t)start);
             fill -= (size_t)start;
