@@ -531,3 +531,99 @@ unsolicited C08 on source switches and prompt or call transitions. Real volume s
 sends a revert C08 (`01 00`, entertainment) about 500 ms after telephone volume adjustments, so the window after a key is
 350 ms and entertainment (kind 0) C08 is suppressed while a telephone call is active or right after a telephone volume
 step.
+
+### Hold state: BACK, MENU and the hard keys for iDrive
+
+The hold state is a TerminalUI page in full screen (`aa_entry_plugin`). iDrive gives it the controller (HmiMain3D
+`CTerminalUIState::changeToFullscreeenView` registers its view events, `changeToNormalView` unregisters them). Of the
+hard keys, MENU and BACK no longer reach iDrive; OPTION, COM, MEDIA, NAV and MAP still do.
+
+- BACK: a short press goes to the phone (sent on the release, press and release). A long one (`NBT_BACK_LONG_MS`,
+  default 700 ms) goes to iDrive instead: the picture hides (`nbt-aa-leave`, `nbt-aa-hidden`) and BACK is remembered.
+- MENU: only the picture hides and the page is left. Sending it to iDrive the same way as BACK does not work.
+- For a remembered key `nbt_knob` writes `/fs/ram3/nbt-aa-tuikey`. The plugin puts the page back to normal view and
+  answers with `/fs/ram3/nbt-aa-rekey`, on which the same key is sent to iDrive (within 3 s), which acts on it as usual.
+- iDrive acts on MENU on the press, and a second press while its MENU is still down seems to count for nothing (BACK,
+  which iDrive acts on at the release, behaves the same). So the MENU for iDrive goes only after the driver's MENU is
+  released, or 3 s after the press if no release comes.
+
+"Hold BACK to show" (unticked: `hold-back-off` in the package, looked at on every press): BACK held `NBT_BACK_LONG_MS`
+while the picture is not on screen brings Android Auto or CarPlay to the front (show request). iDrive acts on BACK only
+on the release, so the long press is seen first; by then the full screen hold page has the controller.
+
+A hard key that stays with iDrive (MENU, OPTION, COM, MEDIA, NAV, MAP: keycode 0) while Android Auto is on screen is
+reported to the HMI page (`aa_entry_plugin`) so it does not pull the page back, and the picture is hidden at once: the
+plugin reacts only to a focus change of its hold state, which does not come when the state had already lost the focus.
+The same key while the picture is hidden also reports it: a show request may still be pending in the HMI plugin (its
+retry after an ignored focus event) and must not pull Android Auto back over the screen the driver chose.
+
+Our own hard key (`sendHmiKey`: MENU for iDrive's call screens, the driver's MENU sent again) comes back through the
+controller's messages. It is not the driver's, so it causes no leave (the plugin would take it for "the driver chose
+iDrive" and drop its show). Only that key (`ownKey`) counts as ours.
+
+On this controller the key after NAV is TEL (bit 40, "MAP" in `ccs_decoder`'s names) and the one called COM is RADIO.
+With "Forward to CarPlay / Android Auto", MEDIA, TEL (only when no telephone is connected in iDrive) and NAV open the
+phone's own app instead of iDrive's. A BACK for the HMI plugin (after a call) is iDrive's, never the phone's.
+
+The HMI plugin can ask for a hard key (`sendHmiKey`). The controller sends to the HMI at 2021 (C20 from 3002 to 2021, and
+its periodic E5/0F C06 too). Before any controller key has been seen the addresses of the periodic C06 (every 2 s) are
+used, as for the favourite buttons; sending to the wrong address (2025) means iDrive never gets the key. The first
+controller message after an HMI start is dropped by iDrive (it only marks the controller "alive"), and so is any with
+counter ff: one ff message goes first while the controller is silent.
+
+The car's icon (CarPlay's BMW icon through requestUI, Android Auto's "exit to car" in `aa_video_capture`) writes
+`/fs/ram3/nbt-aa-oem`. By default it acts as MENU, the way the driver's MENU on our page goes (the plugin lets it through
+the full screen page, then it goes to iDrive: iDrive's menu). With "BMW to favourite 8" (Advanced, `bmw-to-fav8`) it
+presses favourite button 8, whatever the driver has put there.
+
+The voice button held (CcsInput sends SEARCH 84, "PTT") starts Siri or the Google Assistant, unless "Hold voice button
+for Siri / Google Assistant" is unticked (Advanced, `voice-off`); then the long press stays with iDrive's voice control,
+which sees the button anyway. With no session the main page is in full screen too, which keeps BACK from iDrive, so a
+short BACK is sent to iDrive again as a long one.
+
+Decoder mode: with `decoder.mode` the show waits until the head unit has run for `decoder.showdelay` seconds (default
+40). When the picture was brought to the front while iDrive was still starting, `nbt_decoder`'s window got stuck for good
+(a picture up at 22.8, 31.5, 32.0 and 33.3 s after boot got stuck; at 34.3 s it worked; opened by hand later it always
+worked). The session itself starts as early as it can.
+
+### --trace and --notify
+
+`--trace` is an observe-only log of every MOST message this client receives (header and the first 48 payload bytes; 600
+for `--notify CA`), to learn what the HMI sends to VideoApp's VideoConnectionMaster and VideoSink when a stock video page
+opens. Nothing is sent, except by `--notify`. `--filter D7,D8` keeps only these FBlocks (plus everything to and from our
+device). `--notify CA`: a trace copy subscribes to all properties of these FBlocks (instance 00) at 2020 to 202F, the head
+unit's devices (which one hosts an FBlock changes between boots), and unsubscribes at its end. The host then sends what it
+sends its other subscribers, for example iDrive's HMI the cluster's list (FBlock CA, KombiMiscFkts: KIListInfo,
+KIListContent, KIListPosition in HmiMain3D), which is otherwise only sent away from the head unit, out of a tap's
+sight. A device without the FBlock answers with an error, nothing else.
+
+### Cluster lists: behaviour
+
+`nbt_knob` sends the cluster (device 0101, FBlock CA) lists of its own in the HMI's format (`kombi_list.hpp`). It all
+runs on the main thread (`kl::step`, every loop round); the MOST callbacks only queue the steering wheel's events
+(`kl::event`) and note the HMI's lists (`onKombi`).
+
+- Phone (CarPlay-only call mode, "Maintain Bluetooth" unticked, with CarPlay; `nbt_carplay`'s RAM files, `cp_iap2.c`):
+  - PHONE without a call: the iPhone's recent calls (names where known), or its favourites first with "Favourites before
+    Recent calls" (Advanced, `favourites-first` in the package). The roller moves, its push or PHONE again dials the one in
+    focus (`nbt_carplay`: InitiateCall); a long push switches between the two lists. It is shown on the key's release,
+    again 250 ms later and, until the HMI's notifications come, 3.4 s later.
+  - Incoming: number or name, Accept (the hook key), Reject (`nbt_carplay`: EndCall), for as long as it rings.
+  - Dialling: number or name, "Dialling number...", Hang up, while it dials.
+  - In a call: name, number, Hang up, for 5 s after it starts and after each push (the push in the list: Hang up, the
+    hook key). Ended: "Call ended", 3 s. These are the HMI's own call screens; the phone's signal bars come from the
+    iPhone's signal strength.
+- Track (CarPlay, the source ours): a push shows the title between next (top; the cluster draws symbol 01 so) and previous
+  (bottom), the focus on the title. Turns move the focus, a push acts on it: next, play-pause, previous. It closes 10 s
+  after the last action (a track change can take a while). With no list open a turn skips at once (up next, down
+  previous). It matches the HMI's Bluetooth audio skip list. Android Auto: turn and push are the media keys (no title
+  from Android Auto here).
+- Overlay menu (a long push, any session, the source ours): "Start avg speed" (or the running average; a push stops it),
+  Trip, Vehicle, Hidden, Large (the overlay's mode, marked as the radio marks its station; a push switches and keeps it
+  for the next session), "Alt. position" (`decoder.altoverlay`, as the Advanced setting).
+- A list closes 5 s after the last action (the track list 10 s, call screens as above).
+
+The HMI keeps sending its own lists for the same keys (PHONE: "Connect telephone", the roller: its media list) and closes
+them 3 to 4 s later; the cluster shows the last one it got. So `nbt_knob` subscribes to the HMI's FBlock CA (notification
+SetAll at 2020 to 202F, as `nbt_knob --notify`; every 10 s until the HMI answers) and sends its list again 40 ms after
+each list or close of the HMI's while one of ours is up. The HMI's position updates (C03) are left alone.

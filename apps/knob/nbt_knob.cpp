@@ -2257,10 +2257,8 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     const uint16_t dst = g_hmiDev, src = g_hmiSrc;
     pthread_mutex_unlock(&g_backMx);
     if (g_auxButton && (!dst || !src)) return;                    // HMI address not known yet (favourite only)
-    // Decoder mode (2026-11-19): brought to the front automatically while iDrive was still starting, nbt_decoder's
-    // window got stuck for good (picture up at 22.8, 31.5, 32.0, 33.3 s after boot: stuck; 34.3 s: worked; opened by
-    // hand later: always worked). With decoder.mode the show waits until the head unit
-    // has run for decoder.showdelay seconds (default 40); the session itself starts as early as before.
+    // decoder mode: the show waits until the head unit has run for decoder.showdelay seconds (default 40), see README.md,
+    // Hold state: BACK, MENU and the hard keys
     if (access(RAM3_DECODER_MODE, F_OK) == 0) {
         static long long minUp = -1;
         if (minUp < 0) {
@@ -2309,44 +2307,24 @@ void favouritesIfNeeded(nbt::most::Client& most) {
 }
 
 
-// main thread: a hard key asked for by the HMI plugin (sendHmiKey below). The NAV it sent after the parking screen
-// (2026-11-19 to 11-28, /fs/ram3/nbt-aa-hmi-nav) is gone since 2026-12-04: nothing asked for it any more.
-// Addresses (car 2026-11-19, nbt_key --watch right after boot): the controller sends to the HMI at 2021 (C20 3002 ->
-// 2021, and its periodic E5/0F C06 too). Until then nbt_knob had sent NAV to 2025 when no controller key had been seen
-// since boot, and iDrive never got it; after one real press it had learned 3002 -> 2021 and NAV worked. So without a
-// controller key seen yet, the addresses of the periodic C06 (every 2 s) are used, as for the favourite buttons.
-// The first controller message after an HMI start is dropped by iDrive (HmiMain3D onCCSPushButton: it only marks the
-// controller "alive"), and so is any with counter ff: one ff message goes first while the controller is silent.
+// a hard key asked for by the HMI plugin (sendHmiKey below); addresses and the first message: see README.md, Hold state:
+// BACK, MENU and the hard keys
 void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what);
 
-// --- a long BACK on the TerminalUI hold state (2026-11-28) ---
-// The hold state is a TerminalUI page in full screen (aa_entry_plugin): iDrive gives it the controller (HmiMain3D
-// CTerminalUIState::changeToFullscreeenView registers its view events, changeToNormalView unregisters them). Of the
-// hard keys, MENU and BACK no longer reached iDrive (car 2026-11-28; OPTION, COM, MEDIA, NAV, MAP still do).
-//   BACK: a short press goes to the phone (sent on the release, press + release), a long one (NBT_BACK_LONG_MS, default
-//   700 ms) goes to iDrive instead: the picture hides (nbt-aa-leave, nbt-aa-hidden) and BACK is remembered (user
-//   2026-11-28; car 2026-11-28: works).
-//   MENU: only the picture hides and the page is left, as before. Sending it again the same way as BACK did not work
-//   (car 2026-11-28) and was dropped: still open.
-// For a remembered key nbt_knob writes /fs/ram3/nbt-aa-tuikey; the plugin then puts the page back to normal view and
-// answers with /fs/ram3/nbt-aa-rekey, on which the same key is sent to iDrive (within 3 s), which acts on it as usual.
+// a long BACK on the TerminalUI hold state, see README.md, Hold state: BACK, MENU and the hard keys
 uint8_t g_rekeyBit = 0;          // under g_backMx: the hard key's sensor bit (MENU 01, BACK 02)
 const char* g_rekeyName = "";
 long long g_rekeyAt = 0;
 bool g_rekeyReady = false;       // under g_backMx: the plugin answered (normal view), the key can go
-// MENU (2026-11-28, second try): the full screen page keeps it from iDrive too, and iDrive acts on MENU on the press.
-// The first try sent MENU again while the driver still held it, and iDrive did nothing (guess: a second press while
-// its MENU is still down counts for nothing; BACK, which iDrive acts on at the release, worked the same way). So the
-// MENU for iDrive goes only after the driver's MENU is released (or 3 s after the press, if no release comes).
+// MENU for iDrive goes out after the driver's MENU is released, or 3 s after the press (see README.md, Hold state:
+// BACK, MENU and the hard keys)
 bool g_menuHeld = false;         // under g_backMx
 unsigned g_backLongMs = 700;
 bool g_backHeld = false;         // under g_backMx: the driver's BACK is down on the Android Auto page, not sent yet
 bool g_backLong = false;         // ... and held long enough: it is iDrive's
 long long g_backDownMs = 0;
-// "Hold BACK to show" (user 2026-11-28; unticked: hold-back-off in the package, looked at on every press): BACK held
-// NBT_BACK_LONG_MS while the picture is not on screen brings Android Auto / CarPlay to the front (show request). iDrive
-// acts on BACK only on the release, so the long press is seen first; by then the full screen hold page has the
-// controller.
+// "Hold BACK to show" (unticked: hold-back-off in the package): BACK held NBT_BACK_LONG_MS with the picture hidden
+// shows it; iDrive acts on BACK at the release, so the long press is seen first
 bool g_backOutHeld = false;      // under g_backMx: BACK down with the picture not on screen
 long long g_backOutDownMs = 0;
 
@@ -2360,7 +2338,7 @@ void leaveForIdrive(uint8_t bit, const char* name) {   // with g_backMx held
     if (fd >= 0) close(fd);
 }
 
-// main thread, every loop: a BACK held long enough becomes iDrive's; the plugin's answer -> the key to iDrive
+// main thread, every loop: a BACK held long enough becomes iDrive's; on the plugin's answer the key goes to iDrive
 void tuiKeysIfNeeded(nbt::most::Client& most) {
     pthread_mutex_lock(&g_backMx);
     if (g_backHeld && !g_backLong && nowMs() - g_backDownMs >= (long long)g_backLongMs) {
@@ -2371,7 +2349,7 @@ void tuiKeysIfNeeded(nbt::most::Client& most) {
     } else if (g_backOutHeld && nowMs() - g_backOutDownMs >= (long long)g_backLongMs) {
         g_backOutHeld = false;
         pthread_mutex_unlock(&g_backMx);
-        if (FILE* s = fopen(RAM3_SHOW, "w")) {   // "back": also without a session (user 2026-12-06)
+        if (FILE* s = fopen(RAM3_SHOW, "w")) {   // "back": also without a session
             fputs("back", s);
             fclose(s);
         }
@@ -2397,10 +2375,8 @@ void tuiKeysIfNeeded(nbt::most::Client& most) {
     sendHmiKey(most, bit, name);
 }
 
-// The car's icon (user 2026-12-03): CarPlay's BMW icon (nbt_carplay, requestUI) or Android Auto's "exit to car"
-// (aa_video_capture) writes /fs/ram3/nbt-aa-oem. By default MENU, the way the driver's MENU on our page goes (the
-// plugin lets it through the full screen page, then it goes to iDrive: iDrive's menu); with "BMW to favourite 8"
-// (Advanced, bmw-to-fav8) favourite button 8, whatever the driver has put there. Not car-tested.
+// the car's icon (CarPlay's BMW icon, Android Auto's "exit to car") writes /fs/ram3/nbt-aa-oem: MENU, or favourite
+// button 8 with "BMW to favourite 8" (bmw-to-fav8)
 void oemIfNeeded(nbt::most::Client& most) {
     if (unlink(RAM3_OEM) != 0) return;
     if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/bmw-to-fav8", F_OK) == 0) {
@@ -2449,9 +2425,8 @@ bool ownKey(const nbt::car::CcsEvent& ev) {
 void onKnob(const nbt::car::CcsEvent& ev, void*) {
     char line[48];
     int n;
-    // the steering wheel's voice button held (CcsInput sends SEARCH 84, "PTT"): Siri / the Google Assistant, unless
-    // "Hold voice button for Siri / Google Assistant" is unticked (Advanced, voice-off; user 2026-12-06): then the long
-    // press stays with iDrive's voice control, which sees the button anyway
+    // the voice button held (CcsInput sends SEARCH 84, "PTT"): Siri / the Google Assistant, unless "Hold voice button"
+    // is unticked (voice-off); then the long press stays with iDrive's voice control
     if (ev.keycode == nbt::AAK_SEARCH && !strcmp(ev.what, "PTT") &&
         access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/voice-off", F_OK) == 0) {
         if (ev.down) printf("[Knob] voice button held: for iDrive's voice control (Siri / Assistant unticked)\n");
@@ -2472,11 +2447,10 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
             return;
         }
     }
-    // BACK on the Android Auto page: short -> the phone (on the release), long -> iDrive (tuiKeysIfNeeded)
-    // BACK elsewhere: iDrive's; held long -> Android Auto to the front ("Hold BACK to show", tuiKeysIfNeeded)
+    // BACK on the Android Auto page: short goes to the phone (on the release), long to iDrive (tuiKeysIfNeeded)
+    // BACK elsewhere is iDrive's; held long it brings Android Auto to the front ("Hold BACK to show")
     if (ev.keycode == nbt::AAK_BACK && ev.kind == 1) {
-        // our own BACK (sendHmiKey, for the HMI plugin) comes back here too: iDrive's, never the phone's (car
-        // 2026-12-03: the plugin's BACK after a call also went to the iPhone as a BACK of the driver's)
+        // our own BACK (sendHmiKey, for the HMI plugin) comes back here too: iDrive's, never the phone's
         if (ownKey(ev)) {
             printf("[Knob] BACK %s: our own (HMI plugin), not for the phone\n", ev.down ? "down" : "up");
             pthread_mutex_lock(&g_backMx);
@@ -2485,8 +2459,7 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
             return;
         }
         const bool hidden = access(RAM3_HIDDEN, F_OK) == 0;
-        // "Hold BACK button to open CarPlay / Android Auto" (user 2026-12-06): with or without a session (without one the
-        // page shows its status); the plugin has no menu entry any more, so this is the driver's way in
+        // "Hold BACK button to open CarPlay / Android Auto": with or without a session (the page shows its status)
         const bool mayShow = ev.down && !ev.cancel && hidden &&
                              access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/hold-back-off", F_OK) != 0;
         pthread_mutex_lock(&g_backMx);
@@ -2502,8 +2475,8 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
             g_backHeld = false;
             pthread_mutex_unlock(&g_backMx);
             if (wasLong || ev.cancel) return;
-            // no session (user 2026-12-04: the main page is in full screen without one too, which keeps BACK from
-            // iDrive): a short BACK is iDrive's, sent again as a long one is (no phone to take it)
+            // no session: the main page is in full screen too, which keeps BACK from iDrive; a short BACK is sent again as a
+            // long one
             if (!sessionRunning()) {
                 pthread_mutex_lock(&g_backMx);
                 leaveForIdrive(0x02, "BACK");
@@ -2522,16 +2495,14 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         g_menuHeld = false;
         pthread_mutex_unlock(&g_backMx);
     }
-    // our own hard key (sendHmiKey: MENU for iDrive's call screens, the driver's MENU sent again) comes back here too:
-    // not the driver's, so no leave (car 2026-12-01: the plugin took it for "the driver chose iDrive" and dropped its
-    // show). Only that key (ownKey; car 2026-12-04: the driver's NAV right after our BACK was dropped as ours).
+    // our own hard key (sendHmiKey) comes back here too: not the driver's, so no leave (the plugin would take it for
+    // "the driver chose iDrive" and drop its show); only that key (ownKey) counts as ours
     if (!ev.keycode && ev.kind == 1 && ownKey(ev)) {
         printf("[Knob] %s %s: our own (HMI plugin), not the driver's\n", ev.what, ev.down ? "down" : "up");
         return;
     }
-    // "Forward to CarPlay / Android Auto" (see redirectKey): the controller's MEDIA, TEL (bit 40, "MAP" in
-    // ccs_decoder's names; car 2026-12-03: on this controller the key after NAV is TEL, the one called COM is RADIO;
-    // forwarded only when no telephone is connected in iDrive) and NAV open the phone's own app instead of iDrive's
+    // "Forward to CarPlay / Android Auto" (see redirectKey): MEDIA, TEL (MAP in ccs_decoder's names) and NAV open the
+    // phone's own app; TEL only when no telephone is connected in iDrive
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel) {
         if (!strcmp(ev.what, "MEDIA") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/media-to-phone", F_OK) == 0 &&
             redirectKey("MEDIA", nbt::AAK_MEDIA)) return;
@@ -2546,13 +2517,12 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         if (!strcmp(ev.what, "NAV") && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/nav-to-phone", F_OK) == 0 &&
             redirectKey("NAV", nbt::AAK_NAVIGATION)) return;
     }
-    // a hard key that stays with iDrive (MENU, OPTION, COM, MEDIA, NAV, MAP: keycode 0) while Android Auto is on
-    // screen: tell the HMI page (aa_entry_plugin) that the driver wants iDrive, so it does not pull the page back
+    // a hard key that stays with iDrive (keycode 0) while Android Auto is on screen: tell the HMI page that the driver
+    // wants iDrive, so it does not pull the page back
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && access(RAM3_HIDDEN, F_OK) != 0) {
         int fd = open(RAM3_LEAVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
-        // and hide the picture at once: the plugin only reacts to a focus CHANGE of its hold state, which does not come
-        // when the state had already lost the focus (car 2026-11-07: MENU without effect after a while)
+        // and hide the picture at once: the plugin reacts only to a focus change of its hold state
         fd = open(RAM3_HIDDEN, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
         if (!strcmp(ev.what, "MENU")) {   // the full screen page keeps MENU from iDrive: sent again on its release
@@ -2564,8 +2534,8 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         printf("[Knob] %s: leave Android Auto (iDrive key)\n", ev.what);
         return;
     }
-    // the same key while the picture is hidden (car 2026-11-18): a show request may still be pending in the HMI plugin
-    // (its retry after an ignored focus event), which must not pull Android Auto back over the iDrive screen chosen now
+    // the same key while the picture is hidden: a show request may still be pending in the HMI plugin and must not pull
+    // Android Auto back over the screen chosen now
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel) {
         int fd = open(RAM3_LEAVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
@@ -2583,15 +2553,10 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     forward(line, (size_t)n);
 }
 
-// --trace: observe-only log of EVERY MOST message this client receives (header + first 48 payload bytes), to learn what the
-// HMI sends to VideoApp's VideoConnectionMaster / VideoSink when a stock video page opens. Nothing is ever sent.
+// --trace: observe-only log of every MOST message this client receives, see README.md, --trace and --notify
 unsigned g_traced = 0;
 int g_filter[8], g_filter_n = 0;          // --filter D7,D8: only these FBlocks (plus everything to/from our device)
-// --notify CA (2026-12-03, the cluster's lists): a --trace copy subscribes to all properties of these FBlocks (instance
-// 00) at 2020..202F, the head unit's devices (which one hosts an FBlock changes between boots), and unsubscribes at
-// its end. The host then sends us what it sends its other subscribers, e.g. iDrive's HMI the cluster's list (FBlock CA,
-// KombiMiscFkts: KIListInfo / KIListContent / KIListPosition in HmiMain3D), which is otherwise only sent away from the
-// head unit, out of a tap's sight. A device without the FBlock answers with an error, nothing else.
+// --notify CA: a --trace copy subscribes to the FBlocks' properties at 2020..202F, see README.md, --trace and --notify
 int g_notify[4], g_notify_n = 0;
 void notifyAll(nbt::most::Client& most, bool set) {
     const uint16_t me = (uint16_t)most.deviceId();
@@ -2657,33 +2622,8 @@ int probe() {
 }
 }
 
-// --- the instrument cluster's lists (user 2026-12-03, not car-tested) ---
-// nbt_knob sends the cluster (device 0101, FBlock CA) lists of its own, in the HMI's format (kombi_list.hpp; car
-// 2026-12-03: a test list from our device looked exactly like the HMI's). Main thread only (kl::step, every loop
-// round); the MOST callbacks only queue the steering wheel's events (kl::event) and note the HMI's lists (onKombi).
-//   Phone (the CarPlay-only call mode, "Maintain Bluetooth" unticked, with CarPlay; nbt_carplay's RAM files, cp_iap2.c):
-//     PHONE without a call: the iPhone's recent calls (names where known), or its favourites first with "Favourites
-//     before Recent calls" (Advanced, favourites-first in the package); the roller moves, its push or PHONE again
-//     dials the one in focus (nbt_carplay: InitiateCall); a long push switches between the two lists. Shown on the
-//     key's release, again 250 ms later and, until the HMI's notifications come, 3.4 s later (car 2026-12-03: on the
-//     press it came before the HMI's "Connect telephone", which the HMI sends on the release, and lost).
-//     Incoming: number / name, Accept (the hook key), Reject (nbt_carplay: EndCall), for as long as it rings.
-//     Dialling: number / name, "Dialling number…", Hang up, while it dials. In a call: name, number, Hang up, for 5 s
-//     after it starts and after each push (the push in the list: Hang up, the hook key). Ended: "Call ended", 3 s.
-//     As the HMI's own call screens (car trace 2026-12-03); the phone's signal bars from the iPhone's signal strength.
-//   Track (CarPlay, the source ours; user 2026-12-03 after the first car test): a push shows the title between next
-//     (top: the cluster draws symbol 01 so) and previous (bottom), the focus on the title; turns move the focus, a
-//     push acts on it: next / play-pause / previous; it closes 10 s after the last action (a track change can take a
-//     while). With no list open a turn skips at once (up next, down previous). As the HMI's Bluetooth audio skip
-//     list. Android Auto: turn and push are the media keys, as before (no title from Android Auto here).
-//   Overlay menu (a long push, any session, the source ours): "Start avg speed" (or the running average, a push stops
-//     it), Trip / Vehicle / Hidden / Large (the overlay's mode, marked as the radio marks its station; a push switches
-//     and keeps it for the next session), "Alt. position" (decoder.altoverlay, as the Advanced setting).
-//   A list closes 5 s after the last action (the track list 10 s, call screens: see above).
-// The HMI keeps sending its own lists for the same keys (PHONE: "Connect telephone", the roller: its media list) and
-// closes them 3-4 s later; the cluster shows the last one it got. So nbt_knob subscribes to the HMI's FBlock CA
-// (notification SetAll at 2020..202F, as nbt_knob --notify; every 10 s until the HMI answers) and sends its list again
-// 40 ms after each list or close of the HMI's while one of ours is up. The HMI's position updates (C03) are left alone.
+// the instrument cluster's lists in the HMI's format (kombi_list.hpp), see README.md, Cluster lists: behaviour; main
+// thread only (kl::step), the MOST callbacks only queue events (kl::event) and note the HMI's lists (onKombi)
 namespace {
 namespace kl {
 const char* const kFavFirst = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/favourites-first";
