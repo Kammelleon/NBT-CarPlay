@@ -1,28 +1,7 @@
-/* nbt_carplay: the call plan of the CarPlay-only call mode: what to do with an iPhone call, and when.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * Pure logic, no I/O (host test: test_callplan_host.c); cp_tel.c feeds it and carries out what it returns. Written for
- * this repository after the description in the knowledge base shared with us (its section 5, car-proven there):
- *
- *   IDLE -> RING_PREP -> RINGING -> ANSWERED -> UP_PREP -> ACTIVE -> IDLE
- *
- * - ringing (incoming), idle: RING_PREP, MIC_HOLD (our microphone and its scenario released first) and SHOW (CarPlay
- *   on screen); once the microphone is down, or after CP_MIC_RELEASE_CAP_MS: RINGING, RING_UP
- * - connecting / active while ringing: RING_DOWN (the ring stops at once, the BMW order); UP_PREP if the telephony
- *   stream is open already, else ANSWERED
- * - the telephony stream opens: UP_PREP (MIC_HOLD for a call dialled out, RING_DOWN if it still rang); microphone down
- *   or the cap: ACTIVE, CALL_UP
- * - disconnected while ringing / answered: down, MIC_FREE. Once UP_PREP / ACTIVE, "disconnected" alone does not end
- *   it (a second call keeps the stream): the telephony stream's end does (CALL_DOWN, MIC_FREE); still open
- *   CP_DISCONNECTED_STUCK_MS after "disconnected": down anyway. ANSWERED without a telephony stream for
- *   CP_ANSWERED_NO_AUDIO_MS: back to idle
- * - a second call: its ringing and its end are ignored while a call is up (the iPhone's waiting tone is in the
- *   telephony stream); when it becomes the active one, the paths stay and belong to it
- * - a path that fails to come up: its DOWN (undoing what came up) and MIC_FREE; no new try until the call is over. The
- *   sound then goes where it went before this mode: the media mix (never silent)
- * - a telephone connection of someone else (foreign, from nbt_knob): everything down at once, nothing up while it lasts
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the call plan of the CarPlay-only call mode: what to do with an iPhone call, and when. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_CP_CALLPLAN_H
 #define NBT_CARPLAY_CP_CALLPLAN_H
 
@@ -65,8 +44,7 @@ struct callplan {
 
 void callplan_init(struct callplan* p);
 /* each returns the actions (CPA_*) */
-int callplan_state(struct callplan* p, int status, int direction, uint32_t call, uint32_t now);   /* direction: 1 in,
-                                                                                                    2 out, 0 not known */
+int callplan_state(struct callplan* p, int status, int direction, uint32_t call, uint32_t now);
 int callplan_telephony(struct callplan* p, int open, uint32_t now);
 int callplan_tick(struct callplan* p, int mic_down, uint32_t now);
 int callplan_foreign(struct callplan* p, int foreign);
