@@ -272,6 +272,9 @@ def build(compare, jobs=None):
     ratchet = ROOT / "tools/check/ratchet.py"
     if ratchet.exists() and subprocess.run([sys.executable, str(ratchet)]).returncode:
         sys.exit("the code rules got worse (docs/CODE-RULES.md); fix the files listed above")
+    names = ROOT / "tools/check/check_shell_names.py"
+    if names.exists() and subprocess.run([sys.executable, str(names)]).returncode:
+        sys.exit("a shell script names a /fs/ram3 file that core/contract does not list")
     run_id = "qnx-build-" + time.strftime("%Y%m%dT%H%M%S")
     out = ROOT / "build" / run_id
     work = out / "work"

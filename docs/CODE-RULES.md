@@ -120,3 +120,6 @@ Run it before every commit.
 `tools/check/baseline.txt` holds how many problems each file has today. The build stops when a file gets more problems
 than its line allows, or when a file that is not listed has any. When a file gets better, run
 `python tools/check/ratchet.py --update` in the same commit so the lower count becomes the new limit.
+
+The build also runs `tools/check/check_shell_names.py`: the shell scripts in `apps/boot/` cannot include
+`core/contract/`, so it checks that every /fs/ram3 path they write is listed there.
