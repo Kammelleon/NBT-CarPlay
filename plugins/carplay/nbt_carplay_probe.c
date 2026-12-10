@@ -50,9 +50,10 @@
 #include "mbedtls/base64.h"
 #include "mbedtls/oid.h"
 #include "psa/crypto.h"
+#include "core/contract/ram3_phone.h"
 
 #define ACP_NODE "/dev/i2c/i2c_0/acp"
-#define CERT_FILE "/fs/ram3/acp-cert.der"
+#define CERT_FILE RAM3_ACP_CERT
 #define APPLE 0x05ac
 
 static void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -1029,7 +1030,7 @@ static int lockdown_error(void)
  * As libimobiledevice / xcertplay make it: a root key and certificate (CA), a host key and certificate and a
  * certificate for the iPhone's own key (DevicePublicKey), all RSA-2048, empty names, serial 0, SHA-256, signed by the
  * root; HostID and SystemBUID are UUIDs. TLS with lockdown uses the root certificate and key. */
-#define PAIR_DIR "/fs/ram3/carplay-pair"
+#define PAIR_DIR RAM3_CARPLAY_PAIR
 
 static struct {
     char host_id[40], buid[40];

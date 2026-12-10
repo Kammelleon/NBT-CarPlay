@@ -35,6 +35,9 @@
 #include <unistd.h>
 #include "cp.h"
 #include "cp_tel.h"
+#include "core/contract/ram3_audio.h"
+#include "core/contract/ram3_package.h"
+#include "core/contract/ram3_phone.h"
 
 enum { CONTROL = 10, QUEUE = 64 };
 
@@ -490,7 +493,7 @@ static void now_playing_file(void)
     if (!strcmp(b, g_np.written))
         return;
     strcpy(g_np.written, b);
-    cluster_write("/fs/ram3/nbt-cp-nowplaying", b);
+    cluster_write(RAM3_CP_NOWPLAYING, b);
 }
 
 static void now_playing(struct link* l, const unsigned char* p, unsigned n)
@@ -527,7 +530,7 @@ static void now_playing(struct link* l, const unsigned char* p, unsigned n)
         return;
     say("%s: playback state %u", l->name, st[0]);
     audio_set_playing(st[0] == 1);
-    flag_set("/fs/ram3/nbt-aa-media", st[0] == 1 ? "2\n" : "3\n");
+    flag_set(RAM3_MEDIA, st[0] == 1 ? "2\n" : "3\n");
 }
 
 /* CallStateUpdate (4155): Status 2 = 0 disconnected, 1 sending, 2 ringing, 3 connecting, 4 active, 5 held,
@@ -550,7 +553,7 @@ static void call_file(int st, int dir)
 {
     char b[256];
     snprintf(b, sizeof(b), "%d %d\n%s\n%s\n", st, dir, g_call.number, g_call.name);
-    cluster_write("/fs/ram3/nbt-cp-call", b);
+    cluster_write(RAM3_CP_CALL, b);
 }
 
 static void call_state(struct link* l, const unsigned char* p, unsigned n)
@@ -591,9 +594,9 @@ static void call_state(struct link* l, const unsigned char* p, unsigned n)
     }
     say("%s: call %s%s", l->name, names[st], dir == 1 ? " (incoming)" : dir == 2 ? " (outgoing)" : "");
     if (st >= 1 && st <= 5)   /* nbt_knob: the iPhone has a call (over CarPlay or Bluetooth) */
-        flag_set("/fs/ram3/nbt-aa-phonecall", 0);
+        flag_set(RAM3_PHONECALL, 0);
     else
-        flag_clear("/fs/ram3/nbt-aa-phonecall");
+        flag_clear(RAM3_PHONECALL);
     if (st >= 1 && st <= 5)   /* cp_audio.c: Play after the call if the iPhone does not resume the music */
         audio_call_state(1);
     else if (st == 0)
@@ -613,7 +616,7 @@ static void communications(struct link* l, const unsigned char* p, unsigned n)
     last = v[0];
     say("%s: signal strength %u", l->name, v[0]);
     snprintf(b, sizeof(b), "%u\n", v[0]);
-    cluster_write("/fs/ram3/nbt-cp-signal", b);
+    cluster_write(RAM3_CP_SIGNAL, b);
 }
 
 /* ListUpdate (4171), numbered as the projects named at start_lists: 0 the recent calls available, 1 one recent call
@@ -711,11 +714,11 @@ static void lists(struct link* l, const unsigned char* p, unsigned n)
     }
     if (rec) {
         say("%s: recent calls: %u", l->name, g_rec.n);
-        list_file(&g_rec, 0, "/fs/ram3/nbt-cp-recents");
+        list_file(&g_rec, 0, RAM3_CP_RECENTS);
     }
     if (fav) {
         say("%s: favourites: %u", l->name, g_fav.n);
-        list_file(&g_fav, 1, "/fs/ram3/nbt-cp-favourites");
+        list_file(&g_fav, 1, RAM3_CP_FAVOURITES);
     }
 }
 
@@ -730,10 +733,10 @@ static void commands(struct link* l)
     unsigned char b[256];
     unsigned at;
     FILE* f;
-    if (!l->started || l->basic || access("/fs/ram3/nbt-cp-cmd", F_OK) != 0)
+    if (!l->started || l->basic || access(RAM3_CP_CMD, F_OK) != 0)
         return;
-    snprintf(tmp, sizeof(tmp), "/fs/ram3/nbt-cp-cmd.%s", l->name);
-    if (rename("/fs/ram3/nbt-cp-cmd", tmp) != 0)
+    snprintf(tmp, sizeof(tmp), RAM3_CP_CMD ".%s", l->name);
+    if (rename(RAM3_CP_CMD, tmp) != 0)
         return;
     if ((f = fopen(tmp, "r")) != 0) {
         if (!fgets(line, sizeof(line), f))
@@ -793,7 +796,7 @@ static int np_text(const unsigned char* g, unsigned len, unsigned id, char* out,
  * manoeuvres' indices (13). 5204 = one lane picture (1 index, 2 per lane: 1 status, 0 = not to take, 2 angles, 3 the
  * angle to drive); 5201 names which one to show (16 index, 18 showing). nav.state's roundabout angle is Android Auto's
  * (90 right, 180 straight on, 270 left), so 180 - the iPhone's. */
-#define NAV_STATE "/fs/ram3/nbt-aa-native/nav.state"
+#define NAV_STATE RAM3_NAV_STATE
 static struct {
     int type, angle;
     char road[124];
@@ -1299,13 +1302,13 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
         l->identified ? "accepted" : "not accepted", l->authenticated ? "succeeded" : "not succeeded",
         l->carplay_sent);
     if (mode != IAP2_BLUETOOTH) {
-        flag_clear("/fs/ram3/nbt-aa-media");
+        flag_clear(RAM3_MEDIA);
         unlink(NAV_STATE);
-        flag_clear("/fs/ram3/nbt-cp-nowplaying");
-        flag_clear("/fs/ram3/nbt-cp-signal");
-        flag_clear("/fs/ram3/nbt-cp-call");
-        flag_clear("/fs/ram3/nbt-cp-recents");
-        flag_clear("/fs/ram3/nbt-cp-favourites");
+        flag_clear(RAM3_CP_NOWPLAYING);
+        flag_clear(RAM3_CP_SIGNAL);
+        flag_clear(RAM3_CP_CALL);
+        flag_clear(RAM3_CP_RECENTS);
+        flag_clear(RAM3_CP_FAVOURITES);
         memset(&g_rec, 0, sizeof(g_rec));
         memset(&g_fav, 0, sizeof(g_fav));
         g_np.written[0] = 0;

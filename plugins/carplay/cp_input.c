@@ -27,6 +27,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "cp.h"
+#include "core/contract/ram3_phone.h"
 
 static int g_select, g_back, g_home;
 
@@ -184,7 +185,7 @@ static void line(const char* l)
         }
         break;
     case 79:
-        if (value && access("/fs/ram3/nbt-aa-call", F_OK) == 0)
+        if (value && access(RAM3_CALL, F_OK) == 0)
             say("input: phone button, call %d: the car's telephone has it, iDrive answers / ends it", g_call_status);
         else if (value) {
             const int st = g_call_status;

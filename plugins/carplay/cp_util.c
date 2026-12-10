@@ -16,6 +16,7 @@
 #include "mbedtls/entropy.h"
 #include "cp.h"
 #include "cp_clock.h"
+#include "core/contract/ram3_screen.h"
 
 static pthread_mutex_t g_log = PTHREAD_MUTEX_INITIALIZER;
 static int g_log_over;   /* the summary line is out: nothing is printed after it */
@@ -136,11 +137,11 @@ void cp_step(int rank, const char* fmt, ...)
     vsnprintf(text, sizeof(text), fmt, ap);
     va_end(ap);
     say("step: %s", text);
-    f = fopen("/fs/ram3/nbt-aa-step.tmp", "w");
+    f = fopen(RAM3_STEP ".tmp", "w");
     if (f) {
         fprintf(f, "%s\n", text);
         fclose(f);
-        rename("/fs/ram3/nbt-aa-step.tmp", "/fs/ram3/nbt-aa-step");
+        rename(RAM3_STEP ".tmp", RAM3_STEP);
     }
     pthread_mutex_unlock(&lock);
 }

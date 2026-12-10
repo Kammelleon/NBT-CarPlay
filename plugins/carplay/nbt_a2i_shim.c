@@ -29,11 +29,12 @@
 #include <unistd.h>
 #include "cp_a2i.h"
 #include "cp_callshm.h"
+#include "core/contract/ram3_audio.h"
 
 #ifndef REAL_LIB
 #define REAL_LIB "/opt/sys/lib/liba2i_client.so"
-#define REAL_COPY "/fs/ram3/nbt-a2i-real.so"
-#define LOG_FILE "/fs/ram3/nbt-a2i-shim.log"
+#define REAL_COPY RAM3_A2I_REAL_SO
+#define LOG_FILE RAM3_A2I_SHIM_LOG
 #endif
 #define OLD_SONAME "liba2i_client.so"
 #define NEW_SONAME "liba2i_nbtrea.so"   /* same length */

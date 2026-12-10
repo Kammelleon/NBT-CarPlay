@@ -27,6 +27,7 @@
 #include "cp.h"
 #include "cp_annexb.h"
 #include "cp_crypto.h"
+#include "core/contract/ram3_screen.h"
 
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t g_thread;
@@ -102,7 +103,7 @@ static int screen_paused(void)
     if (!g_opt.pause_hidden || now - g_hidden_check < 200)
         return g_paused;
     g_hidden_check = now;
-    if (access("/fs/ram3/nbt-aa-hidden", F_OK) == 0) {
+    if (access(RAM3_HIDDEN, F_OK) == 0) {
         if (!g_hidden_since)
             g_hidden_since = now;
         if (!g_paused && now - g_hidden_since >= 500) {
@@ -178,7 +179,7 @@ static int read_all(int s, unsigned char* b, unsigned n)
             if (++g_silent == 3)
                 say("screen: nothing from the iPhone for 3 s (frames %s, the page is %s)",
                     g_paused ? "not decoded" : "decoded",
-                    access("/fs/ram3/nbt-aa-hidden", F_OK) == 0 ? "hidden" : "on screen");
+                    access(RAM3_HIDDEN, F_OK) == 0 ? "hidden" : "on screen");
             continue;
         }
         if (r <= 0)

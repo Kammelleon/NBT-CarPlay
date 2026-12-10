@@ -50,6 +50,7 @@
 #include "cp_lockdown.h"
 #include "cp_tel.h"
 #include "cp_usb.h"
+#include "core/contract/ram3_package.h"
 
 struct cp_options g_opt;
 volatile int g_stop;
@@ -420,8 +421,8 @@ int main(int argc, char** argv)
     g_opt.height_mm = 91;
     g_opt.seconds = 15;
     g_opt.state_dir = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay";
-    g_opt.fifo = "/fs/ram3/nbt-aa-native/annexb.fifo";
-    g_opt.input = "/fs/ram3/nbt-aa-native/input.fifo";
+    g_opt.fifo = RAM3_ANNEXB_FIFO;
+    g_opt.input = RAM3_INPUT_FIFO;
     g_opt.audio = g_opt.mic = 1;
     g_opt.media_out = getenv("NBT_AA_MEDIA_OUT") ? getenv("NBT_AA_MEDIA_OUT") : "input_multich_0";
     g_opt.prompt_out = getenv("NBT_AA_PROMPT_OUT");

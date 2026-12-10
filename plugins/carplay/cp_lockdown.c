@@ -28,6 +28,7 @@
 #include "cp.h"
 #include "cp_lockdown.h"
 #include "cp_usb.h"
+#include "core/contract/ram3_phone.h"
 
 enum { MUX_TCP = 6, TCP_FIN = 0x01, TCP_SYN = 0x02, TCP_RST = 0x04, TCP_ACK = 0x10, LOCKDOWN_PORT = 62078 };
 
@@ -721,7 +722,7 @@ static int pair(void)
              "<key>PairingOptions</key>\n<dict>\n<key>ExtendedPairingErrors</key>\n<true/>\n</dict>\n",
              dev64, host64, g_pair.host_id, root64, g_pair.buid);
     say("pair: asking the iPhone (answer \"Trust\" on it, with the passcode if it asks)");
-    flag_set("/fs/ram3/nbt-carplay-trust", 0);
+    flag_set(RAM3_CARPLAY_TRUST, 0);
     cp_phase(PH_TRUST_ASKED);
     cp_step(STEP_TRUST, "Tap Trust on the iPhone");   /* until the link's stage (cp_iap2.c) */
     until = ms_now() + 120000;
@@ -744,7 +745,7 @@ static int pair(void)
         if (!plist_value(g_answer, "Error", value, sizeof(value))) {
             say("pair: paired");
             cp_phase(PH_PAIRED);
-            flag_clear("/fs/ram3/nbt-carplay-trust");
+            flag_clear(RAM3_CARPLAY_TRUST);
             put_text("pair-host-id", g_pair.host_id);
             put_text("pair-buid", g_pair.buid);
             put_text("pair-root-key.pem", g_pair.root_key);
@@ -766,7 +767,7 @@ static int pair(void)
         }
         sleep_ms(1000);
     }
-    flag_clear("/fs/ram3/nbt-carplay-trust");
+    flag_clear(RAM3_CARPLAY_TRUST);
     if (ms_now() >= until) {
         say("pair: no answer on the iPhone within 2 minutes");
         cp_fail(CP_R_TRUST_TIMEOUT);

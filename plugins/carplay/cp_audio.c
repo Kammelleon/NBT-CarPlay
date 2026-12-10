@@ -31,6 +31,8 @@
 #include "cp_callshm.h"
 #include "cp_crypto.h"
 #include "cp_tel.h"
+#include "core/contract/ram3_audio.h"
+#include "core/contract/ram3_package.h"
 
 /* The mix rate (2026-12-09). The main output on input_multich_0 (f3) only takes 44.1 kHz, and the iPhone sends music
  * and prompts at 44.1 kHz when both rates are offered (car 2026-12-08, iPhone 15, iOS 27.2: audioFormat 2048 on
@@ -47,9 +49,9 @@ static int g_rate = 48000;
 #define RATE g_rate
 #define STEREO_RATE 48000   /* input_stereo_1 / input_stereo_3 */
 #define RESAMPLE_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-resample"
-#define SOURCE_FILE "/fs/ram3/nbt-aa-source"
-#define PROMPT_REQUEST "/fs/ram3/nbt-aa-prompt"
-#define PROMPT_READY "/fs/ram3/nbt-aa-prompt-ready"
+#define SOURCE_FILE RAM3_SOURCE
+#define PROMPT_REQUEST RAM3_PROMPT
+#define PROMPT_READY RAM3_PROMPT_READY
 #define PROMPT_MUTE_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/prompts-mute"
 
 int a2i_load(struct a2i* a)
@@ -199,7 +201,7 @@ static volatile unsigned g_call_gen;      /* +1 at each call's start */
  * each key: for tuning). A timestamp jump, if one comes, ends it earlier. Ignored packets are counted in the log;
  * timestamp jumps, marker bits and control port packets are logged too. All of this only wireless (--wireless):
  * over the cable the media is LPCM sent as it plays, and pause / next / previous behave as before. */
-#define SKIP_FILE "/fs/ram3/nbt-cp-skip-ms"
+#define SKIP_FILE RAM3_CP_SKIP_MS
 enum { QUIET_PAUSE = 1, QUIET_SKIP };
 static struct {
     int on, saw_paused;
@@ -714,9 +716,9 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
     }
     /* the call's stream as it came, while /fs/ram3/nbt-cp-dump-call exists (a WAV in /fs/ram3: to tell the iPhone's
      * sound from ours) */
-    if (g_opt.audio_dump || (!strcmp(audio_type, "telephony") && access("/fs/ram3/nbt-cp-dump-call", F_OK) == 0)) {
+    if (g_opt.audio_dump || (!strcmp(audio_type, "telephony") && access(RAM3_CP_DUMP_CALL, F_OK) == 0)) {
         char path[300];
-        snprintf(path, sizeof(path), "%s/carplay-%d-%s-%lld.wav", g_opt.audio_dump ? g_opt.audio_dump : "/fs/ram3", type,
+        snprintf(path, sizeof(path), "%s/carplay-%d-%s-%lld.wav", g_opt.audio_dump ? g_opt.audio_dump : RAM3_ROOT, type,
                  audio_type, ms_now());
         s->wav = fopen(path, "wb");
         if (s->wav)
@@ -879,9 +881,9 @@ void audio_feedback(struct bp* streams, unsigned long long ntp)
  * output. The car accepted f3 on 2026-11-18 (no OE coding). */
 #define MULTI_RATE 44100
 #define MULTI_CHANNELS 8
-#define OUT_OPEN_FLAG "/fs/ram3/nbt-aa-out-open"   /* the main output is open: nbt_knob asks for f3 after it */
-#define OUT_WANT_FLAG "/fs/ram3/nbt-aa-out-want"   /* nbt_knob asks us to open input_multich_0 before switching to f3 */
-#define AUX_SOURCE_FILE "/fs/ram3/nbt-aa-auxsource"
+#define OUT_OPEN_FLAG RAM3_OUT_OPEN   /* the main output is open: nbt_knob asks for f3 after it */
+#define OUT_WANT_FLAG RAM3_OUT_WANT   /* nbt_knob asks us to open input_multich_0 before switching to f3 */
+#define AUX_SOURCE_FILE RAM3_AUXSOURCE
 
 struct out {
     const char* name;
@@ -978,7 +980,7 @@ static void clamp(int* v)
  *     every +3 dB step from 0 to +24 dB while cutting bass-on-vocal intermodulation distortion ~8-15x compared to a
  *     wideband waveshaper. */
 #define GAIN_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain"
-#define GAIN_LIVE "/fs/ram3/nbt-aa-gain"
+#define GAIN_LIVE RAM3_GAIN
 static const int k_gain_q12[17] = {
     258, 365, 516, 728, 1029, 1453, 2053, 2900, 4096,
     5786, 8173, 11544, 16306, 23034, 32536, 45958, 64917
