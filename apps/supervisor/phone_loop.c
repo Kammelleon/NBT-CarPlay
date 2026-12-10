@@ -28,7 +28,7 @@ static int handle_closed_gate(Service* s)
 }
 
 /* no single phone: the counts of a phone that is really gone start again */
-static void no_phone(Service* s)
+static void handle_no_single_phone(Service* s)
 {
     s->attempts = 0;
     /* gone for more than 10 s: really unplugged (a USB reset of ours only makes it vanish for a moment) */
@@ -104,7 +104,7 @@ void phone_loop(Service* s)
             continue;
         s->type = find_phone(&s->bus, &s->device);
         if (!s->type) {
-            no_phone(s);
+            handle_no_single_phone(s);
             continue;
         }
         s->absent_since = 0;
