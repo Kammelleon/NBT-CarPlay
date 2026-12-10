@@ -1,19 +1,7 @@
-/* nbt_carplay: CarPlay sound into the car (the NBT's audio manager, A2I).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * Streams (SETUP): 100 main (audioType media, default, alert, telephony, speechRecognition), 101 alternate (navigation
- * prompts), 102 main buffered (media, wireless). Each is RTP over UDP: a 12-byte header, the payload sealed with
- * ChaCha20-Poly1305 (AAD = header bytes 4..11, nonce = 4 zero bytes + the packet's last 8 bytes): big-endian LPCM
- * (wired), or over Wi-Fi one AAC-LC access unit (102) / one Opus packet (100, 101), decoded with cp_codec.c. Here:
- * decrypted, decoded, converted to the mix rate (g_rate, below) in stereo and queued as "media" (100 / 102 media) or
- * "prompt" (the rest).
- * Outputs, as Android Auto's (aa_media_out): media and, while the car's source is ours (f6), the prompts on the main
- * output (input_stereo_1, music ducked under them); while another source plays, the prompts go to the prompt output
- * (input_stereo_3) over connection b8, which nbt_knob builds while /fs/ram3/nbt-aa-prompt exists and reports with
- * /fs/ram3/nbt-aa-prompt-ready. --audio-dump DIR: each stream also as a WAV file as it came (before conversion).
- * The telephony stream also goes, 48 kHz mono, to shared memory for the car's own call audio (cp_callshm.h).
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: CarPlay sound into the car (the NBT's audio manager, A2I). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <math.h>
@@ -34,17 +22,6 @@
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_package.h"
 
-/* The mix rate (2026-12-09). The main output on input_multich_0 (f3) only takes 44.1 kHz, and the iPhone sends music
- * and prompts at 44.1 kHz when both rates are offered (car 2026-12-08, iPhone 15, iOS 27.2: audioFormat 2048 on
- * streams 100 media and 101). With the mix at 48 kHz that sound went through two linear interpolations, 44.1 -> 48
- * here and 48 -> 44.1 at the output, which costs the high notes (issue: "the high frequencies are distorted", since
- * the output moved to f3 on 2026-12-06; one interpolation until then). So with that output the mix runs at the
- * output's 44.1 kHz: resample() and fill_multi() then hand every sample on as it came (host test
- * test_audio_rate_host.c), and a 48 kHz stream is interpolated once, as before. The file audio-resample in the
- * package (Advanced: "Play CarPlay audio without resampling" unticked) keeps the mix at 48 kHz, as it was. Read at
- * audio_start(), so a change counts from the next session. Not at this rate: the call ring in shared memory
- * (CALLSHM_RATE) and the stereo outputs (STEREO_RATE); the times below given in samples (duck, fades, the gain's
- * release) are 9 % longer at 44.1 kHz and the gain's crossover is at 230 Hz. */
 static int g_rate = 48000;
 #define RATE g_rate
 #define STEREO_RATE 48000   /* input_stereo_1 / input_stereo_3 */
@@ -71,8 +48,6 @@ int a2i_load(struct a2i* a)
     a->error = (const char* (*)(int))dlsym(lib, "A2I_Client_GetErrorDescription");
     return a->open && a->close && a->notification && a->buffer && a->write && a->start && a->stop ? 0 : -1;
 }
-
-/* ---- queues: stereo frames at the mix rate ---- */
 
 struct queue {
     const char* name;
@@ -152,8 +127,6 @@ static int q_take(struct queue* q, int* l, int* r)
     return 1;
 }
 
-/* ---- streams ---- */
-
 struct stream {
     int on, type, queue, rate, channels, codec, call;
     struct decoder* dec;
@@ -180,27 +153,14 @@ struct stream {
 };
 
 static struct stream g_s[3];   /* types 100, 101, 102 */
-/* A call over CarPlay (a telephony stream open; car 2026-12-01: music started from CarPlay sometimes went on at low
- * volume under a call made from CarPlay: the iPhone kept sending it, and prompts, the call among them, only duck music to
- * a quarter). The iPhone pauses and resumes its music for its own calls itself (user 2026-12-01: left to it); while the
- * call stream is open any music that still comes is not heard (taken from its queue, so none piles up). */
+/* A call over CarPlay. The iPhone pauses and resumes its music for its own calls itself; while the call stream is open
+ * any music that still comes is not heard (taken from its queue, so none piles up). */
 static volatile int g_calls;
 volatile int audio_playing;
 static int g_call_on;                     /* the iPhone has a call (iAP2 call state, cp_iap2.c) */
 static int g_call_played;                 /* ... and its music played when it began */
 static volatile unsigned g_call_gen;      /* +1 at each call's start */
 
-/* After a pause key the queued music would play on (0.2-0.4 s, plus the car's output), and the iPhone still sends a
- * little after it paused (car 2026-11-24: a short burst after the pause). So: the queue is dropped and arriving media
- * ignored until the iPhone plays again (NowPlaying after it reported the pause, or a play key); if it does not report
- * the pause within 1.5 s (the key did not pause), media is taken again (the iPhone also sends FLUSH on a pause).
- * After next / previous: no request comes and nothing in the stream marks the new track (car 2026-11-24: timestamps
- * and sequence numbers run on, no marker bit, nothing on the control port); NowPlaying reports it after 0.6 s while the
- * old one still arrives, and 2.5 s cut the new one's start. Stream 102 is buffered audio sent ahead by its
- * audioLatencyMs (1000): the quiet lasts that long, or the milliseconds in /fs/ram3/nbt-cp-skip-ms (100-3000, read at
- * each key: for tuning). A timestamp jump, if one comes, ends it earlier. Ignored packets are counted in the log;
- * timestamp jumps, marker bits and control port packets are logged too. All of this only wireless (--wireless):
- * over the cable the media is LPCM sent as it plays, and pause / next / previous behave as before. */
 #define SKIP_FILE RAM3_CP_SKIP_MS
 enum { QUIET_PAUSE = 1, QUIET_SKIP };
 static struct {
@@ -340,7 +300,7 @@ static void wav_header(FILE* f, int rate, int channels, unsigned bytes)
     fseek(f, 0, SEEK_END);
 }
 
-/* The call's sound for natp (cp_callshm.h): opened at the start, kept while nbt_carplay runs. */
+/* the call's sound for natp (cp_callshm.h): opened at the start, kept while nbt_carplay runs */
 static struct callshm* g_cs;
 
 static void callshm_open(void)
@@ -413,10 +373,6 @@ static void raise_priority_to(int prio)
     pthread_setschedparam(pthread_self(), SCHED_RR, &p);
 }
 
-/* Wireless stream 102 (buffered AAC-LC over Wi-Fi) frequently delivers UDP RTP packets out of order by 1..12 packets
- * (car 2026-12-08, carplay-2.log: seq 59952 -> 59941 arriving 6..76 ms late). Without a sequence reorder buffer,
- * late packets were fed backwards into FAAD2 and played scrambled. Hold missing gaps up to 200 ms before advancing
- * (or flush early if the decoded queue runs low) so packets are decoded in exact sequence order. */
 #define REORDER_N 64
 #define REORDER_MAX_PKT 2048
 #define REORDER_WAIT_MS 200
@@ -471,7 +427,7 @@ static void process_audio_packet(struct stream* s, short* dec, unsigned char* pc
         say("audio %d (%s): first packet, %s %u Hz %u channel(s), %u bytes, RTP payload type %u", s->type,
             s->audio_type, codec_name(s->codec), s->rate, s->channels, m, payload_type);
     }
-    if (s->dec) {   /* AAC-LC / Opus: s->rate and s->channels become the decoder's output */
+    if (s->dec) {
         const int k = decoder_run(s->dec, pcm, m, dec, 5760);
         if (k <= 0) {
             if (k < 0 && !s->bad++)
@@ -725,8 +681,6 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
             wav_header(s->wav, s->rate, s->channels, 0);
     }
     if (g_opt.wireless && s->queue == Q_MEDIA) {
-        /* Fresh wireless media stream (after >7 s pause TEARDOWN -> SETUP): clear any leftover QUIET_PAUSE and arm a
-         * one-shot 500 ms startup preroll so iOS's 300..500 ms post-SETUP gap does not cause an initial hiccup. */
         pthread_mutex_lock(&g_m);
         if (g_quiet.on == QUIET_PAUSE)
             quiet_end("new media stream");
@@ -748,8 +702,7 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
     if (!strcmp(audio_type, "telephony")) {
         s->call = 1;
         if (g_cs) {
-            /* the shim starts 40 ms behind the newest sample: silence there, not the end of the last call (user
-             * 2026-12-01: heard very shortly when the next call began) */
+            /* the shim starts 40 ms behind the newest sample: silence there, not the end of the last call */
             memset(g_cs->ring, 0, sizeof(g_cs->ring));
             g_cs->active = 1;
         }
@@ -762,16 +715,6 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
     return 0;
 }
 
-/* Music after the iPhone's call (user 2026-12-01): iOS pauses it for the call and resumes it itself, but the YouTube app
- * sometimes stays paused. So if the music played when the call began (the iPhone reports the call before its pause for
- * it, car 2026-12-01; music paused before the call is left paused), an explicit Play (media HID 1: nothing happens if
- * it plays already) goes 2 s after the call's end (iOS resumed about 1.5 s after it, car 2026-12-01) unless it plays
- * again by then.
- * Car 2026-12-03, five calls: after outgoing ones that Play worked; after incoming ones it was ignored twice (2 s and
- * 4 s), and once the iPhone resumed the music and paused it again 0.6 s later; the driver's play / pause (the HID's
- * play and pause together) 20 s later worked. So the tries go on longer, 2, 4, 7, 10 and 15 s after the end, the
- * first a Play, the later ones the driver's play / pause (sent only while the iPhone reports paused, so it plays),
- * each only while not playing, and none after a media key of the driver's (audio_key_ms) since the call's end. */
 volatile long long audio_key_ms;
 
 static void* call_play_thread(void* arg)
@@ -870,15 +813,6 @@ void audio_feedback(struct bp* streams, unsigned long long ntp)
     }
 }
 
-/* ---- the outputs ----
- * F3 (user 2026-12-04/06, OrpheeGT's finding): our music plays as main source f3, iDrive's Online Entertainment 1,
- * instead of f6 (GitHub issue #73: in cars with rear-seat screens f6 belongs to the rear and the car refuses it, so no
- * music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz: left on channel 0, right on
- * 1, zeros on 2..7, in 4096-byte buffers (256 frames, 5.8 ms; 11 in flight = about 64 ms of reserve as before, 3 if the
- * input refuses 11). Only the first program to open that input is heard: it is opened at the session start and kept
- * open, and nbt_knob asks for f3 only once /fs/ram3/nbt-aa-out-open says so. The mix runs at this output's rate
- * (g_rate, above); with audio-resample it stays 48 kHz stereo and takes one linear 48 -> 44.1 kHz step at this
- * output. The car accepted f3 on 2026-11-18 (no OE coding). */
 #define MULTI_RATE 44100
 #define MULTI_CHANNELS 8
 #define OUT_OPEN_FLAG RAM3_OUT_OPEN   /* the main output is open: nbt_knob asks for f3 after it */
@@ -965,20 +899,6 @@ static void clamp(int* v)
         *v = -32768;
 }
 
-/* "Audio gain" (Advanced, user 2026-12-06; range -24 .. +24 dB and live scroll 2026-12-08): audio-gain in the package,
- * in dB (-24 .. +24 in 3 dB steps; none = 0 dB, the level as before), plus /fs/ram3/nbt-aa-gain in RAM while the
- * driver turns the gauge (polled every 50 ms outside the audio threads for real-time feedback). It scales the mixed
- * output (media and prompts, not calls, which go through the car's own call path) at once.
- *
- * Stereo-linked 2-band loudness maximizer (2026-12-08):
- *   - Below / at 0 dB: pure linear scaling with 20 ms click-free smoothing (0.00 dB flat, 0% distortion).
- *   - Above 0 dB: a pure look-ahead peak limiter cancels out positive gain on mastered music whose peaks already sit
- *     near 0 dBFS (G * CEIL / (peak * G) == CEIL / peak). Splitting into bass (< 250 Hz) and mids/highs (> 250 Hz)
- *     via an exact 2nd-order Linkwitz-Riley crossover (LP + (-HP) = exact 0.0000 dB flat all-pass), compressing each
- *     band stereo-linked at 2:1 above threshold with instant attack / 40 ms release, applying smooth tanh saturation
- *     per band (20k bass / 24k highs) and a -0.34 dBFS (31500) output ceiling raises perceived loudness cleanly at
- *     every +3 dB step from 0 to +24 dB while cutting bass-on-vocal intermodulation distortion ~8-15x compared to a
- *     wideband waveshaper. */
 #define GAIN_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain"
 #define GAIN_LIVE RAM3_GAIN
 static const int k_gain_q12[17] = {
@@ -996,7 +916,7 @@ static volatile int g_gain_q12 = 4096;
 #define LR2_B2H  0.968058313599221
 #define LR2_A1  -1.935598177861599
 #define LR2_A2   0.936635076535285
-#define LIM_CEIL 31500.0   /* -0.34 dBFS headroom for 48 -> 44.1 kHz resampler + DAC */
+#define LIM_CEIL 31500.0
 
 struct gain_lim {
     int inited;
@@ -1206,7 +1126,7 @@ static void mix_prompt(short* o, unsigned frames)
 }
 
 /* one buffer: wait until the input wants it, fill, hand it over; 0 = nothing done. The first buffers are filled at once
- * (2, as before; with more than 3 in flight, all but one: f3's 11), then one per package time. */
+ * (2; with more than 3 in flight, all but one: f3's 11), then one per package time. */
 static int pump(struct out* o, void (*fill)(short*, unsigned))
 {
     void* b = 0;
@@ -1245,9 +1165,6 @@ static void raise_priority(void)
     raise_priority_to(21);   /* above the normal applications, as aa_media_out */
 }
 
-/* An output at another rate than the mix: the stereo mix linearly to the output's rate, taken 64 frames ahead; at the
- * mix's own rate (pos stays 0) every frame as it is. The main output on input_multich_0 (f3) takes 8 channels (L, R, 6
- * zeros) at 44.1 kHz; the prompt output is stereo at 48 kHz. */
 struct rate_step {
     double pos;
     int pl, pr, cl, cr, started;
@@ -1307,8 +1224,6 @@ static void fill_prompt(short* o, unsigned frames)   /* only with the mix at ano
 
 static int car_source(void);
 
-/* input_multich_0 is shared with Music Collection (HDD) / CD / USB and io-amp only plays the first client to open it.
- * Keep it open only while f3 is active or nbt_knob is switching to f3 (OUT_WANT_FLAG), so HDD playback is never muted. */
 static int main_wanted(void)
 {
     int src;
@@ -1474,9 +1389,6 @@ int audio_start(void)
         g_rate = MULTI_RATE;   /* before the queues, whose sizes are times at this rate */
     say("audio: the mix at %d Hz%s", RATE,
         RATE == MULTI_RATE ? " (the main output's rate: 44.1 kHz sound is not resampled)" : "");
-    /* Wireless stream 102 has 140..180 ms Wi-Fi / track-load jitter after song changes: 250 ms steady prebuffer
-     * prevents post-skip underrun chatter (500 ms one-shot on fresh SETUP absorbs iOS's startup gap), while a 1.2 s ->
-     * 0.45 s hysteresis trim keeps CarPlay screen pause/skip latency bounded without per-packet ring wrap. */
     q_init(&g_q[Q_MEDIA], "media", RATE * 4, g_opt.wireless ? RATE / 4 : RATE / 10);
     g_q[Q_MEDIA].max_q = RATE * 6 / 5;
     g_q[Q_MEDIA].cut_to = RATE * 9 / 20;
