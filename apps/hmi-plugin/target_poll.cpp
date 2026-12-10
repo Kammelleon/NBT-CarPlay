@@ -12,10 +12,11 @@
 #include <unistd.h>
 namespace hmi_plugin {
 namespace {
-void tpTitle(bmw::PluginApp* app,Entry* e) {
+// poll.app and poll.e are read where the poll read them before it was split
+void tpTitle(TargetPoll& poll) {
     const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
-    if(title!=e->shownTitle){
-        bmw::TextID tt(title);app->updateModel(kTitleModel,tt);e->shownTitle=title;
+    if(title!=poll.e->shownTitle){
+        bmw::TextID tt(title);poll.app->updateModel(kTitleModel,tt);poll.e->shownTitle=title;
     }
 }
 // after the parking assistant (see g_pdcFromAa): iDrive comes back into our app by itself, on the hold state
@@ -104,7 +105,7 @@ void TargetPoll::run() {
     bool running=false;
     readStatus(&running);
     oeSyncRowLabel(g_phoneKind);
-    tpTitle(app,e);
+    tpTitle(*this);
     tpParkingReturn(e,running);
     callPoll(e,running);
     tpPowerChange(e,running);
