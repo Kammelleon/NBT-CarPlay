@@ -90,5 +90,7 @@ AA_HIDDEN void oeHookSvcProvChanged(void*);
 AA_HIDDEN void oeHookSvcProvChangedThunk(void* selfProv);
 AA_HIDDEN void oeHookSelProvChanged(void*);
 AA_HIDDEN void oeHookSelProvChangedThunk(void* selfProv);
+AA_HIDDEN void oeTakeoverAttempt();
+AA_HIDDEN void oeRestoreVtables();
 }
 #endif
