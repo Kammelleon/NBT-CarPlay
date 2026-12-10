@@ -23,7 +23,9 @@
 #include "core/contract/ram3_phone.h"
 #include "core/contract/ram3_screen.h"
 #include "apps/hmi-plugin/plugin_app_abi.hpp"
+#include "apps/hmi-plugin/log.hpp"
 extern char** environ;
+using namespace hmi_plugin;
 namespace {
 const char* const kRequest=RAM3_REQUEST;
 const char* const kHidden=RAM3_HIDDEN;
@@ -262,11 +264,9 @@ enum { kTxtConnectUsb=2, kTxtNoPhone=3, kTxtStarting=4, kTxtRunning=5, kTxtReplu
 // titles (759) and the Listen checkbox (757) follow the phone; the entry button (3) must not (README.md, Page titles)
 const unsigned kTitleModel=759, kListenTextModel=757;
 const unsigned kRedirectRowModel=993, kTxtRedirectFirst=113;   // redirect row: 113 + mask (make_aa_entry_resources)
-void touch(const char* path) { int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644); if(fd>=0)close(fd); }
 // service start like the NBT-AAD reference: QNX spawn() into a new process group, no zombie, stdio /dev/null;
 // at most one start per 30 s
 long g_lastLaunch=0;
-long mono_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
 void launchService() {
     long t=mono_s();
     if(g_lastLaunch&&t-g_lastLaunch<30)return;
@@ -287,7 +287,6 @@ void launchService() {
     spawn("/bin/sh",3,fdmap,&inh,argv,envp);
     close(nul);
 }
-void plog(const char* what,int a);
 // started once from create(): factory-time posts do not run on this HMI, so a detached thread starts boot.sh
 void* autostartThread(void*) { launchService(); return 0; }
 // removes the slot's "unproven" mark after 2 minutes (aa_loader.c); a mark newer than this start is the installer's
@@ -304,23 +303,6 @@ void* provenThread(void*) {
     if(stat(mark,&st)==0&&st.st_mtime>g_startTime+5){plog("slot ran 2 minutes, its mark is newer (an install): kept",0);return 0;}
     plog("slot ran 2 minutes, its mark removed",unlink(mark)==0?1:0);
     return 0;
-}
-long now_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
-long long now_ms() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long long)t.tv_sec*1000+t.tv_nsec/1000000; }
-// small diagnostic log, bounded to 64 KB
-void plog(const char* what,int a=0) {
-    const char* const path=RAM3_PLUGIN_LOG;
-    struct stat st;
-    int flags=O_WRONLY|O_CREAT|O_APPEND;
-    if(stat(path,&st)==0&&st.st_size>65536)flags=O_WRONLY|O_CREAT|O_TRUNC;
-    int fd=open(path,flags,0644);
-    if(fd<0)return;
-    struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
-    /* snprintf returns the untruncated length: clamp to buffer size and keep the trailing newline */
-    char line[256]; int n=snprintf(line,sizeof(line),"%ld.%03ld %s %d\n",(long)t.tv_sec,t.tv_nsec/1000000,what,a);
-    if(n>=(int)sizeof(line)){n=(int)sizeof(line)-1;line[n-1]='\n';}
-    if(n>0)write(fd,line,(size_t)n);
-    close(fd);
 }
 // the status text for native_service's state file
 static unsigned statusText(const char* buf, bool* running) {
