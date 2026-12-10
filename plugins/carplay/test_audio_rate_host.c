@@ -1,15 +1,7 @@
-/* nbt_carplay host test: the mix rate of cp_audio.c (g_rate) and what it does to the sound on the way to the output.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Kammelleon
- *
- *   gcc -std=gnu99 -O1 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/test_audio_rate_host.c -lpthread -lrt -ldl -lm -o test_rate
- *   ./test_rate        (exit 0 = every check passed)
- *
- * With the mix at the main output's 44.1 kHz: resample() hands a 44.1 kHz stream's frames on unchanged, the output
- * step hands the mix on unchanged, and a tone through the whole way (stream -> queue -> mix -> gain at 0 dB -> output)
- * keeps its level with nothing else added. The same tone with the mix at 48 kHz, as it was, is printed next to it.
- * The call ring gets the same samples at either mix rate, and the prompt output still gets 48 kHz.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay host test: the mix rate of cp_audio.c (g_rate) and its effect on the sound. */
+
+/* Copyright (C) 2026 Kammelleon */
 #include "cp_audio.c"
 
 struct cp_options g_opt;
