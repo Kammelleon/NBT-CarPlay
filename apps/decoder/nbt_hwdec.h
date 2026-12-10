@@ -1,14 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Valentin Radu. GNU GPL version 3 with the additional permission in NOTICE.md (GPLv3 parts). */
-/* nbt_hwdec.h: the car's hardware H.264 decoder (libnmsdk) behind FFmpeg's VDPAU interface, for nbt_decoder.c.
- *
- * FFmpeg (hwaccel h264_vdpau) parses the stream, keeps the reference pictures and hands every picture over as
- * VdpPictureInfoH264 plus its slices (each after a 00 00 01 start code). The car's library takes the same information
- * in its own layout (nvh264bspPictureDecode) through INvVideo::VideoDecode and copies it, field by field, into its
- * VDPAU-like decoder (h264BSP2NVVA in libnmsdk.so, NVIDIA's NVVA H.264 decoders for G82/G98/GT212 video engines).
- * The offsets below are the ones h264BSP2NVVA reads (libnmsdk.so of 2014, 0x34d90), checked by running that function
- * in an emulator on what hw_bsp_fill() writes (2026-11-22).
- */
+
+/* the car's hardware H.264 decoder (libnmsdk) behind FFmpeg's VDPAU interface, for nbt_decoder.c; see README.md */
 #ifndef NBT_HWDEC_H
 #define NBT_HWDEC_H
 
@@ -18,17 +11,15 @@
 
 enum {
     BSP_SIZE = 0x600,           /* the library reads up to 0x4e8 */
-    BSP_FLAGS = 0x10,           /* bit 0 reference picture, bit 2 field picture, bit 3 bottom field */
-    BSP_SCALING = 0x30,         /* != 0: own scaling matrices (not used here: 0 = flat, the only case we hand over) */
+    BSP_FLAGS = 0x10,           /* bit 0 reference, bit 2 field, bit 3 bottom field */
+    BSP_SCALING = 0x30,         /* != 0: own scaling matrices; only flat ones (0) are handed over */
     BSP_LOG2_MAX_FRAME_NUM = 0x154, BSP_POC_TYPE = 0x158, BSP_LOG2_MAX_POC_LSB = 0x15c, BSP_DELTA_POC_ZERO = 0x160,
     BSP_FRAME_MBS_ONLY = 0x170, BSP_MBAFF = 0x174, BSP_DIRECT_8X8 = 0x178, BSP_CABAC = 0x180, BSP_POC_PRESENT = 0x184,
     BSP_REF_L0 = 0x1fc, BSP_REF_L1 = 0x200, BSP_WEIGHTED_PRED = 0x204, BSP_WEIGHTED_BIPRED = 0x208,
     BSP_PIC_INIT_QP = 0x20c, BSP_CHROMA_QP = 0x210, BSP_DEBLOCK_PRESENT = 0x214, BSP_CONSTRAINED_INTRA = 0x218,
     BSP_REDUNDANT_PIC_CNT = 0x21c, BSP_TRANSFORM_8X8 = 0x220, BSP_SECOND_CHROMA_QP = 0x348,
     BSP_POC0 = 0x354, BSP_POC1 = 0x358,
-    BSP_REFS = 0x35c, BSP_REF_SIZE = 0x18,   /* per entry: +0 index into the reference table (8 bytes per entry, the
-                                                surface first), +4 bit 0 top / bit 1 bottom field is a reference
-                                                (0 = entry unused), +8 long-term (byte), +0xc frame_idx, +0x10/+0x14 POC */
+    BSP_REFS = 0x35c, BSP_REF_SIZE = 0x18,   /* entry layout in README.md */
     BSP_NUM_REF_FRAMES = 0x4dc, BSP_FRAME_NUM = 0x4e0, BSP_SLICES = 0x4e4,
 };
 
@@ -48,8 +39,8 @@ static int hw_flat_scaling(const VdpPictureInfoH264* p)
     return 1;
 }
 
-/* VdpPictureInfoH264 -> nvh264bspPictureDecode; row_of(surface) gives a reference's row in the reference table, < 0
- * for one that is not known (returns -1 then) */
+/* VdpPictureInfoH264 to nvh264bspPictureDecode; row_of(surface) gives a reference's row in the reference table,
+ * negative when unknown (returns -1 then) */
 static int hw_bsp_fill(uint8_t* b, const VdpPictureInfoH264* p, int (*row_of)(VdpVideoSurface))
 {
     memset(b, 0, BSP_SIZE);
