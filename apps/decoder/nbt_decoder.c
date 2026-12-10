@@ -2364,49 +2364,62 @@ static void picture_arrived(void)
     g_win.stale_said = 0;
 }
 
+/* --hw: the surface the car decoded into to the display thread, its frame held with it */
+static void picture_out_hw(const AVFrame* f)
+{
+    const int handle = (int)(intptr_t)f->data[3];
+    if (handle < 1 || handle > HW_HANDLES || !g_hw.surf[handle]) {
+        ++g_stat.errors;
+        return;
+    }
+    picture_arrived();
+    struct picture* p = &g_box.pic[g_box.writing];
+    av_frame_unref(p->hw);   /* its surface may be decoded into again */
+    if (av_frame_ref(p->hw, f) < 0) {
+        ++g_stat.errors;
+        return;
+    }
+    p->surface = g_hw.surf[handle];
+    p->number = g_stat.total;
+    post_picture(f->width > 0 ? f->width : g_car.w, f->height > 0 ? f->height : g_car.h);
+}
+
+/* the CPU path's first picture: the car's stream and the three pictures sized like it; -1 when the program ends */
+static int picture_first_stream(const AVFrame* f)
+{
+    say("decoder: first picture %dx%d%s", f->width, f->height,
+        shown_rows(f->height) < f->height ? ", top rows only" : "");
+    if (car_stream(f->width & ~1, shown_rows(f->height) & ~1) != 0) {
+        g_quit = 1;
+        return -1;
+    }
+    for (int i = 0; i < 3; ++i) {
+        g_box.pic[i].y = (uint8_t*)malloc((size_t)g_car.w * g_car.h);
+        g_box.pic[i].uv = (uint8_t*)malloc((size_t)g_car.w * g_car.h / 2);
+        if (!g_box.pic[i].y || !g_box.pic[i].uv) {
+            say("out of memory");
+            g_quit = 1;
+            return -1;
+        }
+    }
+    return 0;
+}
+
 /* a decoded picture to the display thread */
 static void picture_out(const AVFrame* f)
 {
     if (g_opt.bench)
         return;
     if (f->format == AV_PIX_FMT_VDPAU) {
-        const int handle = (int)(intptr_t)f->data[3];
-        if (handle < 1 || handle > HW_HANDLES || !g_hw.surf[handle]) {
-            ++g_stat.errors;
-            return;
-        }
-        picture_arrived();
-        struct picture* p = &g_box.pic[g_box.writing];
-        av_frame_unref(p->hw);   /* its surface may be decoded into again */
-        if (av_frame_ref(p->hw, f) < 0) {
-            ++g_stat.errors;
-            return;
-        }
-        p->surface = g_hw.surf[handle];
-        p->number = g_stat.total;
-        post_picture(f->width > 0 ? f->width : g_car.w, f->height > 0 ? f->height : g_car.h);
+        picture_out_hw(f);
         return;
     }
     if (f->format != AV_PIX_FMT_YUV420P && f->format != AV_PIX_FMT_YUVJ420P) {
         ++g_stat.errors;
         return;
     }
-    if (!g_car.ready) {
-        say("decoder: first picture %dx%d%s", f->width, f->height, shown_rows(f->height) < f->height ? ", top rows only" : "");
-        if (car_stream(f->width & ~1, shown_rows(f->height) & ~1) != 0) {
-            g_quit = 1;
-            return;
-        }
-        for (int i = 0; i < 3; ++i) {
-            g_box.pic[i].y = (uint8_t*)malloc((size_t)g_car.w * g_car.h);
-            g_box.pic[i].uv = (uint8_t*)malloc((size_t)g_car.w * g_car.h / 2);
-            if (!g_box.pic[i].y || !g_box.pic[i].uv) {
-                say("out of memory");
-                g_quit = 1;
-                return;
-            }
-        }
-    }
+    if (!g_car.ready && picture_first_stream(f) != 0)
+        return;
     if (f->width > g_car.w || shown_rows(f->height) > g_car.h) {
         ++g_stat.errors;   /* larger than the stream set up for the first picture */
         return;
