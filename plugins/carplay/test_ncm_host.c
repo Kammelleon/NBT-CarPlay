@@ -1,9 +1,7 @@
-/* nbt_carplay host test: the NCM link (NTB16) and lwIP. Two processes, each with its own lwIP, joined by two pipes that carries NTB16 blocks in random pieces (as USB transfers may cut them): the "car" (as nbt_carplay) and
- * the "phone", which finds the car by its link-local address (neighbour discovery), sends 2 MB over TCP and gets them
- * back, and a UDP datagram.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay host test: the NCM link (NTB16) and lwIP, in two processes. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -145,7 +143,7 @@ int main(void)
     pid_t pid;
     setvbuf(stdout, 0, _IOLBF, 0);
     cp_random_init();
-    if (pipe(ab) || pipe(ba))   /* car -> phone, phone -> car */
+    if (pipe(ab) || pipe(ba))
         return 1;
     pid = fork();
     if (!pid) {
