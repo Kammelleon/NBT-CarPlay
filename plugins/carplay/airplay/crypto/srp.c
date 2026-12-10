@@ -34,73 +34,107 @@ static void sha512_end(mbedtls_sha512_context* c, unsigned char out[64])
     mbedtls_sha512_free(c);
 }
 
+struct start_numbers {
+    mbedtls_mpi N, g, x, v, b, k, t, B;
+};
+
+/* h = H(salt | H(user ":" password)) */
+static void password_hash(mbedtls_sha512_context* c, const struct srp* s, const char* user, const char* password,
+                          unsigned char h[64])
+{
+    sha512_start(c);
+    mbedtls_sha512_update(c, (const unsigned char*)user, strlen(user));
+    mbedtls_sha512_update(c, (const unsigned char*)":", 1);
+    mbedtls_sha512_update(c, (const unsigned char*)password, strlen(password));
+    sha512_end(c, h);
+    sha512_start(c);
+    mbedtls_sha512_update(c, s->salt, sizeof(s->salt));
+    mbedtls_sha512_update(c, h, 64);
+    sha512_end(c, h);
+}
+
+/* k = H(N | pad(g)); r: the result so far, returned with this step's */
+static int multiplier(int r, struct start_numbers* m, mbedtls_sha512_context* c, unsigned char h[64],
+                      unsigned char nb[SRP_BYTES], unsigned char gb[SRP_BYTES])
+{
+    if (!r)
+        r = mbedtls_mpi_write_binary(&m->N, nb, SRP_BYTES);
+    if (!r)
+        r = mbedtls_mpi_write_binary(&m->g, gb, SRP_BYTES);
+    sha512_start(c);
+    mbedtls_sha512_update(c, nb, SRP_BYTES);
+    mbedtls_sha512_update(c, gb, SRP_BYTES);
+    sha512_end(c, h);
+    if (!r)
+        r = mbedtls_mpi_read_binary(&m->k, h, 64);
+    return r;
+}
+
+/* B = (k v + g^b) mod N, written to s with v */
+static int public_key(int r, struct start_numbers* m, struct srp* s)
+{
+    if (!r)
+        r = mbedtls_mpi_read_binary(&m->b, s->b, sizeof(s->b));
+    if (!r)
+        r = mbedtls_mpi_exp_mod(&m->t, &m->g, &m->b, &m->N, 0);
+    if (!r)
+        r = mbedtls_mpi_mul_mpi(&m->B, &m->k, &m->v);
+    if (!r)
+        r = mbedtls_mpi_add_mpi(&m->B, &m->B, &m->t);
+    if (!r)
+        r = mbedtls_mpi_mod_mpi(&m->B, &m->B, &m->N);
+    if (!r)
+        r = mbedtls_mpi_write_binary(&m->B, s->B, SRP_BYTES);
+    if (!r)
+        r = mbedtls_mpi_write_binary(&m->v, s->v, SRP_BYTES);
+    return r;
+}
+
+static void start_numbers_init(struct start_numbers* m)
+{
+    mbedtls_mpi_init(&m->N);
+    mbedtls_mpi_init(&m->g);
+    mbedtls_mpi_init(&m->x);
+    mbedtls_mpi_init(&m->v);
+    mbedtls_mpi_init(&m->b);
+    mbedtls_mpi_init(&m->k);
+    mbedtls_mpi_init(&m->t);
+    mbedtls_mpi_init(&m->B);
+}
+
+static void start_numbers_free(struct start_numbers* m)
+{
+    mbedtls_mpi_free(&m->N);
+    mbedtls_mpi_free(&m->g);
+    mbedtls_mpi_free(&m->x);
+    mbedtls_mpi_free(&m->v);
+    mbedtls_mpi_free(&m->b);
+    mbedtls_mpi_free(&m->k);
+    mbedtls_mpi_free(&m->t);
+    mbedtls_mpi_free(&m->B);
+}
+
 int srp_start(struct srp* s, const char* user, const char* password)
 {
-    mbedtls_mpi N, g, x, v, b, k, t, B;
+    struct start_numbers m;
     mbedtls_sha512_context c;
     unsigned char h[64], nb[SRP_BYTES], gb[SRP_BYTES];
     int r;
     snprintf(s->user, sizeof(s->user), "%s", user);
     cp_random(s->salt, sizeof(s->salt));
     cp_random(s->b, sizeof(s->b));
-    mbedtls_mpi_init(&N);
-    mbedtls_mpi_init(&g);
-    mbedtls_mpi_init(&x);
-    mbedtls_mpi_init(&v);
-    mbedtls_mpi_init(&b);
-    mbedtls_mpi_init(&k);
-    mbedtls_mpi_init(&t);
-    mbedtls_mpi_init(&B);
-    r = mbedtls_mpi_read_string(&N, 16, N_HEX);
+    start_numbers_init(&m);
+    r = mbedtls_mpi_read_string(&m.N, 16, N_HEX);
     if (!r)
-        r = mbedtls_mpi_lset(&g, 5);
-    sha512_start(&c);
-    mbedtls_sha512_update(&c, (const unsigned char*)user, strlen(user));
-    mbedtls_sha512_update(&c, (const unsigned char*)":", 1);
-    mbedtls_sha512_update(&c, (const unsigned char*)password, strlen(password));
-    sha512_end(&c, h);
-    sha512_start(&c);
-    mbedtls_sha512_update(&c, s->salt, sizeof(s->salt));
-    mbedtls_sha512_update(&c, h, 64);
-    sha512_end(&c, h);
+        r = mbedtls_mpi_lset(&m.g, 5);
+    password_hash(&c, s, user, password, h);
     if (!r)
-        r = mbedtls_mpi_read_binary(&x, h, 64);
+        r = mbedtls_mpi_read_binary(&m.x, h, 64);
     if (!r)
-        r = mbedtls_mpi_exp_mod(&v, &g, &x, &N, 0);
-    /* k = H(N | pad(g)) */
-    if (!r)
-        r = mbedtls_mpi_write_binary(&N, nb, SRP_BYTES);
-    if (!r)
-        r = mbedtls_mpi_write_binary(&g, gb, SRP_BYTES);
-    sha512_start(&c);
-    mbedtls_sha512_update(&c, nb, SRP_BYTES);
-    mbedtls_sha512_update(&c, gb, SRP_BYTES);
-    sha512_end(&c, h);
-    if (!r)
-        r = mbedtls_mpi_read_binary(&k, h, 64);
-    /* B = (k v + g^b) mod N */
-    if (!r)
-        r = mbedtls_mpi_read_binary(&b, s->b, sizeof(s->b));
-    if (!r)
-        r = mbedtls_mpi_exp_mod(&t, &g, &b, &N, 0);
-    if (!r)
-        r = mbedtls_mpi_mul_mpi(&B, &k, &v);
-    if (!r)
-        r = mbedtls_mpi_add_mpi(&B, &B, &t);
-    if (!r)
-        r = mbedtls_mpi_mod_mpi(&B, &B, &N);
-    if (!r)
-        r = mbedtls_mpi_write_binary(&B, s->B, SRP_BYTES);
-    if (!r)
-        r = mbedtls_mpi_write_binary(&v, s->v, SRP_BYTES);
-    mbedtls_mpi_free(&N);
-    mbedtls_mpi_free(&g);
-    mbedtls_mpi_free(&x);
-    mbedtls_mpi_free(&v);
-    mbedtls_mpi_free(&b);
-    mbedtls_mpi_free(&k);
-    mbedtls_mpi_free(&t);
-    mbedtls_mpi_free(&B);
+        r = mbedtls_mpi_exp_mod(&m.v, &m.g, &m.x, &m.N, 0);
+    r = multiplier(r, &m, &c, h, nb, gb);
+    r = public_key(r, &m, s);
+    start_numbers_free(&m);
     mbedtls_platform_zeroize(h, sizeof(h));   /* the last hash: k, but x (from the PIN) was in it before */
     return r ? -1 : 0;
 }
