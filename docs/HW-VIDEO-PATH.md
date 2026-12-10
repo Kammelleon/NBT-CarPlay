@@ -1,69 +1,69 @@
-# Hardware-Videoweg ohne Stick (Stand 7.11.2026)
+# Hardware video path without the stick (status 7.11.2026)
 
-## Warum
-Der WAL-Sprite-Weg (Bild als Textur hochladen) ist für Dauerbetrieb nicht tragfähig. Belege:
-- 7.11., drei Läufe:
-  - Lauf 1: ca. 60 s, dann Sitzungsende.
-  - Lauf 2: 800x300 bei ~9 fps, nach ~30 s Neustart.
-  - Lauf 3: 640x240 bei ≤6 fps, nach ~40 s Neustart.
-- Lauf 2 und 3 endeten jeweils mit `NVRM: PUSHER RESERVED CMD ERROR / Fifo: Parse Error` im NVIDIA-Treiber, direkt nach
-  `create sprite 31281`. Danach SIGSTOP an alle GPU-Prozesse, Watchdog, Neustart.
-  Belege: `build/aa-entry-20261106/dump-run2/`, `dump-run3/`.
-- In Lauf 3 tauchte der Treiber in der CPU-Messung nicht auf. Es liegt also nicht an der Last: Das wiederholte Ersetzen einer großen
-  Textur löst den Fehler früher oder später aus.
-- Zusätzlich kosten die Rohbild-Pipes ~28 % CPU (`pipe`), der Software-Decoder (io-nme) ~24 %.
+## Why
+The WAL sprite path (uploading the image as a texture) is not viable for continuous operation. Evidence:
+- 7.11., three runs:
+  - Run 1: about 60 s, then session end.
+  - Run 2: 800x300 at ~9 fps, restart after ~30 s.
+  - Run 3: 640x240 at ≤6 fps, restart after ~40 s.
+- Runs 2 and 3 each ended with `NVRM: PUSHER RESERVED CMD ERROR / Fifo: Parse Error` in the NVIDIA driver, right after
+  `create sprite 31281`. After that came SIGSTOP to all GPU processes, the watchdog, and a restart.
+  Evidence: `build/aa-entry-20261106/dump-run2/`, `dump-run3/`.
+- In run 3 the driver did not show up in the CPU measurement. So the cause is not load: repeatedly replacing a large
+  texture triggers the error sooner or later.
+- In addition, the raw-image pipes cost ~28 % CPU (`pipe`), and the software decoder (io-nme) ~24 %.
 
-## Wie die HMI ein Video einschaltet (MOST-Mitschnitt 7.11., Handy-MTP-Video)
-Mitschnitt: `build/video-trace-20261107/trace.log`, aufgezeichnet mit `nbt_knob --trace` (nur zuhören).
-Zeitpunkte passen zum Systemprotokoll (`slog-video.txt`: nvideocapture-Start 00:13:01 = t≈781, Stopp 00:13:33 = t≈813).
+## How the HMI switches on a video (MOST capture 7.11., phone MTP video)
+Capture: `build/video-trace-20261107/trace.log`, recorded with `nbt_knob --trace` (listen only).
+The timestamps match the system log (`slog-video.txt`: nvideocapture start 00:13:01 = t≈781, stop 00:13:33 = t≈813).
 
-Teilnehmer:
+Participants:
 
-| Adresse | Rolle |
+| Address | Role |
 |---|---|
 | 2021 | HMI |
-| 2008 | `VideoApp` mit FBlock **D7** (VideoConnectionMaster) |
-| 2007 | `VideoApp` mit FBlock **D8** (VideoSink CID) |
-| 2006 | FBlock 07/11, wird von VideoApp benachrichtigt |
+| 2008 | `VideoApp` with FBlock **D7** (VideoConnectionMaster) |
+| 2007 | `VideoApp` with FBlock **D8** (VideoSink CID) |
+| 2006 | FBlock 07/11, notified by VideoApp |
 
-Start (zweimal identisch beobachtet, t=738 und t=781):
+Start (observed twice, identical, at t=738 and t=781):
 ```
-2021->2008 D7/01 fkt=060 op=6 (StartResult)  03 aa 16 01     BuildVideoConnection(handle 0x03aa, Quelle 0x16, Senke 0x01)
-2008->2006 07/11 fkt=D62 op=0  06 00 00 00 00 00 00 nn        (VideoApp intern)
-2008->alle D7/01 fkt=062 op=C  00 00 16 00 00 00 00           Verbindungstabelle: Senke CID <- Quelle 0x16
+2021->2008 D7/01 fkt=060 op=6 (StartResult)  03 aa 16 01     BuildVideoConnection(handle 0x03aa, source 0x16, sink 0x01)
+2008->2006 07/11 fkt=D62 op=0  06 00 00 00 00 00 00 nn        (VideoApp internal)
+2008->all D7/01 fkt=062 op=C  00 00 16 00 00 00 00           connection table: sink CID <- source 0x16
 2008->2021 D7/01 fkt=060 op=D (ResultAck)  03 aa 16 01
 2021->2007 D8/01 fkt=C05 op=0 (Set)  16 00                    CurrentVideoSource = 0x16
-2021->2007 D8/01 fkt=C03 op=0 (Set)  00 00 00 00 07 80 04 38  VideoViewport (Quellbereich) 0,0,1920,1080 -> DisplayManager Src-size
-2021->2007 D8/01 fkt=C01 op=6 (StartResult)  03 aa           StartVideo -> dev-nvideocapture startet (800x480, 60 Hz)
-2007->2021 D8/01 fkt=301..304 op=C                            Helligkeit/Kontrast/Farbe/Tint
+2021->2007 D8/01 fkt=C03 op=0 (Set)  00 00 00 00 07 80 04 38  VideoViewport (source area) 0,0,1920,1080 -> DisplayManager Src-size
+2021->2007 D8/01 fkt=C01 op=6 (StartResult)  03 aa           StartVideo -> dev-nvideocapture starts (800x480, 60 Hz)
+2007->2021 D8/01 fkt=301..304 op=C                            brightness/contrast/color/tint
 2007->2021 D8/01 fkt=C01 op=D  03 aa                          ResultAck
-2021->2007 D8/01 fkt=C04 op=0 (Set)  01 0e 00 8c 01 40 00 b4  ScreenViewPort 270,140,320,180 (Vorschau)
-2021->2007 D8/01 fkt=C04 op=0 (Set)  00 d5 00 00 03 55 01 e0  ScreenViewPort 213,0,853,480 (Vollbild 16:9)
+2021->2007 D8/01 fkt=C04 op=0 (Set)  01 0e 00 8c 01 40 00 b4  ScreenViewPort 270,140,320,180 (preview)
+2021->2007 D8/01 fkt=C04 op=0 (Set)  00 d5 00 00 03 55 01 e0  ScreenViewPort 213,0,853,480 (full screen 16:9)
 ```
-Stopp (t=762 und t=813):
+Stop (t=762 and t=813):
 ```
 2021->2007 D8/01 fkt=C02 op=6  35 1d          StopVideo
-2021->2008 D7/01 fkt=061 op=6  35 1d 16 01    RemoveVideoConnection(Quelle 0x16, Senke 0x01)
-2021->2007 D8/01 fkt=C05 op=0  00 00          CurrentVideoSource = keine
+2021->2008 D7/01 fkt=061 op=6  35 1d 16 01    RemoveVideoConnection(source 0x16, sink 0x01)
+2021->2007 D8/01 fkt=C05 op=0  00 00          CurrentVideoSource = none
 ```
-Quelle 0x16 ist der Multimedia-Player (Cinemo Ausgang 1, Fenster `CinemoVideo1_TaskA/B`). VideoApp setzt daraufhin selbst
-Src-pos/Src-size/Visibility beim DisplayManager, startet die NVIDIA-Aufnahme und stellt die WAL-Videoebene ein
+Source 0x16 is the multimedia player (Cinemo output 1, windows `CinemoVideo1_TaskA/B`). VideoApp then itself sets
+Src-pos/Src-size/Visibility at the DisplayManager, starts the NVIDIA capture, and configures the WAL video layer
 (`CPVideoSinkWALController`, `WalHmiInterface::setViewport`).
 
-## Plan für Android Auto
-1. Unser Decoder läuft weiter über io-nme, aber mit der Stock-Ausgabe: `NmeCmdLine -vd NmeDeviceScreen -vi
-   "?video-output-id=1&...&video-window-class=CinemoVideo1_TaskA,CinemoVideo1_TaskB"`. Das wurde schon gestern getestet (21 fps
-   dekodiert, Fenster angelegt). Damit entfallen YUV-Pipe, RGBA-Wandlung und Sprite-Uploads.
-2. Ein neues Werkzeug `nbt_video_route` (DSI-Client wie nbt_knob) sendet die Startfolge oben. Quellbereich 0,0,800,300 (unser
-   AA-Inhalt), ScreenViewPort 0,0,1280,480 (Vollbild, Faktor 1,6 in beiden Richtungen). Zum Beenden sendet es die Stoppfolge.
-3. Liegt die HMI-Ebene über der Videoebene, die Reihenfolge per `WalHmiInterface::setZOrder` umdrehen, oder die AA-Seite
-   (Halteseite 13) mit transparentem Inhalt gestalten.
+## Plan for Android Auto
+1. Our decoder keeps running through io-nme, but with the stock output: `NmeCmdLine -vd NmeDeviceScreen -vi
+   "?video-output-id=1&...&video-window-class=CinemoVideo1_TaskA,CinemoVideo1_TaskB"`. This was already tested yesterday (21 fps
+   decoded, window created). That removes the YUV pipe, the RGBA conversion, and the sprite uploads.
+2. A new tool `nbt_video_route` (DSI client like nbt_knob) sends the start sequence above. Source area 0,0,800,300 (our
+   AA content), ScreenViewPort 0,0,1280,480 (full screen, factor 1.6 in both directions). To finish, it sends the stop sequence.
+3. If the HMI layer lies above the video layer, reverse the order with `WalHmiInterface::setZOrder`, or design the AA side
+   (holding page 13) with transparent content.
 
-## Offene Punkte vor dem ersten Sendetest
-- Sendeformat von DSI-Anfrage 0x2 (`processMessage`): `u32 clientId` + MessageType. Unklar sind Übertragungsart und Variante
-  (empfangen: tx=0, var=2/0) und die Absenderadresse (eigene deviceId 0x206x oder die der HMI). Das wird aus HmiMain3D bzw.
-  libimp_sys_most_base_nbt.so.11 abgeleitet.
-- Reaktion der HMI auf eine fremde Verbindung mit Quelle 0x16: Der Multimedia-Player hält die Quelle eventuell für seine eigene.
-  Möglicherweise wäre eine andere, ungenutzte Quellen-ID besser.
-- Risiko: Falsche Nachrichten an VideoApp können die Videokette stören. Ein Neustart ist möglich, aber kein Datenverlust.
-  Jeder Sendetest nur mit Freigabe.
+## Open points before the first send test
+- Send format of DSI request 0x2 (`processMessage`): `u32 clientId` + MessageType. Unclear are the transfer type and variant
+  (received: tx=0, var=2/0) and the sender address (our own deviceId 0x206x or that of the HMI). This will be derived from HmiMain3D or
+  libimp_sys_most_base_nbt.so.11.
+- How the HMI reacts to a foreign connection with source 0x16: the multimedia player may consider the source its own.
+  Possibly a different, unused source ID would be better.
+- Risk: wrong messages to VideoApp can disturb the video chain. A restart is possible, but no data loss.
+  Every send test only with approval.
