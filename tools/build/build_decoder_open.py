@@ -166,16 +166,19 @@ class Builder:
         return [True] * len(results)
 
 
-def decoder_sources(present):
-    """The .c files to compile, from the names in the --source tree's decoder folder: this repository's
-    build_qnx.DECODER when all are there, nbt_decoder.c alone for a tree from before the split."""
+def decoder_sources(source, present):
+    """The .c files to compile: nbt_decoder.c alone for a tree from before the split (its nbt_decoder.c does not
+    include apps/decoder/base.h), otherwise all of this repository's build_qnx.DECODER, which must be there."""
+    if "nbt_decoder.c" not in present:
+        raise SystemExit("%s: no nbt_decoder.c" % source)
+    lines = (source / "nbt_decoder.c").read_bytes().splitlines()
+    if not any(line.strip() == b'#include "apps/decoder/base.h"' for line in lines):
+        return ["nbt_decoder.c"]
     listed = ["%s.c" % name for name in build_qnx.DECODER]
     missing = [name for name in listed if name not in present]
-    if not missing:
-        return listed
-    if "nbt_decoder.c" in present and missing == [name for name in listed if name != "nbt_decoder.c"]:
-        return ["nbt_decoder.c"]
-    raise SystemExit("the decoder folder lacks %s of build_qnx.DECODER" % ", ".join(missing))
+    if missing:
+        raise SystemExit("%s: a split decoder without %s of build_qnx.DECODER" % (source, ", ".join(missing)))
+    return listed
 
 
 def main():
@@ -203,7 +206,7 @@ def main():
     if not source.is_dir():
         raise SystemExit("%s: no decoder folder (apps/decoder or src/android_auto/decoder)" % args.source)
     files = sorted(item for item in source.iterdir() if item.is_file())
-    sources = decoder_sources([item.name for item in files])
+    sources = decoder_sources(source, [item.name for item in files])
     for item in files:
         if item.suffix in (".c", ".h"):
             stage.add("apps/decoder/" + item.name, text(item))
