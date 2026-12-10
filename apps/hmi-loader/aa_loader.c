@@ -1,34 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Valentin Radu
-/* libNbtAndroidAuto.so: the small loader iDrive loads from Plugins/NbtAndroidAuto (user 2026-12-06).
- *
- * The plugin and everything it starts live in two slots, NbtAndroidAutoRT/slot-a and slot-b, each a complete set:
- * the real plugin libNbtAndroidAutoMain.so, its XML and texts, boot.sh and the programs. The file NbtAndroidAutoRT/slot
- * ("a" or "b") says which one to use. At each start of iDrive this loader:
- *   1. loads nothing when a USB stick with disable_aacp.txt is in the car (below), or NbtAndroidAutoRT/disabled is there;
- *   2. takes the selected slot when it is valid, else the other one when that is valid, else nothing. Valid: the real
- *      plugin is there and the slot has no "unproven" mark. The mark is set here before the real plugin is loaded and
- *      removed by it after 2 minutes of running (and by nbt_reset before a reboot of ours), so a slot whose start
- *      crashed iDrive or the head unit once is not started again (user 2026-12-06: "if it crashes, it is broken"). The
- *      installer sets it while it writes a slot, so a slot left half written is not started either. A fallback does
- *      not change the slot file: About shows it, and choosing a slot (About, the installer) clears its mark;
- *   3. links /fs/ram3/nbt-aa-slot to the slot (a process manager link, in RAM, as boot.sh's link for natp), which the
- *      manifest's XML, texts and images paths go through: BMW's PluginApp reads them in the real plugin's create();
- *   4. writes /fs/ram3/nbt-aa-slot-info (running=, selected=) for the installer and nbt_reset;
- *   5. loads the real plugin as iDrive loads plugins (dlopen RTLD_NOW | RTLD_LOCAL, libCoreFramework's
- *      DynamicLibrary::load) and passes create() and destroy() on to it.
- * When nothing is loaded, create() returns no app.
- *
- * The stick (user 2026-12-06): a file disable_aacp.txt at the root of a USB stick (/fs/usb0, where a stick appeared in
- * the car; /fs/usb1 for a second one), whatever its content, overrides everything else: nothing is loaded at this
- * start. The file is only looked for, never opened, and nothing is written about it: the first start without the stick
- * is as before. CAR-INPUT(usb-stick): whether the car has mounted the stick by the time iDrive creates the plugin
- * (docs/CAR_INPUTS.md).
- *
- * Built with no library (no NEEDED entry, no start files, tools/build/build_qnx.py): the functions below come from the
- * libc.so.3 iDrive itself runs on, which the real plugin's version does not change. No constructors, no allocation,
- * no errno; C only. Every other function is local.
- */
+
+/* libNbtAndroidAuto.so: loader that iDrive loads and that passes on to the real plugin in a slot, see README.md */
 #include <stdio.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -126,14 +99,14 @@ static void *create(void *dispatcher, const char *name, const void *parameters, 
     info(run, sel);
     if (!run) return 0;
     slotPath(path, run, "");
-    path[length(path) - 1] = 0;                                            /* the folder, without its slash */
+    path[length(path) - 1] = 0; /* the folder, without its slash */
     pathmgr_unlink(LINK);
     if (pathmgr_symlink(path, LINK) != 0) return 0;
     slotPath(path, run, MARK);
-    touch(path);                                                           /* removed by the real plugin after 2 min */
+    touch(path); /* removed by the real plugin after 2 min */
     slotPath(path, run, MAIN);
     library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-    if (!library) return 0;                                                /* the mark stays: the other slot next time */
+    if (!library) return 0; /* the mark stays: the other slot next time */
     g_real = (const struct PluginAppInfo *)dlsym(library, "pluginAppInfo");
     if (!g_real || !g_real->create) { g_real = 0; return 0; }
     return g_real->create(dispatcher, name, parameters, configuration);
