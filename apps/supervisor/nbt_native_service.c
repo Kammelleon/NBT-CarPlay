@@ -131,20 +131,26 @@ static int open_fifos(Service* s)
     return 0;
 }
 
-int main(int argc, char** argv)
+/* peer.pin ("sha256:" and 64 hex digits) pins the phone's certificate in place of the chain to ca.pem */
+static void peer_pin(void)
 {
-    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
-    Service* s = &service;
-    (void)argv;
+    FILE* f = fopen("peer.pin", "r");
+    char pin[80];
+    if (f) {
+        if (fgets(pin, sizeof(pin), f)) {
+            size_t n = strlen(pin);
+            while (n && (pin[n - 1] == '\n' || pin[n - 1] == '\r'))
+                pin[--n] = 0;
+            if (n == 71 && !strncmp(pin, "sha256:", 7)) /* "sha256:" + 64 hex digits */
+                setenv("NBT_AA_TLS_PEER", pin, 1);
+        }
+        fclose(f);
+    }
+}
 
-    if (claim(argc))
-        return 2;
-    own_log_appends();
-    journal("service start pid=%d", (int)getpid());
-    if (open_fifos(s))
-        goto done;
-
-    /* environment for oneplus_native and the NBT-AAD core */
+/* the library path of the children and the TLS files of the Android Auto session (see README.md, TLS trust) */
+static void tls_environment(void)
+{
     setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
     setenv("NBT_AA_TLS_CERT", RUNTIME_DIR "/cert.pem", 1);
     setenv("NBT_AA_TLS_KEY", RUNTIME_DIR "/key.pem", 1);
@@ -152,20 +158,12 @@ int main(int argc, char** argv)
     /* any phone: its certificate must chain to ca.pem (Google Automotive Link root); peer.pin pins one certificate
      * instead */
     setenv("NBT_AA_TLS_PEER", "chain", 1);
-    {
-        FILE* f = fopen("peer.pin", "r");
-        char pin[80];
-        if (f) {
-            if (fgets(pin, sizeof(pin), f)) {
-                size_t n = strlen(pin);
-                while (n && (pin[n - 1] == '\n' || pin[n - 1] == '\r'))
-                    pin[--n] = 0;
-                if (n == 71 && !strncmp(pin, "sha256:", 7)) /* "sha256:" + 64 hex digits */
-                    setenv("NBT_AA_TLS_PEER", pin, 1);
-            }
-            fclose(f);
-        }
-    }
+    peer_pin();
+}
+
+/* the capture files, the identity the head unit reports to the phone, the picture's insets, side and DPI */
+static void phone_environment(void)
+{
     setenv("NBT_AA_CAPTURE_PREFIX", RUNTIME_DIR "/session", 1);
     setenv("NBT_AA_LIVE_FIFO", RUNTIME_DIR "/annexb.fifo", 1);
     /* identity the head unit reports to the phone in the service discovery response */
@@ -182,6 +180,11 @@ int main(int argc, char** argv)
     g_side_env = side_word(getenv("NBT_DRIVE_SIDE"));
     drive_side();
     snprintf(g_dpi_env, sizeof(g_dpi_env), "%s", getenv("NBT_VID_DPI") ? getenv("NBT_VID_DPI") : "");
+}
+
+/* the sound channels of the Android Auto session and its receive timeout */
+static void audio_environment(void)
+{
     /* Android Auto sound: media channel 9 goes to io-amp input_multich_0, main source f3 (Online Entertainment 1);
      * the file media-jack restores the cable setup (see README.md, Audio) */
     if (access("media-jack", F_OK) != 0) {
@@ -204,6 +207,25 @@ int main(int argc, char** argv)
     /* 15 s of silence before the session counts as dead: the phone pings every second, yet gaps of 5 s ended
      * sessions while its USB link stayed up */
     setenv("NBT_RX_TIMEOUT_S", "15", 1);
+}
+
+int main(int argc, char** argv)
+{
+    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
+    Service* s = &service;
+    (void)argv;
+
+    if (claim(argc))
+        return 2;
+    own_log_appends();
+    journal("service start pid=%d", (int)getpid());
+    if (open_fifos(s))
+        goto done;
+
+    /* environment for oneplus_native and the NBT-AAD core */
+    tls_environment();
+    phone_environment();
+    audio_environment();
 
     /* mode switches are files in the runtime directory (see README.md, Mode files) */
 
