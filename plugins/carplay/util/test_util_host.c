@@ -149,6 +149,8 @@ static void reset(void)
     g_stuck_next = 0;
 }
 
+static void test_gate_full_table(const char* pool);
+
 static void test_gate(void)
 {
     static char pool[SAY_SITES + 64];   /* addresses that stand for format strings */
@@ -186,7 +188,13 @@ static void test_gate(void)
     for (i = 0; i < SAY_BURST + 10; ++i)
         printed += (unsigned)say_gate(a, 100000 + 60000 + 3600000 + i, &more);
     check("after an hour of quiet: one burst, not more", printed == SAY_BURST);
-    /* the table full */
+    test_gate_full_table(pool);
+}
+
+/* the table full; pool: test_gate's addresses */
+static void test_gate_full_table(const char* pool)
+{
+    unsigned more = 99, i, printed;
     reset();
     for (i = 0; i < SAY_SITES; ++i)
         if (!say_gate(pool + 8 + i, 1000, &more))
