@@ -48,35 +48,118 @@ static void phone(unsigned code)
     airplay_hid(HID_PHONE, &r, 1);
 }
 
-static void line(const char* l)
+static void turn(int value)
 {
-    unsigned code;
-    int value;
-    if (sscanf(l, "R %u %d", &code, &value) == 2) {
-        if (g_opt.knob_invert)
-            value = -value;
-        while (value) {
-            const int step = value > 127 ? 127 : value < -127 ? -127 : value;
-            knob(0, 0, step);
-            value -= step;
-        }
-        knob(0, 0, 0);
-        return;
+    if (g_opt.knob_invert)
+        value = -value;
+    while (value) {
+        const int step = value > 127 ? 127 : value < -127 ? -127 : value;
+        knob(0, 0, step);
+        value -= step;
     }
-    if (sscanf(l, "K %u %d", &code, &value) != 2)
-        return;
-    if (value && (code == 85 || code == 126 || code == 127 || code == 87 || code == 88))
-        audio_key_ms = ms_now();   /* the driver's media key: no more play after a call (audio/audio.c) */
+    knob(0, 0, 0);
+}
+
+static void tilt_key(unsigned code)
+{
+    knob(code == 21 ? -TILT : code == 22 ? TILT : 0, code == 19 ? -TILT : code == 20 ? TILT : 0, 0);
+    usleep(TILT_MS * 1000);
+    knob(0, 0, 0);
+}
+
+/* a pressed media key (85, 126, 127, 87, 88): its HID usage, then the car's own player */
+static void media_key(unsigned code)
+{
+    switch (code) {
+    case 85:
+        media(3);
+        if (audio_playing)   /* this press pauses */
+            audio_media_pause();
+        else
+            audio_media_resume();
+        break;
+    case 126:
+        media(1);
+        audio_media_resume();
+        break;
+    case 127:
+        media(2);
+        if (audio_playing)
+            audio_media_pause();
+        break;
+    case 87:
+        media(4);
+        if (audio_playing)
+            audio_media_skip();
+        break;
+    case 88:
+        media(5);
+        if (audio_playing)
+            audio_media_skip();
+        break;
+    }
+}
+
+/* the first line of the file at `path`, when it has one, replaces `url` */
+static void url_from_file(char* url, size_t url_size, const char* path)
+{
+    char b[96];
+    const int k = file_read(path, b, sizeof(b) - 1);
+    if (k > 0) {
+        b[k] = 0;
+        b[strcspn(b, "\r\n")] = 0;
+        if (b[0])
+            snprintf(url, url_size, "%s", b);
+    }
+}
+
+/* MEDIA (nbt_knob, "Forward to CarPlay / Android Auto": MEDIA): CarPlay's Now Playing screen
+ * (nowplaying:, the current music / audio app; carplay.media-url replaces it). */
+static void open_now_playing(void)
+{
+    char url[96] = "nowplaying:";
+    url_from_file(url, sizeof(url), "/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.media-url");
+    airplay_request_ui(url);
+    say("input: MEDIA: the iPhone asked for %s (carplay.media-url replaces it)", url);
+}
+
+/* NAVIGATION (nbt_knob, "NAV to CarPlay / Android Auto"): the navigation app, requestUI maps: */
+static void open_navigation(void)
+{
+    char url[96] = "maps:";
+    url_from_file(url, sizeof(url), "/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.nav-url");
+    airplay_request_ui(url);
+    say("input: NAV: the iPhone asked for %s (requestUI; carplay.nav-url replaces it)", url);
+}
+
+static void phone_button(void)
+{
+    if (access(RAM3_CALL, F_OK) == 0)
+        say("input: phone button, call %d: the car's telephone has it, iDrive answers / ends it", g_call_status);
+    else {
+        const int st = g_call_status;
+        /* the hook switch answers a ringing call and resumes a held one, but on an active call it sometimes ended
+         * it and sometimes put it on hold; Drop ends it (and cancels a call being dialled) */
+        if (st == 2 || st == 5) {
+            say("input: phone button, call %d: hook switch", st);
+            phone(1);
+        } else if (st == 1 || st == 3 || st == 4) {
+            say("input: phone button, call %d: drop", st);
+            phone(3);
+        } else
+            say("input: phone button, no call");
+    }
+}
+
+static void key(unsigned code, int value)
+{
     switch (code) {
     case 19:
     case 20:
     case 21:
     case 22:
-        if (value) {
-            knob(code == 21 ? -TILT : code == 22 ? TILT : 0, code == 19 ? -TILT : code == 20 ? TILT : 0, 0);
-            usleep(TILT_MS * 1000);
-            knob(0, 0, 0);
-        }
+        if (value)
+            tilt_key(code);
         break;
     case 23:
         g_select = value != 0;
@@ -91,94 +174,47 @@ static void line(const char* l)
         knob(0, 0, 0);
         break;
     case 85:
-        if (value) {
-            media(3);
-            if (audio_playing)   /* this press pauses */
-                audio_media_pause();
-            else
-                audio_media_resume();
-        }
-        break;
     case 126:
-        if (value) {
-            media(1);
-            audio_media_resume();
-        }
-        break;
     case 127:
-        if (value) {
-            media(2);
-            if (audio_playing)
-                audio_media_pause();
-        }
-        break;
     case 87:
-        if (value) {
-            media(4);
-            if (audio_playing)
-                audio_media_skip();
-        }
-        break;
     case 88:
-        if (value) {
-            media(5);
-            if (audio_playing)
-                audio_media_skip();
-        }
+        if (value)
+            media_key(code);
         break;
     case 84:
         if (value)
             airplay_siri();
         break;
-    case 65537:   /* MEDIA (nbt_knob, "Forward to CarPlay / Android Auto": MEDIA): CarPlay's Now Playing screen
-                     * (nowplaying:, the current music / audio app; carplay.media-url replaces it). */
-        if (value) {
-            char url[96] = "nowplaying:", b[96];
-            const int k = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.media-url", b, sizeof(b) - 1);
-            if (k > 0) {
-                b[k] = 0;
-                b[strcspn(b, "\r\n")] = 0;
-                if (b[0])
-                    snprintf(url, sizeof(url), "%s", b);
-            }
-            airplay_request_ui(url);
-            say("input: MEDIA: the iPhone asked for %s (carplay.media-url replaces it)", url);
-        }
+    case 65537:
+        if (value)
+            open_now_playing();
         break;
-    case 65538:   /* NAVIGATION (nbt_knob, "NAV to CarPlay / Android Auto"): the navigation app, requestUI maps: */
-        if (value) {
-            char url[96] = "maps:", b[96];
-            const int k = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.nav-url", b, sizeof(b) - 1);
-            if (k > 0) {
-                b[k] = 0;
-                b[strcspn(b, "\r\n")] = 0;
-                if (b[0])
-                    snprintf(url, sizeof(url), "%s", b);
-            }
-            airplay_request_ui(url);
-            say("input: NAV: the iPhone asked for %s (requestUI; carplay.nav-url replaces it)", url);
-        }
+    case 65538:
+        if (value)
+            open_navigation();
         break;
     case 79:
-        if (value && access(RAM3_CALL, F_OK) == 0)
-            say("input: phone button, call %d: the car's telephone has it, iDrive answers / ends it", g_call_status);
-        else if (value) {
-            const int st = g_call_status;
-            /* the hook switch answers a ringing call and resumes a held one, but on an active call it sometimes ended
-             * it and sometimes put it on hold; Drop ends it (and cancels a call being dialled) */
-            if (st == 2 || st == 5) {
-                say("input: phone button, call %d: hook switch", st);
-                phone(1);
-            } else if (st == 1 || st == 3 || st == 4) {
-                say("input: phone button, call %d: drop", st);
-                phone(3);
-            } else
-                say("input: phone button, no call");
-        }
+        if (value)
+            phone_button();
         break;
     default:
         break;
     }
+}
+
+static void line(const char* l)
+{
+    unsigned code;
+    int value;
+    if (sscanf(l, "R %u %d", &code, &value) == 2) {
+        turn(value);
+        return;
+    }
+    if (sscanf(l, "K %u %d", &code, &value) != 2)
+        return;
+    if (value && (code == 85 || code == 126 || code == 127 || code == 87 || code == 88))
+        audio_key_ms = ms_now();   /* the driver's media key: no more play after a call (audio/audio.c) */
+    key(code, value);
 }
 
 static void* input_thread(void* arg)
