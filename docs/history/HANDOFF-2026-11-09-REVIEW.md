@@ -1,57 +1,57 @@
-# Handoff 9.11.2026: Review (Auflösung, Zuverlässigkeit, Karte im Tacho)
+# Handoff 9.11.2026: Review (resolution, reliability, map in the cluster)
 
-**Stand:** Alles ist gebaut und abgelegt, **nichts ist installiert oder am Auto getestet**. Die SSH-Verbindung zum Auto
-war weg. Zugang, VM und Regeln stehen in den Memory-Notizen (`nbt-vm-and-vehicle-access`, `pending-car-tests-…`).
+**Status:** Everything is built and stored, **nothing is installed or tested in the car**. The SSH connection to the car
+was gone. Access, VM and rules are in the memory notes (`nbt-vm-and-vehicle-access`, `pending-car-tests-…`).
 
-## Was abgelegt ist
+## What is stored
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `build/aa-entry-20261106/staged-20261109/libNbtAndroidAuto.so` | Plugin: höchstens ein Sprung-Befehl pro Sekunde, loggt „ms since the last focus change“ |
-| `build/aa-entry-20261106/staged-20261109/native_service` | Fehlversuch-Zähler wird nach einer Sitzung ≥ 60 s zurückgesetzt |
-| `build/aa-entry-20261106/staged-20261109/decode_runner` | Schalter `NBT_DEC_HW=1` für Hardware-Dekodierung (Standard bleibt Software) |
-| `build/aa-entry-20261106/center-test/nbt_cluster_bench` | Messlauf `--bench`: Bitmap-Tempo zum Tacho |
-| `scripts/car-review-collect.sh` | Logs und Schnappschüsse einsammeln, nur lesend |
-| `scripts/car-hwdec-ram-test.sh` | RAM-Test Hardware-Dekodierung (`sh -s 1` an, `sh -s 0` aus) |
+| `build/aa-entry-20261106/staged-20261109/libNbtAndroidAuto.so` | Plugin: at most one jump command per second, logs "ms since the last focus change" |
+| `build/aa-entry-20261106/staged-20261109/native_service` | Failed-attempt counter is reset after a session ≥ 60 s |
+| `build/aa-entry-20261106/staged-20261109/decode_runner` | Switch `NBT_DEC_HW=1` for hardware decoding (default stays software) |
+| `build/aa-entry-20261106/center-test/nbt_cluster_bench` | Measurement run `--bench`: bitmap speed to the cluster |
+| `scripts/car-review-collect.sh` | Collect logs and snapshots, read only |
+| `scripts/car-hwdec-ram-test.sh` | RAM test of hardware decoding (`sh -s 1` on, `sh -s 0` off) |
 
-Die Quellen dazu sind schon geändert: `aa_entry_plugin.cpp`, `nbt_native_service.c`, `nbt_decode_runner.c`,
+The sources for these are already changed: `aa_entry_plugin.cpp`, `nbt_native_service.c`, `nbt_decode_runner.c`,
 `nbt_cluster.cpp`.
 
-## Reihenfolge am Auto
+## Order in the car
 
-Der Nutzer loggt sich per SSH ein. Auto geparkt, keine Route aktiv.
+The user logs in via SSH. Car parked, no route active.
 
-1. **Logs lesen:** `car-review-collect.sh` über `nbt_request.py` schicken (`"tr -d '\015' | sh"`, `--input-file`,
+1. **Read logs:** send `car-review-collect.sh` through `nbt_request.py` (`"tr -d '\015' | sh"`, `--input-file`,
    `--output-file`).
-   - Im Plugin-Log nach `focus event`, `verify: no hold state focused` und `hold skipped` suchen.
-   - Frage: Hat der Ausweich-Befehl 54 geholfen? Wurde ein Befehl ignoriert, der kurz nach einem Fokuswechsel kam?
-   - Schnappschüsse unter `snapshots/` lesen (Media-Ton weg, „verbunden, aber kein Bild“).
-2. **Messlauf Tacho:** `nbt_cluster_bench` nach `/fs/ram3/nbt-center-test` hochladen, dann
-   `LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster_bench --bench` (ca. 1 Minute, Zeilen `[bench]`).
-   - Zeigt: Bytes pro Sekunde auf dem Steuerkanal (tx 0), ob der Tacho Bilder auf dem schnellen Kanal (tx 1) annimmt und
-     ob die Flächen 0x21/0x1F (221×158) überhaupt Bitmaps akzeptieren.
-   - Entscheidung: Nur bei mehreren Bildern pro Sekunde lohnt der Umbau für eine Karte (eigener AA-Videostrom für den
-     Tacho, zweiter Decoder). Sonst dem Nutzer klar absagen. Erwartung aus dem Fahrt-Mitschnitt: 1 Bild alle 1–4 s.
-3. **Korrekturen installieren:** Plugin nach `build/aa-entry-20261106/NbtAndroidAuto/`, `native_service` und
-   `decode_runner` nach `build/aa-entry-20261106/` kopieren, dann `scripts/Update-NbtAaPackage.ps1`. Aktiv nach einem
-   iDrive-Neustart. Danach Installer neu bauen: `installer/make_payload.py`, `installer/build_windows.ps1`.
-4. **Hardware-Dekodierung nur mit OK des Nutzers:** `decode_runner` nach `/fs/ram3/nbt-center-test`, dann
-   `car-hwdec-ram-test.sh` mit `sh -s 1`, Handy verbunden.
-   - Prüfen: Bild da, flüssiger, `decoder-N.log` („Video decoded fps“).
-   - Zurück: `sh -s 0` oder NBT-Neustart. Risiko: Im schlimmsten Fall startet das NBT einmal neu.
-   - Bei Erfolg `NBT_DEC_HW=1` in die Startzeile von `scripts/nbt-aa-boot.sh` aufnehmen.
+   - In the plugin log, search for `focus event`, `verify: no hold state focused` and `hold skipped`.
+   - Question: Did the evasion command 54 help? Was a command ignored that came shortly after a focus change?
+   - Read the snapshots under `snapshots/` (media sound gone, "connected but no picture").
+2. **Cluster measurement run:** upload `nbt_cluster_bench` to `/fs/ram3/nbt-center-test`, then
+   `LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_cluster_bench --bench` (about 1 minute, `[bench]` lines).
+   - Shows: bytes per second on the control channel (tx 0), whether the cluster accepts images on the fast channel (tx 1), and
+     whether the areas 0x21/0x1F (221×158) accept bitmaps at all.
+   - Decision: only with several images per second is the rebuild for a map worthwhile (own AA video stream for the
+     cluster, second decoder). Otherwise clearly decline to the user. Expectation from the drive capture: 1 image every 1–4 s.
+3. **Install fixes:** copy the plugin to `build/aa-entry-20261106/NbtAndroidAuto/`, `native_service` and
+   `decode_runner` to `build/aa-entry-20261106/`, then `scripts/Update-NbtAaPackage.ps1`. Active after an
+   iDrive restart. Then rebuild the installer: `installer/make_payload.py`, `installer/build_windows.ps1`.
+4. **Hardware decoding only with the user's OK:** `decode_runner` to `/fs/ram3/nbt-center-test`, then
+   `car-hwdec-ram-test.sh` with `sh -s 1`, phone connected.
+   - Check: picture present, smoother, `decoder-N.log` ("Video decoded fps").
+   - Back: `sh -s 0` or NBT restart. Risk: in the worst case the NBT restarts once.
+   - On success add `NBT_DEC_HW=1` to the start line of `scripts/nbt-aa-boot.sh`.
 
-## Erkenntnisse
+## Findings
 
-- **Auflösung:** 800×480 ist eine Hardware-Grenze der internen Videoleitung. 16:9 ist schon pixelgenau.
-- **Dekodierung:** Bisher Software (`-wd 0`, ca. 23 Bilder/s, 27 % CPU). `-wd 1` ist ungetestet.
-- **Sprung-Befehl:** Verdacht, nicht bewiesen: Ein Befehl mitten in der Seitenanimation von iDrive wird ignoriert,
-  danach alle weiteren. Im Log vom 9.11. war der erste ignorierte Befehl ein Doppel im Abstand von 50 ms.
-- **MOST:** Übertragungstyp 0 = Steuerkanal, 1 = asynchroner Kanal. BMWs eigenes Schild (305×44) braucht 0,4–1,1 s.
-- **Latenz-Risiko, nicht geändert:** Die Video-Warteschlange darf 3 MB groß werden. Fällt der Decoder zurück, sind
-  mehrere Sekunden Verzögerung möglich.
+- **Resolution:** 800×480 is a hardware limit of the internal video line. 16:9 is already pixel-exact.
+- **Decoding:** So far software (`-wd 0`, about 23 frames/s, 27 % CPU). `-wd 1` is untested.
+- **Jump command:** Suspicion, not proven: a command in the middle of the iDrive page animation is ignored,
+  and then all further ones. In the log of 9.11. the first ignored command was a double at an interval of 50 ms.
+- **MOST:** Transfer type 0 = control channel, 1 = asynchronous channel. BMW's own sign (305×44) takes 0.4–1.1 s.
+- **Latency risk, not changed:** The video queue may grow to 3 MB. If the decoder falls behind, several seconds of
+  delay are possible.
 
-## Weiter offen
+## Still open
 
-Media-Ton (Schnappschuss nötig), Fahrspuren vom echten Handy, Tempolimit-Quelle (pausiert), sauberer Installer-Test,
-Code-Signatur für die `.exe`.
+Media sound (snapshot needed), lanes from the real phone, speed-limit source (paused), clean installer test,
+code signature for the `.exe`.
