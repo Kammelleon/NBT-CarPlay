@@ -7,7 +7,8 @@ SPDX-License-Identifier: GPL-3.0-only
 Each commit is compared with the one before it. All are built in one worktree path, so paths compiled into the
 programs match, and the build folder's time stamp is masked. An ELF file that still differs is compared function by
 function (tools/build/compare_with_release.py), which also ignores the folder in __FILE__. Only files that are not byte
-for byte the same are listed. Exit code 0 only when every file is the same or has the same machine code.
+for byte the same are listed. A shell script whose only changes are comment lines counts as the same. Exit code 0
+only when every file is the same or has the same machine code.
 """
 import argparse
 import re
@@ -48,6 +49,12 @@ def build(ref, keep_to):
         git("worktree", "remove", "--force", str(WORKTREE))
 
 
+def shell_code(data):
+    """A shell script without its comment lines; the first line (#!) stays."""
+    lines = data.replace(b"\r", b"").split(b"\n")
+    return lines[:1] + [line for line in lines[1:] if not line.lstrip().startswith(b"#")]
+
+
 def is_elf(data):
     return data[:4] == b"\x7fELF"
 
@@ -85,6 +92,9 @@ def compare(old, new, scratch):
             continue
         da, db = RUN_ID.sub(b"qnx-build-X", a.read_bytes()), RUN_ID.sub(b"qnx-build-X", b.read_bytes())
         if da == db or (name.endswith(".zip") and zip_members(a) == zip_members(b)):
+            continue
+        if name.endswith(".sh") and shell_code(da) == shell_code(db):
+            print("comments %s (only comment lines differ)" % name)
             continue
         if is_elf(da) and is_elf(db):
             ok, report = same_code(a, b, scratch)
