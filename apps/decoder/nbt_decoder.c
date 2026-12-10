@@ -1455,13 +1455,19 @@ static void vol_draw(int level, int max, int muted, int type)
     }
 }
 
+/* the popup out of the picture */
+static void vol_take(void)
+{
+    sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
+    g_sub.vol_in = 0;
+    g_vol.fade = 0;
+}
+
 /* VOL_SHOW_MS after the last line: faded out, then out of the picture */
 static void vol_fade(long long now)
 {
     if (g_sub.vol_in && now >= g_vol.until + VOL_FADE_MS) {
-        sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
-        g_sub.vol_in = 0;
-        g_vol.fade = 0;
+        vol_take();
     } else if (g_sub.vol_in && now >= g_vol.until) {   /* fading: each step its alpha scaled down */
         const int step = 1 + (int)((now - g_vol.until) * VOL_FADE_STEPS / VOL_FADE_MS);   /* 1 .. VOL_FADE_STEPS */
         if (step != g_vol.fade && step < VOL_FADE_STEPS) {
@@ -1654,9 +1660,7 @@ static void layout_poll(void)
     /* out of the picture at the old places, back in at the new ones */
     const int vol_in = g_sub.vol_in && !g_vol.fade, fps_in = g_sub.fps_in;
     if (g_sub.vol_in) {
-        sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
-        g_sub.vol_in = 0;
-        g_vol.fade = 0;
+        vol_take();
     }
     if (fps_in)
         sub_put(fps_x(), fps_y(), FPS_W, FPS_H, 0);
@@ -1696,9 +1700,7 @@ static void settings_poll(long long now)
         g_vol.off = vol_off;
         say("volume popup %s", vol_off ? "off" : "on");
         if (vol_off && g_sub.vol_in) {
-            sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
-            g_sub.vol_in = 0;
-            g_vol.fade = 0;
+            vol_take();
         }
         if (!vol_off) {
             g_vol.seq = -1;   /* the next line is only the starting point again */
