@@ -1,7 +1,7 @@
-/* nbt_carplay: the iPhone on the car's USB port (QNX usbdi).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the iPhone on the car's USB port (QNX usbdi). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_USB_H
 #define NBT_CARPLAY_USB_H
 
@@ -40,7 +40,6 @@ struct usb {
 };
 
 int usb_open(struct usb* u, unsigned wait_s);   /* the iPhone in its CarPlay configuration, pipes open */
-/* one transfer (the pipe's status in p->status): out = data sent; in = up to n bytes into data; *actual: bytes moved. 0 = done, ETIMEDOUT, other */
 int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* actual);
 int usb_gone(void);                             /* the iPhone was unplugged */
 void usb_close(struct usb* u);
