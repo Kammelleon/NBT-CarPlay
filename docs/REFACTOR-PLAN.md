@@ -45,9 +45,9 @@ From the programs that can be checked best on a PC to those only the car can che
 
 | Order | Program | Checked before the car with |
 |---|---|---|
-| 1 | `nbt_carplay` | split into thin files; host tests and the AirPlay end-to-end test pass; car run pending |
+| 1 | `nbt_carplay` | done; host tests, AirPlay end-to-end test, same exported symbols, Codex rounds clean |
 | 2 | `nbt_decoder` | `--bench` on QNX in QEMU and stand-ins for the car's libraries |
-| 3 | `native_service` | host tests of the journal and the restart guard, the `boot.sh` tests |
+| 3 | `native_service` | done; journal and guard tests, a 31-scenario trace equal to the old program |
 | 4 | HMI plugin | the NBT emulator |
 | 5 | `nbt_cluster` | the `kombi_list` host test only |
 | 6 | `nbt_knob` | nothing; dozens of shared globals under locks, car only |
