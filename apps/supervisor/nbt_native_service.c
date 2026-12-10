@@ -74,6 +74,15 @@ static int split(char* s, char** v, int max)
     return n;
 }
 
+/* a line read with fgets without the \n or \r at its end; returns its length */
+static size_t cut_line_end(char* line)
+{
+    size_t n = strlen(line);
+    while (n && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+        line[--n] = 0;
+    return n;
+}
+
 /* center800: nbt_hwvideo hides the iDrive HMI window while Android Auto is in front; it is shown again after
  * nbt_hwvideo ended, also after a crash or SIGKILL of it */
 static void hmi_visible(void)
@@ -138,9 +147,7 @@ static void peer_pin(void)
     char pin[80];
     if (f) {
         if (fgets(pin, sizeof(pin), f)) {
-            size_t n = strlen(pin);
-            while (n && (pin[n - 1] == '\n' || pin[n - 1] == '\r'))
-                pin[--n] = 0;
+            size_t n = cut_line_end(pin);
             if (n == 71 && !strncmp(pin, "sha256:", 7)) /* "sha256:" + 64 hex digits */
                 setenv("NBT_AA_TLS_PEER", pin, 1);
         }
@@ -239,11 +246,8 @@ static void read_wal(Service* s)
         FILE* f = fopen("wal.args", "r");
         if (f) {
             s->wal = 1;
-            if (fgets(s->walargs, sizeof(s->walargs), f)) {
-                size_t n = strlen(s->walargs);
-                while (n && (s->walargs[n - 1] == '\n' || s->walargs[n - 1] == '\r'))
-                    s->walargs[--n] = 0;
-            }
+            if (fgets(s->walargs, sizeof(s->walargs), f))
+                cut_line_end(s->walargs);
             fclose(f);
         }
     }
@@ -297,9 +301,7 @@ static void decoder_extra_args(Service* s, int n)
     FILE* f = fopen("decoder.args", "r");
     if (f) {
         if (fgets(s->ndecargs, sizeof(s->ndecargs), f)) {
-            size_t k = strlen(s->ndecargs);
-            while (k && (s->ndecargs[k - 1] == '\n' || s->ndecargs[k - 1] == '\r'))
-                s->ndecargs[--k] = 0;
+            cut_line_end(s->ndecargs);
             split(s->ndecargs, s->ndargv + n, 24 - n);
         }
         fclose(f);
