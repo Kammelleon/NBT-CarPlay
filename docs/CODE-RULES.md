@@ -20,6 +20,9 @@ platform/    thin wrappers over the car's libraries and QNX
 4. Only `platform/` loads the car's libraries (`dlopen`, `dlsym`).
 5. Modules in `core/` do not include each other. They share data through `core/contract/`, which is the one place
    that names the state files and FIFOs. `core/base/` (time, logging) is open to every module.
+   `core/base/` and `core/contract/` are shared folders: every header in them is public, not only the one named after
+   the folder. `core/base/` may be linked only by programs of its licence pool (PolyForm, see `core/base/README.md`);
+   `tools/check/check_rules.py` reports a GPL-3.0-only program that includes it.
 6. Tests sit next to the code they test.
 
 ## Size
