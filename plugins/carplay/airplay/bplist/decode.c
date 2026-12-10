@@ -129,19 +129,80 @@ static struct bp* container(struct dec* d, unsigned p, unsigned type, unsigned l
     return v;
 }
 
+/* the offset of object index from the offset table; -1: outside the data */
+static int object_offset(const struct dec* d, unsigned long long index, unsigned* p)
+{
+    const unsigned long long at = d->table + index * d->offsize;
+    if (at + d->offsize > d->n)
+        return -1;
+    *p = (unsigned)be(d->b + at, d->offsize);
+    return 0;
+}
+
+static struct bp* integer(const struct dec* d, unsigned p, unsigned low)
+{
+    const unsigned bytes = 1u << low;
+    struct bp* v;
+    if (bytes > 16 || p + bytes > d->n)
+        return 0;
+    if (bytes == 16) {   /* 128-bit: the low 64 bits */
+        v = bp_uint(be(d->b + p + 8, 8));
+    } else
+        v = bp_uint(be(d->b + p, bytes));
+    if (v && bytes == 8)
+        v->big = 0;   /* 8 bytes are signed: keep the bits, written back as 8 bytes */
+    return v;
+}
+
+static struct bp* double_at(const unsigned char* b)
+{
+    unsigned long long x = be(b, 8);
+    double r;
+    memcpy(&r, &x, 8);
+    return bp_real(r);
+}
+
+static struct bp* real(const struct dec* d, unsigned p, unsigned low)
+{
+    const unsigned bytes = 1u << low;
+    if (p + bytes > d->n)
+        return 0;
+    if (bytes == 4) {
+        unsigned x = (unsigned)be(d->b + p, 4);
+        float f;
+        memcpy(&f, &x, 4);
+        return bp_real(f);
+    }
+    if (bytes == 8)
+        return double_at(d->b + p);
+    return 0;
+}
+
+static struct bp* ascii_string(struct dec* d, unsigned p, unsigned low)
+{
+    unsigned count;
+    struct bp* v;
+    if (count_of(d, low, &p, &count) || (unsigned long long)p + count > d->n)
+        return 0;
+    v = make(BP_STR);
+    if (!v || !(v->s = (char*)malloc(count + 1))) {
+        free(v);
+        return 0;
+    }
+    memcpy(v->s, d->b + p, count);
+    v->s[count] = 0;
+    v->n = count;
+    return v;
+}
+
 static struct bp* object(struct dec* d, unsigned long long index, int depth)
 {
     unsigned p, type, low, count;
-    struct bp* v = 0;
     if (depth > 32 || index >= d->count || !d->budget)
         return 0;
     --d->budget;
-    {
-        const unsigned long long at = d->table + index * d->offsize;
-        if (at + d->offsize > d->n)
-            return 0;
-        p = (unsigned)be(d->b + at, d->offsize);
-    }
+    if (object_offset(d, index, &p))
+        return 0;
     if (p >= d->n)
         return 0;
     type = d->b[p] >> 4;
@@ -152,61 +213,20 @@ static struct bp* object(struct dec* d, unsigned long long index, int depth)
         if (low == 8 || low == 9)
             return bp_bool(low == 9);
         return 0;
-    case 0x1: {
-        const unsigned bytes = 1u << low;
-        if (bytes > 16 || p + bytes > d->n)
-            return 0;
-        if (bytes == 16) {   /* 128-bit: the low 64 bits */
-            v = bp_uint(be(d->b + p + 8, 8));
-        } else
-            v = bp_uint(be(d->b + p, bytes));
-        if (v && bytes == 8)
-            v->big = 0;   /* 8 bytes are signed: keep the bits, written back as 8 bytes */
-        return v;
-    }
-    case 0x2: {
-        const unsigned bytes = 1u << low;
-        if (p + bytes > d->n)
-            return 0;
-        if (bytes == 4) {
-            unsigned x = (unsigned)be(d->b + p, 4);
-            float f;
-            memcpy(&f, &x, 4);
-            return bp_real(f);
-        }
-        if (bytes == 8) {
-            unsigned long long x = be(d->b + p, 8);
-            double r;
-            memcpy(&r, &x, 8);
-            return bp_real(r);
-        }
-        return 0;
-    }
+    case 0x1:
+        return integer(d, p, low);
+    case 0x2:
+        return real(d, p, low);
     case 0x3:   /* date: seconds since 2001 as a real */
         if (p + 8 > d->n)
             return 0;
-        {
-            unsigned long long x = be(d->b + p, 8);
-            double r;
-            memcpy(&r, &x, 8);
-            return bp_real(r);
-        }
+        return double_at(d->b + p);
     case 0x4:
         if (count_of(d, low, &p, &count) || (unsigned long long)p + count > d->n)
             return 0;
         return bp_data(d->b + p, count);
     case 0x5:
-        if (count_of(d, low, &p, &count) || (unsigned long long)p + count > d->n)
-            return 0;
-        v = make(BP_STR);
-        if (!v || !(v->s = (char*)malloc(count + 1))) {
-            free(v);
-            return 0;
-        }
-        memcpy(v->s, d->b + p, count);
-        v->s[count] = 0;
-        v->n = count;
-        return v;
+        return ascii_string(d, p, low);
     case 0x6:
         return utf16_string(d, p, low);
     case 0xa:
