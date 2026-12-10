@@ -1,32 +1,8 @@
-/* nbt_carplay_probe: first steps towards wired CarPlay on the NBT (2026-11-23).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- * (license and the section 7 permission for the head unit's libraries: NOTICE.md, "GPLv3 parts")
- *
- *   nbt_carplay_probe acp           the car's Apple authentication chip: version, certificate, one test signature
- *   nbt_carplay_probe usb           wait for an iPhone, print what it offers over USB (changes nothing)
- *   nbt_carplay_probe usb carplay   the same, then ask the iPhone for its CarPlay USB configuration and print what
- *                                   it offers after that (the iPhone re-connects; unplug it to undo)
- *   nbt_carplay_probe lockdown      CarPlay configuration, the USB multiplexor in it, a connection to the iPhone's
- *                                   lockdown service and a few questions that need no pairing (no "Trust" prompt)
- *   nbt_carplay_probe carkit        pairing (the iPhone asks "Trust"; record in /fs/ram3/carplay-pair), a TLS
- *                                   session, the service com.apple.carkit.service, iAP2 over it: identification
- *                                   as a CarPlay car and authentication with the car's chip (the question whether
- *                                   the iPhone takes the 2.0B chip for CarPlay)
- *
- * The chip: I2C bus 0, dev-i2c node /dev/i2c/i2c_0/acp (/opt/sys/etc/i2c-conf_x86.cfg). A plain read from a fresh
- * open returns the registers from 0 (car 2026-11-23, dd). How this driver addresses other registers is not known, so
- * "acp" first tries two ways on register 4 (device id, 00 00 02 00) and keeps the one that works: (1) write the
- * register number, wait, read (raw I2C, as LIVI / xcertplay; car 2026-11-23: write and an immediate read gave
- * Input/output error 20 times); (2) the file offset as the register number (pread / pwrite). The chip sleeps between
- * transfers and may not answer the first one: transfers are retried. Run "acp" without an iPhone plugged in,
- * so the stock iPod stack does not use the chip at the same time. The certificate goes to /fs/ram3/acp-cert.der.
- *
- * USB, as in LIVI / xcertplay (GPL-3.0, github.com/shilapi/xcertplay): a vendor request 0x52 (IN, value 0, index 4,
- * 1 byte) makes the iPhone re-connect with an extra configuration that has the Apple USB multiplexor (ff/fe/02) and
- * a CDC NCM network function (02/0d): the configuration wired CarPlay runs over when the car's USB port can only be
- * the host (as the NBT's). Here it is only asked for and printed; nothing is selected or opened on it.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay_probe: first steps towards wired CarPlay on the NBT. */
+
+/* Copyright (C) 2026 Valentin Radu
+ * (license and the section 7 permission for the head unit's libraries: NOTICE.md, "GPLv3 parts") */
 #include <sys/usbdi.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -77,8 +53,6 @@ static void hex(const char* what, const unsigned char* b, unsigned n)
         printf("%s%02x", i % 32 ? " " : "\n        ", b[i]);
     putchar('\n');
 }
-
-/* ---- the authentication chip ---- */
 
 static int g_acp = -1;
 static long long ms_now(void);
@@ -203,8 +177,7 @@ static int acp_cert(unsigned char* b, unsigned* n_out)
     return 0;
 }
 
-/* one signature: challenge length, challenge, start; then the status polled until "signature ready" (0x10; car
- * 2026-11-23: about 1.5 s for a 20-byte challenge), up to 5 s */
+/* one signature: challenge length, challenge, start; then the status polled until "signature ready", up to 5 s */
 static int acp_sign(const unsigned char* challenge, unsigned clen, unsigned char* sig, unsigned* slen)
 {
     unsigned char b[2];
@@ -285,8 +258,6 @@ static int run_acp(void)
     say("acp: OK");
     return 0;
 }
-
-/* ---- USB ---- */
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static usbd_device_instance_t g_inst[32];
@@ -530,14 +501,6 @@ static int run_usb(int carplay)
     return 0;
 }
 
-/* ---- lockdown over the USB multiplexor (usbmux version 2, as LIVI / xcertplay) ----
- * Car 2026-11-23: after the vendor request the iPhone 15 Pro Max offers 6 configurations; 5 and 6 have the multiplexor
- * (ff/fe/02, bulk 04 out / 85 in) and NCM; 6 also Apple USB Ethernet. Frames: big-endian {protocol, length (whole
- * frame), magic 0xfeedface, our sequence (16 bit), the last sequence received (16 bit)}, then the payload. Start:
- * {0, 20, 2, 0, 0} raw (version 2), the iPhone answers the same; then a "setup" frame (protocol 2, one byte 7).
- * Protocol 6 carries a small TCP: a 20-byte header {source port, destination port, seq, ack, 0x50, flags, window 512,
- * 0, 0}; lockdown listens on 62078. Lockdown messages: a 4-byte big-endian length, then an XML plist. */
-
 enum { MUX_TCP = 6, TCP_FIN = 0x01, TCP_SYN = 0x02, TCP_RST = 0x04, TCP_ACK = 0x10, LOCKDOWN_PORT = 62078 };
 
 static struct {
@@ -569,8 +532,8 @@ static void put32(unsigned char* p, unsigned v)
 static unsigned get16(const unsigned char* p) { return (unsigned)p[0] << 8 | p[1]; }
 static unsigned get32(const unsigned char* p) { return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3]; }
 
-/* one bulk transfer, waited for: usbd_io queues it and returns at once (car 2026-11-23: a send "succeeded" with 0
- * bytes, status 0); the completion callback says when it is done. Returns usbd_io's result or ETIMEDOUT. */
+/* one bulk transfer, waited for: usbd_io queues it and returns at once; the completion callback says when it is done.
+ * Returns usbd_io's result or ETIMEDOUT. */
 struct xfer_done {
     pthread_mutex_t m;
     pthread_cond_t c;
@@ -749,7 +712,7 @@ static int tcp_poll(unsigned ms)
         if (g_tc[k].sport == port && !g_tc[k].closed)
             c = &g_tc[k];
     if (!c || hl < 20 || 16 + hl > n)
-        return 1;   /* an old connection's leftovers (car 2026-11-23: one before the version answer) */
+        return 1;  /* an old connection's leftovers */
     if (flags & TCP_RST) {
         say("tcp %u: reset by the iPhone", c->dport);
         c->closed = 2;
@@ -824,8 +787,6 @@ static int tcp_take(struct tcpc* c, unsigned char* out, unsigned n, unsigned ms)
     c->datan -= n;
     return 0;
 }
-
-/* ---- a byte stream: a TCP connection, TLS on it once a session or service asks for it ---- */
 
 static mbedtls_entropy_context g_entropy;
 static mbedtls_ctr_drbg_context g_drbg;
@@ -950,8 +911,6 @@ static int stream_read(struct stream* s, unsigned char* b, unsigned n, unsigned 
     return 0;
 }
 
-/* ---- lockdown: plist requests ---- */
-
 static char g_answer[65536];
 
 /* the value after <key>key</key>: a string, integer or data element's text, or "true" / "false" */
@@ -1026,10 +985,6 @@ static int lockdown_error(void)
     return 1;
 }
 
-/* ---- the pair record (RAM, /fs/ram3/carplay-pair: the iPhone asks "Trust" again after each boot of the car) ----
- * As libimobiledevice / xcertplay make it: a root key and certificate (CA), a host key and certificate and a
- * certificate for the iPhone's own key (DevicePublicKey), all RSA-2048, empty names, serial 0, SHA-256, signed by the
- * root; HostID and SystemBUID are UUIDs. TLS with lockdown uses the root certificate and key. */
 #define PAIR_DIR RAM3_CARPLAY_PAIR
 
 static struct {
@@ -1176,8 +1131,7 @@ out:
     return r;
 }
 
-/* <data> text without the line breaks and tabs Apple's plists have in it (car 2026-11-23: DevicePublicKey did not
- * decode with them; Mbed TLS takes only CR LF breaks) */
+/* <data> text without the line breaks and tabs Apple's plists have in it */
 static void strip_space(char* s)
 {
     char* d = s;
@@ -1290,15 +1244,6 @@ static int pair_identity(mbedtls_x509_crt* cert, mbedtls_pk_context* key)
     return r ? -1 : 0;
 }
 
-/* ---- iAP2 over the carkit service (as LIVI / xcertplay, wired) ----
- * Link layer: we send the marker FF 55 02 00 EE 10 and at once a SYN; packets are FF 5A, length (16 bit, all of it),
- * control (80 SYN, 40 ACK, 20 EAK, 10 RST), sequence, acknowledgement, session, header checksum, then the payload and
- * its checksum (checksums: the bytes sum to 0). Our SYN (version 1): 4 packets outstanding, 65535 bytes, no
- * retransmission or acknowledgement timers ("zero acknowledgements", as LIVI wired), sessions 10 control (version 2),
- * 11 external accessory, 12 file transfer; our first sequence 99. The control session carries messages: 40 40,
- * length, id, then parameters (length, id, data; groups nest). Over carkit the iPhone asks for identification
- * (1D00) and authentication (AA00 certificate, AA02 challenge) and answers 1D02 / 1D03 and AA05 / AA04. */
-
 enum { IAP2_CONTROL = 10 };
 
 static struct {
@@ -1401,9 +1346,6 @@ static unsigned prm_group(unsigned char* b, unsigned at, unsigned id, const unsi
     return prm(b, at, id, g, n);
 }
 
-/* IdentificationInformation (1D01) as LIVI / xcertplay wired: identity strings, the messages we send and take,
- * power "advanced", 20 mA from the iPhone, an external accessory protocol, English, the USB host transport with the
- * CarPlay interface (NCM control, interface 3 of configuration 6) and a media playback HID remote */
 static int send_identification(void)
 {
     static const unsigned short sent[] = {0x5000, 0x5002, 0x5200, 0x5203, 0xae00, 0xae02, 0x4157, 0x4159,
@@ -1839,9 +1781,6 @@ static int run_lockdown(int carkit)
     }
     say("usb: %u configurations; CarPlay configuration %u, multiplexor interface %u", d ? d->bNumConfigurations : 0,
         cfg, ifc);
-    /* the multiplexor's pipes must be opened through its own interface's attachment (car 2026-11-23: through
-     * interface 0's, every transfer failed with ENOENT). After the configuration is selected the USB stack reports
-     * its interfaces (on the next connection at the latest: the iPhone stays in it until unplugged). */
     if (used.config != cfg) {
         pthread_mutex_lock(&g_lock);
         before = g_count;
