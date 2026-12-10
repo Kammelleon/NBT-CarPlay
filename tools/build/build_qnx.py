@@ -33,6 +33,8 @@ CONFIGURATION_PLACES = ([Path("C:/Program Files (x86)/QNX Software Systems"),
 LOCAL_CONFIGURATION = ROOT / "local" / "qnxconfig"
 CC = ["-V4.4.2,gcc_ntox86"]
 CXX = ["-V4.4.2,gcc_ntox86_cpp", "-lang-c++", "-O1", "-Wall", "-D_QNX_SOURCE", "-Wc,-std=gnu++0x"]
+# nbt_knob's own sources, in apps/knob (tools/emulator/emulator.py builds them too)
+KNOB_SOURCES = ["nbt_knob.cpp", "log_stamp.cpp"]
 
 
 def host_dir(sdp=None):
@@ -537,7 +539,7 @@ def compile_all(b, work, out, hmi_libs):
     md = w / "platform" / "most-dsi"
     ref = [(md / "dsi_client.cpp").as_posix(), (md / "most/client.cpp").as_posix()]
     mdinc = "-I" + md.as_posix()
-    b.must_all([(b.cxx(mdinc, top, "nbt_knob.cpp", *ref, (md / "car/ccs_input.cpp").as_posix(), "-o", o("nbt_knob")),
+    b.must_all([(b.cxx(mdinc, top, *KNOB_SOURCES, *ref, (md / "car/ccs_input.cpp").as_posix(), "-o", o("nbt_knob")),
                  w / "apps" / "knob"),
                 (b.cxx(mdinc, top, "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), video),
                 (b.cxx(mdinc, top, "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), w / "apps" / "cluster"),

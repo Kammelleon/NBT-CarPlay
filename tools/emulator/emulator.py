@@ -230,8 +230,8 @@ def build_knob(folder):
     md = ROOT / "platform/most-dsi"
     ref = [str(md / "dsi_client.cpp"), str(md / "most/client.cpp")]
     knob = folder / "nbt_knob"
-    subprocess.run([build_qnx.tool("qcc"), *build_qnx.CXX, "-I" + str(md), "-I" + str(ROOT), "nbt_knob.cpp", *ref,
-                    str(md / "car/ccs_input.cpp"), "-o", str(knob)], check=True, cwd=str(knob_dir))
+    subprocess.run([build_qnx.tool("qcc"), *build_qnx.CXX, "-I" + str(md), "-I" + str(ROOT), *build_qnx.KNOB_SOURCES,
+                    *ref, str(md / "car/ccs_input.cpp"), "-o", str(knob)], check=True, cwd=str(knob_dir))
     return knob
 
 

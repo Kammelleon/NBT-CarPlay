@@ -35,7 +35,7 @@ C01 KIListInfo (14 bytes): `[list id][format][phone][signal u16][00 x6][e3][e4][
 
 Closing a list: an empty C02, a C03 of zeros and a C01 with format 00 (the signal stays), each with a new list id.
 
-## Log time stamp (log_stamp.hpp)
+## Log time stamp (log_stamp.hpp, log_stamp.cpp)
 
 The time in front of every log line is the time since the head unit started (CLOCK_MONOTONIC). It is written like the
 CarPlay session log writes it (seconds in five digits, then milliseconds), so a key press can be put next to a line of
