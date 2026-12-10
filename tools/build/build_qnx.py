@@ -379,6 +379,8 @@ CARPLAY = [
     ("plugins/carplay/airplay/tlv", "cp-cp_airplay-1"),
     ("plugins/carplay/airplay/http", "cp-cp_airplay-2"),
     ("plugins/carplay/airplay/info", "cp-cp_airplay-3"),
+    ("plugins/carplay/airplay/info_display", "cp-cp_airplay-15"),
+    ("plugins/carplay/airplay/info_hid", "cp-cp_airplay-16"),
     ("plugins/carplay/airplay/png", "cp-cp_airplay-4"),
     ("plugins/carplay/airplay/icon", "cp-cp_airplay-5"),
     ("plugins/carplay/airplay/pairing", "cp-cp_airplay-6"),

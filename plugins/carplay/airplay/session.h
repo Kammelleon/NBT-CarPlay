@@ -100,6 +100,8 @@ unsigned char* build_response(const struct request* q, const struct response* a,
 void plist_answer(struct response* a, struct bp* v);
 void log_plist(const char* what, const struct bp* v);
 struct bp* info_plist(void);
+void info_display(struct bp* d);
+void info_hid_devices(struct bp* d);
 unsigned char* png_rgba(unsigned size, const unsigned char* rgba, unsigned* out_n);
 void oem_icon(struct bp* d);
 void pair_setup(struct session* s, const struct request* q, struct response* a);
