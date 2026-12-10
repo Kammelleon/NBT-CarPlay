@@ -16,7 +16,8 @@ static const char* steps[] = {"", "usb", "iap2", "net", "airplay", "video"};
 void options_default(void)
 {
     g_opt.width = 1280;
-    g_opt.height = 480;       /* native 1280x480; nbt_decoder reconfigures INvVideo in-place when switching with 1280x720 Android Auto */
+    /* native 1280x480; nbt_decoder reconfigures INvVideo in-place when switching with 1280x720 Android Auto */
+    g_opt.height = 480;
     g_opt.view_height = 480;
     g_opt.fps = 60;
     g_opt.width_mm = 243;     /* 10.25 inch, 8:3 */
@@ -31,7 +32,8 @@ void options_default(void)
     g_opt.aux_source = getenv("NBT_AUX_SOURCE") ? (unsigned)strtoul(getenv("NBT_AUX_SOURCE"), 0, 16) : 0xf3;
     g_opt.knob_invert = getenv("NBT_KNOB_INVERT") && !strcmp(getenv("NBT_KNOB_INVERT"), "1");
     g_opt.right_hand_drive = getenv("NBT_DRIVE_SIDE") && !strcmp(getenv("NBT_DRIVE_SIDE"), "right");
-    /* "Prefer rounded corners": read once per run, so it applies at the next connection (airplay/airplay.c, info_plist) */
+    /* "Prefer rounded corners": read once per run, so it applies at the next connection
+     * (airplay/airplay.c, info_plist) */
     g_opt.rounded = access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.rounded", F_OK) == 0;
 }
 
