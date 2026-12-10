@@ -49,7 +49,7 @@ From the programs that can be checked best on a PC to those only the car can che
 | 2 | `nbt_decoder` | `--bench` on QNX in QEMU and stand-ins for the car's libraries |
 | 3 | `native_service` | done; journal and guard tests, a 31-scenario trace equal to the old program |
 | 4 | HMI plugin | the NBT emulator |
-| 5 | `nbt_cluster` | the `kombi_list` host test only |
+| 5 | `nbt_cluster` | done; one translation unit written as thin `.inc` parts in the old order, program byte-identical to the old one, Codex rounds clean |
 | 6 | `nbt_knob` | done; 18 host tests and a 300-seed trace of the whole program equal to the old one |
 
 Android Auto (`oneplus_native`) goes through stages 1 to 4 only. Its code is not split until someone with an Android
