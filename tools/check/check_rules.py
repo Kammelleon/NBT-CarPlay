@@ -31,7 +31,8 @@ BANNED = [
     (re.compile(r"\b(this function|here we)\b", re.I), "comment retells the code"),
 ]
 STRINGS = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
-INCLUDE = re.compile(r'^\s*#\s*include\s*(?:"([^"]+)"|<([^>]+)>)')
+INCLUDE = re.compile(r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)\s*(?://.*|/\*.*)?$')
+DIRECTIVE = re.compile(r"^\s*#\s*include\b")
 OPENS_SCOPE = re.compile(r"^\s*(namespace\b|extern\s+\"C\")")
 OPENS_TYPE = re.compile(r"^\s*(typedef\s+)?(struct|class|enum|union)\b|=\s*\{?\s*$")
 
@@ -46,13 +47,55 @@ def module_of(rel):
     return "/".join(parts[:-1])
 
 
-def include_target(line):
-    """The normalised target of an include line to check: every "x", and <x> when it names a layer."""
-    match = INCLUDE.match(line)
-    if not match:
-        return None
-    target = posixpath.normpath(match.group(1) or match.group(2))
-    return target if match.group(1) or layer_of(target) else None
+def without_comments(line, in_block):
+    """The line with its comments blanked, and whether a block comment is still open at its end."""
+    code, at, quote = [], 0, None
+    while at < len(line):
+        two = line[at:at + 2]
+        if in_block:
+            in_block, at = (False, at + 2) if two == "*/" else (True, at + 1)
+            code.append(" ")
+            continue
+        if quote:
+            code.append(line[at:at + 2] if two[0] == "\\" else line[at])
+            quote = None if line[at] == quote else quote
+            at += 2 if two[0] == "\\" else 1
+        elif two == "//":
+            break
+        elif two == "/*":
+            in_block, at = True, at + 2
+            code.append(" ")
+        else:
+            quote = line[at] if line[at] in "\"'" else None
+            code.append(line[at])
+            at += 1
+    return "".join(code), in_block
+
+
+def include_lines(lines):
+    """Yields (line number, target or None) for every include directive outside a comment; None = a spelling the
+    check cannot classify."""
+    in_block, continued = False, False
+    for n, line in enumerate(lines, 1):
+        code, in_block_after = without_comments(line, in_block)
+        if DIRECTIVE.match(code) or (continued and DIRECTIVE.match(line)):
+            match = None if in_block or continued else INCLUDE.match(line)
+            yield n, (match.group(1) or match.group(2), bool(match.group(1))) if match else None
+        in_block, continued = in_block_after, line.endswith("\\")
+
+
+def check_include_spelling(rel, found, report):
+    if found is None:
+        return report('write includes as #include "path" or #include <path>')
+    target, quoted = found
+    first = target.split("/")[0]
+    if ".." in target.split("/"):
+        report("include with a .. in its path: %s" % target)
+    if first.lower() in LAYERS and first not in LAYERS:
+        report("layer paths are written in lower case: %s" % target)
+    target = posixpath.normpath(target)
+    if layer_of(rel) and (quoted or layer_of(target)):
+        check_include(rel, target, report)
 
 
 def check_include(rel, target, report):
@@ -162,12 +205,12 @@ def check_file(path):
     lines = path.read_text(errors="replace").splitlines()
     if len(lines) > LIMITS["file"]:
         report("file of %d lines" % len(lines))
+    includes = dict(include_lines(lines))
     for n, line in enumerate(lines, 1):
         if len(line) > LIMITS["line"]:
             report("line of %d columns" % len(line), n)
-        target = include_target(line)
-        if target and layer_of(rel):
-            check_include(rel, target, lambda what: report(what, n))
+        if n in includes:
+            check_include_spelling(rel, includes[n], lambda what: report(what, n))
     check_comments(lines, report)
     check_ram3(rel, lines, report)
     check_functions(lines, report)

@@ -27,8 +27,8 @@ CLEAN = {
     "apps/knob/knob.hpp": '#include "platform/most-dsi/most/client.hpp"\n',
     "apps/cluster/part_x.inc": "// SPDX-License-Identifier: GPL-3.0-only\n// part of x.cpp's translation unit\n\n"
                                "namespace {\nint f()\n{\n    return 1;\n}\n}  // namespace\n",
-    "apps/reset/contract.c": '#include "core/base/../contract/ram3_audio.h"\n#include <time.h>\n'
-                             "#include <mbedtls/ssl.h>\n",
+    "apps/reset/system.c": "#include <time.h>\n#include <mbedtls/ssl.h>  // TLS\n",
+    "apps/reset/hidden.c": '/* old: \n#include "core/base/clock.h" */\nint x;\n',
 }
 
 BROKEN = {
@@ -54,8 +54,15 @@ BROKEN = {
     "core/a/retell.c": ("/* this function opens the pipe */\nint x;\n", "comment retells the code"),
     "apps/reset/x.c": ('#include "core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
     "apps/reset/angle.c": ("#include <core/base/clock.h>\n", "GPL program includes PolyForm core/base"),
-    "apps/reset/nospace.c": ('#include"core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
+    "apps/reset/nospace.c": ('#include"core/base/clock.h"\n', "write includes as"),
     "apps/reset/dots.c": ('#include "core/contract/../base/clock.h"\n', "GPL program includes PolyForm core/base"),
+    "apps/reset/up.c": ('#include "core/base/../contract/ram3_audio.h"\n', "include with a .. in its path"),
+    "apps/reset/parent.c": ("#include <../../core/base/clock.h>\n", "include with a .. in its path"),
+    "apps/reset/upper.c": ("#include <Core/base/clock.h>\n", "layer paths are written in lower case"),
+    "apps/reset/upper2.c": ('#include "Core/base/clock.h"\n', "layer paths are written in lower case"),
+    "apps/reset/gap.c": ('#include/**/"core/base/clock.h"\n', "write includes as"),
+    "apps/reset/cont.c": ('#include \\\n"core/base/clock.h"\n', "write includes as"),
+    "apps/reset/macro.c": ("#define HEADER <core/base/clock.h>\n#include HEADER\n", "write includes as"),
 }
 
 
