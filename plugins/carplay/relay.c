@@ -89,16 +89,15 @@ static int parse_mac(const char* s, unsigned char m[6])
     return 0;
 }
 
-int wireless(struct iap2_carplay* cp)
+static char board_ssid[64], board_psk[80], relay_text[256];   /* cp keeps pointers to the first two */
+
+/* the relay's connection and its greeting: 0 = there, 1 = not */
+static int relay_accept(void)
 {
-    static char ssid[64], psk[80], line[256];
-    unsigned char bt[6], check[6];
     struct net_addr peer;
     char text[80];
-    int ls, c = -1, have_bt = 0;
-    long long until;
+    int ls, c = -1;
     unsigned short bound = 0;
-    const unsigned long long f = airplay_features();
     ls = net_tcp_listen(RELAY_PORT, &bound);
     if (ls < 0) {
         say("wireless: port %u not available", RELAY_PORT);
@@ -119,14 +118,23 @@ int wireless(struct iap2_carplay* cp)
         return 1;
     g_relay.s = c;
     say("wireless: relay from %s", net_text(&peer, text, sizeof(text)));
-    if (relay_line(line, sizeof(line), 10000) || strncmp(line, "nbt-bridge 1", 12)) {
+    if (relay_line(relay_text, sizeof(relay_text), 10000) || strncmp(relay_text, "nbt-bridge 1", 12)) {
         say("wireless: not the relay");
         cp_fail(CP_R_RELAY_FAIL);
         return 1;
     }
+    return 0;
+}
+
+/* the board's lines up to "end": 0 = complete, 1 = not */
+static int read_board(struct iap2_carplay* cp, unsigned char bt[6])
+{
+    unsigned char check[6];
+    int have_bt = 0;
+    char* line = relay_text;
     cp->channel = 36;
     cp->security = 2;
-    while (!relay_line(line, sizeof(line), 10000) && strcmp(line, "end")) {
+    while (!relay_line(line, sizeof(relay_text), 10000) && strcmp(line, "end")) {
         const char* v = strchr(line, ' ');
         if (!v)
             continue;
@@ -137,29 +145,39 @@ int wireless(struct iap2_carplay* cp)
         } else if (!strncmp(line, "bssid ", 6) && !parse_mac(v, check))
             snprintf(g_opt.device_id, sizeof(g_opt.device_id), "%s", v);
         else if (!strncmp(line, "ssid ", 5))
-            snprintf(ssid, sizeof(ssid), "%s", v);
+            snprintf(board_ssid, sizeof(board_ssid), "%s", v);
         else if (!strncmp(line, "psk ", 4))
-            snprintf(psk, sizeof(psk), "%s", v);
+            snprintf(board_psk, sizeof(board_psk), "%s", v);
         else if (!strncmp(line, "channel ", 8))
             cp->channel = (unsigned)atoi(v);
         else if (!strncmp(line, "security ", 9))
             cp->security = (unsigned)atoi(v);
     }
-    if (strcmp(line, "end") || !have_bt || !ssid[0] || !g_opt.device_id[0]) {
+    if (strcmp(line, "end") || !have_bt || !board_ssid[0] || !g_opt.device_id[0]) {
         say("wireless: the relay's lines are incomplete");
         cp_fail(CP_R_RELAY_FAIL);
         return 1;
     }
+    return 0;
+}
+
+static void use_board(struct iap2_carplay* cp, const unsigned char bt[6])
+{
     memcpy(cp->bt_mac, bt, 6);
     cp->wireless = 1;
-    cp->ssid = ssid;
-    cp->passphrase = psk;
+    cp->ssid = board_ssid;
+    cp->passphrase = board_psk;
     cp->mac = g_opt.device_id;
     airplay_wireless(cp);
-    cp_step(STEP_BOARD_READY, "Wireless: bridge board ready (Wi-Fi \"%s\")", ssid);
+    cp_step(STEP_BOARD_READY, "Wireless: bridge board ready (Wi-Fi \"%s\")", board_ssid);
     cp_step(STEP_WAIT_PHONE, "Wireless: waiting for the iPhone over Bluetooth");
-    say("wireless: board Bluetooth %s, Wi-Fi \"%s\" (%s), channel %u", g_opt.bt_id, ssid, g_opt.device_id,
+    say("wireless: board Bluetooth %s, Wi-Fi \"%s\" (%s), channel %u", g_opt.bt_id, board_ssid, g_opt.device_id,
         cp->channel);
+}
+
+/* our lines to the relay, then the wait for its "iap2" line: 0 = an iPhone came, 1 = not */
+static int announce_and_wait(const struct iap2_carplay* cp, unsigned long long f)
+{
     if (relay_printf("deviceid %s\nfeatures 0x%x,0x%x\npk %s\npi %s\nsrcvers %s\nmodel NBT\nname BMW NBT\n"
                      "address %s\nport %u\nend\n",
                      g_opt.device_id, (unsigned)(f & 0xffffffffu), (unsigned)(f >> 32), cp->public_key,
@@ -170,13 +188,20 @@ int wireless(struct iap2_carplay* cp)
     }
     g_relay_up = 1;
     do {
-        if (relay_line(line, sizeof(line), -1)) {
+        if (relay_line(relay_text, sizeof(relay_text), -1)) {
             say("wireless: the relay ended before an iPhone came");
             cp_fail(CP_R_RELAY_ENDED);
             return 1;
         }
-    } while (strncmp(line, "iap2", 4));
-    say("wireless: iPhone %s over Bluetooth", line + 4);
+    } while (strncmp(relay_text, "iap2", 4));
+    return 0;
+}
+
+/* iAP2 over the relay, then the AirPlay session over Wi-Fi until the end: 0 = it came */
+static int run_phone(struct iap2_carplay* cp)
+{
+    long long until;
+    say("wireless: iPhone %s over Bluetooth", relay_text + 4);
     cp_step(STEP_PHONE_BT, "Wireless: iPhone on Bluetooth");
     if (iap2_run(&RELAY_IO, cp, IAP2_BLUETOOTH) && !airplay_sessions()) {
         cp_fail(CP_R_IAP2_BT_FAIL);
@@ -193,4 +218,16 @@ int wireless(struct iap2_carplay* cp)
     while (!g_stop && !usb_gone())   /* watch() ends us after the AirPlay session */
         sleep_ms(200);
     return 0;
+}
+
+int wireless(struct iap2_carplay* cp)
+{
+    unsigned char bt[6];
+    const unsigned long long f = airplay_features();
+    if (relay_accept() || read_board(cp, bt))
+        return 1;
+    use_board(cp, bt);
+    if (announce_and_wait(cp, f))
+        return 1;
+    return run_phone(cp);
 }
