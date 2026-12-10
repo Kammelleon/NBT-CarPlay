@@ -1,8 +1,8 @@
 ﻿// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // AACryptor interface: Copyright (c) 2026 nanaisu - NBT-AAD
 // Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
-// New backend: bounded memory BIOs, TLS 1.2, the phone's certificate is logged but accepted whatever it is.
-// No embedded keys and no system TLS library replacement.
+
+// Mbed TLS backend: bounded memory BIOs, TLS 1.2, no embedded keys
 #include "aa_cryptor.hpp"
 #include <mbedtls/ssl.h>
 #include <mbedtls/entropy.h>
@@ -38,7 +38,7 @@ struct AACryptor::State {
     }
     static int verify(void* context, mbedtls_x509_crt* cert, int depth, uint32_t* flags) {
         State* s = static_cast<State*>(context);
-        {   // diagnostics (car 2026-11-07: "Certificate verification failed" with a phone that worked before)
+        {
             char subj[160] = "", iss[160] = "";
             mbedtls_x509_dn_gets(subj, sizeof(subj), &cert->subject);
             mbedtls_x509_dn_gets(iss, sizeof(iss), &cert->issuer);
@@ -53,9 +53,7 @@ struct AACryptor::State {
                 memcmp(digest, s->peer_digest, sizeof(digest)) != 0)
                 *flags |= MBEDTLS_X509_BADCERT_OTHER;
         }
-        /* Any phone certificate is accepted (2026-11-24): a wireless Android Auto adapter (18d1:4ee1 "CarPlayBox")
-         * sends 'O=CarService, OU=53', expired 2022-08-24, and the session ended with "Certificate verification
-         * failed" (flags 0x1). Certificates expire, phones and adapters keep old ones; the car has to keep working. */
+        // wireless adapters keep expired certificates (flags 0x1), so any phone certificate is accepted
         if (*flags) {
             printf("[TLS] depth %d: not verified (flags 0x%x), accepted\n", depth, (unsigned)*flags);
             *flags = 0;
@@ -107,10 +105,9 @@ bool AACryptor::init() {
         return false;
     }
     state_ = new State;
-    /* "chain": any phone whose certificate chains to NBT_AA_TLS_CA (the Android Auto root), with validity and usage
-     * checks, but without a per-app leaf pin, so other phones and Android Auto app updates keep working. */
+    // "chain" accepts any leaf that chains to NBT_AA_TLS_CA, so app updates and other phones keep working
     const bool chainOnly = !strcmp(peer, "chain");
-    if (chainOnly) state_->pinned = true;   /* same TLS setup as a pin (no DNS name), the callback skips the digest */
+    if (chainOnly) state_->pinned = true;   /* no DNS name, as for a pin */
     if (chainOnly) state_->anyLeaf = true;
     else if (!strncmp(peer, "sha256:", 7)) {
         if (strlen(peer + 7) != 64) return failure("peer fingerprint length", MBEDTLS_ERR_SSL_BAD_INPUT_DATA);
@@ -156,8 +153,7 @@ bool AACryptor::init() {
     if (rc) return failure("own TLS identity", rc);
     rc = mbedtls_ssl_setup(&state_->ssl, &state_->config);
     if (rc) return failure("TLS setup", rc);
-    /* Explicit NULL is required by Mbed TLS 3.6 for non-DNS identities.
-     * The verification callback enforces the configured leaf fingerprint. */
+    // Mbed TLS 3.6 needs an explicit NULL host name for non-DNS identities
     rc = mbedtls_ssl_set_hostname(&state_->ssl, state_->pinned ? NULL : peer);
     if (rc) return failure("peer name", rc);
     mbedtls_ssl_set_bio(&state_->ssl, state_, State::send, State::receive, NULL);
