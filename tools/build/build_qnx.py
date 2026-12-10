@@ -383,6 +383,11 @@ CARPLAY = [
     ("plugins/carplay/audio/mic_thread", "cp-cp_mic-2"),
     ("plugins/carplay/input/input", "cp-cp_input"),
     ("plugins/carplay/calls/calls", "cp-cp_tel"),
+    ("plugins/carplay/calls/call_request", "cp-cp_tel-1"),
+    ("plugins/carplay/calls/ring", "cp-cp_tel-2"),
+    ("plugins/carplay/calls/call_jitter", "cp-cp_tel-3"),
+    ("plugins/carplay/calls/call_audio", "cp-cp_tel-4"),
+    ("plugins/carplay/calls/worker", "cp-cp_tel-5"),
     ("plugins/carplay/calls/callplan/callplan", "cp-cp_callplan"),
     ("plugins/carplay/net/lwip_port/sys_arch", "cp-sys_arch"),
 ]
