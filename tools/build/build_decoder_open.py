@@ -24,6 +24,7 @@ Experimental: the sysroot's headers are hand-written and the result is not valid
 (tools/build/compare_with_release.py says how far the machine code agrees with the release's).
 """
 import argparse
+import re
 import shlex
 import shutil
 import subprocess
@@ -166,6 +167,14 @@ class Builder:
         return [True] * len(results)
 
 
+def decoder_sources(tree):
+    """The decoder's .c files as that tree's release builder lists them (DECODER in its build_qnx.py), or
+    nbt_decoder.c alone for a tree from before the split."""
+    builder = tree / "tools" / "build" / "build_qnx.py"
+    found = re.search(r"^DECODER = \((.*?)\)", builder.read_text(), re.M | re.S) if builder.is_file() else None
+    return ["%s.c" % n for n in re.findall(r'"([\w-]+)"', found.group(1))] if found else ["nbt_decoder.c"]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
@@ -188,11 +197,10 @@ def main():
     source = args.source.resolve() / "apps" / "decoder"
     if not source.is_dir():   # a tree from before the new layout
         source = args.source.resolve() / "src" / "android_auto" / "decoder"
-    sources = []   # every .c file of the program is compiled
+    sources = decoder_sources(args.source.resolve())
     for item in sorted(source.iterdir()):
         if item.is_file() and item.suffix in (".c", ".h"):
             stage.add("apps/decoder/" + item.name, text(item))
-            sources += [item.name] if item.suffix == ".c" else []
     contract = args.source.resolve() / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
         stage.add("core/contract/" + item.name, text(item))
