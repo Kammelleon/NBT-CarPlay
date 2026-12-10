@@ -13,8 +13,8 @@ The GPL-3.0-only programs keep their own clocks. One file has one licence (NOTIC
 
 - nbt_decoder, nbt_carplay with its a2i shim, nbt_reset and libNbtAndroidAuto.so are Valentin Radu's GPL code; its
   additional permission covers the head unit's libraries only, not PolyForm files.
-- nbt_cluster is JayJay3071's GPL code; its permission would allow a PolyForm file, but it is not switched, and the
-  check treats it like the others until it is.
+- nbt_cluster is JayJay3071's GPL code. Its separate permission does not matter here: the project rule keeps every
+  GPL-3.0-only program off `core/base/`, and the check covers the cluster like the others.
 
 `tools/check/check_rules.py` reports a file of those programs that includes anything from `core/base/`.
 
