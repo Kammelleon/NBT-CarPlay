@@ -25,7 +25,7 @@ Testers, questions or suggestions that do not fit an issue: **kamilbugla22@iclou
 
 ## Before you start
 
-- Get an overview first: [src/README.md](src/README.md) shows which source file becomes which program on the head unit.
+- Get an overview first: [docs/SOURCE-MAP.md](docs/SOURCE-MAP.md) shows which source file becomes which program on the head unit.
 
 - To build anything for the head unit you need the **QNX SDP 6.5.0** toolchain for Windows. You can download it from
   QNX; the setup is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#the-local-folder).

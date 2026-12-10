@@ -126,7 +126,7 @@ qcc -V4.4.2,gcc_ntox86 -O2 -Wall -Wextra src\hello_nbt.c -o hello_nbt
 
 ## Building everything
 
-Which program is built from which files: [src/README.md](../src/README.md).
+Which program is built from which files: [SOURCE-MAP.md](SOURCE-MAP.md).
 
 Once: fill [the local folder](#the-local-folder). Then, with the laptop on the car's ENET cable and the ignition on,
 build, install on the car and reboot the head unit in one command:

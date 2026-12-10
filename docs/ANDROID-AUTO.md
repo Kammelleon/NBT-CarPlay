@@ -2,7 +2,7 @@
 
 > Development log of the USB/TLS/protocol bring-up (state of 2026-11-06). The video tools mentioned here
 > (`Inspect-NbtVideoCapture.py`, `Test-CinemoPixels.py`, `Prepare-NbtVideoFixture.py`, `test_cinemo_*.c`) are in
-> `experiments/png-pipeline/` on the `attic` branch. For the current structure see [src/README.md](../src/README.md).
+> `experiments/png-pipeline/` on the `attic` branch. For the current structure see [SOURCE-MAP.md](SOURCE-MAP.md).
 
 Status: 2026-11-06. User selected USB and a OnePlus 7 Pro running OxygenOS 12
 (Android 12). Hello NBT menu and text page are visually confirmed on the car.
