@@ -1,11 +1,11 @@
-"""Hold one SSH session to the NBT open and execute queued requests from tools/nbt_request.py.
+"""Hold one SSH session to the NBT open and execute queued requests from tools/car/nbt_request.py.
 
 You type the NBT root password yourself; it is never stored. The host key is pinned: put the NBT's key into
 local/nbt_known_hosts first (OpenSSH known_hosts format, e.g. from `ssh-keyscan -t rsa 169.254.199.99` after you
 have compared the fingerprint). Requests and results live in local/ssh-session/ (ignored by git).
 
 Requires: pip install "paramiko>=3.4,<4"   (paramiko 4+ no longer accepts the NBT's ssh-rsa host key)
-Usage:    python tools/nbt_ssh_session.py [--host 169.254.199.99]
+Usage:    python tools/car/nbt_ssh_session.py [--host 169.254.199.99]
 """
 import argparse
 import base64
@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 LOCAL = ROOT / 'local'
 sys.path.insert(0, str(LOCAL / 'python-packages'))  # optional private package folder
 import paramiko  # noqa: E402
@@ -93,7 +93,7 @@ def main():
         del password
     client.get_transport().set_keepalive(15)
     status('ready')
-    print('Connected. tools/nbt_request.py can now use this session without more password prompts.')
+    print('Connected. tools/car/nbt_request.py can now use this session without more password prompts.')
     print('Close this window to disconnect. The session ends after one idle hour.')
     last_activity = time.monotonic()
     try:

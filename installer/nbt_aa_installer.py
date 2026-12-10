@@ -919,7 +919,7 @@ def _recv_exact(sock, n, deadline):
 
 def reset_from_laptop(host, log, kind=1, timeout=5.0):
     """Fallback reboot when SSH or nbt_reset is unavailable: discover the car's gateway via HSFZ 6811 broadcast and
-    send UDS 11 01 (hardReset) for ECU 0x63 to port 6801, matching scripts/nbt_reset.py."""
+    send UDS 11 01 (hardReset) for ECU 0x63 to port 6801, matching tools/car/nbt_reset.py."""
     source = _enet_source(host)
     log(tr('gateway_searching'))
     gateway = _discover_gateway(source)

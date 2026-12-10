@@ -3,7 +3,7 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts\Upload-NbtAaTest.ps1
 param([string]$Python = '')
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = if ($Python) { $Python } elseif ($env:NBT_PYTHON) { $env:NBT_PYTHON } else { 'python' }
 $req = Join-Path $root 'tools\nbt_request.py'
 $src = Join-Path $root 'build\aa-entry-20261106'

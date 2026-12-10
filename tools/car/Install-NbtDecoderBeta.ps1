@@ -13,7 +13,7 @@
 # Without a PC: touch /var/opt/hmi/data/rw/NbtAndroidAutoRT/decoder.off = the old picture path from the next start.
 param([Parameter(Mandatory = $true)][ValidateSet('install', 'remove', 'page', 'page-remove')][string]$Step, [string]$Source = '')
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = if ($env:NBT_PYTHON) { $env:NBT_PYTHON } else { 'python' }
 $req = Join-Path $root 'tools\nbt_request.py'
 $P = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'

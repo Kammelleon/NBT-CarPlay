@@ -287,12 +287,12 @@ the offline TLS and protocol tests (simulated phone) in the VM.
 
 ## Working on the car
 
-`tools/nbt_ssh_session.py` keeps one SSH session open (you type the root password in your own terminal; it is never
-stored) and `tools/nbt_request.py` sends single commands or scripts through it:
+`tools/car/nbt_ssh_session.py` keeps one SSH session open (you type the root password in your own terminal; it is never
+stored) and `tools/car/nbt_request.py` sends single commands or scripts through it:
 
 ```sh
-python tools/nbt_ssh_session.py
-python tools/nbt_request.py "tr -d '\015' | sh -s list" --input-file scripts/car-dev-leftovers.sh
+python tools/car/nbt_ssh_session.py
+python tools/car/nbt_request.py "tr -d '\015' | sh -s list" --input-file tools/car/car-dev-leftovers.sh
 ```
 
 Pin the NBT host key in `local/nbt_known_hosts` first. The NBT shell lacks many tools (`head`, `printf`, `env`,

@@ -1,9 +1,9 @@
-"""Submit one command to the SSH session held open by tools/nbt_ssh_session.py. Never replays a command.
+"""Submit one command to the SSH session held open by tools/car/nbt_ssh_session.py. Never replays a command.
 
 Usage:
-  python tools/nbt_request.py "uname -a"
-  python tools/nbt_request.py "tr -d '\\015' | sh -s" --input-file scripts/car-dev-leftovers.sh --timeout 60
-  python tools/nbt_request.py "cat /fs/ram3/nbt-aa-boot.log" --output-file boot.log
+  python tools/car/nbt_request.py "uname -a"
+  python tools/car/nbt_request.py "tr -d '\\015' | sh -s" --input-file tools/car/car-dev-leftovers.sh --timeout 60
+  python tools/car/nbt_request.py "cat /fs/ram3/nbt-aa-boot.log" --output-file boot.log
 """
 import argparse
 import base64
@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
-QUEUE = Path(__file__).resolve().parent.parent / 'local' / 'ssh-session'
+QUEUE = Path(__file__).resolve().parents[2] / 'local' / 'ssh-session'
 
 p = argparse.ArgumentParser()
 p.add_argument('command')

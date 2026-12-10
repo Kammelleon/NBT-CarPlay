@@ -145,7 +145,7 @@ below:
   the log, restart guard)
 - `apps/cluster/nbt_cluster.cpp` (the navigation in the instrument cluster, with roundabouts and lanes)
 - `apps/legacy-video/h264_sps_timing.hpp`, `test_fifo_http.c`, the car test scripts `scripts/car-*.sh` and
-  `scripts/Install-NbtDecoderBeta.ps1`
+  `tools/car/Install-NbtDecoderBeta.ps1`
 - the sound path of the versions 2026.11.24.2 to 2026.11.28 (the phone as a Bluetooth music device with title and
   cover), no longer in this branch but kept on the `attic` branch under the same licence:
   `src/android_auto/nbt_a2i_play.c`, `nbt_aa_wms.c`, `nbt_ipod_tap.c`, `nbt_aa_ipod.c`, `nbt_bt_inject.c`,

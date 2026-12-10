@@ -4,7 +4,7 @@
 #   python tools\nbt_request.py "cat > /fs/ram3/nbt-aa-entry/<name>" --input-file <local file>
 # Send with: python tools\nbt_request.py "tr -d '\015' | sh -s" --input-file scripts\car-aa-entry-install.sh --timeout 60
 # Only files in the new plugin directory are written; nothing stock and none of the existing plugins is touched.
-# The HMI loads the plugin after its next normal restart. Remove with scripts/car-aa-entry-remove.sh.
+# The HMI loads the plugin after its next normal restart. Remove with tools/car/car-aa-entry-remove.sh.
 S=/fs/ram3/nbt-aa-entry
 D=/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto
 FILES='libNbtAndroidAuto.so NbtAndroidAuto.xml NbtAndroidAuto_ALL_Texts.zip NbtAndroidAuto_ALL_Images.zip'

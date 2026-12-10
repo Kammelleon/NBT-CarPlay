@@ -26,7 +26,7 @@ Test without a reset: `nbt_reset -n` (only connects). It needs `libsocket.so.3`,
 
 In the emulator a fake server plays `NbtDiagHuHighApp` (`tools/emulator/fake_diag.c`, docs/DEVELOPMENT.md).
 
-## From a PC: `scripts/nbt_reset.py`
+## From a PC: `tools/car/nbt_reset.py`
 
 The same reset from a laptop on the ENET cable, through the car's gateway (from the laptop the gateway is the way in),
 Python 3 standard library only:
