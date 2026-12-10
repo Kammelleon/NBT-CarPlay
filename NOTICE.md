@@ -144,12 +144,13 @@ below:
 - the installer `installer/nbt_aa_installer.py` (this project's version: restart through the gateway, versions in
   the log, restart guard)
 - `src/android_auto/knob/nbt_cluster.cpp` (the navigation in the instrument cluster, with roundabouts and lanes)
+- `src/android_auto/h264_sps_timing.hpp`, `test_fifo_http.c`, the car test scripts `scripts/car-*.sh` and
+  `scripts/Install-NbtDecoderBeta.ps1`
 - the sound path of the versions 2026.11.24.2 to 2026.11.28 (the phone as a Bluetooth music device with title and
-  cover), kept in source but not built or installed any more: `src/android_auto/nbt_a2i_play.c`, `nbt_aa_wms.c`,
-  `nbt_ipod_tap.c`, `nbt_aa_ipod.c`, `nbt_bt_inject.c`, `h264_sps_timing.hpp`, `test_fifo_http.c`,
-  `scripts/nbt-aa-iap.sh`, `scripts/nbt-aa-bt-inject.sh`, `config/mfl.map`, the car test scripts `scripts/car-*.sh`,
-  the PowerShell helpers `scripts/Install-NbtDecoderBeta.ps1`, `Restore-NbtAaInstall.ps1`,
-  `Start-NbtBtInjectTest.ps1`, `Start-NbtBtIpodTest.ps1` and `Update-NbtAaPackage.ps1`, and
+  cover), no longer in this branch but kept on the `attic` branch under the same licence:
+  `src/android_auto/nbt_a2i_play.c`, `nbt_aa_wms.c`, `nbt_ipod_tap.c`, `nbt_aa_ipod.c`, `nbt_bt_inject.c`,
+  `scripts/nbt-aa-iap.sh`, `scripts/nbt-aa-bt-inject.sh`, `config/mfl.map`, `Restore-NbtAaInstall.ps1`,
+  `Start-NbtBtInjectTest.ps1`, `Start-NbtBtIpodTest.ps1`, `Update-NbtAaPackage.ps1` and
   `experiments/ipod-usb-trials/`
 - `docs/history/HANDOFF-2026-11-12-AUDIO-STABILITY.md`, `docs/history/HANDOFF-2026-11-24-IPOD-OVER-BLUETOOTH.md` and
   the pictures in `docs/images/`

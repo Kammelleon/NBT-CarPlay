@@ -55,12 +55,12 @@ notices kept in every file), adapted to this NBT.
 restarted three times in a row within three minutes of the service's start gets its next start without the service
 (`boot.guard`, see the README).
 
-## Kept in source, not built
+## On the attic branch
 
 The sound path of the versions 2026.11.24.2 to 2026.11.28 made the phone a Bluetooth music device of the car, with
-title and cover under Multimedia. Since 2026.12.08 the sound is Valentin Radu's own audio source over USB, and these
-files are neither built nor installed: `android_auto/nbt_a2i_play.c`, `nbt_aa_wms.c`, `nbt_ipod_tap.c`,
-`nbt_aa_ipod.c`, `nbt_bt_inject.c`, with `scripts/nbt-aa-iap.sh`, `scripts/nbt-aa-bt-inject.sh` and `config/mfl.map`.
+title and cover under Multimedia. Since 2026.12.08 the sound is Valentin Radu's own audio source over USB. The old
+path's sources (`nbt_a2i_play.c`, `nbt_aa_wms.c`, `nbt_ipod_tap.c`, `nbt_aa_ipod.c`, `nbt_bt_inject.c`, their
+scripts and `config/mfl.map`) are kept on the `attic` branch.
 How that path was found out: [docs/history/HANDOFF-2026-11-12-AUDIO-STABILITY.md](../docs/history/HANDOFF-2026-11-12-AUDIO-STABILITY.md)
 and [docs/history/HANDOFF-2026-11-24-IPOD-OVER-BLUETOOTH.md](../docs/history/HANDOFF-2026-11-24-IPOD-OVER-BLUETOOTH.md).
 
