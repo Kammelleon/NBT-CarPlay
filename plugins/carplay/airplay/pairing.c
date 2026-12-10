@@ -1,108 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay: the AirPlay receiver, pair-setup, pair-verify and auth-setup. */
+ * nbt_carplay: the AirPlay receiver, pair-verify and auth-setup. */
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <stdlib.h>
 #include <string.h>
 #include "plugins/carplay/airplay/session.h"
-
-void pair_setup(struct session* s, const struct request* q, struct response* a)
-{
-    unsigned char st[1], A[400], proof[64], data[1024], plain[1024], sub[512], out[1100];
-    int k;
-    unsigned at = 0;
-    if (tlv_get(q->body, q->body_n, T_STATE, st, 1) != 1) {
-        tlv_error(a, 0);
-        return;
-    }
-    a->type = "application/pairing+tlv8";
-    if (st[0] == 1) {
-        const long long t0 = ms_now();
-        if (srp_start(&s->srp, "Pair-Setup", "3939")) {
-            tlv_error(a, 2);
-            return;
-        }
-        s->srp_ready = 1;
-        say("airplay: pair-setup M1 -> M2 (SRP in %lld ms)", ms_now() - t0);
-        cp_step(STEP_AIRPLAY_PAIR, g_opt.wireless ? "CarPlay: AirPlay pairing" : "CarPlay: securing the connection");
-        tlv_byte(out, &at, T_STATE, 2);
-        {
-            const unsigned char* bp = s->srp.B;
-            unsigned bn = (unsigned)sizeof(s->srp.B);
-            while (bn > 1 && !*bp) {
-                ++bp;
-                --bn;
-            }
-            tlv_put(out, &at, T_KEY, bp, bn);
-        }
-        tlv_put(out, &at, T_SALT, s->srp.salt, sizeof(s->srp.salt));
-    } else if (st[0] == 3) {
-        unsigned char M2[64];
-        const int an = tlv_get(q->body, q->body_n, T_KEY, A, sizeof(A));
-        const int pn = tlv_get(q->body, q->body_n, T_PROOF, proof, sizeof(proof));
-        if (!s->srp_ready || an <= 0 || pn != 64 ||
-            srp_verify(&s->srp, A, (unsigned)an, proof, (unsigned)pn, s->K, M2)) {
-            say("airplay: pair-setup M3: wrong proof (A %d bytes)", an);
-            tlv_error(a, 4);
-            return;
-        }
-        s->have_K = 1;
-        say("airplay: pair-setup M3 -> M4");
-        tlv_byte(out, &at, T_STATE, 4);
-        tlv_put(out, &at, T_PROOF, M2, 64);
-    } else if (st[0] == 5) {
-        unsigned char key[32], nonce[12], sign_key[32], ltpk[32], sig[64], msg[200];
-        char id[64];
-        int idn;
-        unsigned m, sn = 0;
-        k = tlv_get(q->body, q->body_n, T_DATA, data, sizeof(data));
-        if (!s->have_K || k < 16) {
-            tlv_error(a, 6);
-            return;
-        }
-        hkdf512(s->K, 64, "Pair-Setup-Encrypt-Salt", "Pair-Setup-Encrypt-Info", key, 32);
-        nonce_label(nonce, "PS-Msg05");
-        if (aead_open(key, nonce, 0, 0, data, (unsigned)k, plain)) {
-            say("airplay: pair-setup M5 not authentic");
-            tlv_error(a, 6);
-            return;
-        }
-        m = (unsigned)k - 16;
-        idn = tlv_get(plain, m, T_ID, (unsigned char*)id, sizeof(id) - 1);
-        if (idn <= 0 || tlv_get(plain, m, T_KEY, ltpk, 32) != 32 || tlv_get(plain, m, T_SIG, sig, 64) != 64) {
-            tlv_error(a, 6);
-            return;
-        }
-        id[idn] = 0;
-        hkdf512(s->K, 64, "Pair-Setup-Controller-Sign-Salt", "Pair-Setup-Controller-Sign-Info", sign_key, 32);
-        memcpy(msg, sign_key, 32);
-        memcpy(msg + 32, id, (unsigned)idn);
-        memcpy(msg + 32 + idn, ltpk, 32);
-        if (ed25519_verify(sig, ltpk, msg, 64 + (unsigned)idn)) {
-            say("airplay: pair-setup M5: the iPhone's signature is wrong");
-            tlv_error(a, 6);
-            return;
-        }
-        pairing_save(id, ltpk);
-        say("airplay: pair-setup M5: iPhone %s paired", id);
-        hkdf512(s->K, 64, "Pair-Setup-Accessory-Sign-Salt", "Pair-Setup-Accessory-Sign-Info", sign_key, 32);
-        memcpy(msg, sign_key, 32);
-        memcpy(msg + 32, g_pairing_id, strlen(g_pairing_id));
-        memcpy(msg + 32 + strlen(g_pairing_id), g_public, 32);
-        ed25519_sign(sig, g_secret, msg, 64 + (unsigned)strlen(g_pairing_id));
-        tlv_put(sub, &sn, T_ID, (const unsigned char*)g_pairing_id, (unsigned)strlen(g_pairing_id));
-        tlv_put(sub, &sn, T_KEY, g_public, 32);
-        tlv_put(sub, &sn, T_SIG, sig, 64);
-        nonce_label(nonce, "PS-Msg06");
-        aead_seal(key, nonce, 0, 0, sub, sn, data);
-        tlv_byte(out, &at, T_STATE, 6);
-        tlv_put(out, &at, T_DATA, data, sn + 16);
-    } else {
-        tlv_error(a, st[0] + 1u);
-        return;
-    }
-    tlv_answer(a, out, at);
-}
 
 void pair_verify(struct session* s, const struct request* q, struct response* a)
 {

@@ -384,6 +384,7 @@ CARPLAY = [
     ("plugins/carplay/airplay/png", "cp-cp_airplay-4"),
     ("plugins/carplay/airplay/icon", "cp-cp_airplay-5"),
     ("plugins/carplay/airplay/pairing", "cp-cp_airplay-6"),
+    ("plugins/carplay/airplay/pair_setup", "cp-cp_airplay-17"),
     ("plugins/carplay/airplay/events", "cp-cp_airplay-7"),
     ("plugins/carplay/airplay/night", "cp-cp_airplay-8"),
     ("plugins/carplay/airplay/state", "cp-cp_airplay-9"),
