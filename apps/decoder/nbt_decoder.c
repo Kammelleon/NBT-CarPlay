@@ -1136,7 +1136,7 @@ static int run(void)
 
     for (;;) {
         if (g_opt.ready)
-            touch_file(g_opt.ready);
+            truncate_or_create_marker(g_opt.ready);
         decoder_say("input: waiting for a writer on %s", g_opt.input);
         int fd;
         do

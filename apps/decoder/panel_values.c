@@ -58,11 +58,11 @@ void panel_files_at_start(void)
     /* the paged box starts on its first page, on its second with decoder.panelpage2 (the cluster's overlay
      * menu keeps "Vehicle" so) */
     if (access(RT_DIR "/decoder.panelpage2", F_OK) == 0)
-        touch_file(PANEL_PAGE2_FILE);
+        truncate_or_create_marker(PANEL_PAGE2_FILE);
     else
         unlink(PANEL_PAGE2_FILE);
     if (access(RT_DIR "/panel-at-start", F_OK) == 0)
         unlink(PANEL_OFF_FILE);
     else
-        touch_file(PANEL_OFF_FILE);
+        truncate_or_create_marker(PANEL_OFF_FILE);
 }

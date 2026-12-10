@@ -42,7 +42,7 @@ long read_number(const char* path, long fallback)
 }
 
 /* an empty file at path, created or emptied */
-void touch_file(const char* path)
+void truncate_or_create_marker(const char* path)
 {
     const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0)
