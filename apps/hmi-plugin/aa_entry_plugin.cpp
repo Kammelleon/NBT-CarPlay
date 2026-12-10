@@ -129,6 +129,13 @@ void Entry::showModels(bool force) {
         shownListenEnabled=en;
     }
 }
+// a PHONE jump during the call (or after it, the driver's own screen) 1.2 s old: its page taken off
+static void csPhoneJumpOff(Entry* e,long long now,bool running,bool focused) {
+    if(g_cs.phoneMs&&now-g_cs.phoneMs>=1200){
+        g_cs.phoneMs=0;
+        if(running&&!focused&&!g_pdcActive)csBack(e,now,"call screen: PHONE jump taken off (BACK)");
+    }
+}
 void callScreenStep(Entry* e,long long now,bool running) {
     const bool call=access(kPhoneCallFlag,F_OK)==0;
     const bool focused=e->holdFocused();
@@ -153,10 +160,7 @@ void callScreenStep(Entry* e,long long now,bool running) {
     if(call){
         g_cs.noCallMs=0;
         if(g_cs.driver||!g_cs.cpShown){   // CarPlay not the call's screen: only a PHONE jump taken off again
-            if(g_cs.phoneMs&&now-g_cs.phoneMs>=1200){
-                g_cs.phoneMs=0;
-                if(running&&!focused&&!g_pdcActive)csBack(e,now,"call screen: PHONE jump taken off (BACK)");
-            }
+            csPhoneJumpOff(e,now,running,focused);
             return;
         }
         if(running&&!focused&&!g_pdcActive){
@@ -178,10 +182,7 @@ void callScreenStep(Entry* e,long long now,bool running) {
     }
     const long long age=now-g_cs.endMs;
     if(g_cs.driver){
-        if(g_cs.phoneMs&&now-g_cs.phoneMs>=1200){
-            g_cs.phoneMs=0;
-            if(running&&!focused&&!g_pdcActive)csBack(e,now,"call screen: PHONE jump taken off (BACK)");
-        }
+        csPhoneJumpOff(e,now,running,focused);
         if(age>=3000)g_cs.on=false;
         return;
     }
