@@ -12,6 +12,7 @@
 #include "apps/supervisor/program_logs.c"
 #include "apps/supervisor/child.c"
 #include "apps/supervisor/ended.c"
+#include "apps/supervisor/status.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 

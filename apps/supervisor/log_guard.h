@@ -21,5 +21,6 @@ extern GuardLog g_logs[32];
 void guard_add(const char* name, pid_t group);
 void old_logs(unsigned session);
 void own_log_appends(void);
+void log_guard(void);
 
 #endif

@@ -14,6 +14,7 @@
 #include <dirent.h>
 
 #include "apps/supervisor/ended.h"
+#include "apps/supervisor/status.h"
 #include "apps/supervisor/log_guard.h"
 #include "apps/supervisor/program_logs.h"
 #include "apps/supervisor/child.h"
@@ -26,8 +27,6 @@
 #include "core/contract/ram3_screen.h"
 
 #define RUNTIME_DIR RAM3_RUNTIME
-#define HMI_STATE_FILE RAM3_STATE
-#define HMI_STEP_FILE RAM3_STEP
 #define HMI_REQUEST_FILE RAM3_REQUEST
 /* the "Connect automatically" switch of iDrive's menu (aa_entry_plugin), read before every connection */
 #define GATE_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on"
@@ -104,7 +103,7 @@ static int guard_gap(const char* name)
     return r != 1 ? -1 : c == 0;
 }
 
-static void log_guard(void)
+void log_guard(void)
 {
     static long long last;
     long long now = ms();
@@ -163,65 +162,6 @@ static void log_guard(void)
             e->head = 1;
         e->cut_from = size;
     }
-}
-
-/* status.txt (private) and a world-readable copy /fs/ram3/nbt-aa-state for the HMI plugin, rewritten at least every
- * 2 s while the service runs, so a stale file means the service is down (states: see README.md, Status) */
-static int g_phone_present;
-static int g_phone_kind; /* the found phone: 0 none / several, 1 Android, 2 iPhone (or the CarPlay bridge board) */
-static int g_reboot; /* reboot.required: the picture comes back only after a reboot (decoder_ready) */
-static long long g_last_report;
-static char g_last_state[32];
-
-static void report(const char* state, unsigned session)
-{
-    FILE* f = fopen("status.tmp", "w");
-    if (f) {
-        fprintf(f, "pid=%d\nstate=%s\nsession=%u\nphone=%d\nreboot=%d\n", (int)getpid(), state, session,
-                g_phone_present, g_reboot);
-        fclose(f);
-        rename("status.tmp", "status.txt");
-    }
-    f = fopen(HMI_STATE_FILE ".tmp", "w");
-    if (f) {
-        fprintf(f, "state=%s\nphone=%d\nsession=%u\nreboot=%d\nkind=%s\n", state, g_phone_present, session, g_reboot,
-                g_phone_kind == 2 ? "carplay" : g_phone_kind == 1 ? "android" : "none");
-        fclose(f);
-        chmod(HMI_STATE_FILE ".tmp", 0644);
-        rename(HMI_STATE_FILE ".tmp", HMI_STATE_FILE);
-    }
-    {
-        /* the guard runs whenever a state is reported, not when it changes: around a change the service measures
-         * time ("ended early" for nbt_carplay) and a cut must not be part of that */
-        const int again = !strcmp(g_last_state, state);
-        snprintf(g_last_state, sizeof(g_last_state), "%s", state);
-        g_last_report = ms();
-        if (again)
-            log_guard();
-    }
-    /* the session's stage (step below) belongs to a session: gone when there is none */
-    if (strcmp(state, "connecting") && strcmp(state, "starting_decoder") && strcmp(state, "running"))
-        unlink(HMI_STEP_FILE);
-}
-
-/* the session's stage for the HMI page: one line in /fs/ram3/nbt-aa-step, replaced at each stage; the session
- * programs write it, "ready" once the first picture arrived. Removed when the state leaves the session */
-static void step(const char* what)
-{
-    FILE* f = fopen(HMI_STEP_FILE ".tmp", "w");
-    printf("[native] step: %s\n", what);
-    if (!f)
-        return;
-    fprintf(f, "%s\n", what);
-    fclose(f);
-    chmod(HMI_STEP_FILE ".tmp", 0644);
-    rename(HMI_STEP_FILE ".tmp", HMI_STEP_FILE);
-}
-
-static void keep_reported(unsigned session)
-{
-    if (ms() - g_last_report >= 2000)
-        report(g_last_state, session);
 }
 
 /* phone detection: every USB device that is not the head unit's own, Apple, a hub or of another class, and not
