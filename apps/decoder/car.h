@@ -7,7 +7,8 @@
 
 #include <pthread.h>
 #include <stdint.h>
-#include "apps/decoder/display.h"
+
+struct picture;
 
 #define LAYER_VIDEO 1052
 #define STREAM_ID (-28)   /* layer 1024, EARLYVIDEO */
