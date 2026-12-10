@@ -5,6 +5,7 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/fifo.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -16,7 +17,7 @@ void show(nbt::most::Client& most, const char* why) {
     send(most, kombi::kContent, kombi::content(c.id, c.rows), 1);
     send(most, kombi::kPosition, kombi::position(c.id, (unsigned)c.rows.size(), c.active, c.focus), 0);
     send(most, kombi::kInfo, kombi::info(c.id, c.info), 0);
-    c.sentMs = nowMs();
+    c.sentMs = clock_ms();
     std::string t;
     for (size_t i = 0; i < c.rows.size(); ++i) {
         if (i) t += " | ";
@@ -45,14 +46,14 @@ void begin(Kind k, const kombi::Info& info, int timeoutMs) {
     g_cur.act.clear();
     g_cur.info = info;
     g_cur.focus = g_cur.active = 0;
-    g_cur.until = timeoutMs ? nowMs() + timeoutMs : 0;
+    g_cur.until = timeoutMs ? clock_ms() + timeoutMs : 0;
     g_cur.againAt = g_cur.lateAt = 0;
 }
 void add(const kombi::Row& r, const std::string& act) { g_cur.rows.push_back(r); g_cur.act.push_back(act); }
 static void addText(const std::string& t, const std::string& act) { add(kombi::textRow(t, !act.empty()), act); }
 void extend() {
     if (g_cur.until)
-        g_cur.until = nowMs() + (g_cur.kind == kEnded ? kEndedMs : g_cur.kind == kMedia ? kMediaMs : kTimeoutMs);
+        g_cur.until = clock_ms() + (g_cur.kind == kEnded ? kEndedMs : g_cur.kind == kMedia ? kMediaMs : kTimeoutMs);
 }
 
 // the phone's signal bars: the iPhone's signal strength (nbt_carplay, 0..5)

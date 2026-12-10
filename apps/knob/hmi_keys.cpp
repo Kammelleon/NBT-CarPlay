@@ -7,6 +7,7 @@
 #include "apps/knob/favourites.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/hmi_keys.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -31,7 +32,7 @@ bool g_backOutHeld = false;      // under g_backMx: BACK down with the picture n
 long long g_backOutDownMs = 0;
 
 void leaveForIdrive(uint8_t bit, const char* name) {   // with g_backMx held
-    g_rekeyBit = bit; g_rekeyName = name; g_rekeyAt = nowMs();
+    g_rekeyBit = bit; g_rekeyName = name; g_rekeyAt = clock_ms();
     int fd = open(RAM3_LEAVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
     fd = open(RAM3_HIDDEN, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -43,12 +44,12 @@ void leaveForIdrive(uint8_t bit, const char* name) {   // with g_backMx held
 // main thread, every loop: a BACK held long enough becomes iDrive's; on the plugin's answer the key goes to iDrive
 void tuiKeysIfNeeded(nbt::most::Client& most) {
     pthread_mutex_lock(&g_backMx);
-    if (g_backHeld && !g_backLong && nowMs() - g_backDownMs >= (long long)g_backLongMs) {
+    if (g_backHeld && !g_backLong && clock_ms() - g_backDownMs >= (long long)g_backLongMs) {
         g_backLong = true;
         leaveForIdrive(0x02, "BACK");
         pthread_mutex_unlock(&g_backMx);
         printf("[Knob] BACK held %u ms: for iDrive, leave Android Auto\n", g_backLongMs);
-    } else if (g_backOutHeld && nowMs() - g_backOutDownMs >= (long long)g_backLongMs) {
+    } else if (g_backOutHeld && clock_ms() - g_backOutDownMs >= (long long)g_backLongMs) {
         g_backOutHeld = false;
         pthread_mutex_unlock(&g_backMx);
         if (FILE* s = fopen(RAM3_SHOW, "w")) {   // "back": also without a session
@@ -59,13 +60,13 @@ void tuiKeysIfNeeded(nbt::most::Client& most) {
     } else pthread_mutex_unlock(&g_backMx);
     if (unlink(RAM3_REKEY) == 0) {
         pthread_mutex_lock(&g_backMx);
-        const bool fresh = g_rekeyBit && nowMs() - g_rekeyAt < 3000;
+        const bool fresh = g_rekeyBit && clock_ms() - g_rekeyAt < 3000;
         if (fresh) g_rekeyReady = true; else g_rekeyBit = 0;
         pthread_mutex_unlock(&g_backMx);
         if (!fresh) printf("[Knob] rekey asked, but no key for iDrive in the last 3 s\n");
     }
     pthread_mutex_lock(&g_backMx);
-    if (!g_rekeyReady || (g_rekeyBit == 0x01 && g_menuHeld && nowMs() - g_rekeyAt < 3000)) {
+    if (!g_rekeyReady || (g_rekeyBit == 0x01 && g_menuHeld && clock_ms() - g_rekeyAt < 3000)) {
         pthread_mutex_unlock(&g_backMx);
         return;
     }
@@ -106,7 +107,7 @@ void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what) {
     const bool known = g_counterKnown;
     const uint8_t c1 = nextCounter(g_ccsCounter), c2 = nextCounter(c1);
     g_ccsCounter = c2;
-    g_ownC20Until = nowMs() + 1000;
+    g_ownC20Until = clock_ms() + 1000;
     g_ownKey = bit == 0x01 ? "MENU" : bit == 0x02 ? "BACK" : "?";
     pthread_mutex_unlock(&g_backMx);
     printf("[Knob] %s to iDrive for the HMI plugin (%04X->%04X from the %s, counters %02x %02x%s)\n", what, src, dst,

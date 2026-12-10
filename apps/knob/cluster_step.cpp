@@ -7,6 +7,7 @@
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/session.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -95,7 +96,7 @@ void step(nbt::most::Client& most) {
     hmi = g_hmiMs;
     heard = g_hmiHeard;
     pthread_mutex_unlock(&g_mx);
-    const long long now = nowMs();
+    const long long now = clock_ms();
     // the HMI's notifications: asked for until it answers (it sends its lists' state at once), again every 10 s; asked
     // once at start, its "Connect telephone" stayed over ours
     if (!heard && now >= g_subscribeAt) {

@@ -10,13 +10,14 @@
 #include "apps/knob/knob_keys.hpp"
 #include "apps/knob/redirect.hpp"
 #include "apps/knob/session.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
 // our own key coming back (see g_e5): from our own device, or within 1 s of sendHmiKey the very key it sent
 bool ownKey(const nbt::car::CcsEvent& ev) {
     if (g_e5.valid && g_selfDev && g_e5.src == g_selfDev) return true;
-    return nowMs() < g_ownC20Until && !strcmp(ev.what, g_ownKey);
+    return clock_ms() < g_ownC20Until && !strcmp(ev.what, g_ownKey);
 }
 
 // the voice button held (CcsInput sends SEARCH 84, "PTT"): Siri / the Google Assistant, unless "Hold voice button"

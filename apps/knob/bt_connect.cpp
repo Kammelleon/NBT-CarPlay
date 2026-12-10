@@ -6,6 +6,7 @@
 #include "apps/knob/bluetooth.hpp"
 #include "apps/knob/call.hpp"
 #include "apps/knob/fifo.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -16,13 +17,13 @@ void btCdQueue(const uint8_t a[6], bool connect, unsigned mask) {
     g_btCdMask = mask & 0x07;
     memcpy(g_btCdAddr, a, 6);
     g_btCdTries = 0;
-    g_btCdNextMs = nowMs() + (connect ? 1000 : 500);   // after the selection has settled
+    g_btCdNextMs = clock_ms() + (connect ? 1000 : 500);   // after the selection has settled
 }
 
 // main thread, every loop (after btAudioIfNeeded)
 void btCdIfNeeded(nbt::most::Client& most) {
     if (most.state() != nbt::most::kUp) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     pthread_mutex_lock(&g_btMx);
     const unsigned pending = g_btCdHandle;
     const int result = g_btCdResult;
@@ -82,7 +83,7 @@ void btEnsureIfNeeded(nbt::most::Client& most) {
         if (g_btOff && !memcmp(g_btOffAddr, ua, 6)) g_btOffSel = usel & 0x17;
         if (g_btOn && !memcmp(g_btOnAddr, ua, 6) && (usel & 0x17)) g_btOnSel = usel & 0x17;
     }
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (!g_btEnsureAt || now < g_btEnsureAt) return;
     uint8_t tmp[6];
     if (g_btOn || g_btOff) { g_btEnsureAt = now + 2000; return; }        // a give-back / a session holds the phone

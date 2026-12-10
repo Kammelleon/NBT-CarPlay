@@ -5,6 +5,7 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/tel.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -32,7 +33,7 @@ bool telFocusUp(TelFocus& f) {
         telHeldWrite();
         return false;
     }
-    f.at = nowMs();
+    f.at = clock_ms();
     return true;
 }
 
@@ -41,12 +42,12 @@ void telFocusDown(TelFocus& f, const char* why) {
     printf("[Tel] %s down (%s)\n", f.name, why);
     amSend(3, f, false, "ReleaseFocus");
     f.step = 4;
-    f.at = nowMs();
+    f.at = clock_ms();
 }
 
 // main thread: one focus's progress; returns 1 when it came up now, -1 when it failed now, 0 otherwise
 int telFocusStep(TelFocus& f) {
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (f.step == 4) {   // releasing: StopAudio or 1.5 s (logged only), then UnregisterResponses
         if (f.stopAudio || now - f.at >= 1500) {
             printf("[Tel] %s released (%s)\n", f.name, f.stopAudio ? "StopAudio" : "no StopAudio in 1.5 s");

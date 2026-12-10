@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// nbt_knob: key lines into the phone session's FIFO, the stop flag and the clock
+// nbt_knob: key lines into the phone session's FIFO and the stop flag
 
 #include "apps/knob/knob.hpp"
 #include "apps/knob/fifo.hpp"
@@ -24,10 +24,6 @@ void forward(const char* line, size_t n) {
         if (g_fd >= 0 && errno != EAGAIN) { close(g_fd); g_fd = -1; }
     }
     pthread_mutex_unlock(&g_mx);
-}
-
-long long nowMs() {
-    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
 void wheelKeyLine(unsigned key, int down, const char* what) {

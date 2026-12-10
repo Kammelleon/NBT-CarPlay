@@ -6,6 +6,7 @@
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/handsfree.hpp"
 #include "apps/knob/tel.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -22,7 +23,7 @@ void telCleanupLoad() {
         else if (!strncmp(line, "scenario", 8)) g_telCleanup |= 4;
     }
     fclose(f);
-    g_telCleanupSince = nowMs();
+    g_telCleanupSince = clock_ms();
     printf("[Tel] left held by an earlier run: %s%s%s\n", g_telCleanup & 1 ? "ring focus " : "",
            g_telCleanup & 2 ? "call focus " : "", g_telCleanup & 4 ? "AmxHandsfree_NAD" : "");
 }
@@ -38,7 +39,7 @@ bool telCleanupStep() {
         hfSendScenario(4, "AmxHandsfree_NAD", true, "left over");
         g_telCleanup &= ~4;
     }
-    if (g_telCleanup && nowMs() - g_telCleanupSince > 30000) {
+    if (g_telCleanup && clock_ms() - g_telCleanupSince > 30000) {
         printf("[Tel] left-over release: the DSI clients not attached in 30 s, given up\n");
         g_telCleanup = 0;
     }
@@ -71,7 +72,7 @@ std::string telWant() {
         fclose(f);
     }
     if (sscanf(b, "%15s %lu", what, &n) != 2) what[0] = 0;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (n != counter || what != last) { counter = n; last = what; movedMs = now; }
     if (what[0]) g_telWantN = n;
     if (what[0] && now - movedMs >= 3000) {

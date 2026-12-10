@@ -5,6 +5,7 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/controller.hpp"
 #include "apps/knob/fifo.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -34,7 +35,7 @@ static void onC20(const nbt::most::View& m, void*) {
                           m.data[2] == 0xFF ? " (none)" : "");
         return;
     }
-    const long long tm = nowMs();
+    const long long tm = clock_ms();
     if (m.data[2] != 0xFF && tm >= g_ownC20Until) {
         g_ccsSrc = m.src; g_ccsDst = m.dst; g_ccsCounter = m.data[2]; g_counterKnown = true;
     }

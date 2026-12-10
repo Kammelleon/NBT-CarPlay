@@ -20,6 +20,7 @@
 #include "apps/knob/voice.hpp"
 #include "apps/knob/wheel.hpp"
 #include "apps/knob/startup.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -52,7 +53,7 @@ void loopCounterAsk(nbt::most::Client& most, int& counterAsks, long long& nextCo
         const bool ok = most.send(q);
         printf("[Knob] Get E5/01 C20 to the controller 3002 (counter): %s\n", ok ? "sent" : "FAILED");
         ++counterAsks;
-        nextCounterAsk = nowMs() + (counterAsks == 1 ? 5000 : 25000);
+        nextCounterAsk = clock_ms() + (counterAsks == 1 ? 5000 : 25000);
     }
 }
 

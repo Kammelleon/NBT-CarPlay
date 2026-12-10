@@ -5,6 +5,7 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/fifo.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -37,7 +38,7 @@ void onKombi(const nbt::most::View& m, void*) {
     pthread_mutex_unlock(&g_mx);
     if (m.fkt != kombi::kInfo && m.fkt != kombi::kContent) return;
     pthread_mutex_lock(&g_mx);
-    g_hmiMs = nowMs();
+    g_hmiMs = clock_ms();
     g_hmiDev = m.src;
     pthread_mutex_unlock(&g_mx);
 }

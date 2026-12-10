@@ -12,6 +12,7 @@
 #include "apps/knob/voice.hpp"
 #include "apps/knob/volume.hpp"
 #include "apps/knob/wheel.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -60,7 +61,7 @@ static void wheelPush(uint8_t v, long long t) {
 // the roller (C30) and its push (C31)
 static void wheelRoller(const nbt::most::View& m) {
     const uint8_t v = m.data[0];
-    const long long t = nowMs();
+    const long long t = clock_ms();
     // the same message once per HMI receiver, ~1 ms apart: take the first copy only
     if (m.fkt == g_wheelLastFkt && v == g_wheelLastVal && t - g_wheelLastMs < 40) return;
     g_wheelLastFkt = m.fkt; g_wheelLastVal = v; g_wheelLastMs = t;
@@ -70,8 +71,8 @@ static void wheelRoller(const nbt::most::View& m) {
         printf("[Wheel] first roller status %02x after start: baseline only, no key\n", v);
         return;
     }
-    if (nowMs() < g_listUntil) {                                         // scrolling iDrive's phone list
-        if (m.fkt == 0xC30) g_listUntil = nowMs() + g_listHoldMs;
+    if (clock_ms() < g_listUntil) {                                         // scrolling iDrive's phone list
+        if (m.fkt == 0xC30) g_listUntil = clock_ms() + g_listHoldMs;
         printf("[Wheel] %s %02x: phone list open, not for the phone\n", m.fkt == 0xC30 ? "roller" : "push", v);
         return;
     }
@@ -94,7 +95,7 @@ void onWheel(const nbt::most::View& m, void*) {
 
 void wheelLongIfNeeded() {
     pthread_mutex_lock(&g_backMx);
-    const bool go = g_wheelPushDown && !g_wheelPushLong && nowMs() - g_wheelPushDownMs >= g_pushLongMs;
+    const bool go = g_wheelPushDown && !g_wheelPushLong && clock_ms() - g_wheelPushDownMs >= g_pushLongMs;
     if (go) g_wheelPushLong = true;
     pthread_mutex_unlock(&g_backMx);
     if (go) kl::event(kl::kLong, 0);

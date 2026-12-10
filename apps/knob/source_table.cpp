@@ -11,6 +11,7 @@
 #include "apps/knob/source.hpp"
 #include "apps/knob/tel.hpp"
 #include "apps/knob/voice.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -85,7 +86,7 @@ static void auxLeftOrBack(int prev, int s) {
         const bool paused = sessionRunning() && st != 3;   // already paused: nothing to do, nothing to resume
         pthread_mutex_lock(&g_auxMx);
         g_wePaused = paused;
-        if (paused) g_auxLeftMs = nowMs();
+        if (paused) g_auxLeftMs = clock_ms();
         pthread_mutex_unlock(&g_auxMx);
         printf("[Source] Android Auto source %02X left, phone media state %d\n", g_auxSource, st);
         if (paused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
@@ -138,12 +139,12 @@ void onSource(const nbt::most::View& m, void*) {
     // AUX chosen in iDrive while a session runs (not our own request of the last 3 s): show request to the HMI plugin;
     // NBT_AUX_OPENS_AA=0 switches it off
     if (g_auxOpensAa && prevMain >= 0 && prevMain != (int)g_auxSource && s == (int)g_auxSource &&
-        nowMs() - g_ourSourceRequestMs > 3000 && sessionRunning()) {
+        clock_ms() - g_ourSourceRequestMs > 3000 && sessionRunning()) {
         if (FILE* f = fopen(RAM3_SHOW, "w")) fclose(f);
         printf("[Source] AUX chosen in iDrive: Android Auto to the front (show request)\n");
     }
     if (!g_auxPause || prev == -1) return;                // -1: the first status after start, nothing changed
-    if (nowMs() - g_callBackMs < 3000) return;            // our own switch back after a CarPlay call: no pause
+    if (clock_ms() - g_callBackMs < 3000) return;            // our own switch back after a CarPlay call: no pause
     auxLeftOrBack(prev, s);
 }
 }  // namespace knob

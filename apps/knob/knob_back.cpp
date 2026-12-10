@@ -8,6 +8,7 @@
 #include "apps/knob/hmi_keys.hpp"
 #include "apps/knob/knob_keys.hpp"
 #include "apps/knob/session.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -41,10 +42,10 @@ bool knobBackKey(const nbt::car::CcsEvent& ev) {
     const bool mayShow = ev.down && !ev.cancel && hidden &&
                          access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/hold-back-off", F_OK) != 0;
     pthread_mutex_lock(&g_backMx);
-    if (mayShow) { g_backOutHeld = true; g_backOutDownMs = nowMs(); }
+    if (mayShow) { g_backOutHeld = true; g_backOutDownMs = clock_ms(); }
     else if (!ev.down) g_backOutHeld = false;
     if (ev.down && !ev.cancel && !hidden) {
-        g_backHeld = true; g_backLong = false; g_backDownMs = nowMs();
+        g_backHeld = true; g_backLong = false; g_backDownMs = clock_ms();
         pthread_mutex_unlock(&g_backMx);
         return true;
     }

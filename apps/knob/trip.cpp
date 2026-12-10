@@ -6,6 +6,7 @@
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/trip.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -39,7 +40,7 @@ void onTripStatus(const nbt::most::View& m, void*) {
 
 void tripIfNeeded(nbt::most::Client& most) {
     if (!g_trip || most.state() != nbt::most::kUp) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     // poll KOMBI (0x0101) only while CarPlay / Android Auto is on screen, the overlay is on and the HMI plugin is up:
     // MOST Get polling while idle or locked can keep KOMBI and the MOST ring awake
     if (now >= g_tripNextGet && aaActive() && access(RAM3_PANEL_OFF, F_OK) != 0 &&

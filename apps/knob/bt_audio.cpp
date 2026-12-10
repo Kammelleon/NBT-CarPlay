@@ -6,6 +6,7 @@
 #include "apps/knob/bluetooth.hpp"
 #include "apps/knob/call.hpp"
 #include "apps/knob/fifo.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -17,7 +18,8 @@ static void btDone() {
         } else
             g_btDiscDone = false;   // the session is over: the next one disconnects again
     }
-    if (!g_btReqOff) { g_btEnsureAt = nowMs() + 5000; g_btEnsureAskMs = 0; }   // connected if no phone is (see kBtUser)
+    // connected if no phone is (see kBtUser)
+    if (!g_btReqOff) { g_btEnsureAt = clock_ms() + 5000; g_btEnsureAskMs = 0; }
     if (g_btReqOff) {
         g_btOff = true;
         memcpy(g_btOffAddr, g_btReqAddr, 6);
@@ -105,7 +107,7 @@ static bool btHoldAsk(nbt::most::Client& most, long long now) {
 // main thread, every loop
 void btAudioIfNeeded(nbt::most::Client& most) {
     if (!g_btAudio || most.state() != nbt::most::kUp) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (btReplyStillPending(now)) return;
     if (now < g_btNextMs) return;
     g_btNextMs = now + 500;

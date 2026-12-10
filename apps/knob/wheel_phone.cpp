@@ -8,6 +8,7 @@
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/wheel.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -37,7 +38,7 @@ static bool phoneEdge(const nbt::most::View& m, bool listPhone) {
 static bool phoneTelMode(const nbt::most::View& m, bool listPhone, bool telCall) {
     if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && telModeOn() && sessionRunning()) {
         static long long last = 0;
-        const long long now = nowMs();
+        const long long now = clock_ms();
         if (now - last < 500) return true;
         last = now;
         if (telCall) {
@@ -68,8 +69,8 @@ static bool phoneCpOnlyOrList(const nbt::most::View& m, bool telCall) {
         return true;
     }
     if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && g_listHoldMs) {
-        const bool copy = g_listUntil - (nowMs() + g_listHoldMs) > -200;   // the same press, once per HMI receiver
-        g_listUntil = nowMs() + g_listHoldMs;
+        const bool copy = g_listUntil - (clock_ms() + g_listHoldMs) > -200;   // the same press, once per HMI receiver
+        g_listUntil = clock_ms() + g_listHoldMs;
         if (!copy)
             printf("[Wheel] phone button: roller stays with iDrive (phone list) until %u s without a turn\n",
                    g_listHoldMs / 1000);

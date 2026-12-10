@@ -6,6 +6,7 @@
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/handsfree.hpp"
 #include "apps/knob/tel.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -62,7 +63,7 @@ static void nadAnswer(long long now) {
 
 // nbt_carplay wants the call path (scenario) or the call itself
 static void telScenarioStep(bool wantCall) {
-    const long long now = nowMs();
+    const long long now = clock_ms();
     nadRequest(now);
     nadAnswer(now);
     if (wantCall && g_nadOk && g_telCall.step == 0 && !g_telFailed) {
@@ -81,7 +82,7 @@ void telIfNeeded() {
     const bool cleaning = telCleanupStep();
     const std::string want = foreign || cleaning ? std::string() : telWant();
     g_telBusy = !want.empty() || g_telRing.step || g_telCall.step || g_nadHeld;   // callSourceIfNeeded
-    if (g_telBusy) g_telBusyMs = nowMs();
+    if (g_telBusy) g_telBusyMs = clock_ms();
     const bool wantCall = want == "call", wantScenario = wantCall || want == "scenario";
     if (want != g_telLast) { g_telLast = want; g_telFailed = false; }
     if (want != "ring") telFocusDown(g_telRing, want.empty() ? "nbt_carplay wants nothing" : "the call instead");

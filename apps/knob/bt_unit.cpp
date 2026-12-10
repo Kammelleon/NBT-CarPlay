@@ -6,6 +6,7 @@
 #include "apps/knob/bluetooth.hpp"
 #include "apps/knob/controller.hpp"
 #include "apps/knob/fifo.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -19,7 +20,7 @@ void btSend(nbt::most::Client& most, const uint8_t a[6], unsigned sel, bool off)
     const uint8_t d[9] = { (uint8_t)(handle >> 8), (uint8_t)handle, a[0], a[1], a[2], a[3], a[4], a[5], (uint8_t)sel };
     m.data.assign(d, d + 9);
     if (sel != g_btReqSel || off != g_btReqOff || memcmp(a, g_btReqAddr, 6)) g_btFails = 0;   // new, not a retry
-    memcpy(g_btReqAddr, a, 6); g_btReqSel = sel; g_btReqOff = off; g_btSentMs = nowMs();
+    memcpy(g_btReqAddr, a, 6); g_btReqSel = sel; g_btReqOff = off; g_btSentMs = clock_ms();
     pthread_mutex_lock(&g_btMx);
     g_btHandle = handle; g_btResult = 0;
     pthread_mutex_unlock(&g_btMx);
@@ -106,7 +107,7 @@ void btOwnIfNeeded(nbt::most::Client& most) {
     pthread_mutex_lock(&g_btMx);
     const bool seen = g_btOwnSeen;
     pthread_mutex_unlock(&g_btMx);
-    const long long now = nowMs();
+    const long long now = clock_ms();
     static long long start = 0;
     static bool searched = false, knownBefore = false;
     if (!start) start = now;

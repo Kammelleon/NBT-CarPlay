@@ -8,6 +8,7 @@
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"
 #include "apps/knob/voice.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -32,7 +33,7 @@ static void voiceResume(const char* why) {
 void onVoiceButton(const nbt::most::View& m) {
     if (m.len < 1) return;
     const uint8_t v = m.data[0];
-    const long long t = nowMs();
+    const long long t = clock_ms();
     if (v == 1) {                                  // pressed (copies for the other receivers: already held)
         if (!g_voiceHeld) { g_voiceHeld = true; g_voiceDownMs = t; }
         return;
@@ -59,7 +60,8 @@ void onVoiceButton(const nbt::most::View& m) {
 // main thread: the dialog did not mute Android Auto's source within 4 s
 void voiceIfNeeded() {
     pthread_mutex_lock(&g_voiceMx);
-    if (g_voicePaused && !g_voiceMuted && nowMs() - g_voicePausedMs > 4000) voiceResume("source not muted within 4 s");
+    if (g_voicePaused && !g_voiceMuted && clock_ms() - g_voicePausedMs > 4000)
+        voiceResume("source not muted within 4 s");
     pthread_mutex_unlock(&g_voiceMx);
 }
 

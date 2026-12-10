@@ -6,6 +6,7 @@
 #include "apps/knob/call.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/session.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -53,7 +54,7 @@ void telStatusIfNeeded(nbt::most::Client& most) {
     const unsigned unit = g_telUnit;
     const uint16_t me = (uint16_t)most.deviceId();
     if (!me) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (g_telNotifyAsk || unit != g_telNotifyUnit) {
         g_telNotifyAsk = false;
         g_telNotifyUnit = unit;
@@ -86,7 +87,7 @@ void telStatusIfNeeded(nbt::most::Client& most) {
 }
 void telAsk(nbt::most::Client& most) {
     g_telConn[1] = g_telConn[2] = -1;
-    g_telAskMs = nowMs();
+    g_telAskMs = clock_ms();
     for (uint8_t inst = 1; inst <= 2; ++inst) {
         nbt::most::Msg m;
         m.txType = 0; m.varTag = 1; m.varVal = 0; m.hdrTag = 0xFFFFu;
@@ -100,7 +101,7 @@ void telAsk(nbt::most::Client& most) {
 int telCpOnly() {
     const int a = g_telConn[1], b = g_telConn[2];
     if (a > 0 || b > 0) return 0;
-    const bool late = nowMs() - g_telAskMs >= 1500;
+    const bool late = clock_ms() - g_telAskMs >= 1500;
     if (a == -1 && b == -1) return -1;
     if ((a == -1 || b == -1) && !late) return -1;   // one still to come
     return 1;

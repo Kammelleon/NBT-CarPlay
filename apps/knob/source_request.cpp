@@ -5,6 +5,7 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/source.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -61,7 +62,7 @@ bool requestSource(nbt::most::Client& most, unsigned source) {
     if (source == g_auxSource && g_auxSource == 0xF3) {
         if (FILE* f = fopen(kOutWant, "w")) fclose(f);
         pthread_mutex_lock(&g_outWantMx);
-        g_outWantSince = nowMs();
+        g_outWantSince = clock_ms();
         if (access(kOutOpen, F_OK) != 0) {
             const bool first = g_auxPendingSince == 0;
             if (first) g_auxPendingSince = g_outWantSince;
@@ -77,7 +78,7 @@ bool requestSource(nbt::most::Client& most, unsigned source) {
     return requestSourceNow(most, source);
 }
 void auxPendingIfNeeded(nbt::most::Client& most) {
-    const long long now = nowMs();
+    const long long now = clock_ms();
     bool fire = false, open = false, expireWant = false;
     pthread_mutex_lock(&g_outWantMx);
     if (g_auxPendingSince) {
@@ -99,7 +100,7 @@ void auxPendingIfNeeded(nbt::most::Client& most) {
     if (expireWant) unlink(kOutWant);
 }
 static bool requestSourceNow(nbt::most::Client& most, unsigned source) {
-    g_ourSourceRequestMs = nowMs();
+    g_ourSourceRequestMs = clock_ms();
     if (source == g_auxSource && g_lastSource != (int)g_auxSource) g_sourceBeforeOurSwitch = g_lastSource;
     const unsigned handle = connectionCmd(most, 0x053, source);
     printf("[Source] switch to %02X requested (handle %04X): %s\n", source, handle, handle ? "sent" : "FAILED");

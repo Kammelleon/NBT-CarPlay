@@ -7,6 +7,7 @@
 #include "apps/knob/handsfree.hpp"
 #include "apps/knob/trip.hpp"
 #include "apps/knob/volume.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -23,7 +24,7 @@ static bool g_muted = false;
 // steering wheel volume + / -
 void onWheelVolume(const nbt::most::View& m) {
     if (m.len < 2) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     bool active = false;
     if (m.len >= 4) active = (m.data[2] == 0x01 || m.data[2] == 0x02) && m.data[3] != 0;
     else {
@@ -42,7 +43,7 @@ void onWheelVolume(const nbt::most::View& m) {
 // dashboard volume knob and mute button
 void onVolKnob(const nbt::most::View& m, void*) {
     if (m.len < 1) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (m.fkt == 0xC04) {
         if (m.data[0] == 0x01) g_muteKeyAt = g_volKeyAt = now;
     } else if (m.fkt == 0xC01) {
@@ -59,7 +60,7 @@ void onVolKnob(const nbt::most::View& m, void*) {
 void onVolume(const nbt::most::View& m, void*) {
     static unsigned long n = 0, ignored = 0;
     if (m.len < 5) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     const unsigned level = be16(m.data + 1), kind = m.data[3], max = m.data[4] ? m.data[4] : 100;
     const unsigned type = kind == 0 ? 1 : kind == 0x19 ? 2 : 0x100 + kind;
     if (level == 0 && now - g_muteKeyAt < 1000) g_muted = true;

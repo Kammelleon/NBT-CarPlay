@@ -8,6 +8,7 @@
 #include "apps/knob/favourites.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/source.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -120,7 +121,7 @@ static void sessionStarts(nbt::most::Client& most, unsigned session, uint16_t sr
 
 // main thread, every 200 ms: a session that starts (see kSessionDone)
 void favouritesIfNeeded(nbt::most::Client& most) {
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (now < g_favNextCheck) return;
     g_favNextCheck = now + 200;                     // native_service writes "running" as soon as a session starts
     char buf[160];

@@ -10,6 +10,7 @@
 #include "apps/knob/source.hpp"
 #include "apps/knob/tel.hpp"
 #include "apps/knob/wheel.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -24,7 +25,7 @@ static long long g_phoneSinceMs = 0;           // when kPhoneCall came
 // 4 s of a call; only a call without the paths switches
 
 void callSourceIfNeeded(nbt::most::Client& most) {
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (now < g_callSourceNext) return;
     g_callSourceNext = now + 200;
     const bool phone = access(kPhoneCall, F_OK) == 0 && sessionRunning();

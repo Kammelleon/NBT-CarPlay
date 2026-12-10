@@ -12,6 +12,7 @@
 #include "apps/knob/tel.hpp"
 #include "apps/knob/trace.hpp"
 #include "apps/knob/startup.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -24,14 +25,14 @@ void startupBluetooth() {
             unsigned usel = 0;
             if (readBtUser(u, &usel) && !memcmp(u, g_btOnAddr, 6) && usel) g_btOnSel = usel;   // the driver's (kBtUser)
         }
-        if (g_telMode) g_btOnHoldUntil = nowMs() + 60 * 1000;          // not before CarPlay comes (see g_btOnHoldUntil)
+        if (g_telMode) g_btOnHoldUntil = clock_ms() + 60 * 1000;       // not before CarPlay comes (see g_btOnHoldUntil)
         printf("[BT] Audio may have been left off for %02x:%02x:%02x:%02x:%02x:%02x: on again (selection %02X)%s\n",
                g_btOnAddr[0], g_btOnAddr[1], g_btOnAddr[2], g_btOnAddr[3], g_btOnAddr[4], g_btOnAddr[5],
                g_btOnSel ? g_btOnSel : g_btSelOn,
                g_telMode ? ", after the next CarPlay session, or in 1 min if none comes (Maintain Bluetooth off)" : "");
     } else if (g_btAudio && readBtUser(g_btOnAddr, &g_btOnSel) && g_btOnSel) {   // every start: the driver's selection
         g_btOn = true;
-        g_btOnHoldUntil = nowMs() + (g_telMode ? 60 : 20) * 1000;      // after CarPlay / the car's own connecting
+        g_btOnHoldUntil = clock_ms() + (g_telMode ? 60 : 20) * 1000;   // after CarPlay / the car's own connecting
         printf("[BT] start: %02x:%02x:%02x:%02x:%02x:%02x gets the driver's selection %02X in %d s unless a CarPlay "
                "session comes or a phone is the car's telephone by then, then connected if none is\n", g_btOnAddr[0],
                g_btOnAddr[1], g_btOnAddr[2], g_btOnAddr[3], g_btOnAddr[4], g_btOnAddr[5], g_btOnSel,

@@ -7,6 +7,7 @@
 #include "apps/knob/prompt.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -17,7 +18,7 @@ long long g_mediaNextCheck = 0;
 
 void playSwitchIfNeeded(nbt::most::Client& most) {
     if (!g_playAux) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (now < g_mediaNextCheck) return;
     g_mediaNextCheck = now + 200;
     // Google Assistant: its reply plays over b8 without a source switch; a "playing" that starts in the voice session
@@ -39,7 +40,7 @@ static int g_sourceAtStart = -1;           // the main source when the session s
 static long long g_restoreNextCheck = 0;
 
 void restoreSourceIfNeeded(nbt::most::Client& most) {
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (now < g_restoreNextCheck) return;
     g_restoreNextCheck = now + 500;
     const bool up = sessionRunning();

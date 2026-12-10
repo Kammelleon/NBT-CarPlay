@@ -9,6 +9,7 @@
 #include "apps/knob/source.hpp"
 #include "apps/knob/trace.hpp"
 #include "apps/knob/startup.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -97,7 +98,7 @@ int main(int argc, char** argv) {
         if (most.state() != nbt::most::kUp) subscribed = false;
         else if (!g_selfDev) g_selfDev = (uint16_t)most.deviceId();   // our own keys' source (ownKey, g_e5)
         else if (!subscribed) subscribed = sourceNotification(most, true);   // answered with the current source
-        if (!trace && most.state() == nbt::most::kUp && counterAsks < 3 && nowMs() >= nextCounterAsk)
+        if (!trace && most.state() == nbt::most::kUp && counterAsks < 3 && clock_ms() >= nextCounterAsk)
             loopCounterAsk(most, counterAsks, nextCounterAsk);
         if (!trace) loopHmiKey(most);
         loopChecks(most, trace);

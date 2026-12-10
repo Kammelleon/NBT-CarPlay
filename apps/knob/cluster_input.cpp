@@ -9,6 +9,7 @@
 #include "apps/knob/redirect.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/wheel.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -34,7 +35,7 @@ static void act(nbt::most::Client& most, const std::string& a) {
         if (unlink(file) == 0) printf("[Cluster] average speed off\n");
         else {
             char b[32];
-            snprintf(b, sizeof(b), "%lld\n", nowMs());
+            snprintf(b, sizeof(b), "%lld\n", clock_ms());
             touchFile(file, b);
             printf("[Cluster] average speed on\n");
         }
@@ -113,8 +114,8 @@ void onPhone(nbt::most::Client& most) {
     }
     phoneList(access(kFavFirst, F_OK) == 0);
     show(most, "PHONE");
-    g_cur.againAt = nowMs() + kAgainMs;   // after the HMI's "Connect telephone" in any case
-    if (!g_hmiHeard) g_cur.lateAt = nowMs() + kLateMs;   // and after its close, unless its notifications come
+    g_cur.againAt = clock_ms() + kAgainMs;   // after the HMI's "Connect telephone" in any case
+    if (!g_hmiHeard) g_cur.lateAt = clock_ms() + kLateMs;   // and after its close, unless its notifications come
 }
 }  // namespace kl
 }  // namespace knob

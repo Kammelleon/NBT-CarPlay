@@ -7,6 +7,7 @@
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -24,7 +25,7 @@ void listenIfNeeded(nbt::most::Client& most) {
         if (st == 2) return;                                       // already playing
         if (g_wePaused && g_auxResume) return;                     // the back-to-AUX resume (onSource) starts it
         g_prevMedia = 2;                                           // our own play: no second switch request
-        g_mediaNextCheck = nowMs() + 3000;
+        g_mediaNextCheck = clock_ms() + 3000;
     } else if (st == 2) return;                                    // on it and playing: nothing to do
     // never a pause: CarPlay gets PLAY 126 (nothing when it already plays); Android Auto PLAY_PAUSE 85 only when not
     // playing (126 drops its session)
@@ -45,7 +46,7 @@ void resumeBackIfNeeded(nbt::most::Client& most) {
     const bool visible = access(RAM3_HIDDEN, F_OK) != 0;
     if (visible == g_wasVisible) return;
     g_wasVisible = visible;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     pthread_mutex_lock(&g_auxMx);
     const bool wePaused = g_wePaused;
     const long long auxLeftMs = g_auxLeftMs;

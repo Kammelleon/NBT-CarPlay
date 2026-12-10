@@ -6,6 +6,7 @@
 #include "apps/knob/call.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/handsfree.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -92,7 +93,7 @@ void siriMicIfNeeded() {
     if (!g_siriPrepro) return;
     const bool want = access(kSiriMicWant, F_OK) == 0, conn = g_bmwMicBusy, call = access(kPhoneCall, F_OK) == 0;
     const bool busy = conn || call;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (g_hfActive) {
         if (busy) {
             hfRemove(conn ? "a telephone connection in the table" : "the iPhone reports a call");

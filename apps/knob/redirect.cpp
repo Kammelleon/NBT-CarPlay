@@ -9,6 +9,7 @@
 #include "apps/knob/hmi_keys.hpp"
 #include "apps/knob/redirect.hpp"
 #include "apps/knob/session.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -84,7 +85,7 @@ bool redirectKey(const char* key, unsigned aaKey) {
     if (FILE* f = fopen(kRedirect, "w")) { fprintf(f, "%s %s\n", key, hidden ? "hidden" : "front"); fclose(f); }
     pthread_mutex_lock(&g_scrMx);
     if (hidden) {
-        g_rd.active = true; g_rd.key = key; g_rd.t0 = nowMs(); g_rd.backSent = false;
+        g_rd.active = true; g_rd.key = key; g_rd.t0 = clock_ms(); g_rd.backSent = false;
         g_rd.changes0 = g_scrChanges; g_rd.s0 = g_scr;
     }
     const bool known = g_scrKnown;
@@ -101,7 +102,7 @@ bool redirectKey(const char* key, unsigned aaKey) {
 void redirectIfNeeded(nbt::most::Client& most) {
     pthread_mutex_lock(&g_scrMx);
     if (!g_rd.active) { pthread_mutex_unlock(&g_scrMx); return; }
-    const long long now = nowMs();
+    const long long now = clock_ms();
     const bool jumped = g_scrKnown && g_scrChanges != g_rd.changes0, back = g_rd.backSent;
     const bool returned = g_scrKnown && g_scr == g_rd.s0;
     const unsigned scr = g_scr;

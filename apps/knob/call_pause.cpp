@@ -9,6 +9,7 @@
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"
 #include "apps/knob/voice.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -69,7 +70,7 @@ void callState(int call, bool other) {
             if (g_callGoneMs) printf("[Call] call still on (connection %03X)\n", call >= 0 ? call : 0xfff);
             g_callGoneMs = 0;
         } else if (!g_callGoneMs) {
-            g_callGoneMs = nowMs();
+            g_callGoneMs = clock_ms();
             printf("[Call] call connection gone: the call is over if it stays gone for 2 s\n");
         }
         pthread_mutex_unlock(&g_voiceMx);
@@ -82,7 +83,7 @@ void callState(int call, bool other) {
     if (FILE* cf = fopen(RAM3_CALL, "w")) fclose(cf);
     const int st = mediaState();
     if (carPlaySession()) {   // the iPhone's own call or another phone's: decided in 1.5 s (callIfNeeded)
-        g_callCpCheckMs = nowMs() + 1500;
+        g_callCpCheckMs = clock_ms() + 1500;
         printf("[Call] call (connection %03X): CarPlay: the iPhone's own call or another phone's, decided in 1.5 s\n",
                call);
     } else if (g_callPause && !g_voicePaused && sessionRunning() && g_lastSource == (int)g_auxSource && st == 2) {
@@ -100,7 +101,7 @@ void callState(int call, bool other) {
 // main thread: the call connection has stayed gone for 2 s
 void callIfNeeded() {
     pthread_mutex_lock(&g_voiceMx);
-    if (g_callActive && g_callCpCheckMs && nowMs() >= g_callCpCheckMs) {
+    if (g_callActive && g_callCpCheckMs && clock_ms() >= g_callCpCheckMs) {
         g_callCpCheckMs = 0;
         const int st = mediaState();
         if (access(kPhoneCall, F_OK) == 0) {
@@ -116,7 +117,7 @@ void callIfNeeded() {
                    g_lastSource < 0 ? 0xFF : g_lastSource, st);
         }
     }
-    if (g_callActive && g_callGoneMs && nowMs() - g_callGoneMs >= 2000)
+    if (g_callActive && g_callGoneMs && clock_ms() - g_callGoneMs >= 2000)
         callOver();
     pthread_mutex_unlock(&g_voiceMx);
 }

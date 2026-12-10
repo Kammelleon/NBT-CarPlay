@@ -7,6 +7,7 @@
 #include "apps/knob/prompt.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"
+#include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
@@ -25,7 +26,7 @@ static bool g_voiceMute = false;
 
 void promptRouteIfNeeded(nbt::most::Client& most) {
     if (!g_promptConn) return;
-    const long long now = nowMs();
+    const long long now = clock_ms();
     if (now < g_promptNext) return;
     g_promptNext = now + 50;
     const bool voice = (access(kVoice, F_OK) == 0 || access(kMicOpen, F_OK) == 0) && g_lastSource >= 0 &&
