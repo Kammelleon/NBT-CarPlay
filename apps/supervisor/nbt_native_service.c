@@ -1,49 +1,24 @@
 /* native_service: the supervisor of Android Auto and CarPlay on the NBT (see README.md) */
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
 #include <fcntl.h>
-#include <unistd.h>
 #include <signal.h>
-#include <errno.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
-#include <dirent.h>
+#include <unistd.h>
 
-#include "apps/supervisor/ended.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/android_usb.h"
-#include "apps/supervisor/car_config.h"
-#include "apps/supervisor/phone_usb.h"
-#include "apps/supervisor/phone_ignored.h"
-#include "apps/supervisor/decoder.h"
-#include "apps/supervisor/stop.h"
-#include "apps/supervisor/log_guard.h"
-#include "apps/supervisor/program_logs.h"
-#include "apps/supervisor/child.h"
-#include "apps/supervisor/service.h"
-#include "apps/supervisor/journal.h"
 #include "apps/supervisor/clock.h"
-#include "apps/supervisor/words.h"
-#include "apps/supervisor/runtime.h"
-#include "apps/supervisor/finish.h"
-#include "apps/supervisor/startup.h"
-#include "apps/supervisor/environment.h"
-#include "apps/supervisor/modes.h"
 #include "apps/supervisor/decoder_mode.h"
+#include "apps/supervisor/environment.h"
+#include "apps/supervisor/finish.h"
+#include "apps/supervisor/journal.h"
+#include "apps/supervisor/log_guard.h"
+#include "apps/supervisor/modes.h"
 #include "apps/supervisor/phone_loop.h"
-#include "apps/supervisor/carplay_session.h"
-#include "apps/supervisor/android_session.h"
-#include "apps/supervisor/android_capture.h"
-#include "apps/supervisor/android_chain.h"
-#include "core/contract/ram3_audio.h"
-#include "core/contract/ram3_car.h"
-#include "core/contract/ram3_package.h"
-#include "core/contract/ram3_phone.h"
-#include "core/contract/ram3_screen.h"
+#include "apps/supervisor/program_logs.h"
+#include "apps/supervisor/runtime.h"
+#include "apps/supervisor/service.h"
+#include "apps/supervisor/startup.h"
+#include "apps/supervisor/stop.h"
 
 volatile sig_atomic_t stopping;
 
