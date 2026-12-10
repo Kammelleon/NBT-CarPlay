@@ -48,7 +48,7 @@ please still look through the zip before posting it), and `summary.txt` says how
 - The start script's restart guard: after three starts in a row that each ended within three minutes of the service's
   start, the next start goes without the service; if that happens twice, the service stays off until the next
   **Install / Update**. It does not see restarts that come later than three minutes. Tested on a PC only
-  (`scripts/test-boot-guard.sh`).
+  (`apps/boot/test-boot-guard.sh`).
 - Without a laptop: the USB stick of the next section switches everything off, the page included.
 
 ## Slots and the USB stick

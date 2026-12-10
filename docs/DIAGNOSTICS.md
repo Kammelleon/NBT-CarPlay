@@ -174,7 +174,7 @@ label is not found, and a 17 character build name may be replaced. Look through 
 
 - The four C files and the plugin compile with the open QNX 6.5 toolchain without new warnings, and their objects need
   no name from outside that the same files of release 2026.12.04.13 do not need.
-- The loop of `boot.sh`: `sh scripts/test-boot-log-loop.sh` (dash, bash, mksh, ksh93; the 2026-12-08 additions:
+- The loop of `boot.sh`: `sh apps/boot/test-boot-log-loop.sh` (dash, bash, mksh, ksh93; the 2026-12-08 additions:
   dash and bash).
 - The journal and the log limits: `apps/supervisor/test_native_journal_host.c`, and with real files and the
   service's own code `apps/supervisor/test_native_guard_host.c` (needs `fork()`: Linux, not Windows); the summary

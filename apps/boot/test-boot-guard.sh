@@ -1,7 +1,7 @@
 #!/bin/sh
-# Test of the top of scripts/nbt-aa-boot.sh on a PC: the start history, the restart guard, and everything else up to
+# Test of the top of apps/boot/nbt-aa-boot.sh on a PC: the start history, the restart guard, and everything else up to
 # the point where the script would start the service.
-#   sh scripts/test-boot-guard.sh [shell]
+#   sh apps/boot/test-boot-guard.sh [shell]
 # The part from "# Start history" to the "service already running (lock)" line is cut out of the real script and run
 # unchanged except for this: the head unit's folders (/var/opt/hmi/data/rw, /fs/ram3, /opt/speech/lib) are folders
 # here, the script's own folder ($S) is the package folder, the "3 minutes up" of the guard happens at once when the

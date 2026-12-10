@@ -21,7 +21,7 @@ which are licensed under the GNU General Public License version 3. A file that c
 Most of the files under the PolyForm Noncommercial License were written or reworked by Valentin Radu in his fork
 (the service, the sound path, `nbt_knob` with the instrument cluster's lists, the iDrive pages, the build scripts);
 they also contain code of this project's earlier versions and, where listed under [NBT-AAD](#nbt-aad), of NBT-AAD.
-Changes this project made to them since (the restart guard in `scripts/nbt-aa-boot.sh`, the radio panel's skip keys
+Changes this project made to them since (the restart guard in `apps/boot/nbt-aa-boot.sh`, the radio panel's skip keys
 and the call list on a roller turn in `apps/knob/nbt_knob.cpp`) are under the license of the file.
 
 Required Notice: Copyright (c) 2026 the NBT Android Auto contributors
@@ -99,14 +99,14 @@ They contain no code from NBT-AAD:
   DejaVu Sans stay under the DejaVu / Bitstream Vera font license, see [DejaVu fonts](#dejavu-fonts)) and their
   generator `scripts/gen_panel_font.py`
 - `apps/reset/nbt_reset.c`, `apps/reset/hsfz.h`
-- `scripts/nbt-gpu-watch.sh` (records iDrive's graphics hang)
+- `apps/boot/nbt-gpu-watch.sh` (records iDrive's graphics hang)
 - the CarPlay work: everything in `plugins/carplay/` (`nbt_carplay`, its parts and host tests, `lwip_port/`, the probe),
   `docs/CARPLAY.md`, `scripts/mbedtls_empty_name.py`, `scripts/carplay_deps.py`, `scripts/carplay_test.py`,
   `scripts/carplay_wireless_test.py`
 - the wireless CarPlay bridge board: everything in `radxa/`, `docs/WIRELESS-BRIDGE.md`
 - `docs/DECODER.md`, `docs/FORK-CHANGES.md`, `docs/WORKFLOW.md`, `docs/SSH-ACCESS-SERIAL.md`, `docs/WIRELESS.md`
 - `apps/knob/kombi_list.hpp` with its host test `test_kombi_list_host.cpp` (the instrument cluster's list
-  messages), `tools/car/nbt_hmi_peek.c`, `scripts/nbt-a2i-shim.sh`, and every other file that carries
+  messages), `tools/car/nbt_hmi_peek.c`, `apps/boot/nbt-a2i-shim.sh`, and every other file that carries
   `SPDX-License-Identifier: GPL-3.0-only` with his copyright line
 - `scripts/build-ffmpeg-qnx.sh` (the FFmpeg build for a QNX VM, as used until 2026-11-29)
 

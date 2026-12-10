@@ -1,5 +1,5 @@
 #!/bin/sh
-# Test of the log-keeping loop at the end of scripts/nbt-aa-boot.sh, on a PC: sh scripts/test-boot-log-loop.sh [shell]
+# Test of the log-keeping loop at the end of apps/boot/nbt-aa-boot.sh, on a PC: sh apps/boot/test-boot-log-loop.sh [shell]
 # The loop is cut out of the real script and run unchanged except for three things: /fs/ram3 is a folder here, the
 # 5 s sleep is one step of a fixed scenario, and it runs in the foreground. sloginfo, pidin and df are stand-ins that
 # count their calls: sloginfo runs once per copy, pidin once per copy of the close watch (logs.fast).

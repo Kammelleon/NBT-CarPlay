@@ -17,7 +17,7 @@ Old experiments and unused sources are on the `attic` branch.
 ## The processes on the NBT
 
 ```
-boot.sh (scripts/nbt-aa-boot.sh, started by the HMI plugin 15 s after the HMI)
+boot.sh (apps/boot/nbt-aa-boot.sh, started by the HMI plugin 15 s after the HMI)
  ├─ native_service ............ supervisor: finds the phone, starts one session after the other
  │   ├─ accessory_window ...... keeps the stock USB stack away from the phone (whole service life)
  │   ├─ nbt_knob .............. iDrive controller (MOST, observe-only) ──▶ input.fifo
@@ -53,7 +53,7 @@ settings, and the slots `slot-a/` and `slot-b/`, each a complete version) and `/
 | `nbt_decoder` | `apps/decoder/nbt_decoder.c` + FFmpeg 2.8.22 (`third_party/ffmpeg-config/`, `scripts/ffmpeg_qnx.py`, `scripts/build_qnx.py`) | Decoder mode (default, `decoder.off` = the old path). Background: [DECODER.md](DECODER.md). |
 | `nbt_cluster` | `apps/cluster/nbt_cluster.cpp` + `platform/most-dsi/` | This project's version (roundabout exits and lanes for CarPlay). Background: [CLUSTER-HUDTERMINAL.md](CLUSTER-HUDTERMINAL.md). |
 | `nbt_carplay` | `plugins/carplay/` + lwIP, Monocypher, Mbed TLS, libopus, FAAD2 | An iPhone instead of an Android phone: the whole CarPlay session, same FIFOs and state files. GPLv3. Its route guidance for the cluster (`cp_iap2.c`, `nav.state`) is this project's. Background: [CARPLAY.md](CARPLAY.md). |
-| `libnbt_a2i_shim.so` | `plugins/carplay/nbt_a2i_shim.c`, `scripts/nbt-a2i-shim.sh` | CarPlay calls in the car's hands-free audio while "Maintain Bluetooth" is ticked. GPLv3. |
+| `libnbt_a2i_shim.so` | `plugins/carplay/nbt_a2i_shim.c`, `apps/boot/nbt-a2i-shim.sh` | CarPlay calls in the car's hands-free audio while "Maintain Bluetooth" is ticked. GPLv3. |
 | `nbt_reset` | `apps/reset/nbt_reset.c` | "Restart system": diagnostic reset through the car's gateway. GPLv3. [apps/reset/README.md](../apps/reset/README.md). |
 | `libNbtAndroidAutoMain.so` | `apps/hmi-plugin/` (`aa_entry_plugin.cpp`, `nbt_image_abi.hpp`, `NbtAndroidAuto.xml`, `make_aa_entry_resources.py`) | The plugin, in a slot. Links against two libraries from the head unit (see DEVELOPMENT.md). |
 | `libNbtAndroidAuto.so` | `apps/hmi-loader/aa_loader.c`, `apps/hmi-plugin/NbtAndroidAuto.manifest` | The loader iDrive loads: picks the slot, the USB stick, the broken mark; no library named. |
@@ -61,7 +61,7 @@ settings, and the slots `slot-a/` and `slot-b/`, each a complete version) and `/
 `platform/most-dsi/` is the MOST/DSI client and iDrive controller decoder from NBT-AAD (PolyForm Noncommercial,
 notices kept in every file), adapted to this NBT.
 
-`scripts/nbt-aa-boot.sh` (installed as `boot.sh`) starts with this project's restart guard: a head unit that
+`apps/boot/nbt-aa-boot.sh` (installed as `boot.sh`) starts with this project's restart guard: a head unit that
 restarted three times in a row within three minutes of the service's start gets its next start without the service
 (`boot.guard`, see the README).
 
