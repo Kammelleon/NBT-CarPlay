@@ -339,6 +339,7 @@ CARPLAY = [
     ("plugins/carplay/main", "cp-nbt_carplay"),
     ("plugins/carplay/ncm_link", "cp-nbt_carplay-1"),
     ("plugins/carplay/relay", "cp-nbt_carplay-2"),
+    ("plugins/carplay/options", "cp-nbt_carplay-3"),
     ("plugins/carplay/util/util", "cp-cp_util"),
     ("plugins/carplay/util/log", "cp-cp_util-1"),
     ("plugins/carplay/util/names", "cp-cp_util-2"),
