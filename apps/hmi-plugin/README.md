@@ -467,3 +467,52 @@ when f3 is active, and handles MEDIA presses through the replaced `CMultimediaOE
 identically whether OE is provisioned or not. No BMW binary is modified on disk; only vtable pointers in writable heap
 objects are swapped to replacement vtables in the plugin's `.data` section. All addresses and offsets are resolved at
 run time by name strings and Itanium C++ ABI RTTI (no hardcoded build addresses).
+
+### Checkmark of the Multimedia row
+
+The checkmark of Multimedia's table model Q is synced on HmiMain3D's own `tHMI_Main` thread whenever
+`CDevConnectionMaster` notifies `CMultimediaActivitySelection` (`IDevConnectionMasterListener::onAudioSourceConnected`
+and `onAudioSourceDisconnected`).
+
+- HmiMain3D's own `updateSelectionMark()` skips `Q->setRowSelected()` whenever Multimedia's `lastMainState` is a media
+  source (for example Music collection), relying on `mainStateChanged()`, which never sees our app 16 (CarSharing) hold
+  page.
+- Running on `tHMI_Main` on actual audio-source changes has no polling lag and never races with `mainStateChanged()`
+  when Music collection is clicked before MOST leaves F3. It ticks CarPlay / Android Auto (cmdId 4) only while F3 is
+  active, and always ticks Music collection, CD/DVD or External devices again when the audio switches back to them, so
+  BACK shows them ticked.
+
+### Parking and other macro apps
+
+`CHmiApplicationManager::activateMacroApplication(int macroApp, bool open)` (slot 6) is hooked so that, when the hold
+page (CarPlay / Android Auto) was on screen when PDC, SideView or NightVision opened, closing it always returns directly
+to the hold page whatever audio source is active. All other screens keep the stock BMW behaviour.
+
+On close (`open == false`), `CMacroKeysController` already verifies that PDC is active (`curApp == 10` or state
+0x8cab) before it calls `activateMacroApplication`, and `curApp` is not always 10 when state 0x8cab is active, so the
+close is not gated on `inMacro`.
+
+The live `CHmiApplicationManager` is a Meyers singleton in `.bss`, initialized by `movl $vt, addr` (`c7 05 addr vt`);
+the hook finds it that way. It must be called under `g_oeMu` and the SIGSEGV guard.
+
+### MEDIA on the hold page
+
+Pressing MEDIA while already on the hold page invokes `requestBestState(..., force=1)` because HmiMain3D sees f3 as the
+active audio source. Opening the hold id again would leave the TerminalUI screen up while nbt_knob has hidden the
+picture, so the hook leaves full screen and sends BACK in iDrive to return to Multimedia. It ignores non-MEDIA row
+clicks (force=0, which HmiMain3D can fire twice about 5 ms apart), focus transitions that happened less than 600 ms
+before (for example the PDC return) and MEDIA presses redirected to the phone (a fresh `kRedirect`).
+
+Otherwise it navigates through `IHmiStateManager`, as `CEntertainmentOEServiceAbstract::requestBestState` does:
+`sm = (self + ctxOff)->vt[4](10)`, then `force ? sm->vt[13](holdId) : sm->vt[11](holdId, requestFocus)`.
+
+### Vtable slots used
+
+- Button `btn`: `vt[23]` (+92) is `getApplication()`, `vt[24]` (+96) is `getResourceProvider()`. Application `app`:
+  `vt[30]` (+120) is `getRemoteApplication()`. Resource provider `prov`: `vt[7]` (+28) is `getTextHandle(textId, 1)`.
+- `CRemoteApplicationIds` is at `*(appDesc + 152)`; its `+128` binary search tree (`THmiMap<uint32_t, uint32_t>`) maps
+  the remote id to the global HmiId.
+- Model Q: `vt[8]` (+32) is `getIndexForCommandID(Q, cmdId)`, `vt[17]` (+68) is `getColCount(Q)`, `vt[3]` (+12) is
+  `getValue`.
+- RTTI: the mangled name string leads to the `type_info` (+4 == nameAddr), which leads to the primary vtable (-4 ==
+  typeInfo, -8 == 0).
