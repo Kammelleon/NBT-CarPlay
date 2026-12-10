@@ -1,5 +1,5 @@
 // libNbtAndroidAutoMain.so: the CarPlay / Android Auto app, an iDrive plugin; see README.md
-#include "nbt_image_abi.hpp"
+#include "apps/hmi-plugin/nbt_image_abi.hpp"
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
