@@ -1,7 +1,7 @@
-/* nbt_carplay: the call plan of the CarPlay-only call mode (cp_callplan.h). Pure logic.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the call plan of the CarPlay-only call mode (cp_callplan.h). Pure logic. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <string.h>
 #include "cp_callplan.h"
 
