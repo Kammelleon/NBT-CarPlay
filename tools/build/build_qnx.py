@@ -348,6 +348,11 @@ DECODER = (
     "nbt_decoder", "base", "options", "car_open", "car_stream", "car_present", "display", "window", "hw",
     "hw_stream", "decode", "picture", "feed", "panel_values", "subpicture", "mixer",
 )
+# the parts nbt_decoder.c includes into its one translation unit, in include order, without .inc
+DECODER_PARTS = (
+    "panel_text", "panel_compose", "panel_shape", "panel_palette", "panel_open", "vol_shape", "vol_policy", "fps_box",
+    "layout_settings", "panel_policy", "read_loop",
+)
 
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
