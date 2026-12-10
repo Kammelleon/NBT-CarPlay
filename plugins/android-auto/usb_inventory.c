@@ -1,7 +1,5 @@
-/* Original NBT diagnostic: observe USB insertion/removal notifications only.
- * No attach, endpoints, control transfers, mode switches or driver signals.
- * API: QNX 6.5 usbd_connect/usbd_disconnect documentation.
- */
+/* USB insertion and removal notifications of the original NBT, see README.md, "Inventory programs"
+ * observation only: no attach, endpoints, control transfers, mode switches or driver signals */
 #include <sys/usbdi.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -54,7 +52,7 @@ int main(int argc, char **argv) {
         }
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
-    /* Bound library connection/disconnection waits as well as observation. */
+    /* bounds the library connect and disconnect waits as well */
     alarm((unsigned)seconds + 10);
     memset(&params, 0, sizeof(params));
     memset(&funcs, 0, sizeof(funcs));

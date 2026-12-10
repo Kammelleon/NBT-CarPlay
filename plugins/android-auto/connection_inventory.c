@@ -1,8 +1,5 @@
-/* QNX kernel-only connection inventory: no device opens, messages or fd names.
- * Avoids pidin fds / io_fdinfo calls into potentially unresponsive services.
- * API: QNX 6.5 ConnectServerInfo documentation (see ANDROID-AUTO.md).
- * A connection is evidence of a client, NOT proof of exclusive ownership.
- */
+/* QNX connection inventory from the kernel only, see README.md, "Inventory programs"
+ * a connection shows that a client exists, not that it owns the service exclusively */
 #include <sys/neutrino.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -43,7 +40,7 @@ static int selftest(void) {
     pid_t parent = getpid(), child;
     if (ch < 0) return 1;
     baseline = scan(parent, parent, 0);
-    /* Side channel: fork/exit must not send POSIX IO_CLOSE to our dummy server. */
+    /* side channel: fork and exit then send no POSIX IO_CLOSE to the dummy server */
     fd = ConnectAttach(0, parent, ch, _NTO_SIDE_CHANNEL, 0);
     if (baseline < 0 || fd < 0 || scan(parent, parent, 0) != baseline + 1) return 1;
     child = fork();

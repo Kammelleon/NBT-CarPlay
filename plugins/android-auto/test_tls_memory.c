@@ -1,7 +1,5 @@
-/* TLS feasibility test for QNX x86. Uses generated lab certificates only.
- * Both peers and deliberately fragmented transport live in this process.
- * This is not Android Auto authentication or an AA receiver.
- */
+/* TLS feasibility test for QNX x86 with generated lab certificates
+ * both peers and a deliberately fragmented transport live in this process */
 #include <mbedtls/ssl.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/ctr_drbg.h>
@@ -150,9 +148,8 @@ static void test_peer_pin(void) {
     strcpy(pin,"sha256:");
     for (unsigned i = 0; i < 32; ++i) sprintf(pin+7+i*2,"%02x",digest[i]);
     mbedtls_x509_crt_free(&certificate);
-    /* modes: 0 right pin, 1 wrong pin, 2 right pin but wrong trust chain,
-     * 3 "chain" (any leaf of the trusted root), 4 "chain" with a wrong trust chain.
-     * Since 2026-11-24 every phone certificate is accepted (expired adapter certificates): all modes complete. */
+    /* modes: 0 right pin, 1 wrong pin, 2 right pin and wrong trust chain, 3 "chain", 4 "chain" and wrong trust chain;
+     * every certificate is accepted, so all modes complete */
     for (unsigned mode = 0; mode < 5; ++mode) {
         char selected[72]; strcpy(selected,pin);
         if (mode == 1) selected[7] = selected[7] == '0' ? '1' : '0';

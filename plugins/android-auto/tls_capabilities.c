@@ -1,4 +1,4 @@
-/* Read the selected SSL library's version and exports; no network/TLS session. */
+/* version and exports of the selected SSL library; opens no network or TLS session */
 #include <dlfcn.h>
 #include <stdio.h>
 
@@ -20,6 +20,6 @@ int main(int argc, char **argv) {
     printf("SSL_LIBRARY=%s\nSSL_VERSION=%s\nTLS12_CLIENT_METHOD=%s\n",
            path, version ? version(0) : "unknown", tls12 ? "present" : "missing");
     dlclose(lib);
-    /* This checks the reference receiver's required export, not a handshake. */
+    /* the export the reference receiver needs, not a handshake */
     return tls12 ? 0 : 3;
 }

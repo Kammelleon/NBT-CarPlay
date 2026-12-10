@@ -77,3 +77,12 @@ Bulk transfers: the completion is awaited 1 s longer than the usbd_io timeout, a
 for the bulk IN reads of the session. A read that gave up after 2 s without data ended the reader and so the session,
 while the session itself allows silence for as long as native_service sets (15 s). An IN read therefore waits 20 s, and
 a failure is logged with its USB status, so a real USB drop can be told from a pause.
+
+## Inventory programs (connection_inventory.c, usb_inventory.c)
+
+connection_inventory lists the connections to a process using only the kernel call ConnectServerInfo (QNX 6.5), so it
+opens no device, sends no message and reads no fd names. This avoids `pidin fds` and `io_fdinfo`, which call into
+services that may not respond. A connection shows that a client exists; it does not prove exclusive ownership.
+
+usb_inventory observes USB insertion and removal notifications with `usbd_connect` and `usbd_disconnect` (QNX 6.5). It
+does not attach, open endpoints, run control transfers, switch modes or signal drivers.
