@@ -23,7 +23,7 @@ static int stream_format(struct stream* s, int type, const char* audio_type, uns
     return 0;
 }
 
-static void stream_release(struct stream* s)
+static void stream_close_ports_and_decoder(struct stream* s)
 {
     net_close(s->data);
     net_close(s->control);
@@ -86,7 +86,7 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
     s->data = net_udp(0, &s->data_port);
     s->control = net_udp(0, &s->control_port);
     if (s->data < 0 || s->control < 0) {
-        stream_release(s);
+        stream_close_ports_and_decoder(s);
         return -1;
     }
     if (g_opt.audio_dump || (!strcmp(audio_type, "telephony") && access(RAM3_CP_DUMP_CALL, F_OK) == 0))
@@ -94,7 +94,7 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
     if (g_opt.wireless && s->queue == Q_MEDIA)
         media_queue_restart();
     if (pthread_create(&s->thread, 0, stream_thread, s)) {
-        stream_release(s);
+        stream_close_ports_and_decoder(s);
         return -1;
     }
     s->on = 1;
