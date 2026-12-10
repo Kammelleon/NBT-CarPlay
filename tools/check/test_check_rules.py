@@ -19,7 +19,7 @@ CLEAN = {
                                   "// QNX printf drops non-ASCII bytes from the format string\n"
                                   "static int paused;  // under lock\nint f(void)\n{\n    return paused;\n}\n",
     "plugins/carplay/usb/usb.c": '#include "core/video/window/window.h"\nstruct s {\n    int a;\n};\n',
-    "platform/most/client.cpp": "// --- foreign code keeps its shape (2026-11-06) ---\n" * 3,
+    "platform/most-dsi/most/client.cpp": "// --- foreign code keeps its shape (2026-11-06) ---\n" * 3,
 }
 
 BROKEN = {

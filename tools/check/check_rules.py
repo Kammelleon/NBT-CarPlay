@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LAYERS = ["apps", "plugins", "core", "platform"]
-FOREIGN = ["platform/most/", "platform/dsi/", "plugins/android-auto/session/", "third_party/"]
+FOREIGN = ["platform/most-dsi/", "plugins/android-auto/session/", "third_party/"]
 SHARED_CORE = ["core/base", "core/contract"]
 SOURCES = {".c", ".h", ".cpp", ".hpp"}
 LIMITS = {"file": 150, "function": 50, "line": 120, "comment": 2}
