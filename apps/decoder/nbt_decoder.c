@@ -15,12 +15,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "libavcodec/avcodec.h"
-#include "libavcodec/vdpau.h"
-#include "libavutil/cpu.h"
-#include "libavutil/pixdesc.h"
-#include "nbt_hwdec.h"
-#include "nbt_panel_font.h"
+#include <libavcodec/avcodec.h>
+#include <libavcodec/vdpau.h>
+#include <libavutil/cpu.h>
+#include <libavutil/pixdesc.h>
+#include "apps/decoder/nbt_hwdec.h"
+#include "apps/decoder/nbt_panel_font.h"
 #include "core/contract/ram3_car.h"
 #include "core/contract/ram3_screen.h"
 
