@@ -162,18 +162,10 @@ static void link_in(struct link* l)
     }
 }
 
-int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
+static const unsigned char marker[6] = {0xff, 0x55, 0x02, 0x00, 0xee, 0x10};
+
+static void link_init(struct link* l, const struct iap2_io* io, const struct iap2_carplay* cp, int mode, long long t0)
 {
-    static const unsigned char marker[6] = {0xff, 0x55, 0x02, 0x00, 0xee, 0x10};
-    struct link* l = (struct link*)calloc(1, sizeof(struct link));
-    const long long t0 = ms_now();
-    int r;
-    if (!l) {
-        say("iap2: no memory for the link");
-        if (mode == IAP2_WIRED)
-            cp_fail(CP_R_IAP2_LINK_ENDED);
-        return -1;
-    }
     l->io = io;
     l->cp = cp;
     l->mode = mode;
@@ -184,6 +176,76 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
     l->sent_seq = l->wire_seq = l->acked = 99;
     l->peer_window = 1;
     l->marker_at = t0;
+}
+
+/* the timed work after each read: 1 = no identification within 60 s (the link ends), 0 = go on */
+static int link_timers(struct link* l, int mode, long long now, long long t0)
+{
+    commands(l);
+    /* nbt_cluster shows the guidance only while nav.state is younger than 15 s; the iPhone sends nothing while
+     * nothing changes (standing at a light), so the file is written again every 5 s */
+    if (GUIDING && ms_now() - g_rg.written > 5000)
+        nav_write();
+    if (l->lists_at && now >= l->lists_at) {
+        l->lists_at = 0;
+        if (!l->lists_seen) {
+            say("%s: no ListUpdate yet: StartListUpdates again", l->name);
+            start_lists(l);
+        }
+    }
+    if (mode == IAP2_BLUETOOTH && !l->marker_seen && now - l->marker_at >= 1000) {
+        l->marker_at = now;
+        wire(l, marker, sizeof(marker));
+    }
+    if (!l->synced && l->syn_sent && l->syn_sent < 10 &&
+        now - l->syn_at > (mode == IAP2_BLUETOOTH ? 1000 : 5000)) {
+        send_syn(l);
+        say("%s: SYN again", l->name);
+    }
+    if (mode != IAP2_TUNNEL)   /* the main thread's loop: a session that stands still says so (only a line) */
+        cp_stuck(now);
+    if (!l->identified && now - t0 > 60000) {
+        say("%s: no identification within 60 s", l->name);
+        end_reason(l, CP_R_IAP2_TIMEOUT);
+        return 1;
+    }
+    return 0;
+}
+
+/* the link's last lines; a wired or tunnel session also clears what it showed */
+static void link_over(const struct link* l, int mode)
+{
+    if (l->skipped)
+        say("%s: %u packets were not the next one in sequence and were dropped", l->name, l->skipped);
+    say("%s: over (identification %s, authentication %s, %d CarPlay start(s))", l->name,
+        l->identified ? "accepted" : "not accepted", l->authenticated ? "succeeded" : "not succeeded",
+        l->carplay_sent);
+    if (mode != IAP2_BLUETOOTH) {
+        flag_clear(RAM3_MEDIA);
+        unlink(NAV_STATE);
+        flag_clear(RAM3_CP_NOWPLAYING);
+        flag_clear(RAM3_CP_SIGNAL);
+        flag_clear(RAM3_CP_CALL);
+        flag_clear(RAM3_CP_RECENTS);
+        flag_clear(RAM3_CP_FAVOURITES);
+        memset(&g_rec, 0, sizeof(g_rec));
+        memset(&g_fav, 0, sizeof(g_fav));
+        g_np.written[0] = 0;
+    }
+}
+
+int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
+{
+    struct link* l = (struct link*)calloc(1, sizeof(struct link));
+    const long long t0 = ms_now();
+    int r;
+    if (!l) {
+        say("iap2: no memory for the link");
+        if (mode == IAP2_WIRED)
+            cp_fail(CP_R_IAP2_LINK_ENDED);
+        return -1;
+    }
+    link_init(l, io, cp, mode, t0);
     if (wire(l, marker, sizeof(marker)) || (mode != IAP2_BLUETOOTH && send_syn(l))) {
         say("%s: the marker or the SYN could not be written: no link", l->name);
         end_reason(l, CP_R_IAP2_LINK_ENDED);
@@ -206,52 +268,10 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
             l->inn += (unsigned)n;
             link_in(l);
         }
-        commands(l);
-        /* nbt_cluster shows the guidance only while nav.state is younger than 15 s; the iPhone sends nothing while
-         * nothing changes (standing at a light), so the file is written again every 5 s */
-        if (GUIDING && ms_now() - g_rg.written > 5000)
-            nav_write();
-        if (l->lists_at && now >= l->lists_at) {
-            l->lists_at = 0;
-            if (!l->lists_seen) {
-                say("%s: no ListUpdate yet: StartListUpdates again", l->name);
-                start_lists(l);
-            }
-        }
-        if (mode == IAP2_BLUETOOTH && !l->marker_seen && now - l->marker_at >= 1000) {
-            l->marker_at = now;
-            wire(l, marker, sizeof(marker));
-        }
-        if (!l->synced && l->syn_sent && l->syn_sent < 10 &&
-            now - l->syn_at > (mode == IAP2_BLUETOOTH ? 1000 : 5000)) {
-            send_syn(l);
-            say("%s: SYN again", l->name);
-        }
-        if (mode != IAP2_TUNNEL)   /* the main thread's loop: a session that stands still says so (only a line) */
-            cp_stuck(now);
-        if (!l->identified && now - t0 > 60000) {
-            say("%s: no identification within 60 s", l->name);
-            end_reason(l, CP_R_IAP2_TIMEOUT);
+        if (link_timers(l, mode, now, t0))
             break;
-        }
     }
-    if (l->skipped)
-        say("%s: %u packets were not the next one in sequence and were dropped", l->name, l->skipped);
-    say("%s: over (identification %s, authentication %s, %d CarPlay start(s))", l->name,
-        l->identified ? "accepted" : "not accepted", l->authenticated ? "succeeded" : "not succeeded",
-        l->carplay_sent);
-    if (mode != IAP2_BLUETOOTH) {
-        flag_clear(RAM3_MEDIA);
-        unlink(NAV_STATE);
-        flag_clear(RAM3_CP_NOWPLAYING);
-        flag_clear(RAM3_CP_SIGNAL);
-        flag_clear(RAM3_CP_CALL);
-        flag_clear(RAM3_CP_RECENTS);
-        flag_clear(RAM3_CP_FAVOURITES);
-        memset(&g_rec, 0, sizeof(g_rec));
-        memset(&g_fav, 0, sizeof(g_fav));
-        g_np.written[0] = 0;
-    }
+    link_over(l, mode);
     r = l->authenticated ? 0 : -1;
     while (l->queued)
         free(l->queue[--l->queued]);
