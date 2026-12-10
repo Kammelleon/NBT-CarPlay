@@ -63,6 +63,76 @@ void setup_session(struct session* s, const struct bp* d, struct response* a)
     plist_answer(a, answer);
 }
 
+static void screen_stream(struct session* s, struct bp* streams, const unsigned char key[32])
+{
+    unsigned short port = 0;
+    struct bp* e;
+    if (screen_open(key, &port))
+        return;
+    s->screen = 1;
+    e = bp_add(streams, bp_dict());
+    bp_set(e, "type", bp_int(110));
+    bp_set(e, "dataPort", bp_int(port));
+    say("airplay: screen stream on port %u", port);
+    if (g_opt.wireless)   /* wired: RECORD and its stage came first (carplay.h) */
+        cp_step(STEP_SCREEN, "CarPlay: setting up the screen");
+}
+
+/* the microphone: the iPhone gives its port in the main audio stream's SETUP */
+static void mic_target(struct session* s, const struct bp* st, unsigned long long connection,
+                       unsigned long long fmt, const char* audio_type)
+{
+    int ch = 1, codec = 0, rate = 0;
+    s->mic_to = s->peer;
+    s->mic_to.port = (unsigned short)bp_num_or(st, "dataPort", 0);
+    stream_key(s, connection, "DataStream-Input-Encryption-Key", s->mic_key);
+    audio_format(fmt, &codec, &rate, &ch);
+    s->mic_codec = codec;
+    s->mic_rate = rate;
+    s->mic_channels = ch;
+    s->mic_frames = (int)bp_num_or(st, "framesPerPacket", 0);
+    s->mic_call = audio_type && !strcmp(audio_type, "telephony");
+    s->mic_pending = 1;
+}
+
+static void audio_stream(struct session* s, const struct bp* st, struct bp* streams, long long type,
+                         unsigned long long connection, const unsigned char key[32])
+{
+    unsigned short dp = 0, cport = 0;
+    const char* audio_type = bp_text(st, "audioType");
+    const unsigned long long fmt = (unsigned long long)bp_num_or(st, "audioFormat", 0);
+    struct bp* e;
+    if (!g_opt.audio ||
+        audio_stream_open((int)type, audio_type ? audio_type : "default", fmt, connection, key, &dp, &cport))
+        return;
+    s->audio[type - 100] = 1;
+    e = bp_add(streams, bp_dict());
+    bp_set(e, "type", bp_int(type));
+    bp_set(e, "dataPort", bp_int(dp));
+    bp_set(e, "controlPort", bp_int(cport));
+    bp_set(e, "streamConnectionID", bp_uint(connection));
+    if (type == 100 && g_opt.mic && bp_num_or(st, "dataPort", 0) > 0)
+        mic_target(s, st, connection, fmt, audio_type);
+}
+
+static void tunnel_stream(struct session* s, const struct bp* st, struct bp* streams, const struct bp* idv,
+                          unsigned long long connection)
+{
+    const struct bp* sv = bp_get(st, "seed");
+    unsigned short port = 0;
+    struct bp* e;
+    if (tunnel_open(s, sv && sv->type == BP_INT ? sv->u : 0, &port))
+        return;
+    s->tunnel = 1;
+    e = bp_add(streams, bp_dict());
+    bp_set(e, "type", bp_int(130));
+    bp_set(e, "streamID", bp_int(1));
+    bp_set(e, "dataPort", bp_int(port));
+    if (idv)
+        bp_set(e, "streamConnectionID", bp_uint(connection));
+    say("airplay: iAP2 tunnel on port %u", port);
+}
+
 void setup_streams(struct session* s, const struct bp* list, struct response* a)
 {
     struct bp *answer, *streams;
@@ -85,65 +155,14 @@ void setup_streams(struct session* s, const struct bp* list, struct response* a)
             break;
         }
         stream_key(s, connection, "DataStream-Output-Encryption-Key", key);
-        if (type == 110) {
-            unsigned short port = 0;
-            if (screen_open(key, &port))
-                continue;
-            s->screen = 1;
-            {
-                struct bp* e = bp_add(streams, bp_dict());
-                bp_set(e, "type", bp_int(110));
-                bp_set(e, "dataPort", bp_int(port));
-            }
-            say("airplay: screen stream on port %u", port);
-            if (g_opt.wireless)   /* wired: RECORD and its stage came first (carplay.h) */
-                cp_step(STEP_SCREEN, "CarPlay: setting up the screen");
-        } else if (type >= 100 && type <= 102) {
-            unsigned short dp = 0, cport = 0;
-            const char* audio_type = bp_text(st, "audioType");
-            const unsigned long long fmt = (unsigned long long)bp_num_or(st, "audioFormat", 0);
-            if (!g_opt.audio ||
-                audio_stream_open((int)type, audio_type ? audio_type : "default", fmt, connection, key, &dp, &cport))
-                continue;
-            s->audio[type - 100] = 1;
-            {
-                struct bp* e = bp_add(streams, bp_dict());
-                bp_set(e, "type", bp_int(type));
-                bp_set(e, "dataPort", bp_int(dp));
-                bp_set(e, "controlPort", bp_int(cport));
-                bp_set(e, "streamConnectionID", bp_uint(connection));
-            }
-            /* the microphone: the iPhone gives its port in the main audio stream's SETUP */
-            if (type == 100 && g_opt.mic && bp_num_or(st, "dataPort", 0) > 0) {
-                int ch = 1, codec = 0, rate = 0;
-                s->mic_to = s->peer;
-                s->mic_to.port = (unsigned short)bp_num_or(st, "dataPort", 0);
-                stream_key(s, connection, "DataStream-Input-Encryption-Key", s->mic_key);
-                audio_format(fmt, &codec, &rate, &ch);
-                s->mic_codec = codec;
-                s->mic_rate = rate;
-                s->mic_channels = ch;
-                s->mic_frames = (int)bp_num_or(st, "framesPerPacket", 0);
-                s->mic_call = audio_type && !strcmp(audio_type, "telephony");
-                s->mic_pending = 1;
-            }
-        } else if (type == 130 && g_wireless && bp_text(st, "clientTypeUUID") &&
-                   !strcasecmp(bp_text(st, "clientTypeUUID"), IAP_STREAM_UUID)) {
-            const struct bp* sv = bp_get(st, "seed");
-            unsigned short port = 0;
-            if (tunnel_open(s, sv && sv->type == BP_INT ? sv->u : 0, &port))
-                continue;
-            s->tunnel = 1;
-            {
-                struct bp* e = bp_add(streams, bp_dict());
-                bp_set(e, "type", bp_int(130));
-                bp_set(e, "streamID", bp_int(1));
-                bp_set(e, "dataPort", bp_int(port));
-                if (idv)
-                    bp_set(e, "streamConnectionID", bp_uint(connection));
-            }
-            say("airplay: iAP2 tunnel on port %u", port);
-        } else
+        if (type == 110)
+            screen_stream(s, streams, key);
+        else if (type >= 100 && type <= 102)
+            audio_stream(s, st, streams, type, connection, key);
+        else if (type == 130 && g_wireless && bp_text(st, "clientTypeUUID") &&
+                 !strcasecmp(bp_text(st, "clientTypeUUID"), IAP_STREAM_UUID))
+            tunnel_stream(s, st, streams, idv, connection);
+        else
             say("airplay: stream type %lld not offered", type);
     }
     log_plist("SETUP streams answer", answer);
