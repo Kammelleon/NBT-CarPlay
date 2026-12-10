@@ -35,7 +35,9 @@ shell script whose only changes are comment lines.
 Since stage 2 every build runs `tools/check/ratchet.py`: no file may get more rule problems than
 `tools/check/baseline.txt` allows. Stage 4 rewrote the comments of our sources by the rules and moved the longer
 explanations into a `README.md` in each folder; the German documents in `docs/` and `docs/history/` are now English.
-What the checker still reports is for stage 5: file and function length, long code lines.
+CarPlay and the programs in `apps/` include headers by their full path; Android Auto and `apps/legacy-video/` keep
+short includes, since `tools/test/Test-AndroidAuto*.py` stage their files into one flat folder. What the checker still
+reports is for stage 5: file and function length, long code lines.
 
 ### Stage 5 order
 
