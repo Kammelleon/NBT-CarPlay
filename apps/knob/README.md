@@ -343,7 +343,7 @@ or dialling on), and removed as soon as it does, before 093 or 090 appear.
 play and the call resume all ask first); the driver's own keys are not touched. In the CarPlay-only call mode a call
 whose path failed plays in CarPlay's media mix, so the source goes to CarPlay's for it; without the check the resume
 sends PLAY_PAUSE there and the iPhone starts its music in the middle of the call. Music that played before an iPhone
-call comes back after it through `nbt_carplay` (`cp_audio.c`).
+call comes back after it through `nbt_carplay` (`plugins/carplay/audio/audio.c`).
 
 ### Redirect buttons to the phone
 

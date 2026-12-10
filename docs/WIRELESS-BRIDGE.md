@@ -148,7 +148,7 @@ systemd-analyze critical-chain nbt-bridge.service --no-pager
 Over Wi-Fi the iPhone does not use LPCM: with only LPCM offered it set up no audio stream at all. As xcertplay's
 wireless table, `nbt_carplay --wireless` offers media as AAC-LC 44.1 / 48 kHz stereo on stream 102 and the rest as
 Opus mono (Siri 24 / 48 kHz, navigation and alerts 48 kHz, telephony 16 / 24 / 48 kHz), and the microphone as Opus
-16 kHz. `cp_codec.c` decodes with FAAD2 and libopus and encodes the microphone with libopus; the decoded sound goes the
+16 kHz. `plugins/carplay/audio/codec.c` decodes with FAAD2 and libopus and encodes the microphone with libopus; the decoded sound goes the
 same way as the cable's. In the car: music (AAC-LC 44.1 kHz) and the rest play. `nbt_carplay` holds about 0.2-0.4 s
 of media in its queue (the iPhone sends bursts at the start); the rest of the delay before music starts is the
 iPhone's own and the car's output. A pause key while music plays drops the queued music and ignores what still arrives

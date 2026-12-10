@@ -33,12 +33,14 @@
    10 plugins/carplay/airplay/airplay.c
     3 plugins/carplay/airplay/bplist/bplist.c
     3 plugins/carplay/airplay/crypto/crypto.c
+    8 plugins/carplay/audio/audio.c
+    1 plugins/carplay/audio/codec.c
+    4 plugins/carplay/audio/mic.c
+   11 plugins/carplay/audio/test_audio_rate_host.c
     1 plugins/carplay/cp.h
-    8 plugins/carplay/cp_audio.c
     1 plugins/carplay/cp_callplan.c
-    1 plugins/carplay/cp_codec.c
+    1 plugins/carplay/cp_callshm.h
     2 plugins/carplay/cp_input.c
-    4 plugins/carplay/cp_mic.c
     5 plugins/carplay/cp_tel.c
     1 plugins/carplay/link/acp/acp.c
     9 plugins/carplay/link/iap2/iap2.c
@@ -54,7 +56,6 @@
     3 plugins/carplay/net/test_ncm_host.c
     3 plugins/carplay/screen/screen.c
     9 plugins/carplay/screen/test_annexb_host.c
-   11 plugins/carplay/test_audio_rate_host.c
     1 plugins/carplay/test_callplan_host.c
     8 plugins/carplay/usb/usb.c
     4 plugins/carplay/util/test_util_host.c

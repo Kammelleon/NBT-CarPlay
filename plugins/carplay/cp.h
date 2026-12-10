@@ -239,7 +239,7 @@ int airplay_start(unsigned short port);
 void airplay_hid(unsigned uid, const unsigned char* report, unsigned n);
 void airplay_siri(void);
 void airplay_night_poll(void);                       /* the iPhone's night mode, once a second (airplay/airplay.c) */
-void audio_gain_poll(void);                          /* "Audio gain", live RAM / flash poll (cp_audio.c) */
+void audio_gain_poll(void);                          /* "Audio gain", live RAM / flash poll (audio/audio.c) */
 void airplay_key_frame(void);
 int airplay_connected(void);            /* the event channel is up */
 int airplay_sessions(void);             /* sessions (control connections) so far */
@@ -269,7 +269,7 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
 void audio_stream_close(int type);   /* -1: all */
 struct bp;
 void audio_feedback(struct bp* streams, unsigned long long ntp);
-/* cp_codec.c: format bits, decoders (AAC-LC, Opus), the Opus encoder for the microphone */
+/* audio/codec.c: format bits, decoders (AAC-LC, Opus), the Opus encoder for the microphone */
 enum { CODEC_NONE, CODEC_LPCM, CODEC_AAC_LC, CODEC_OPUS };
 int audio_format(unsigned long long format, int* codec, int* rate, int* channels);   /* 0 = taken */
 const char* codec_name(int codec);

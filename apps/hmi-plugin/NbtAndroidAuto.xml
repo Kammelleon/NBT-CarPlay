@@ -88,7 +88,7 @@
            Auto music and duck it to 25%; ticked: prompts always route over b8, muting music too) -->
       <raAction id="1115"/>
       <!-- "Play CarPlay audio without resampling" (Advanced, 2026-12-09): ticked by default, flag audio-resample when
-           unticked, read by nbt_carplay at the start of a session (cp_audio.c, g_rate: ticked, the mix runs at the
+           unticked, read by nbt_carplay at the start of a session (plugins/carplay/audio/audio.c, g_rate: ticked, the mix runs at the
            main output's 44.1 kHz and the iPhone's 44.1 kHz sound is handed on as it came; unticked, the mix at 48 kHz
            with two linear rate steps, as until then) -->
       <raAction id="1118"/>

@@ -21,7 +21,7 @@ struct callshm {
     int16_t ring[CALLSHM_FRAMES];
 };
 
-/* the other way: the car's microphone as natp captures it. The shim copies natp's capture buffers here; cp_mic.c takes
+/* the other way: the car's microphone as natp captures it. The shim copies natp's capture buffers here; audio/mic.c takes
  * them while its own capture gets nothing. */
 #define MICSHM_NAME "/nbt-cp-mic"      /* /dev/shmem/nbt-cp-mic */
 #define MICSHM_MAGIC 0x4e42544du       /* "NBTM" */

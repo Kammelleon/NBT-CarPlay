@@ -13,13 +13,13 @@ unsigned tel_nad_rate(void); /* the rate of the car's NAD links and of the telep
 void tel_start(void);        /* after audio_start */
 void tel_stop(void);         /* at the end: whatever is up goes down */
 void tel_call_state(int status, int direction, const unsigned char* uuid, unsigned uuid_n);   /* link/iap2/iap2.c */
-void tel_stream(const char* audio_type, int open);   /* cp_audio.c: a main stream of that type opened / closed */
-int tel_route(const char* audio_type);               /* cp_audio.c: CP_ROUTE_* (cp_callplan.h) for its frames */
+void tel_stream(const char* audio_type, int open);   /* audio/audio.c: a main stream of that type opened / closed */
+int tel_route(const char* audio_type);               /* audio/audio.c: CP_ROUTE_* (cp_callplan.h) for its frames */
 void tel_ring_pcm(const short* pcm, unsigned frames, unsigned channels, unsigned rate);   /* the ringtone */
 void tel_call_pcm(const short* pcm, unsigned frames, unsigned channels, unsigned rate);   /* the voice */
 /* natp's uplink while the call path runs, for the iPhone's microphone: samples since *pos (at most max), the rate in
  * *rate; 0 nothing new, -1 no uplink */
 int tel_uplink_read(unsigned* pos, short* out, unsigned max, unsigned* rate);
-int tel_mic_held(void);      /* the call plan holds the microphone: no capture of ours (cp_mic.c) */
+int tel_mic_held(void);      /* the call plan holds the microphone: no capture of ours (audio/mic.c) */
 
 #endif

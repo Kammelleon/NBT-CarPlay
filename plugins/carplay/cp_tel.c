@@ -256,7 +256,7 @@ void tel_ring_pcm(const short* pcm, unsigned frames, unsigned channels, unsigned
     pthread_mutex_unlock(&g_ring.m);
 }
 
-/* the ring stream: like cp_audio.c's outputs (3 x 4096 bytes, the legacy cookie: it starts on the second write);
+/* the ring stream: like audio/audio.c's outputs (3 x 4096 bytes, the legacy cookie: it starts on the second write);
  * channel 1 silent, channel 2 the ringtone (silence while none is queued) */
 static void* ring_thread(void* arg)
 {
@@ -267,7 +267,7 @@ static void* ring_thread(void* arg)
     int policy;
     (void)arg;
     if (pthread_getschedparam(pthread_self(), &policy, &sp) == 0) {
-        sp.sched_priority = 21;   /* match cp_audio.c A2I writer priority */
+        sp.sched_priority = 21;   /* match audio/audio.c A2I writer priority */
         pthread_setschedparam(pthread_self(), SCHED_RR, &sp);
     }
     while (!g_ring.stop) {
@@ -690,7 +690,7 @@ static void* call_capture(void* arg)
     return 0;
 }
 
-/* the iPhone's microphone during the call (cp_mic.c): natp's uplink since *pos, at most max samples; the rate in
+/* the iPhone's microphone during the call (audio/mic.c): natp's uplink since *pos, at most max samples; the rate in
  * *rate; 0 = nothing new (-1: no uplink running) */
 int tel_uplink_read(unsigned* pos, short* out, unsigned max, unsigned* rate)
 {

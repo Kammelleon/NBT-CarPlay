@@ -532,7 +532,7 @@ static void call_state(struct link* l, const unsigned char* p, unsigned n)
         flag_set(RAM3_PHONECALL, 0);
     else
         flag_clear(RAM3_PHONECALL);
-    if (st >= 1 && st <= 5)   /* cp_audio.c: Play after the call if the iPhone does not resume the music */
+    if (st >= 1 && st <= 5)   /* audio/audio.c: Play after the call if the iPhone does not resume the music */
         audio_call_state(1);
     else if (st == 0)
         audio_call_state(0);

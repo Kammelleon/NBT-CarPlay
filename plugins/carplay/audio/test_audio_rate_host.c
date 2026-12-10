@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay host test: the mix rate of cp_audio.c (g_rate) and its effect on the sound. */
+ * nbt_carplay host test: the mix rate of audio/audio.c (g_rate) and its effect on the sound. */
 
 /* Copyright (C) 2026 Kammelleon */
-#include "plugins/carplay/cp_audio.c"
+#include "plugins/carplay/audio/audio.c"
 
 struct cp_options g_opt;
 volatile int g_stop;
@@ -56,7 +56,7 @@ static void check(int ok, const char* what)
         printf("ok    %s\n", what);
 }
 
-/* everything cp_audio.c keeps between frames, as at the start of a session with the mix at `rate` */
+/* everything audio/audio.c keeps between frames, as at the start of a session with the mix at `rate` */
 static void fresh(int rate)
 {
     int i;

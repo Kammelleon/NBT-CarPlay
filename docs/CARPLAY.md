@@ -92,14 +92,14 @@ unchanged.
 
 The microphone bus `/output_multich_0` gives its buffers to one reader: when natp opened it first for the call, our
 capture got nothing (car 2026-12-01; the cause of the calls without microphone). The shim copies natp's capture to
-`/dev/shmem/nbt-cp-mic`; cp_mic.c takes it from there whenever it comes, its own capture otherwise (Siri, calls the car
+`/dev/shmem/nbt-cp-mic`; plugins/carplay/audio/mic.c takes it from there whenever it comes, its own capture otherwise (Siri, calls the car
 does not have, a boot without the shim).
 
 natp's channels (`natp.cfg`): `output_multich_0` carries microphone 2, microphone 1, a reference (unused on the NBT) and
 the Bluetooth downlink; natp writes the Bluetooth uplink (both microphones, echo cancelled against that downlink, noise
 reduced) to `input_stereo_4` channel 1 and the downlink for the amplifier to channel 2. During a CarPlay call the shim
 puts the call's sound into the downlink channel of natp's capture (only if its buffers can be written, checked once per
-open), so natp's echo canceller has the far end, and copies natp's uplink to `/dev/shmem/nbt-cp-mic`; cp_mic.c sends that
+open), so natp's echo canceller has the far end, and copies natp's uplink to `/dev/shmem/nbt-cp-mic`; plugins/carplay/audio/mic.c sends that
 to the iPhone while it comes (`NBT_MIC_HF_GAIN`, default 1), the raw microphones otherwise. `/fs/ram3/nbt-cp-mic-raw`
 present: neither (the raw microphones, as before). For a call (main audio stream `telephony`) our own capture opens
 only after up to 1.5 s without natp's: the iPhone starts the microphone with the dialling, before natp opens the bus
@@ -108,15 +108,15 @@ only after up to 1.5 s without natp's: the iPhone starts the microphone with the
 Siri (not car-tested, 2026-12-02; from a reader's notes on the decompiled NBT): natp can put out the microphones noise
 reduced (no echo cancelling) on `/output_mono_MIC_Prepro` (44.1 kHz mono) when handsfreed runs its scenario
 `AmxServerRecognition`, through the official DSI interface (`DSCPSpeechHandsfreeAudio`, `Nuance_ATP_Audio_Service` 1.0,
-request 3 add / 4 remove). When Siri's microphone opens, cp_mic.c writes `/fs/ram3/nbt-cp-siri-mic-want`; nbt_knob adds
-the scenario and writes `/fs/ram3/nbt-cp-siri-mic-ok` once handsfreed accepts it; cp_mic.c, waiting up to 0.8 s before
+request 3 add / 4 remove). When Siri's microphone opens, plugins/carplay/audio/mic.c writes `/fs/ram3/nbt-cp-siri-mic-want`; nbt_knob adds
+the scenario and writes `/fs/ram3/nbt-cp-siri-mic-ok` once handsfreed accepts it; plugins/carplay/audio/mic.c, waiting up to 0.8 s before
 opening anything (one reader per bus), then captures `MIC_Prepro` (`NBT_MIC_PREPRO_GAIN`, default 1), the raw
 microphones otherwise. Never while a telephone connection is in 100E's table: Bluetooth ring 093 / second phone 163,
 Bluetooth call 090 / 160, eCall 015, telematics 048 / 065, A4A / voice interaction 1e0 / 1e6 / 1ec (2026-12-03, the list
 from the knowledge base shared with us; before only 090, 093, 160, 048, 065), nor while the iPhone reports a call
 (`/fs/ram3/nbt-aa-phonecall`, from ringing / dialling on): the scenario also writes `input_stereo_4` channel 2, which the
 car's own ring player needs. One appearing removes the scenario at once (also the iPhone's call, before 093 / 090 come)
-and cp_mic.c goes back to the raw microphones. Refused or unanswered: the
+and plugins/carplay/audio/mic.c goes back to the raw microphones. Refused or unanswered: the
 raw microphones, asked again after 60 s. `NBT_SIRI_PREPRO=0` (nbt_knob) / `NBT_MIC_PREPRO=0` (nbt_carplay) off. Log
 lines `[Siri]` in knob.log, `mic: Siri:` in the CarPlay log.
 
@@ -203,7 +203,7 @@ collect in the car: [CAR_INPUTS.md](CAR_INPUTS.md). In detail:
   the focus, unregisters, and removes the scenario (if it was answered 0 or not at all). Whether handsfreed accepts
   our scenario requests at all: [CAR_INPUTS.md](CAR_INPUTS.md#handsfreed-scenarios).
 - Microphone: from the ringing (or the telephony stream of a call dialled out) to the end of the call the plan holds
-  the microphone: cp_mic.c closes its own capture and does not ask for Siri's scenario (nbt_knob removes it), since a
+  the microphone: plugins/carplay/audio/mic.c closes its own capture and does not ask for Siri's scenario (nbt_knob removes it), since a
   capture bus is served to its first reader only and natp's call scenario needs the microphones; the ring and call
   paths wait for that (at most 1.5 s). During the call the iPhone gets natp's uplink from `/output_mono_3`, and 20 ms of
   silence whenever nothing came for 40 ms (a steady stream, or the far end hears nothing). Afterwards, or when the call
@@ -266,7 +266,7 @@ the keys come from nbt_knob's `input.fifo`, as for Android Auto. One run = one i
 | `plugins/carplay/net/ncm.c`, `plugins/carplay/net/lwip.c`, `lwip_port/` | NTB16 blocks <-> Ethernet frames <-> lwIP 2.2.1 inside the process (the car's network is not touched), IPv6 link-local address from the MAC. Frames out go through a queue of 128 and a sender thread of their own, so a slow USB write never holds lwIP's thread (a full queue drops the frame, TCP sends it again; 2026-12-03, host-tested with `plugins/carplay/net/test_ncm_host.c`, not car-tested) |
 | `plugins/carplay/airplay/airplay.c`, `plugins/carplay/airplay/bplist/bplist.c`, `plugins/carplay/airplay/crypto/crypto.c` | AirPlay: /info (1280x480, knob, no touch), pair-setup (SRP, PIN 3939, Ed25519 with Monocypher; the iPhone's proof compared in constant time, the SRP secrets and the session's keys wiped after use), pair-verify (X25519), encrypted control connection, auth-setup (the chip), SETUP, event connection, timing, feedback. The screen, sound and microphone belong to the last connection that finished pair-verify: an older one's SETUP of streams is refused (403), its TEARDOWN and its end leave them alone (2026-12-03, not car-tested) |
 | `plugins/carplay/screen/screen.c` | Screen stream (type 110) decrypted, AVCC -> Annex B with an access unit delimiter after each frame. On a still screen the iPhone sends no frames, so after 3 s without one it is asked for a key frame (nbt_decoder hides its window after 5 s without a picture) |
-| `cp_audio.c`, `cp_mic.c` | LPCM streams -> 48 kHz stereo -> media `input_multich_0` as source `f3` (8 channels, 44.1 kHz, since 2026-12-06; `input_stereo_1` / `f6` before); prompts on it too or, while another source plays, `input_stereo_3` over b8 (as for Android Auto); microphone `/output_multich_0` -> the iPhone |
+| `plugins/carplay/audio/audio.c`, `plugins/carplay/audio/mic.c` | LPCM streams -> 48 kHz stereo -> media `input_multich_0` as source `f3` (8 channels, 44.1 kHz, since 2026-12-06; `input_stereo_1` / `f6` before); prompts on it too or, while another source plays, `input_stereo_3` over b8 (as for Android Auto); microphone `/output_multich_0` -> the iPhone |
 | `cp_input.c` | Knob turns -> knob wheel, tilts -> knob x / y, push -> select, BACK -> back, media keys -> media HID, voice -> Siri, the steering wheel phone button (79) -> the telephony HID: hook switch while a call rings or is held, drop while one is dialled or active (`call ringing` / `call active` lines from the iPhone's CallStateUpdate in the log). `NBT_KNOB_INVERT=1` turns the wheel around |
 
 ## Debugging
