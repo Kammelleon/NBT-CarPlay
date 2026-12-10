@@ -1,18 +1,7 @@
-/* nbt_carplay: the iPhone's CDC NCM network link (step a): NTB16 blocks <-> Ethernet frames <-> lwIP.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * In the CarPlay USB configuration the iPhone offers a CDC NCM function. CarPlay runs over IPv6 link-local
- * addresses on it: ours is made from the MAC address (the NCM descriptor's iMACAddress, as xcertplay uses it), and
- * we tell the iPhone that address in CarPlayStartSession. Frames travel in NTB16 transfer blocks (one Ethernet frame
- * per block from us, as xcertplay / LIVI; a block of a multiple of 512 bytes gets one pad byte so it ends with a
- * short USB packet). Incoming blocks are cut into frames and handed to lwIP. --pcap FILE writes every frame both
- * ways (Wireshark).
- * Outgoing blocks are queued by lwIP's thread (link_output, under lwIP's core lock) and written to USB by a sender
- * thread: a slow iPhone delays only its own frames, not lwIP's timers, ACKs and other sockets. A full queue drops
- * the frame (TCP sends it again). Until 2026-12-03 link_output wrote to USB itself, inside lwIP's thread, waiting up
- * to 1 s per frame. From the GPL fork of this code ("Modified by OrpheeGT"). Not car-tested.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the iPhone's CDC NCM network link: NTB16 blocks, Ethernet frames, lwIP. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -92,7 +81,6 @@ static void pcap_frame(const unsigned char* f, unsigned n)
     pthread_mutex_unlock(&g_pcap_m);
 }
 
-/* lwIP -> queue: one frame in one NTB16 block */
 static err_t link_output(struct netif* netif, struct pbuf* p)
 {
     unsigned char* block;
@@ -133,7 +121,6 @@ static err_t link_output(struct netif* netif, struct pbuf* p)
     return ERR_OK;
 }
 
-/* queue -> USB, in order. The slot being sent stays out of link_output's reach until it is done. */
 static void* sender(void* arg)
 {
     unsigned long long errors = 0;
