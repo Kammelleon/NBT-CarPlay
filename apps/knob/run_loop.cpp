@@ -23,7 +23,7 @@
 
 namespace knob {
 // the first wait for the MOST link, and the --send messages once it is up
-void loopSends(nbt::most::Client& most, const std::vector<nbt::most::Msg>& sends) {
+void loopSends(nbt::most::Client& most, std::vector<nbt::most::Msg>& sends) {
     if (!sends.empty()) {
         for (int w = 0; w < 50 && most.state() != nbt::most::kUp; ++w) usleep(100000);
         g_mydev = most.deviceId();

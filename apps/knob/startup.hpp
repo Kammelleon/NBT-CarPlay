@@ -13,7 +13,7 @@ void startupTelephone(nbt::most::Client& most, bool trace);
 void startupBluetooth();
 void startupClients(bool trace);
 bool startupFiles(nbt::most::Client& most, bool trace);
-void loopSends(nbt::most::Client& most, const std::vector<nbt::most::Msg>& sends);
+void loopSends(nbt::most::Client& most, std::vector<nbt::most::Msg>& sends);
 void loopCounterAsk(nbt::most::Client& most, int& counterAsks, long long& nextCounterAsk);
 void loopHmiKey(nbt::most::Client& most);
 void loopChecks(nbt::most::Client& most, bool trace);
