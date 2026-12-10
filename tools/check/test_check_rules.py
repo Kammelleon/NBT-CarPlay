@@ -50,6 +50,7 @@ BROKEN = {
     "core/a/todo.c": ("// TODO split\nint x;\n", "TODO without an issue number"),
     "core/a/ram3.c": ('int x = open("/fs/ram3/nbt-aa-hidden", 0);\n', "/fs/ram3 path outside core/contract"),
     "core/a/retell.c": ("/* this function opens the pipe */\nint x;\n", "comment retells the code"),
+    "apps/reset/x.c": ('#include "core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
 }
 
 

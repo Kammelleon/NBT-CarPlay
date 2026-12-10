@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LAYERS = ["apps", "plugins", "core", "platform"]
 FOREIGN = ["platform/most-dsi/", "plugins/android-auto/session/", "third_party/"]
 SHARED_CORE = ["core/base", "core/contract"]
+# GPL-3.0-only programs; core/base/ is PolyForm-Noncommercial-1.0.0 (core/base/README.md)
+GPL_PROGRAMS = ["apps/decoder/", "plugins/carplay/", "apps/reset/", "apps/hmi-loader/", "apps/cluster/"]
 SOURCES = {".c", ".h", ".cpp", ".hpp", ".inc"}
 LIMITS = {"file": 150, "function": 50, "line": 120, "comment": 2}
 BANNED = [
@@ -51,6 +53,8 @@ def check_include(rel, target, report):
         return None if target.startswith("third_party/") else report("include outside the layers: %s" % target)
     if LAYERS.index(other) < LAYERS.index(own):
         report("include goes up a layer: %s" % target)
+    if target.startswith("core/base/") and any(rel.startswith(g) for g in GPL_PROGRAMS):
+        report("GPL program includes PolyForm core/base: %s" % target)
     if own == other == "plugins" and rel.split("/")[1] != target.split("/")[1]:
         report("a plugin includes another plugin: %s" % target)
     folder = module_of(target)
