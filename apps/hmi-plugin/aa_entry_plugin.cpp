@@ -640,9 +640,7 @@ void oeResolvePluginIdsLocked(){
     }
     sigaction(SIGSEGV,&old,NULL);
 }
-}
-namespace {
-static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int requestFocus,int forceStateChange){
+void oeHookRequestBestState(void* self,unsigned /*userParam*/,int requestFocus,int forceStateChange){
     // MEDIA on our hold page: leave full screen and send BACK in iDrive; some clicks are ignored (README.md, MEDIA on
     // the hold page)
     if(entry.holdFocused()){
@@ -702,60 +700,8 @@ static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int request
         }
     }
 }
-static void oeHookRequestBestStateBsp(void* selfBsp,unsigned userParam,int requestFocus,int forceStateChange){
-    oeHookRequestBestState((char*)selfBsp-g_oeSvcBspOff,userParam,requestFocus,forceStateChange);
 }
-static unsigned long oeHookGetBestState(void* selfBsp,unsigned userParam,int ignoreZone,int trace){
-    pthread_mutex_lock(&g_oeMu);
-    oeEnsureDeferredLocked();
-    const unsigned long holdId=g_oeHoldHmiId;
-    pthread_mutex_unlock(&g_oeMu);
-    if(holdId)return holdId;
-    if(g_oeOrigGetBestState)
-        return ((unsigned long(*)(void*,unsigned,int,int))g_oeOrigGetBestState)(selfBsp,userParam,ignoreZone,trace);
-    return 0;
-}
-static unsigned long oeHookGetBestStateImpl(void* self,unsigned userParam){
-    pthread_mutex_lock(&g_oeMu);
-    oeEnsureDeferredLocked();
-    const unsigned long holdId=g_oeHoldHmiId;
-    pthread_mutex_unlock(&g_oeMu);
-    if(holdId)return holdId;
-    if(g_oeOrigGetBestStateImpl)
-        return ((unsigned long(*)(void*,unsigned))g_oeOrigGetBestStateImpl)(self,userParam);
-    return 0;
-}
-static unsigned long oeHookGetBestStateImplBsp(void* selfBsp,unsigned userParam){
-    return oeHookGetBestStateImpl((char*)selfBsp-g_oeSvcBspOff,userParam);
-}
-static void oeHookSvcProvChanged(void*){
-    plog("oe hook: CMultimediaOEService::onProvisioningChanged suppressed",0);
-}
-static void oeHookSvcProvChangedThunk(void* selfProv){
-    oeHookSvcProvChanged((char*)selfProv-g_oeSvcProvOff);
-}
-static void oeHookSelProvChanged(void*){
-    pthread_mutex_lock(&g_oeMu);
-    oeEnsureDeferredLocked();
-    const unsigned long holdId=g_oeHoldHmiId;
-    const unsigned long selObj=g_oeSelObj;
-    const unsigned long modelQ=g_oeModelQ;
-    const unsigned long addFn=g_oeAdd;
-    const unsigned long visCmd=g_oeRowVisCmd;
-    const long selBase=g_oeSelBase;
-    const int cmdId=g_oeCmdId;
-    pthread_mutex_unlock(&g_oeMu);
-
-    plog("oe hook: CMultimediaActivitySelection::onProvisioningChanged -> provisioned branch",0);
-    if(selObj&&addFn&&selBase>=0&&cmdId>=0&&holdId)
-        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,holdId,0);
-    if(modelQ&&visCmd&&cmdId>=0)
-        ((void(*)(unsigned long,int,int))visCmd)(modelQ,cmdId,1);
-}
-static void oeHookSelProvChangedThunk(void* selfProv){
-    oeHookSelProvChanged((char*)selfProv-g_oeSelProvOff);
-}
-
+namespace {
 // hooks the live CHmiApplicationManager singleton (in .bss); call it under g_oeMu and the SIGSEGV guard (README.md,
 // Parking and other macro apps)
 static void oeHookAppMgrLocked(const OeMap* maps,int nmaps){

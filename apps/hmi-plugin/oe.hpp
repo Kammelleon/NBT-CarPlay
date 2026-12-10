@@ -80,5 +80,15 @@ AA_HIDDEN void oeHookOnConn0Thunk(void* selfConn);
 AA_HIDDEN void oeHookOnConn1(void* selfSel);
 AA_HIDDEN void oeHookOnConn1Thunk(void* selfConn);
 AA_HIDDEN void oeHookActivateMacroApplication(void* self,int macroApp,bool open);
+AA_HIDDEN void oeHookRequestBestState(void* self,unsigned userParam,int requestFocus,int forceStateChange);
+AA_HIDDEN void oeHookRequestBestStateBsp(void* selfBsp,unsigned userParam,int requestFocus,
+                                         int forceStateChange);
+AA_HIDDEN unsigned long oeHookGetBestState(void* selfBsp,unsigned userParam,int ignoreZone,int trace);
+AA_HIDDEN unsigned long oeHookGetBestStateImpl(void* self,unsigned userParam);
+AA_HIDDEN unsigned long oeHookGetBestStateImplBsp(void* selfBsp,unsigned userParam);
+AA_HIDDEN void oeHookSvcProvChanged(void*);
+AA_HIDDEN void oeHookSvcProvChangedThunk(void* selfProv);
+AA_HIDDEN void oeHookSelProvChanged(void*);
+AA_HIDDEN void oeHookSelProvChangedThunk(void* selfProv);
 }
 #endif
