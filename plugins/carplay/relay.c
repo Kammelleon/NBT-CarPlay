@@ -175,7 +175,7 @@ static void use_board(struct iap2_carplay* cp, const unsigned char bt[6])
         cp->channel);
 }
 
-/* our lines to the relay, then the wait for its "iap2" line: 0 = an iPhone came, 1 = not */
+/* our lines to the relay, then the wait for its "iap2" line, which is logged: 0 = an iPhone came, 1 = not */
 static int announce_and_wait(const struct iap2_carplay* cp, unsigned long long f)
 {
     if (relay_printf("deviceid %s\nfeatures 0x%x,0x%x\npk %s\npi %s\nsrcvers %s\nmodel NBT\nname BMW NBT\n"
@@ -194,6 +194,7 @@ static int announce_and_wait(const struct iap2_carplay* cp, unsigned long long f
             return 1;
         }
     } while (strncmp(relay_text, "iap2", 4));
+    say("wireless: iPhone %s over Bluetooth", relay_text + 4);
     return 0;
 }
 
@@ -201,7 +202,6 @@ static int announce_and_wait(const struct iap2_carplay* cp, unsigned long long f
 static int run_phone(struct iap2_carplay* cp)
 {
     long long until;
-    say("wireless: iPhone %s over Bluetooth", relay_text + 4);
     cp_step(STEP_PHONE_BT, "Wireless: iPhone on Bluetooth");
     if (iap2_run(&RELAY_IO, cp, IAP2_BLUETOOTH) && !airplay_sessions()) {
         cp_fail(CP_R_IAP2_BT_FAIL);
