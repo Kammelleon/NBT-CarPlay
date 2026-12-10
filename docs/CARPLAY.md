@@ -282,7 +282,7 @@ connected to port 7000 over NCM), `airplay` (pairing done, screen stream set up)
 N seconds (default 15) later. `--pcap` writes every NCM frame (Wireshark), `--dump` the H.264 (ffplay), `--audio-dump`
 one WAV per audio stream. `--fifo none` writes no picture; also `--no-audio`, `--no-mic`, `--knob-invert`.
 
-`nbt_carplay_probe` (`plugins/carplay/nbt_carplay_probe.c`) tests single steps without a session: `acp` (the chip's
+`nbt_carplay_probe` (`tools/car/carplay_probe/carplay_probe.c`) tests single steps without a session: `acp` (the chip's
 version, certificate and a test signature), `usb` (the iPhone's USB configurations), `usb carplay` (the same after
 the vendor request), `lockdown`, `carkit`.
 

@@ -835,7 +835,7 @@ carplay.h); native_service reads it.
 the relay's connection, its lines (bt, bssid, ssid, psk, channel, security, end), ours (what the board publishes over mDNS: deviceid, features, pk, pi, srcvers, model, name, address, port, end), its "iap2" line, then iAP2 over Bluetooth; afterwards (the iPhone moved to Wi-Fi) until the AirPlay session is over. 0 = an AirPlay session was.
 
 
-## nbt_carplay_probe.c
+## tools/car/carplay_probe/carplay_probe.c
 
 
 ### Overview

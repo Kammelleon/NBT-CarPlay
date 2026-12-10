@@ -501,7 +501,7 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("nbt_carplay_probe (test: CarPlay first steps, docs/CARPLAY.md)")
     if not b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *tlsinc, top,
-                      (w / "plugins/carplay/nbt_carplay_probe.c").as_posix(), *tlslibs,
+                      (w / "tools/car/carplay_probe/carplay_probe.c").as_posix(), *tlslibs,
                       "-lusbdi", "-o", o("nbt_carplay_probe")), w):
         b.say("SKIPPED: nbt_carplay_probe did not compile (see above)")
 

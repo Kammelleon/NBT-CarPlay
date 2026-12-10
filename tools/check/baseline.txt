@@ -49,7 +49,6 @@
     9 plugins/carplay/link/iap2/iap2.c
     5 plugins/carplay/link/lockdown/lockdown.c
     9 plugins/carplay/main.c
-   13 plugins/carplay/nbt_carplay_probe.c
     1 plugins/carplay/net/lwip.c
     1 plugins/carplay/net/lwip_port/arch/cc.h
     3 plugins/carplay/net/lwip_port/sys_arch.c
