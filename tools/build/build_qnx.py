@@ -487,7 +487,8 @@ def build(work, out, hmi_libs, log_path, jobs=None):
 
 
 # native_service, compiled in apps/supervisor
-SUPERVISOR_SOURCES = ("nbt_native_service.c", "clock.c", "journal.c", "log_guard.c", "program_logs.c", "child.c")
+SUPERVISOR_SOURCES = ("nbt_native_service.c", "clock.c", "journal.c", "log_guard.c", "program_logs.c", "child.c",
+                      "ended.c")
 
 
 def compile_all(b, work, out, hmi_libs):
