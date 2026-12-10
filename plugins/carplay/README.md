@@ -297,12 +297,12 @@ input_multich_0 is shared with Music Collection (HDD) / CD / USB and io-amp only
 Wireless stream 102 has 140..180 ms Wi-Fi / track-load jitter after song changes: 250 ms steady prebuffer prevents post-skip underrun chatter (500 ms one-shot on fresh SETUP absorbs iOS's startup gap), while a 1.2 s -> 0.45 s hysteresis trim keeps CarPlay screen pause/skip latency bounded without per-packet ring wrap.
 
 
-## cp_bplist.c
+## airplay/bplist/bplist.c
 
 
 ### Overview
 
-Format: "bplist00", the objects, a table of their offsets, a 32-byte trailer {6 unused, offset size, reference size, object count (8), top object (8), offset table start (8)}. Object markers: 08/09 false/true, 1n integer of 2^n bytes (1, 2, 4 unsigned; 8 signed; 16 = 128-bit), 2n real, 4n data, 5n ASCII string, 6n UTF-16BE string, An array, Dn dictionary (keys, then values); n = 15: the count follows as an integer object. As xcertplay's encoder, negative integers are written as reals. Strings outside the BMP (an emoji in an iPhone's name) are UTF-16 surrogate pairs <-> 4-byte UTF-8 both ways; a count larger than the data it describes, and more than BP_MAX_OBJECTS objects (shared references are decoded each time they are used), make the plist unreadable instead of overrunning a buffer or expanding without end. Host test: test_bplist_host.c.
+Format: "bplist00", the objects, a table of their offsets, a 32-byte trailer {6 unused, offset size, reference size, object count (8), top object (8), offset table start (8)}. Object markers: 08/09 false/true, 1n integer of 2^n bytes (1, 2, 4 unsigned; 8 signed; 16 = 128-bit), 2n real, 4n data, 5n ASCII string, 6n UTF-16BE string, An array, Dn dictionary (keys, then values); n = 15: the count follows as an integer object. As xcertplay's encoder, negative integers are written as reals. Strings outside the BMP (an emoji in an iPhone's name) are UTF-16 surrogate pairs <-> 4-byte UTF-8 both ways; a count larger than the data it describes, and more than BP_MAX_OBJECTS objects (shared references are decoded each time they are used), make the plist unreadable instead of overrunning a buffer or expanding without end. Host test: airplay/bplist/test_bplist_host.c.
 
 
 ### `refs`
@@ -930,13 +930,13 @@ The call ring gets the same samples at either mix rate, and the prompt output st
 ```
 
 
-## test_bplist_host.c
+## airplay/bplist/test_bplist_host.c
 
 
 ### Overview
 
 ```
-  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/test_bplist_host.c plugins/carplay/cp_bplist.c -o test_bplist
+  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/airplay/bplist/test_bplist_host.c plugins/carplay/airplay/bplist/bplist.c -o test_bplist
   ./test_bplist        (exit 0 = every check passed)
 
 Strings outside ASCII round trip as UTF-16BE, also 4-byte UTF-8 (an emoji in an iPhone's name: a surrogate pair);

@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay host test: the binary property list encoder and decoder (cp_bplist.c). */
+ * nbt_carplay host test: the binary property list encoder and decoder (airplay/bplist/bplist.c). */
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "plugins/carplay/cp_bplist.h"
+#include "plugins/carplay/airplay/bplist/bplist.h"
 
 static int g_failed;
 

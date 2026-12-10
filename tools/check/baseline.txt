@@ -30,10 +30,10 @@
     3 plugins/android-auto/test_tls_usb_probe.cpp
     6 plugins/android-auto/test_video_capture.cpp
     2 plugins/android-auto/tls_usb_probe.cpp
+    3 plugins/carplay/airplay/bplist/bplist.c
     1 plugins/carplay/cp.h
    10 plugins/carplay/cp_airplay.c
     8 plugins/carplay/cp_audio.c
-    3 plugins/carplay/cp_bplist.c
     1 plugins/carplay/cp_callplan.c
     1 plugins/carplay/cp_codec.c
     3 plugins/carplay/cp_crypto.c
