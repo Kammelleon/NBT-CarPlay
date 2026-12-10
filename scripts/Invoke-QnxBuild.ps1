@@ -47,7 +47,7 @@ if ($Action -eq 'Probe') {
 }
 $run = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
 $remoteDir = '.nbt-build/' + $run
-$source = [IO.File]::ReadAllText((Join-Path $root 'src/hello_nbt.c')).Replace("`r", '')
+$source = [IO.File]::ReadAllText((Join-Path $root 'tools/build/hello_nbt.c')).Replace("`r", '')
 $delimiter = 'NBT_SOURCE_' + [Guid]::NewGuid().ToString('N')
 $script = $probe + "`n" + @"
 umask 077
@@ -81,7 +81,7 @@ if ($elf.Length -lt 52 -or $elf[0] -ne 127 -or $elf[1] -ne 69 -or $elf[2] -ne 76
 }
 $record = [ordered]@{
     builtUtc = [DateTime]::UtcNow.ToString('o')
-    sourceSha256 = (Get-Sha256Hex (Join-Path $root 'src/hello_nbt.c'))
+    sourceSha256 = (Get-Sha256Hex (Join-Path $root 'tools/build/hello_nbt.c'))
     binarySha256 = (Get-Sha256Hex $binary)
     compilerTarget = '4.4.2,gcc_ntox86'
     vmTestPassed = $true
