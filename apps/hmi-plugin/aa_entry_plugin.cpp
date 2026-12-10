@@ -25,6 +25,7 @@
 #include "apps/hmi-plugin/plugin_app_abi.hpp"
 #include "apps/hmi-plugin/log.hpp"
 #include "apps/hmi-plugin/slot.hpp"
+#include "apps/hmi-plugin/settings.hpp"
 extern char** environ;
 using namespace hmi_plugin;
 namespace {
@@ -52,126 +53,6 @@ unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
     return text;
 }
-const unsigned kSettingsState=40, kAdvancedState=42, kResetState=44;
-const unsigned kListenButton=828, kPropEnabled=1, kPropVisible=3;
-const unsigned kFavFirstButton=845;   // greyed out while Bluetooth is kept
-// OPTION opens iDrive's own option panel (the hold state's optionComponents, XML) with Settings (829 to page 40);
-// a focus event to page 40 on OPTION is ignored, iDrive's OPTION takes the focus
-enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
-            kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
-            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs,
-            kFlagResumeBackOff, kFlagPromptsMute, kFlagAudioResample, kFlags };
-const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
-                                     "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
-                                     "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
-                                     "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
-                                     "voice-off","media-to-phone","session-logs","resume-back-off",
-                                     "prompts-mute","audio-resample"};
-// old setting files that "Reset values" also removes (README.md, Old setting files)
-const char* const kOldFlags[]={"anamorph","center800","classic","decoder.hw","start-at-boot.off","nav-off","maintain-bt-off",
-                               "call-to-carplay","decoder.panelpage2","carplay.480"};
-void pkgPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",kPkgDir,name); }
-bool flagSet(Flag f) {
-    char path[128];pkgPath(kFlagFile[f],path,sizeof(path));
-    if(f!=kFlagLarge)return access(path,F_OK)==0;
-    char b[16]={0};const int fd=open(path,O_RDONLY);   // decoder.panelsize: "full" = large
-    if(fd<0)return false;
-    const int n=read(fd,b,sizeof(b)-1);close(fd);
-    return n>=4&&!strncmp(b,"full",4);
-}
-void flagWrite(Flag f,bool on) {
-    char path[128];pkgPath(kFlagFile[f],path,sizeof(path));
-    if(!on){unlink(path);return;}
-    const int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644);
-    if(fd<0)return;
-    if(f==kFlagLarge)write(fd,"full\n",5);
-    close(fd);
-    if(f==kFlagSplit){char a[128];pkgPath("anamorph",a,sizeof(a));unlink(a);}
-}
-// a checkbox: its action, raBoolModel, flag, and whether ticked means the flag is there (else: absent)
-struct Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
-const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,793,kFlagBackOff,false},
-                    {713,794,kFlagPanelAuto,true},{714,795,kFlagLarge,true},{721,796,kFlagSw,true},
-                    {722,797,kFlag30,true},{723,798,kFlagFps,true},{724,799,kFlagNoVolume,false},
-                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
-                    {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
-                    {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
-                    {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true},
-                    {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBackOff,false},
-                    {1115,1116,kFlagPromptsMute,true},{1118,1119,kFlagAudioResample,false}};
-const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
-// a selection row of Advanced and its page of radiobuttons (README.md, Selection pages)
-struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
-                const char* const* values; };
-const char* const kOpenValues[]={"never","startup","always"};   // nbt_knob (openMode)
-const char* const kGainValues[]={"-24","-21","-18","-15","-12","-9","-6","-3","0","3","6","9","12","15","18","21","24"}; // dB
-const char* const kSideValues[]={"auto","left","right"};   // native_service (drive_side)
-const char* const kSchemeValues[]={"auto","day","night"};   // patch 57: night mode
-const char* const kOverlayValues[]={"right","left"};   // nbt_decoder: the trip box
-const Choice kChoices[]={{"open-on-connect","Open when connected",3,1,917,920,912,81,kOpenValues},
-                         {"drive-side","Driver side",3,0,968,971,963,93,kSideValues},
-                         {"color-scheme","Color scheme",3,0,981,984,976,96,kSchemeValues},
-                         {"decoder.altoverlay","Trip / Vehicle overlay",2,0,1018,1020,1013,140,kOverlayValues}};
-const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
-const int kChoiceSlots=3+3+3+2;
-// audio gain gauge (component 930) in place of a row and its selection page 47 (README.md, Audio gain)
-const Choice kGain={"audio-gain","Audio gain",17,8,0,0,932,175,kGainValues};
-const unsigned kGainAction=931, kGainChangeAction=1111, kGainModel=933;
-const int kGainMin=-24, kGainStep=3;
-const char* const kGainLive=RAM3_GAIN;
-// Android Auto DPI gauge (component 1104), like Audio gain's (README.md, Android Auto DPI)
-const char* const kDpiValues[]={"100","110","120","130","140","150","160","170","180","190","200"};
-const Choice kDpi={"interface-dpi","Android Auto DPI",11,5,0,0,1106,164,kDpiValues};   // def: dpiChoice()
-const unsigned kDpiAction=1105, kDpiModel=1107;
-const int kDpiMin=100, kDpiStep=10;
-const char* const kDpiBoot=RAM3_DPI_BOOT;
-const char* const kReconnectFile=RAM3_RECONNECT;   // native_service: end the session, connect again
-// a gauge's value to its step: clamped to the gauge, then the nearest step
-int gaugeStep(int v,int min,int step,int n) {
-    const int max=min+(n-1)*step;
-    if(v<min)v=min;
-    if(v>max)v=max;
-    return (v-min+step/2)/step;
-}
-// kDpi with its default: boot.sh's DPI (its nearest step), 150 when unknown (the service not started yet)
-Choice dpiChoice() {
-    Choice c=kDpi;
-    char b[16]={0};const int fd=open(kDpiBoot,O_RDONLY);
-    if(fd>=0){
-        const int n=read(fd,b,sizeof(b)-1);close(fd);
-        const int dpi=n>0?atoi(b):0;
-        if(dpi>0)c.def=gaugeStep(dpi,kDpiMin,kDpiStep,c.n);
-    }
-    return c;
-}
-int choiceGet(const Choice& c) {
-    char path[128];pkgPath(c.file,path,sizeof(path));
-    char b[16]={0};const int fd=open(path,O_RDONLY);
-    if(fd<0)return c.def;
-    const int n=read(fd,b,sizeof(b)-1);close(fd);
-    if(n<=0)return c.def;
-    for(int i=0;i<c.n;++i){const size_t l=strlen(c.values[i]);if(!strncmp(b,c.values[i],l)&&(b[l]=='\n'||b[l]==0||b[l]=='\r'))return i;}
-    return c.def;
-}
-void choiceSet(const Choice& c,int i) {
-    char path[128];pkgPath(c.file,path,sizeof(path));
-    if(i==c.def){unlink(path);return;}
-    const int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644);
-    if(fd<0)return;
-    char b[16];const int n=snprintf(b,sizeof(b),"%s\n",c.values[i]);
-    if(write(fd,b,(size_t)n)!=n){}
-    close(fd);
-}
-void writeGainLive(int i) {
-    char tmp[64];snprintf(tmp,sizeof(tmp),"%s.tmp",kGainLive);
-    const int fd=open(tmp,O_WRONLY|O_CREAT|O_TRUNC,0644);
-    if(fd<0)return;
-    char b[16];const int n=snprintf(b,sizeof(b),"%s\n",kGain.values[i]);
-    if(write(fd,b,(size_t)n)!=n){}
-    close(fd);
-    rename(tmp,kGainLive);
-}
-const unsigned kListenAction=703, kListenModel=791, kResetYes=731, kResetNo=732, kRebootNo=734;
 // About: each slot's version (raDataModels), the button for the slot not in use (greyed out when that slot is
 // empty), page 53's question and its No
 const unsigned kAboutState=52, kSlotAskState=53;
