@@ -68,8 +68,6 @@ int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const str
 int car_stream(int w, int h);
 void window_set(int show);
 extern volatile int g_sub_live, g_sub_failed;
-extern pthread_t g_display;
-extern int g_display_started;
 void car_close(void);
 void car_present(const struct picture* p, int repeat);
 

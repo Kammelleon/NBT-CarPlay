@@ -101,20 +101,11 @@ static void car_release(int streamed)
     decoder_say("video: stream closed (stream 0x%08x, buffers 0x%08x, close 0x%08x)", r1, r2, r3);
 }
 
-pthread_t g_display;
-int g_display_started;
-
 /* before the program ends: the display thread stopped, the window hidden, the stream closed */
 void car_close(void)
 {
     g_quit = 1;
-    if (g_display_started) {
-        pthread_mutex_lock(&g_box.lock);
-        pthread_cond_broadcast(&g_box.posted);
-        pthread_mutex_unlock(&g_box.lock);
-        pthread_join(g_display, 0);
-        g_display_started = 0;
-    }
+    display_stop();
     if (!g_car.ready)
         return;
     window_set(0);

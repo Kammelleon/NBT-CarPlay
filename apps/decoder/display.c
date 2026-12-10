@@ -21,6 +21,9 @@ clockid_t g_wait_clock = CLOCK_MONOTONIC;   /* the clock that wait really counts
 unsigned long g_fps_shown;
 int g_fps_w, g_fps_h;
 
+static pthread_t g_display;   /* display_stop wakes and waits for it once g_quit is set */
+static int g_display_started;
+
 /* the newest picture; with nothing new for repeat_ms while the window is shown, the last one again, because the car
  * fades the window out when no picture comes for a short while (see README.md, Window policy) */
 void display_pause(void)
@@ -132,5 +135,16 @@ void post_picture(int w, int h)
             g_quit = 1;
         } else
             g_display_started = 1;
+    }
+}
+
+void display_stop(void)
+{
+    if (g_display_started) {
+        pthread_mutex_lock(&g_box.lock);
+        pthread_cond_broadcast(&g_box.posted);
+        pthread_mutex_unlock(&g_box.lock);
+        pthread_join(g_display, 0);
+        g_display_started = 0;
     }
 }

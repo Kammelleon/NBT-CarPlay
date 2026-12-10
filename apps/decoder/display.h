@@ -34,6 +34,7 @@ extern unsigned long g_fps_shown;
 extern int g_fps_w, g_fps_h;
 void display_pause(void);
 void display_resume(void);
+void display_stop(void);
 void post_picture(int w, int h);
 
 #endif
