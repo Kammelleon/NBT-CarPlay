@@ -447,6 +447,198 @@ static void wait_for_hmi_ready(Service* s)
     }
 }
 
+/* optional HMI gate (gate.mode): the phone is only touched after the Android Auto page was opened, which
+ * creates the request file (apps/hmi-plugin/aa_entry_plugin.cpp) */
+static int gate_closed(Service* s)
+{
+    if (!((s->gate || access(GATE_FILE, F_OK) == 0) && access(HMI_REQUEST_FILE, F_OK)))
+        return 0;
+    find_phone(&s->bus, &s->device);
+    report("waiting_for_hmi", s->session);
+    sleep(1);
+    return 1;
+}
+
+/* no single phone: the counts of a phone that is really gone start again */
+static void no_phone(Service* s)
+{
+    s->attempts = 0;
+    /* gone for more than 10 s: really unplugged (a USB reset of ours only makes it vanish for a moment) */
+    if (!s->absent_since)
+        s->absent_since = ms();
+    if (ms() - s->absent_since > 10000) {
+        s->resets = 0;
+        /* manual connection: the press on "Use ..." was for that phone; the next one waits for another */
+        if (access(GATE_FILE, F_OK) == 0 && unlink(HMI_REQUEST_FILE) == 0)
+            printf("[native] phone gone: the HMI request is used up\n");
+    }
+    report(g_phone_present ? "several_devices" : "waiting_for_phone", s->session);
+    sleep(1);
+}
+
+/* after a failed attempt the phone's USB port is reset (like pulling the cable) and tried again; "Reconnect
+ * the phone" only after 3 resets in a row; a real unplug (> 10 s) or a good session restarts the count */
+static void retry_phone(Service* s)
+{
+    if (s->resets >= 3) {
+        report("replug_required", s->session);
+        sleep(2);
+        return;
+    }
+    ++s->resets;
+    report("connecting", s->session);
+    reset_phone(s->bus, s->device, s->type, s->resets);
+    s->attempts = 0;
+    sleep(3);
+}
+
+/* nbt_carplay's command line: the board's --wireless, and the decoder mode's shape and frame rate */
+static void carplay_args(Service* s, char** args)
+{
+    int na = 0;
+    args[na++] = "./nbt_carplay";
+    if (s->type == PHONE_BRIDGE)   /* waits for iPhones over the board, one session per run */
+        args[na++] = "--wireless";
+    if (!s->dmode_sharp) {   /* split800 / decoder.800: match Android Auto's 800x480 stream */
+        args[na++] = "--size";
+        args[na++] = "800x480";
+    }
+    if (!s->dmode_want60) {
+        args[na++] = "--fps";
+        args[na++] = "30";
+    }
+    args[na] = 0;
+}
+
+/* a new session: nbt_decoder ready, then nbt_carplay started; 0 = nbt_decoder was not ready */
+static int carplay_start(Service* s, const char* kind, char* cpname, size_t size)
+{
+    char* args[8];
+    ++s->session;
+    report("starting_decoder", s->session);
+    journal("session %u start kind=%s bus=%d dev=%d", s->session, kind, s->bus, s->device);
+    old_logs(s->session);
+    step(s->type == PHONE_BRIDGE ? "Wireless: starting the picture decoder"
+                              : "iPhone found: starting the picture decoder");
+    if (!decoder_ready(&s->ndec, s->ndargv, s->session)) {
+        journal("session %u end kind=%s not started: nbt_decoder not ready", s->session, kind);
+        report("connecting", s->session);
+        sleep(2);
+        return 0;
+    }
+    snprintf(cpname, size, "carplay-%u.log", s->session);
+    carplay_args(s, args);
+    unlink(RAM3_MEDIA);
+    unlink(RAM3_NOWPLAYING);   /* an Android Auto session's title (nbt_knob's track list) */
+    drive_side();
+    setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
+    step(s->type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");   /* nbt_carplay goes on */
+    s->carplay = child_spawn(args, 0, cpname);
+    setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
+    report("running", s->session);
+    return 1;
+}
+
+/* until nbt_carplay or nbt_decoder ends; the run's length in ms */
+static long long carplay_run(Service* s)
+{
+    long long began, ran;
+    began = ms();
+    while (!stopping && alive(&s->carplay) && alive(&s->ndec)) {
+        usleep(200000);
+        keep_reported(s->session);
+    }
+    report("draining", s->session);
+    end(&s->carplay);
+    unlink(RAM3_BT_OFF);   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
+    unlink(RAM3_PHONECALL);
+    /* the run's length is taken before the journal's reads and writes, which must not turn an early run into
+     * a good one */
+    ran = ms() - began;
+    return ran;
+}
+
+/* the count of early runs: after three in a row the iPhone is left alone until it is unplugged */
+static void carplay_early_runs(Service* s, long long ran)
+{
+    /* every run's length and what the count below does with it; a run under 60 s counts as early */
+    printf("[native] nbt_carplay session %u ended after %lld ms (early runs so far: %d)\n", s->session,
+           ran, ran >= 60000 ? 0 : s->carplay_failures + 1);
+    if (ran >= 60000)
+        s->carplay_failures = 0;
+    else if (++s->carplay_failures >= 3) {
+        printf("[native] nbt_carplay ended early 3 times: the iPhone is left alone until it is unplugged\n");
+        if (find_phone(&s->bus, &s->device) == PHONE_CARPLAY) {   /* its address after the CarPlay re-connect */
+            ignore_dev(s->bus, s->device, found_v, found_p);
+            printf("[native] left alone: the device at bus %d address %d\n", s->bus, s->device);
+            journal("iphone left alone until unplugged: 3 early runs, bus=%d dev=%d", s->bus, s->device);
+        }
+        else {
+            printf("[native] not left alone: no single iPhone found just now\n");
+            journal("iphone not left alone after 3 early runs: no single iPhone found just now");
+        }
+        s->carplay_failures = 0;
+    }
+}
+
+/* an iPhone: nbt_carplay does everything itself (USB, pairing, iAP2, AirPlay) and writes the picture into
+ * annexb.fifo; after three short runs in a row the iPhone is left alone until it is unplugged */
+static void carplay_session(Service* s)
+{
+    char cpname[40];
+    long long ran;
+    const char* kind = s->type == PHONE_BRIDGE ? "carplay-wireless" : "carplay";   /* for the journal */
+    if (!carplay_start(s, kind, cpname, sizeof(cpname)))
+        return;
+    ran = carplay_run(s);
+    session_end_noted(s->session, kind, ran, &s->carplay, cpname);
+    noted(&s->ndec, "nbt_decoder");   /* if it ended under the session */
+    if (s->type == PHONE_BRIDGE) {
+        if (!stopping)
+            sleep(2);
+        return;
+    }
+    carplay_early_runs(s, ran);
+    if (!stopping)
+        sleep(2);
+}
+
+/* what the phone loop does after a step: go on with this phone, try again from the top, or stop */
+enum { LOOP_ON, LOOP_NEXT, LOOP_STOP };
+
+/* switch a normal-mode phone to accessory mode; it then reappears as 18d1:2d00/2d01 */
+static int switch_to_accessory(Service* s)
+{
+    Child sw;
+    char* args[] = {"./oneplus_native", "--switch-aa", s->bus_text, s->device_text, 0};
+    char id[16];
+    report("connecting", s->session);
+    step("Android phone found: switching to Android Auto");
+    snprintf(id, sizeof(id), "%04x:%04x", found_v, found_p);
+    setenv("NBT_PHONE_ID", id, 1);
+    snprintf(s->bus_text, sizeof(s->bus_text), "%d", s->bus);
+    snprintf(s->device_text, sizeof(s->device_text), "%d", s->device);
+    sw = child_spawn(args, 0, "switch.log");
+    while (!stopping && alive(&sw))
+        usleep(100000);
+    end(&sw);
+    if (stopping)
+        return LOOP_STOP;
+    /* no AOA answer: not an Android phone (USB stick, other device), left alone until it is unplugged */
+    if (!log_has("switch.log", "AOA_PROTOCOL_OK")) {
+        ignore_dev(s->bus, s->device, found_v, found_p);
+        report("unsupported_device", s->session);
+        sleep(1);
+        return LOOP_NEXT;
+    }
+    sleep(1);
+    if (find_phone(&s->bus, &s->device) != PHONE_ACCESSORY) {
+        ++s->attempts;
+        return LOOP_NEXT;
+    }
+    return LOOP_ON;
+}
+
 int main(int argc, char** argv)
 {
     Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
@@ -493,158 +685,29 @@ int main(int argc, char** argv)
         wait_for_hmi_ready(s);
 
     while (!stopping && alive(&s->lease)) {
-        /* optional HMI gate (gate.mode): the phone is only touched after the Android Auto page was opened, which
-         * creates the request file (apps/hmi-plugin/aa_entry_plugin.cpp) */
-        if ((s->gate || access(GATE_FILE, F_OK) == 0) && access(HMI_REQUEST_FILE, F_OK)) {
-            find_phone(&s->bus, &s->device);
-            report("waiting_for_hmi", s->session);
-            sleep(1);
+        if (gate_closed(s))
             continue;
-        }
         s->type = find_phone(&s->bus, &s->device);
         if (!s->type) {
-            s->attempts = 0;
-            /* gone for more than 10 s: really unplugged (a USB reset of ours only makes it vanish for a moment) */
-            if (!s->absent_since)
-                s->absent_since = ms();
-            if (ms() - s->absent_since > 10000) {
-                s->resets = 0;
-                /* manual connection: the press on "Use ..." was for that phone; the next one waits for another */
-                if (access(GATE_FILE, F_OK) == 0 && unlink(HMI_REQUEST_FILE) == 0)
-                    printf("[native] phone gone: the HMI request is used up\n");
-            }
-            report(g_phone_present ? "several_devices" : "waiting_for_phone", s->session);
-            sleep(1);
+            no_phone(s);
             continue;
         }
         s->absent_since = 0;
-        /* an iPhone: nbt_carplay does everything itself (USB, pairing, iAP2, AirPlay) and writes the picture into
-         * annexb.fifo; after three short runs in a row the iPhone is left alone until it is unplugged */
         if (s->type == PHONE_CARPLAY || s->type == PHONE_BRIDGE) {
-            char* args[8];
-            int na = 0;
-            char cpname[40];
-            long long began, ran;
-            const char* kind = s->type == PHONE_BRIDGE ? "carplay-wireless" : "carplay";   /* for the journal */
-            ++s->session;
-            report("starting_decoder", s->session);
-            journal("session %u start kind=%s bus=%d dev=%d", s->session, kind, s->bus, s->device);
-            old_logs(s->session);
-            step(s->type == PHONE_BRIDGE ? "Wireless: starting the picture decoder"
-                                      : "iPhone found: starting the picture decoder");
-            if (!decoder_ready(&s->ndec, s->ndargv, s->session)) {
-                journal("session %u end kind=%s not started: nbt_decoder not ready", s->session, kind);
-                report("connecting", s->session);
-                sleep(2);
-                continue;
-            }
-            snprintf(cpname, sizeof(cpname), "carplay-%u.log", s->session);
-            args[na++] = "./nbt_carplay";
-            if (s->type == PHONE_BRIDGE)   /* waits for iPhones over the board, one session per run */
-                args[na++] = "--wireless";
-            if (!s->dmode_sharp) {   /* split800 / decoder.800: match Android Auto's 800x480 stream */
-                args[na++] = "--size";
-                args[na++] = "800x480";
-            }
-            if (!s->dmode_want60) {
-                args[na++] = "--fps";
-                args[na++] = "30";
-            }
-            args[na] = 0;
-            unlink(RAM3_MEDIA);
-            unlink(RAM3_NOWPLAYING);   /* an Android Auto session's title (nbt_knob's track list) */
-            drive_side();
-            setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-            step(s->type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");   /* nbt_carplay goes on */
-            s->carplay = child_spawn(args, 0, cpname);
-            setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
-            report("running", s->session);
-            began = ms();
-            while (!stopping && alive(&s->carplay) && alive(&s->ndec)) {
-                usleep(200000);
-                keep_reported(s->session);
-            }
-            report("draining", s->session);
-            end(&s->carplay);
-            unlink(RAM3_BT_OFF);   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
-            unlink(RAM3_PHONECALL);
-            /* the run's length is taken before the journal's reads and writes, which must not turn an early run into
-             * a good one */
-            ran = ms() - began;
-            session_end_noted(s->session, kind, ran, &s->carplay, cpname);
-            noted(&s->ndec, "nbt_decoder");   /* if it ended under the session */
-            if (s->type == PHONE_BRIDGE) {
-                if (!stopping)
-                    sleep(2);
-                continue;
-            }
-            /* every run's length and what the count below does with it; a run under 60 s counts as early */
-            printf("[native] nbt_carplay session %u ended after %lld ms (early runs so far: %d)\n", s->session,
-                   ran, ran >= 60000 ? 0 : s->carplay_failures + 1);
-            if (ran >= 60000)
-                s->carplay_failures = 0;
-            else if (++s->carplay_failures >= 3) {
-                printf("[native] nbt_carplay ended early 3 times: the iPhone is left alone until it is unplugged\n");
-                if (find_phone(&s->bus, &s->device) == PHONE_CARPLAY) {   /* its address after the CarPlay re-connect */
-                    ignore_dev(s->bus, s->device, found_v, found_p);
-                    printf("[native] left alone: the device at bus %d address %d\n", s->bus, s->device);
-                    journal("iphone left alone until unplugged: 3 early runs, bus=%d dev=%d", s->bus, s->device);
-                }
-                else {
-                    printf("[native] not left alone: no single iPhone found just now\n");
-                    journal("iphone not left alone after 3 early runs: no single iPhone found just now");
-                }
-                s->carplay_failures = 0;
-            }
-            if (!stopping)
-                sleep(2);
+            carplay_session(s);
             continue;
         }
-        /* after a failed attempt the phone's USB port is reset (like pulling the cable) and tried again; "Reconnect
-         * the phone" only after 3 resets in a row; a real unplug (> 10 s) or a good session restarts the count */
         if (s->attempts > 0) {
-            if (s->resets >= 3) {
-                report("replug_required", s->session);
-                sleep(2);
-                continue;
-            }
-            ++s->resets;
-            report("connecting", s->session);
-            reset_phone(s->bus, s->device, s->type, s->resets);
-            s->attempts = 0;
-            sleep(3);
+            retry_phone(s);
             continue;
         }
 
-        /* switch a normal-mode phone to accessory mode; it then reappears as 18d1:2d00/2d01 */
         if (s->type == PHONE_NORMAL) {
-            Child sw;
-            char* args[] = {"./oneplus_native", "--switch-aa", s->bus_text, s->device_text, 0};
-            char id[16];
-            report("connecting", s->session);
-            step("Android phone found: switching to Android Auto");
-            snprintf(id, sizeof(id), "%04x:%04x", found_v, found_p);
-            setenv("NBT_PHONE_ID", id, 1);
-            snprintf(s->bus_text, sizeof(s->bus_text), "%d", s->bus);
-            snprintf(s->device_text, sizeof(s->device_text), "%d", s->device);
-            sw = child_spawn(args, 0, "switch.log");
-            while (!stopping && alive(&sw))
-                usleep(100000);
-            end(&sw);
-            if (stopping)
+            const int next = switch_to_accessory(s);
+            if (next == LOOP_STOP)
                 break;
-            /* no AOA answer: not an Android phone (USB stick, other device), left alone until it is unplugged */
-            if (!log_has("switch.log", "AOA_PROTOCOL_OK")) {
-                ignore_dev(s->bus, s->device, found_v, found_p);
-                report("unsupported_device", s->session);
-                sleep(1);
+            if (next == LOOP_NEXT)
                 continue;
-            }
-            sleep(1);
-            if (find_phone(&s->bus, &s->device) != PHONE_ACCESSORY) {
-                ++s->attempts;
-                continue;
-            }
         }
 
         /* the video chain for this session */
