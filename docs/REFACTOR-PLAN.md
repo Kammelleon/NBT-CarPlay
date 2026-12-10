@@ -24,7 +24,7 @@ end up in another module once their bodies are read.
 | 2 | Moves only, into the new tree | programs identical (done) | no |
 | 2b | `scripts/` sorted into `tools/` and `apps/boot/` | programs identical (done) | no |
 | 3 | One list of `/fs/ram3` names in `core/contract/` | programs identical (done) | no |
-| 4 | Comments and documentation by the rules | programs identical | no |
+| 4 | Comments and documentation by the rules | programs identical (done) | no |
 | 5 | Splitting the programs into modules, one program at a time | host tests, emulator, stand-ins, then a drive | yes |
 | 6 | CarPlay and Android Auto code out of the shared programs | as stage 5 | yes |
 
@@ -33,8 +33,9 @@ built file is the same byte for byte, has the same machine code where only a pat
 shell script whose only changes are comment lines.
 
 Since stage 2 every build runs `tools/check/ratchet.py`: no file may get more rule problems than
-`tools/check/baseline.txt` allows. Stage 4 translates the German documents
-(`docs/history/`, `docs/CLUSTER-HUDTERMINAL.md`, `docs/HW-VIDEO-PATH.md`, `docs/AA-AUDIO-PLAN.md`) into English.
+`tools/check/baseline.txt` allows. Stage 4 rewrote the comments of our sources by the rules and moved the longer
+explanations into a `README.md` in each folder; the German documents in `docs/` and `docs/history/` are now English.
+What the checker still reports is for stage 5: file and function length, long code lines.
 
 ### Stage 5 order
 
