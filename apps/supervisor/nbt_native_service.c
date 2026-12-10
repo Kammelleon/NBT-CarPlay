@@ -13,7 +13,7 @@
 #include <time.h>
 #include <dirent.h>
 
-#include "nbt_journal.h"
+#include "apps/supervisor/nbt_journal.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
 #include "core/contract/ram3_package.h"

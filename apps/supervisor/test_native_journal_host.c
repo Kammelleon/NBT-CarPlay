@@ -1,10 +1,10 @@
 /* host test of nbt_journal.h: line format, rate limit, summary text, wait status and per-session log names */
 
-/* gcc -O1 -Wall -Wextra test_native_journal_host.c -o test_native_journal_host && ./test_native_journal_host */
+/* gcc -O1 -Wall -Wextra -I../.. test_native_journal_host.c -o test_native_journal_host && ./test_native_journal_host */
 #include <stdio.h>
 #include <string.h>
 
-#include "nbt_journal.h"
+#include "apps/supervisor/nbt_journal.h"
 
 static int g_fail, g_checks;
 
