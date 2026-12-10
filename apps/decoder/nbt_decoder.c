@@ -78,7 +78,7 @@ static void* g_callback_methods[32];
 static struct { void** methods; } g_callback = {g_callback_methods};
 
 
-static struct {
+struct decoder_options {
     const char* input;
     const char* ready;
     int width, height, fps, bench;
@@ -86,14 +86,15 @@ static struct {
     int rows;   /* 0 = the whole picture */
     int hw;     /* --hw */
     int hwscale; /* --hw-scale: stream buffers of the whole coded height with --hw and --rows */
-} g_opt = {0, 0, 1280, 480, 30, 0, 5000, 50, 0, 0, 0};
+};
+static struct decoder_options g_opt = {0, 0, 1280, 480, 30, 0, 5000, 50, 0, 0, 0};
 
 /* rows of a decoded picture that are shown */
 static int shown_rows(int height) { return g_opt.rows && height > g_opt.rows ? g_opt.rows : height; }
 
 static volatile sig_atomic_t g_quit;
 
-static struct {
+struct car_video {
     void* lib;   /* libnmsdk.so */
     void* nv;
     void* stream;
@@ -104,7 +105,8 @@ static struct {
     wal_order_fn order;
     wal_visible_fn visible;
     unsigned long window;
-} g_car;
+};
+static struct car_video g_car;
 
 /* three NV12 pictures: one being written, the newest finished one, one being shown; with --hw the decoded surface
  * instead (the frame is held so FFmpeg does not decode into its surface while it may still be shown) */
@@ -115,32 +117,35 @@ struct picture {
     void* surface;
     unsigned long number;
 };
-static struct {
+struct picture_box {
     struct picture pic[3];
     int writing, newest, showing, fresh;
     int pause_req, paused, clear_have;
     pthread_mutex_t lock;
     pthread_cond_t posted;
     pthread_cond_t state;
-} g_box = {.writing = 0, .newest = 1, .showing = 2, .lock = PTHREAD_MUTEX_INITIALIZER,
-           .state = PTHREAD_COND_INITIALIZER};
+};
+static struct picture_box g_box = {.writing = 0, .newest = 1, .showing = 2, .lock = PTHREAD_MUTEX_INITIALIZER,
+                                   .state = PTHREAD_COND_INITIALIZER};
 /* g_box.posted is made in main(): it waits on CLOCK_MONOTONIC (the display thread's timed wait) */
 static clockid_t g_wait_clock = CLOCK_MONOTONIC;   /* the clock that wait really counts on (main()) */
 
-static struct {
+struct window_state {
     volatile int shown;   /* -1 not set yet */
     long long refresh_at, hide_from, last_picture, state_read, stopped_since;
     int running, stale_said;
-} g_win = {-1, 0, 0, 0, 0, 0, 1, 0};
+};
+static struct window_state g_win = {-1, 0, 0, 0, 0, 0, 1, 0};
 
 /* statistics per interval, logged every 5 s, the display thread's part under g_box.lock: received, decoded, shown,
  * repeated and replaced pictures (see README.md, Statistics) */
-static struct {
+struct decoder_stats {
     long long since;
     unsigned long received, decoded, errors, replaced, shown, hidden, repeated, present_errors;
     long long decode_us, decode_max, upload_us, upload_max;
     unsigned long total;
-} g_stat;
+};
+static struct decoder_stats g_stat;
 
 /* pictures shown since the start (repeats not counted) and decoded stream size, for the frame rate overlay
  * (decoder.showfps); under g_box.lock */
@@ -150,7 +155,7 @@ static int g_fps_w, g_fps_h;
 static AVCodecContext* g_dec;
 static AVFrame* g_frame;
 
-static struct {
+struct hw_decoder {
     int active;                       /* this stream is decoded by the car */
     int failed;                       /* not for this program any more: the CPU path */
     int reconf_first;                 /* log the first picture decoded after an in-place stream reconfigure */
@@ -162,7 +167,8 @@ static struct {
     uint8_t bsp[BSP_SIZE];
     unsigned long pictures, errors, in_a_row;
     int64_t pts;
-} g_hw;
+};
+static struct hw_decoder g_hw;
 
 
 static long long now_us(void)
@@ -471,13 +477,14 @@ enum { PANEL_X = 875, PANEL_Y = 96, PANEL_W = 384, PANEL_H = 2 * 8 + 4 * PANEL_L
 #define PANEL_PAGE2_FILE RAM3_PANEL_PAGE2
 enum { PANEL_PAGED_W = 256, PANEL_PAGED_H = PANEL_H, PANEL_H_MAX = PANEL_H };
 
-static struct {
+struct panel_state {
     int ok, have;
     volatile int shown;
     int w, h, paged, pages, page;          /* size (PANEL_W x PANEL_H, or small), pages 1 or 2, page 1 or 2 */
     uint8_t draw[PANEL_W * PANEL_H_MAX];   /* coverage over PANEL_BG, rows of w */
     long long text_at;
-} g_panel;
+};
+static struct panel_state g_panel;
 
 /* our own icons (tools/build/gen_panel_font.py), characters 1..12 in the strings */
 #define I_CLOCK "\x01"
@@ -949,7 +956,7 @@ static const unsigned char g_vol_rgb[6][3] = {
     {252, 253, 246},  /* VOL_PALE: the fill's edges and bright end, the speaker */
 };
 
-static struct {
+struct subpicture_state {
     void* stream;   /* the stream the subpicture belongs to */
     int fw, fh;     /* its size: the stream's buffers */
     int x, y, flip;
@@ -961,10 +968,11 @@ static struct {
     int fps_in;   /* the frame rate overlay is in the frame */
     int live;     /* the frame is in the mixer (uploaded, not aborted) */
     int upload;   /* the frame changed */
-} g_sub;
+};
+static struct subpicture_state g_sub;
 
 /* the volume popup's state (vol_policy) */
-static struct {
+struct volume_state {
     long seq;          /* the last line's number; -1 = none read yet (the first is only the starting point) */
     int level, max, muted, type;
     int fade;          /* the fade-out step in the frame, 0 = not fading */
@@ -972,25 +980,28 @@ static struct {
     long long read_at; /* the file is read at most every VOL_POLL_MS */
     int off;           /* decoder.novolume */
     unsigned shown;    /* how many times, for the log */
-} g_vol = {-1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+};
+static struct volume_state g_vol = {-1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 /* the frame rate overlay's state (fps_policy) */
 enum { FPS_W = 232, FPS_H = 34, FPS_X = 12, FPS_Y = 12, FPS_RADIUS = 8 };
-static struct {
+struct fps_state {
     int on;               /* decoder.showfps */
     int value;            /* the number in the frame, -1 none */
     int w, h;             /* the resolution in the frame */
     unsigned long last;   /* g_fps_shown at the last second */
     long long at;
-} g_fps = {0, -1, 0, 0, 0, 0};
+};
+static struct fps_state g_fps = {0, -1, 0, 0, 0, 0};
 
 /* where the overlays go: clear of the phone's navigation bar on the driver's side (see README.md, Overlay layout) */
 enum { CP_NAVBAR_W = 140, AA_NAVBAR_W = 110, ALT_TRIP_DROP = 128, ALT_TRIP_INTO_BAR = 33 };
-static struct {
+struct overlay_layout {
     int right;   /* the bar is on the right (right-hand drive) */
     int bar;     /* its width now (CarPlay's or Android Auto's) */
     int left;    /* the trip box on the left (decoder.altoverlay), else on the right */
-} g_lay = {0, CP_NAVBAR_W, 0};
+};
+static struct overlay_layout g_lay = {0, CP_NAVBAR_W, 0};
 
 /* a palette entry as OnSubPicturePalette reads it: Y, Cr, Cb (BT.601 video range), each colour channel truncated and
  * stored as a byte without clamping (outside 0-255 it wraps): the nearest entry that stays inside */
