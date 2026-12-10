@@ -27,6 +27,7 @@
 #include "apps/supervisor/service.h"
 #include "apps/supervisor/journal.h"
 #include "apps/supervisor/clock.h"
+#include "apps/supervisor/words.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
 #include "core/contract/ram3_package.h"
@@ -52,35 +53,6 @@ static void drain(int fd)
     char b[65536];
     while (read(fd, b, sizeof(b)) > 0) {
     }
-}
-
-/* split a line into at most max-1 space separated tokens in place (for the optional wal.args file) */
-static int split(char* s, char** v, int max)
-{
-    int n = 0;
-    char* p = s;
-    while (*p && n < max - 1) {
-        while (*p == ' ')
-            p++;
-        if (!*p)
-            break;
-        v[n++] = p;
-        while (*p && *p != ' ')
-            p++;
-        if (*p)
-            *p++ = 0;
-    }
-    v[n] = 0;
-    return n;
-}
-
-/* a line read with fgets without the \n or \r at its end; returns its length */
-static size_t cut_line_end(char* line)
-{
-    size_t n = strlen(line);
-    while (n && (line[n - 1] == '\n' || line[n - 1] == '\r'))
-        line[--n] = 0;
-    return n;
 }
 
 /* center800: nbt_hwvideo hides the iDrive HMI window while Android Auto is in front; it is shown again after
