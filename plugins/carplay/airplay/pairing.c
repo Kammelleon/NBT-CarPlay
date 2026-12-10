@@ -6,20 +6,6 @@
 #include <string.h>
 #include "plugins/carplay/airplay/session.h"
 
-static void tlv_error(struct response* a, unsigned state)
-{
-    unsigned at = 0;
-    a->body = (unsigned char*)malloc(6);
-    if (!a->body) {
-        a->status = 500;
-        return;
-    }
-    tlv_byte(a->body, &at, T_STATE, state);
-    tlv_byte(a->body, &at, T_ERROR, 2);
-    a->body_n = at;
-    a->type = "application/pairing+tlv8";
-}
-
 void pair_setup(struct session* s, const struct request* q, struct response* a)
 {
     unsigned char st[1], A[400], proof[64], data[1024], plain[1024], sub[512], out[1100];
@@ -115,13 +101,7 @@ void pair_setup(struct session* s, const struct request* q, struct response* a)
         tlv_error(a, st[0] + 1u);
         return;
     }
-    a->body = (unsigned char*)malloc(at);
-    if (!a->body) {
-        a->status = 500;
-        return;
-    }
-    memcpy(a->body, out, at);
-    a->body_n = at;
+    tlv_answer(a, out, at);
 }
 
 void pair_verify(struct session* s, const struct request* q, struct response* a)
@@ -204,13 +184,7 @@ void pair_verify(struct session* s, const struct request* q, struct response* a)
         tlv_error(a, st[0] + 1u);
         return;
     }
-    a->body = (unsigned char*)malloc(at);
-    if (!a->body) {
-        a->status = 500;
-        return;
-    }
-    memcpy(a->body, out, at);
-    a->body_n = at;
+    tlv_answer(a, out, at);
 }
 
 void auth_setup(const struct request* q, struct response* a)

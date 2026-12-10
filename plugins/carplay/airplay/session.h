@@ -92,6 +92,8 @@ void pairing_save(const char* id, const unsigned char key[32]);
 int tlv_get(const unsigned char* b, unsigned n, unsigned type, unsigned char* out, unsigned size);
 void tlv_put(unsigned char* b, unsigned* at, unsigned type, const unsigned char* v, unsigned n);
 void tlv_byte(unsigned char* b, unsigned* at, unsigned type, unsigned v);
+void tlv_error(struct response* a, unsigned state);
+void tlv_answer(struct response* a, const unsigned char* out, unsigned at);
 unsigned char* seal_frames(struct cipher* c, const unsigned char* in, unsigned n, unsigned* out_n);
 int open_frames(struct cipher* c, unsigned char* buf, unsigned* bufn, unsigned char* plain, unsigned* plainn,
                        unsigned plain_size);
