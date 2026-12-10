@@ -34,10 +34,11 @@
 #include <unistd.h>
 #include <dlfcn.h>
 #include <sys/pathmgr.h>
+#include "core/contract/ram3_package.h"
 
 #define RT "/var/opt/hmi/data/rw/NbtAndroidAutoRT/"
-#define LINK "/fs/ram3/nbt-aa-slot"
-#define INFO "/fs/ram3/nbt-aa-slot-info"
+#define LINK RAM3_SLOT
+#define INFO RAM3_SLOT_INFO
 #define MAIN "libNbtAndroidAutoMain.so"
 #define MARK "unproven"
 #define STICK "disable_aacp.txt"
