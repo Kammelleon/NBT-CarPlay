@@ -37,42 +37,88 @@ bool isMainSource(unsigned id) {
 }
 int g_prevMain = -1;            // the last real main source (for "AUX chosen", which must look past an empty table)
 
-void onSource(const nbt::most::View& m, void*) {
-    if (m.fkt != 0xC03 || m.len < 2) return;
-    // {00 00} then per connection {id hi, id lo, state}: state 00 playing, 04 muted by an interrupting connection
-    int s = -2, aux = -1, other = -1, call = -1;
-    bool interrupting = false, micBusy = false, ring093 = false, call090 = false;
-    unsigned foreign = 0;   // the CarPlay-only call mode's guard: a telephone connection not ours
+// what one connection table holds: the main source, our AUX source's state, the first other and call connection
+struct TableScan {
+    int s, aux, other, call;
+    bool interrupting, micBusy, ring093, call090;
+    unsigned foreign;   // the CarPlay-only call mode's guard: a telephone connection not ours
+};
+
+static void scanTable(const nbt::most::View& m, TableScan& t) {
+    t.s = -2; t.aux = -1; t.other = -1; t.call = -1;
+    t.interrupting = false; t.micBusy = false; t.ring093 = false; t.call090 = false;
+    t.foreign = 0;
     for (size_t i = 2; i + 2 < (size_t)m.len && i < 2 + 3 * 8; i += 3) {
         const unsigned id = (unsigned)m.data[i] << 8 | m.data[i + 1];
         // our own ring / call connection (the CarPlay-only call mode): no call of the car's own, not interrupting
         const bool ours = (id == 0x093 && g_telRing.ours) || (id == 0x090 && g_telCall.ours);
-        if (id == 0x093) ring093 = true;
-        if (id == 0x090) call090 = true;
-        if (id == g_auxSource && aux < 0) aux = m.data[i + 2];
-        if (s == -2 && isMainSource(id)) s = (int)id;
-        if (other < 0 && !isMainSource(id)) other = (int)id;
-        if (call < 0 && isCallConnection(id) && !ours) call = (int)id;
-        if (isBmwMicConnection(id)) micBusy = true;
-        if (isBmwMicConnection(id) && !ours && !foreign) foreign = id;
-        if (!isMainSource(id) && id != 0xb8 && id != g_auxSource && !ours) interrupting = true;
+        if (id == 0x093) t.ring093 = true;
+        if (id == 0x090) t.call090 = true;
+        if (id == g_auxSource && t.aux < 0) t.aux = m.data[i + 2];
+        if (t.s == -2 && isMainSource(id)) t.s = (int)id;
+        if (t.other < 0 && !isMainSource(id)) t.other = (int)id;
+        if (t.call < 0 && isCallConnection(id) && !ours) t.call = (int)id;
+        if (isBmwMicConnection(id)) t.micBusy = true;
+        if (isBmwMicConnection(id) && !ours && !t.foreign) t.foreign = id;
+        if (!isMainSource(id) && id != 0xb8 && id != g_auxSource && !ours) t.interrupting = true;
     }
-    g_telForeign = foreign;
-    g_telRing.inTable = ring093;
-    g_telCall.inTable = call090;
+}
+
+// the table on every change, for calls and announcements
+static void logTableChange(const nbt::most::View& m) {
     static uint8_t lastTable[24];
     static size_t lastLen = 0;
     const size_t n = m.len - 2 < sizeof(lastTable) ? m.len - 2 : sizeof(lastTable);
-    if (n != lastLen || memcmp(lastTable, m.data + 2, n)) {       // every change, for calls and announcements
+    if (n != lastLen || memcmp(lastTable, m.data + 2, n)) {
         memcpy(lastTable, m.data + 2, n);
         lastLen = n;
         printf("[Source] table:");
         for (size_t i = 0; i < n; ++i) printf(" %02x", lastTable[i]);
         printf("\n");
     }
-    g_bmwMicBusy = micBusy;
-    voiceSourceState(aux, other, m);
-    callState(call, interrupting);
+}
+
+// leaving our AUX source pauses the phone; coming back plays it if the pause was ours
+static void auxLeftOrBack(int prev, int s) {
+    if (prev == (int)g_auxSource && s != (int)g_auxSource) {
+        const int st = mediaState();
+        const bool paused = sessionRunning() && st != 3;   // already paused: nothing to do, nothing to resume
+        pthread_mutex_lock(&g_auxMx);
+        g_wePaused = paused;
+        if (paused) g_auxLeftMs = nowMs();
+        pthread_mutex_unlock(&g_auxMx);
+        printf("[Source] Android Auto source %02X left, phone media state %d\n", g_auxSource, st);
+        if (paused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
+    } else if (s == (int)g_auxSource) {
+        pthread_mutex_lock(&g_auxMx);
+        const bool wasPaused = g_wePaused;
+        g_wePaused = false;
+        pthread_mutex_unlock(&g_auxMx);
+        if (wasPaused) {
+            const int st = mediaState();
+            printf("[Source] back on the Android Auto source %02X, phone media state %d\n", g_auxSource, st);
+            if (g_auxResume && sessionRunning() && st != 2 && !noPlayInCall("AUX_BACK_PLAY")) {
+                const unsigned key = carPlaySession() ? 126 : 85;
+                wheelKeyLine(key, 1, "AUX_BACK_PLAY");
+                wheelKeyLine(key, 0, "AUX_BACK_PLAY");
+            }
+        }
+    }
+}
+
+void onSource(const nbt::most::View& m, void*) {
+    if (m.fkt != 0xC03 || m.len < 2) return;
+    // {00 00} then per connection {id hi, id lo, state}: state 00 playing, 04 muted by an interrupting connection
+    TableScan t;
+    scanTable(m, t);
+    const int s = t.s;
+    g_telForeign = t.foreign;
+    g_telRing.inTable = t.ring093;
+    g_telCall.inTable = t.call090;
+    logTableChange(m);
+    g_bmwMicBusy = t.micBusy;
+    voiceSourceState(t.aux, t.other, m);
+    callState(t.call, t.interrupting);
     if (s == g_lastSource) return;                        // the same status once per receiver
     const int prev = g_lastSource;
     g_lastSource = s;
@@ -98,29 +144,6 @@ void onSource(const nbt::most::View& m, void*) {
     }
     if (!g_auxPause || prev == -1) return;                // -1: the first status after start, nothing changed
     if (nowMs() - g_callBackMs < 3000) return;            // our own switch back after a CarPlay call: no pause
-    if (prev == (int)g_auxSource && s != (int)g_auxSource) {
-        const int st = mediaState();
-        const bool paused = sessionRunning() && st != 3;   // already paused: nothing to do, nothing to resume
-        pthread_mutex_lock(&g_auxMx);
-        g_wePaused = paused;
-        if (paused) g_auxLeftMs = nowMs();
-        pthread_mutex_unlock(&g_auxMx);
-        printf("[Source] Android Auto source %02X left, phone media state %d\n", g_auxSource, st);
-        if (paused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
-    } else if (s == (int)g_auxSource) {
-        pthread_mutex_lock(&g_auxMx);
-        const bool wasPaused = g_wePaused;
-        g_wePaused = false;
-        pthread_mutex_unlock(&g_auxMx);
-        if (wasPaused) {
-            const int st = mediaState();
-            printf("[Source] back on the Android Auto source %02X, phone media state %d\n", g_auxSource, st);
-            if (g_auxResume && sessionRunning() && st != 2 && !noPlayInCall("AUX_BACK_PLAY")) {
-                const unsigned key = carPlaySession() ? 126 : 85;
-                wheelKeyLine(key, 1, "AUX_BACK_PLAY");
-                wheelKeyLine(key, 0, "AUX_BACK_PLAY");
-            }
-        }
-    }
+    auxLeftOrBack(prev, s);
 }
 }  // namespace knob
