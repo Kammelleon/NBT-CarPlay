@@ -9,8 +9,8 @@ struct prompt_state {
     long long requested_at, last_prompt, next_mute;
 };
 
-/* whether the prompts want connection b8 now; src gets the car's source */
-static int prompt_wanted(struct prompt_state* ps, long long now, int* src)
+/* decides between prompts where they go (g_elsewhere); returns whether they want b8 now, src the car's source */
+static int update_prompt_routing(struct prompt_state* ps, long long now, int* src)
 {
     int ours, pending, want;
     if (now >= ps->next_mute) {
@@ -83,7 +83,7 @@ void* prompt_thread(void* arg)
         if (now >= next) {
             int src, want;
             next = now + 50;
-            want = prompt_wanted(&ps, now, &src);
+            want = update_prompt_routing(&ps, now, &src);
             if (want && !ps.requested)
                 prompt_request(&ps, now, src);
             if (ps.requested)
