@@ -8,6 +8,6 @@ int open_fifos(Service* s);
 int start_live_file(Service* s);
 int start_window(Service* s);
 void start_knob(Service* s);
-void wait_for_hmi_ready(Service* s);
+void wait_for_hmi_ready(unsigned session);
 
 #endif

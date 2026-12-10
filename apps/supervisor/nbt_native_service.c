@@ -100,7 +100,7 @@ int main(int argc, char** argv)
     /* right after boot the phone is not touched until "MARKER HMIReady" is in the system log, plus decoder.delay
      * seconds, because a decoder started earlier never gets stable uploads (see README.md, Decoder mode at boot) */
     if (s->dmode && clock_ms() < 90000)
-        wait_for_hmi_ready(s);
+        wait_for_hmi_ready(s->session);
 
     phone_loop(s);
 

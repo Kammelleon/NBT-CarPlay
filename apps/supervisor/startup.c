@@ -72,7 +72,7 @@ void start_knob(Service* s)
     }
 }
 
-void wait_for_hmi_ready(Service* s)
+void wait_for_hmi_ready(unsigned session)
 {
     long grace = 2;
     FILE* f = fopen("decoder.delay", "r");
@@ -83,7 +83,7 @@ void wait_for_hmi_ready(Service* s)
         fclose(f);
     }
     while (!stopping && clock_ms() < 60000 && system("sloginfo 2>/dev/null | grep -q 'MARKER HMIReady'") != 0) {
-        status_report("waiting_for_hmi", s->session);
+        status_report("waiting_for_hmi", session);
         usleep(500000);
     }
     {
