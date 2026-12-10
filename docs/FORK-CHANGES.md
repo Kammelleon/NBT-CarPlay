@@ -207,7 +207,7 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
   field), the mark first and the slot file last; removes files of an older version from the slot; swaps the loader
   and the manifest in together (`NbtAndroidAutoRT/plugin.new`); the first install moves the old layout's programs out
   of the package folder. `make_payload.py`: `slot/`, `plugin/`, `rt/`, manifest `layout: slots`.
-- `build_all.py` compiles with the QNX SDP 6.5.0 Windows toolchain in `local/QNX650` (`scripts/build_qnx.py`; no QNX
+- `build_all.py` compiles with the QNX SDP 6.5.0 Windows toolchain in `local/QNX650` (`tools/build/build_qnx.py`; no QNX
   VM any more, CI on a Windows runner); `--install` installs and reboots the car.
 
 ## Logs (2026-12-07)

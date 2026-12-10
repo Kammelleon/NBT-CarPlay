@@ -6,7 +6,7 @@
  *       -o test_util -lpthread
  *   ./test_util [FILE]      (exit 0 = every check passed; FILE: where the log lines under test are kept meanwhile,
  *                            default test_util_host.tmp in the current folder)
- * <work>: a work folder of scripts/build_all.py or scripts/build_carplay_open.py (only Mbed TLS's headers are used:
+ * <work>: a work folder of tools/build/build_all.py or tools/build/build_carplay_open.py (only Mbed TLS's headers used:
  * cp_util.c includes them; the generator itself is replaced below). Also with -DSAY_BURST=1 (one line a second per
  * call site from the start) and with a small -DSAY_SITES=8.
  *

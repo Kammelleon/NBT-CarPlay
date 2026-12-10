@@ -430,7 +430,7 @@ not an Android Auto service session or working display.
 
 Changes enabling this result:
 
-- `scripts/mbedtls_legacy_time.py` overlays the pinned private Mbed TLS build.
+- `tools/build/mbedtls_legacy_time.py` overlays the pinned private Mbed TLS build.
   It accepts the legacy UTCTime `YYMMDDHHMMSS+/-hhmm` form, validates fields and
   normalizes the parsed time to UTC. Signed DER/TBS bytes remain unchanged.
   This is a deliberate compatibility extension: RFC 5280 requires Zulu encoding.
@@ -637,7 +637,7 @@ changing the compiler target will not provide the original NBT's runtime paths.
    Test-only QNX adaptations replace Linux /proc/self/fd enumeration with
    fcntl/getrlimit and unsupported GCC atomic test counters with a mutex;
    an alarm bounds hangs.
-7. `scripts/aa_session_overlay.py` applies checked changes to the pinned session
+7. `tools/build/aa_session_overlay.py` applies checked changes to the pinned session
    source in the build archive, leaving the reference checkout clean. An explicit
    version/handshake/ready state now rejects refused or malformed versions,
    repeated negotiation, premature encrypted traffic and application messages

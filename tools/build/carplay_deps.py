@@ -19,7 +19,7 @@ of this repository.
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEPS = [
     ("lwip", "STABLE-2_2_1_RELEASE", "77dcd25a72509eb83f72b033d219b1d40cd8eb95", "https://github.com/lwip-tcpip/lwip.git",
      ("src",)),

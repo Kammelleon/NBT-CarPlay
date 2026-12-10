@@ -2,7 +2,7 @@
 
 SPDX-License-Identifier: GPL-3.0-only
 
-  python scripts/compare_with_release.py <release ELF> <its objdump -d> <our ELF> <its objdump -d> [--show NAME]...
+  python tools/build/compare_with_release.py <release ELF> <its objdump -d> <our ELF> <its objdump -d> [--show NAME]...
 
 Both disassemblies come from the toolchain's objdump (-d --no-show-raw-insn). Every function is reduced to what does
 not depend on where the linker put things: branch targets inside the function become offsets, calls keep the callee's

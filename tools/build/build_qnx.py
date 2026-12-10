@@ -1,11 +1,11 @@
 """Compile every program of the installed package with the QNX SDP 6.5.0 cross toolchain on this PC (local/QNX650).
 
-Started by scripts/build_all.py, which prepares the work folder:
+Started by tools/build/build_all.py, which prepares the work folder:
   apps/ plugins/ platform/ tools/car/   this repository's sources
   reference/           NBT-AAD milestone-7 src/ and include/ with our overlay and patches applied
   mbedtls-3.6.7/       Mbed TLS release with the legacy-UTCTime patch and the QNX config
-  ffmpeg/, ffmpeg-config/, ffmpeg-asm/   FFmpeg for nbt_decoder (scripts/ffmpeg_qnx.py)
-  lwip/, monocypher/, opus/, faad2/      sources for nbt_carplay (scripts/carplay_deps.py)
+  ffmpeg/, ffmpeg-config/, ffmpeg-asm/   FFmpeg for nbt_decoder (tools/build/ffmpeg_qnx.py)
+  lwip/, monocypher/, opus/, faad2/      sources for nbt_carplay (tools/build/carplay_deps.py)
   expected/            optional: binaries of an installer payload to compare against
 The commands, options, source order and working folders are those of the former build in a QNX VM (build-qnx.sh,
 build-ffmpeg-qnx.sh until 2026-11-29): Mbed TLS's object lists come from its own library/Makefile, compiled from
@@ -19,7 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 # The toolchain (QNX SDP 6.5.0 for Windows hosts), the first of: the folder in NBT_QNX650, the installer's C:\QNX650,
 # local/QNX650 (a copy, e.g. from local.7z in CI).
 SDP_VARIABLE = "NBT_QNX650"
@@ -218,7 +218,7 @@ def mbedtls(b):
 
 def ffmpeg(b):
     """FFmpeg 2.8.22 (H.264 decoder only) as static libraries for nbt_decoder (no configure: see
-    scripts/ffmpeg_qnx.py). The libraries are kept in local/ffmpeg-lib-<KEY> and reused as long as nothing that goes
+    tools/build/ffmpeg_qnx.py). The libraries are kept in local/ffmpeg-lib-<KEY> and reused as long as nothing that goes
     into them changed."""
     w = b.work
     key = (w / "ffmpeg-config" / "KEY").read_text().strip()

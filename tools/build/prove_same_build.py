@@ -2,11 +2,11 @@
 
 SPDX-License-Identifier: GPL-3.0-only
 
-  python scripts/prove_same_build.py BASE NEW [MORE ...] [--keep]
+  python tools/build/prove_same_build.py BASE NEW [MORE ...] [--keep]
 
 Each commit is compared with the one before it. All are built in one worktree path, so paths compiled into the
 programs match, and the build folder's time stamp is masked. An ELF file that still differs is compared function by
-function (scripts/compare_with_release.py), which also ignores the folder in __FILE__. Only files that are not byte
+function (tools/build/compare_with_release.py), which also ignores the folder in __FILE__. Only files that are not byte
 for byte the same are listed. Exit code 0 only when every file is the same or has the same machine code.
 """
 import argparse
@@ -18,7 +18,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 WORKTREE = ROOT / "build" / "prove-tree"
 OBJDUMP = Path("C:/QNX650/host/win32/x86/usr/bin/ntox86-objdump.exe")
 RUN_ID = re.compile(rb"qnx-build-\d{8}T\d{6}")
@@ -35,7 +35,7 @@ def build(ref, keep_to):
     try:
         subprocess.run(["cmd", "/c", "mklink", "/J", str(WORKTREE / "local"), str(ROOT / "local")],
                        check=True, capture_output=True)
-        code = ("import sys; sys.path.insert(0, 'scripts'); import build_all; "
+        code = ("import sys; sys.path[0:0] = ['tools/build', 'scripts']; import build_all; "
                 "build_all.fetch_nbt_aad(build_all.NBT_AAD); print(build_all.build(None, None))")
         out = subprocess.run([sys.executable, "-c", code], cwd=WORKTREE, capture_output=True, text=True)
         if out.returncode:
@@ -64,7 +64,7 @@ def same_code(a, b, scratch):
         with open(listing, "w") as f:
             subprocess.run([str(OBJDUMP), "-d", "--no-show-raw-insn", str(path)], stdout=f, check=True)
         listings.append(listing)
-    out = subprocess.run([sys.executable, str(ROOT / "scripts/compare_with_release.py"),
+    out = subprocess.run([sys.executable, str(ROOT / "tools/build/compare_with_release.py"),
                           str(a), str(listings[0]), str(b), str(listings[1])], capture_output=True, text=True)
     report = out.stdout
     counts = re.search(r"different: (\d+)\n.*\nonly in the release: (\d+) functions; only in ours: (\d+)", report)

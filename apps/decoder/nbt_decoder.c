@@ -1,7 +1,7 @@
 /* nbt_decoder: Android Auto's picture through the car's own video path (2026-11-19).
  *
  * The phone's H.264 (Annex B, from native_service's FIFO) is decoded on the CPU with FFmpeg 2.8 (H.264 only, with its
- * SIMD assembly, scripts/ffmpeg_qnx.py) and handed to libnmsdk's INvVideo, which converts every picture into its own
+ * SIMD assembly, tools/build/ffmpeg_qnx.py) and handed to libnmsdk's INvVideo, which turns every picture into its own
  * NV24 surfaces and composites the stream into iDrive's EARLYVIDEO layer; libwal_nvidia places, raises and shows it.
  *
  *   nbt_decoder --input FIFO [--ready FILE] [--size WxH] [--fps 30|60]
@@ -571,7 +571,7 @@ static struct {
     long long text_at;
 } g_panel;
 
-/* our own icons (scripts/gen_panel_font.py), characters 1..12 in the strings */
+/* our own icons (tools/build/gen_panel_font.py), characters 1..12 in the strings */
 #define I_CLOCK "\x01"
 #define I_STOPWATCH "\x02"
 #define I_ROAD "\x03"

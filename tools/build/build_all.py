@@ -1,16 +1,16 @@
 """Build every program of the installed package from this repository with the QNX SDP 6.5.0 toolchain in local/QNX650.
 
 What it does:
-  0. checks the files it needs in local/ (scripts/local_setup.py prints the list when one is missing)
+  0. checks the files it needs in local/ (tools/build/local_setup.py prints the list when one is missing)
   1. clones NBT-AAD once into local/reference-nbt-aad at commit 41975f2 (the checkout must stay unmodified)
   2. downloads Mbed TLS 3.6.7 once (SHA-256 checked, cached in local/), applies the legacy-UTCTime patch and the
      QNX configuration; clones FFmpeg n2.8.22 once into local/ for nbt_decoder (files SHA-256 checked, see
-     scripts/ffmpeg_qnx.py) and assembles its assembly with yasm 1.3.0 (downloaded once on Windows); clones lwIP
+     tools/build/ffmpeg_qnx.py) and assembles its assembly with yasm 1.3.0 (downloaded once on Windows); clones lwIP
      2.2.1, Monocypher 4.0.2, libopus 1.5.2 and FAAD2 2.11.2 once into local/ for nbt_carplay (commits checked,
-     see scripts/carplay_deps.py)
-  3. prepares the NBT-AAD core: upstream milestone-7 + scripts/aa_session_overlay.py +
+     see tools/build/carplay_deps.py)
+  3. prepares the NBT-AAD core: upstream milestone-7 + tools/build/aa_session_overlay.py +
      plugins/android-auto/patches/*.patch + our Mbed TLS crypto backend (plugins/android-auto/aa_cryptor_mbedtls.cpp)
-  4. puts all of it with src/ into build/qnx-build-<time>/work/ and compiles it there (scripts/build_qnx.py)
+  4. puts all of it with src/ into build/qnx-build-<time>/work/ and compiles it there (tools/build/build_qnx.py)
   5. writes the programs to build/qnx-build-<time>/programs/ and creates the plugin's text/image files
   6. optionally compares the result with an installer payload (byte by byte, also with symbols stripped)
   7. makes the installer payload with local/pem/{cert,key,ca}.pem (installer/make_payload.py)
@@ -22,9 +22,9 @@ What it does:
 Requirements: Python 3.8+; --install also paramiko 3.x. On Linux / macOS git on PATH (on Windows the build fetches
 its own git, MinGit).
 Examples:
-  python scripts/build_all.py --install
-  python scripts/build_all.py --emulator D:\\BMW-NBT-Emulator
-  python scripts/build_all.py --compare installer/payload
+  python tools/build/build_all.py --install
+  python tools/build/build_all.py --emulator D:\\BMW-NBT-Emulator
+  python tools/build/build_all.py --compare installer/payload
 """
 import argparse
 import hashlib
@@ -40,7 +40,7 @@ import urllib.request
 from pathlib import Path
 
 import build_qnx
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/emulator"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/emulator"))
 import emulator  # noqa: E402
 import local_setup
 from aa_session_overlay import harden_session
@@ -49,7 +49,7 @@ from ffmpeg_qnx import add_ffmpeg
 from mbedtls_legacy_time import patch_x509
 from mbedtls_empty_name import patch_x509_empty_name
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 NBT_AAD_URL = "https://github.com/Sq00ky/Supra-iDrive6-Android-Auto"
 NBT_AAD = ROOT / "local/reference-nbt-aad"
 NBT_AAD_REVISION = "41975f269b065dbdbc77af9f568387cd22b9ed27"

@@ -16,7 +16,8 @@ import time
 import urllib.request
 import uuid
 from datetime import datetime, timezone
-from mbedtls_legacy_time import patch_x509
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/build"))
+from mbedtls_legacy_time import patch_x509  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "3.6.7"

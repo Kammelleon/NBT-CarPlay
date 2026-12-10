@@ -74,7 +74,7 @@ Parts of this project are taken from or based on NBT-AAD by nanaisu,
 - `plugins/android-auto/aa_cryptor.hpp`, `plugins/android-auto/aa_cryptor_mbedtls.cpp`
 - `apps/legacy-video/accessory_window.c`, `plugins/android-auto/oneplus_aoa.c`, `plugins/android-auto/tls_usb_probe.cpp`
 - the Android Auto protocol core (`aa_session`, `sdr_builder`, `audio_acks`, `crash_handler`), which is built from the
-  upstream repository at commit `41975f2` plus `scripts/aa_session_overlay.py` and [plugins/android-auto/patches/](plugins/android-auto/patches/) (both are
+  upstream repository at commit `41975f2` plus `tools/build/aa_session_overlay.py` and [plugins/android-auto/patches/](plugins/android-auto/patches/) (both are
   modifications of NBT-AAD under the same license) and is contained in the `oneplus_native` binary
 - the head-unit TLS identity `cert.pem` / `key.pem` / `ca.pem` shipped in the installer payload (the well-known
   Android Auto head-unit test identity, as embedded in upstream `aa_cryptor.cpp`; it is public and not a secret)
@@ -92,23 +92,23 @@ permission below.
 They contain no code from NBT-AAD:
 
 - the decoder `nbt_decoder`: `apps/decoder/nbt_decoder.c`, `third_party/ffmpeg-config/objects.txt`
-  and `third_party/ffmpeg-config/sources.txt`, and the FFmpeg build scripts `scripts/ffmpeg_qnx.py` and
-  `scripts/build_qnx.py`
+  and `third_party/ffmpeg-config/sources.txt`, and the FFmpeg build scripts `tools/build/ffmpeg_qnx.py` and
+  `tools/build/build_qnx.py`
 - its hardware decoding path: `apps/decoder/nbt_hwdec.h`
 - its trip computer box: the icons in `apps/decoder/nbt_panel_font.h` (the glyph bitmaps rendered from
   DejaVu Sans stay under the DejaVu / Bitstream Vera font license, see [DejaVu fonts](#dejavu-fonts)) and their
-  generator `scripts/gen_panel_font.py`
+  generator `tools/build/gen_panel_font.py`
 - `apps/reset/nbt_reset.c`, `apps/reset/hsfz.h`
 - `apps/boot/nbt-gpu-watch.sh` (records iDrive's graphics hang)
 - the CarPlay work: everything in `plugins/carplay/` (`nbt_carplay`, its parts and host tests, `lwip_port/`, the probe),
-  `docs/CARPLAY.md`, `scripts/mbedtls_empty_name.py`, `scripts/carplay_deps.py`, `scripts/carplay_test.py`,
+  `docs/CARPLAY.md`, `tools/build/mbedtls_empty_name.py`, `tools/build/carplay_deps.py`, `scripts/carplay_test.py`,
   `scripts/carplay_wireless_test.py`
 - the wireless CarPlay bridge board: everything in `radxa/`, `docs/WIRELESS-BRIDGE.md`
 - `docs/DECODER.md`, `docs/FORK-CHANGES.md`, `docs/WORKFLOW.md`, `docs/SSH-ACCESS-SERIAL.md`, `docs/WIRELESS.md`
 - `apps/knob/kombi_list.hpp` with its host test `test_kombi_list_host.cpp` (the instrument cluster's list
   messages), `tools/car/nbt_hmi_peek.c`, `apps/boot/nbt-a2i-shim.sh`, and every other file that carries
   `SPDX-License-Identifier: GPL-3.0-only` with his copyright line
-- `scripts/build-ffmpeg-qnx.sh` (the FFmpeg build for a QNX VM, as used until 2026-11-29)
+- `tools/build/build-ffmpeg-qnx.sh` (the FFmpeg build for a QNX VM, as used until 2026-11-29)
 
 Changes made in this project, by JayJay3071, under the same license (GPL-3.0-only): in `plugins/carplay/cp_iap2.c` the
 route guidance for the instrument cluster (iAP2 messages 5201, 5202 and 5204 into `nav.state`: manoeuvres, roundabout
@@ -183,8 +183,8 @@ download the release archive.
 `nbt_decoder` is statically linked against FFmpeg 2.8.22 (<https://ffmpeg.org/>, tag `n2.8.22`), built with only the
 H.264 decoder and no GPL or non-free parts, licensed under the GNU Lesser General Public License 2.1 or later
 (<https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html>). FFmpeg is not included in this repository; the build
-scripts download that tag, and [scripts/ffmpeg_qnx.py](scripts/ffmpeg_qnx.py),
-[scripts/build_qnx.py](scripts/build_qnx.py) and `third_party/ffmpeg-config/` (configuration,
+scripts download that tag, and [tools/build/ffmpeg_qnx.py](tools/build/ffmpeg_qnx.py),
+[tools/build/build_qnx.py](tools/build/build_qnx.py) and `third_party/ffmpeg-config/` (configuration,
 list of files with their SHA-256) rebuild the same libraries, so `nbt_decoder` can be relinked against a modified
 FFmpeg. The assembly is built with yasm 1.3.0 (BSD), which is not part of the binaries.
 
@@ -196,7 +196,7 @@ NVIDIA Corporation, notice in the file). libvdpau itself is not used.
 
 `nbt_carplay` (wired CarPlay) is statically linked against lwIP 2.2.1 (<https://savannah.nongnu.org/projects/lwip>,
 tag `STABLE-2_2_1_RELEASE`) and Monocypher 4.0.2 (<https://monocypher.org>, tag `4.0.2`). Neither is included in this
-repository; the build scripts fetch those tags (`scripts/carplay_deps.py`).
+repository; the build scripts fetch those tags (`tools/build/carplay_deps.py`).
 
 lwIP: Copyright (c) 2001, 2002 Swedish Institute of Computer Science. All rights reserved. Redistribution and use in
 source and binary forms, with or without modification, are permitted provided that the following conditions are met:
@@ -222,7 +222,7 @@ IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND).
 
 `nbt_carplay` (wireless CarPlay's audio) is also statically linked against libopus 1.5.2 (<https://opus-codec.org>,
 GitHub `xiph/opus`, tag `v1.5.2`) and FAAD2 2.11.2 (<https://github.com/knik0/faad2>, tag `2.11.2`). Neither is
-included in this repository; the build scripts fetch those tags (`scripts/carplay_deps.py`).
+included in this repository; the build scripts fetch those tags (`tools/build/carplay_deps.py`).
 
 libopus: Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory
 Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon. Redistribution and use in source and binary forms,

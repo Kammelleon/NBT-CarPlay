@@ -2,18 +2,18 @@
 
 SPDX-License-Identifier: GPL-3.0-only
 
-  python scripts/build_decoder_open.py <work folder> [--source <tree>] [--yasm <yasm 1.3.0>] [--release <its nbt_decoder>]
+  python tools/build/build_decoder_open.py <work folder> [--source <tree>] [--yasm <yasm 1.3.0>] [--release <its nbt_decoder>]
                                        [--ffmpeg-from <earlier work folder>]
 
-The steps are not written by hand: scripts/ffmpeg_qnx.py's add_ffmpeg() prepares FFmpeg (its files SHA-256 checked, its
-assembly assembled with yasm 1.3.0) and scripts/build_qnx.py's own ffmpeg() runs against a builder that sends every
+The steps are not written by hand: tools/build/ffmpeg_qnx.py's add_ffmpeg() prepares FFmpeg (its files SHA-256 checked, its
+assembly assembled with yasm 1.3.0) and tools/build/build_qnx.py's own ffmpeg() runs against a builder that sends every
 command into the toolchain's container (qnx-open-host, the toolchain at /opt/qnx-open, the work folder at /w), so the
 files, their order, the probes and the flags are the official build's; nbt_decoder's own compile is build_qnx.py's
 line. What differs is on the compiler's command line: qcc's "-V4.4.2,gcc_ntox86" becomes the cross gcc with the
 processor qcc builds for, "-Wc,X" becomes "X", and -I / -L for what the open sysroot lacks (scripts/
 build_carplay_open.py: its 64 bit types' alignment above all).
 --source takes apps/decoder from another tree (the release's commit, to compare what the toolchain makes of
-the same source with the release's binary: scripts/compare_with_release.py).
+the same source with the release's binary: tools/build/compare_with_release.py).
 --yasm: a yasm 1.3.0 already on this computer instead of the official yasm-1.3.0-win64.exe ffmpeg_qnx.py downloads.
 --release: the release's nbt_decoder; the build fails if ours imports a name that one does not (a name the head unit's
 libraries are not known to have).
@@ -21,7 +21,7 @@ libraries are not known to have).
 for a changed one).
 
 Experimental: the sysroot's headers are hand-written and the result is not validated against an SDP build
-(scripts/compare_with_release.py says how far the machine code agrees with the release's).
+(tools/build/compare_with_release.py says how far the machine code agrees with the release's).
 """
 import argparse
 import shlex
@@ -41,7 +41,7 @@ from build_carplay_open import EXTRA_HEADERS, STUB_SH, T  # noqa: E402
 # nbt_carplay's functions (with -mtune=i386, the cross gcc's own default, for 3 %)
 CPU = "-march=i386 -mtune=generic"
 IMAGE = "qnx-open-host"
-# What the open sysroot lacks for FFmpeg, from the release's own machine code (scripts/compare_with_release.py):
+# What the open sysroot lacks for FFmpeg, from the release's own machine code (tools/build/compare_with_release.py):
 # - lrintf, llrint, llrintf, strerror_r: FFmpeg's probes ask for them (HAVE_LRINTF ...). The release's write_number and
 #   av_d2q round in line (fistp) where the fallback for a missing llrint calls rint(), and its av_strerror calls
 #   strerror_r: the SDP has them. Without them our program would import rint, which the release does not.

@@ -25,7 +25,7 @@
  * is as before. CAR-INPUT(usb-stick): whether the car has mounted the stick by the time iDrive creates the plugin
  * (docs/CAR_INPUTS.md).
  *
- * Built without any library (no NEEDED entry, no start files, scripts/build_qnx.py): the functions below come from the
+ * Built with no library (no NEEDED entry, no start files, tools/build/build_qnx.py): the functions below come from the
  * libc.so.3 iDrive itself runs on, which the real plugin's version does not change. No constructors, no allocation,
  * no errno; C only. Every other function is local.
  */

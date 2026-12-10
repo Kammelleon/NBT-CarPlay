@@ -73,7 +73,7 @@ PLUGIN_DIR = "/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto"
 RT_DIR = "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 ANCHOR = b"echo HMI_ORIGINAL_RUN_TEST;"   # in the startup-script record that starts HmiMain3D
 ROOT = Path(__file__).resolve().parents[2]
-# the emulator's own guest programs and ours it runs (QNX toolchain, scripts/build_qnx.py's flags): name -> source,
+# the emulator's own guest programs and ours it runs (QNX toolchain, tools/build/build_qnx.py's flags): name -> source,
 # path in the image. nbt_reset (apps/reset) is copied into slot a as the installer puts it.
 GUEST = {"nbt_hmi_start": ("tools/emulator/hmi_start.c", "/boot/aa/nbt_hmi_start", []),
          "fake_diag": ("tools/emulator/fake_diag.c", "/boot/aa/fake_diag", ["-lsocket"]),
@@ -220,9 +220,9 @@ def patch_startup(data, services=False, guest=(), version="emulator build"):
 
 
 def build_knob(folder):
-    """nbt_knob for the car's QNX (the project's toolchain, as scripts/build_qnx.py builds it, with the MOST client
+    """nbt_knob for the car's QNX (the project's toolchain, as tools/build/build_qnx.py builds it, with the MOST client
     nbt_key and nbt_hwvideo use); returns its path."""
-    sys.path.insert(0, str(ROOT / "scripts"))
+    sys.path.insert(0, str(ROOT / "tools/build"))
     import build_qnx
     build_qnx.use_toolchain()
     folder.mkdir(parents=True, exist_ok=True)
@@ -238,7 +238,7 @@ def build_knob(folder):
 def build_guest(folder):
     """The GUEST programs for the emulator's QNX; returns {name: path} of those that built (a failed one is left out,
     with a message)."""
-    sys.path.insert(0, str(ROOT / "scripts"))
+    sys.path.insert(0, str(ROOT / "tools/build"))
     import build_qnx
     build_qnx.use_toolchain()
     folder.mkdir(parents=True, exist_ok=True)

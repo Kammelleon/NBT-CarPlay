@@ -123,8 +123,8 @@ The logs contain the car's VIN and the phone's name: remove them if you do not w
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | Everyday build, install and debug commands |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 
-Everything builds from this repository with one command and the QNX SDP 6.5.0 toolchain: `python scripts/build_all.py`;
-`python scripts/build_all.py --install` also installs it on the car and reboots the head unit
+Everything builds from this repository with one command and the QNX SDP 6.5.0 toolchain: `python tools/build/build_all.py`;
+`python tools/build/build_all.py --install` also installs it on the car and reboots the head unit
 ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#building-everything)).
 
 ## Credits

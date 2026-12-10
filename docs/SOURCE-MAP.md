@@ -50,7 +50,7 @@ settings, and the slots `slot-a/` and `slot-b/`, each a complete version) and `/
 | `accessory_window` | `apps/legacy-video/accessory_window.c` | Adapted from NBT-AAD. |
 | `nbt_knob` | `apps/knob/nbt_knob.cpp` + `platform/most-dsi/` | |
 | `nbt_hwvideo` | `apps/legacy-video/nbt_hwvideo.cpp` + `platform/most-dsi/` | Background: [HW-VIDEO-PATH.md](HW-VIDEO-PATH.md). |
-| `nbt_decoder` | `apps/decoder/nbt_decoder.c` + FFmpeg 2.8.22 (`third_party/ffmpeg-config/`, `scripts/ffmpeg_qnx.py`, `scripts/build_qnx.py`) | Decoder mode (default, `decoder.off` = the old path). Background: [DECODER.md](DECODER.md). |
+| `nbt_decoder` | `apps/decoder/nbt_decoder.c` + FFmpeg 2.8.22 (`third_party/ffmpeg-config/`, `tools/build/ffmpeg_qnx.py`, `tools/build/build_qnx.py`) | Decoder mode (default, `decoder.off` = the old path). Background: [DECODER.md](DECODER.md). |
 | `nbt_cluster` | `apps/cluster/nbt_cluster.cpp` + `platform/most-dsi/` | This project's version (roundabout exits and lanes for CarPlay). Background: [CLUSTER-HUDTERMINAL.md](CLUSTER-HUDTERMINAL.md). |
 | `nbt_carplay` | `plugins/carplay/` + lwIP, Monocypher, Mbed TLS, libopus, FAAD2 | An iPhone instead of an Android phone: the whole CarPlay session, same FIFOs and state files. GPLv3. Its route guidance for the cluster (`cp_iap2.c`, `nav.state`) is this project's. Background: [CARPLAY.md](CARPLAY.md). |
 | `libnbt_a2i_shim.so` | `plugins/carplay/nbt_a2i_shim.c`, `apps/boot/nbt-a2i-shim.sh` | CarPlay calls in the car's hands-free audio while "Maintain Bluetooth" is ticked. GPLv3. |
@@ -81,7 +81,7 @@ The protocol itself (version exchange, TLS, service discovery, channels) is **NB
 `41975f2`). It is compiled from that upstream checkout with these changes:
 
 - `plugins/android-auto/aa_cryptor_mbedtls.cpp` replaces upstream `aa_cryptor.cpp` (Mbed TLS 3.6.7 instead of OpenSSL).
-- `scripts/aa_session_overlay.py` applies checked edits to upstream `aa_session.cpp` (stricter phase checks, TLS errors).
+- `tools/build/aa_session_overlay.py` applies checked edits to upstream `aa_session.cpp` (stricter phase checks, TLS errors).
 - [plugins/android-auto/patches/nbt-aad-aa_session-byebye.patch](../plugins/android-auto/patches/) adds the clean session end (`postByeBye`, ByeByeRequest /
   ByeByeResponse) that `aa_video_capture.cpp` uses.
 - [plugins/android-auto/patches/nbt-aad-sdr_builder-pixel-aspect.patch](../plugins/android-auto/patches/) adds the pixel aspect ratio for the wide picture mode.
@@ -90,8 +90,8 @@ The protocol itself (version exchange, TLS, service discovery, channels) is **NB
   `NBT_DRIVER_POSITION` (native_service: the car's driving side).
 - [plugins/android-auto/patches/nbt-aad-aa_session-video-acks.patch](../plugins/android-auto/patches/) acknowledges video frames once the decoder took them (flow control).
 
-`scripts/build_all.py` applies all of this automatically and builds every program (see DEVELOPMENT.md).
-- `scripts/mbedtls_legacy_time.py` patches Mbed TLS to accept the old UTCTime format of some phone certificates.
+`tools/build/build_all.py` applies all of this automatically and builds every program (see DEVELOPMENT.md).
+- `tools/build/mbedtls_legacy_time.py` patches Mbed TLS to accept the old UTCTime format of some phone certificates.
 
 ## Tests and diagnostics (VM)
 

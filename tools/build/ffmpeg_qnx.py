@@ -10,20 +10,20 @@ toolchain), and the toolchain has no yasm. Instead:
   - FFmpeg's configure ran once on Linux (gcc -m32, yasm, same options as below); its config.h, config.asm,
     libavutil/avconfig.h and libavutil/ffversion.h were adjusted for QNX 6.5 / GCC 4.4.2 by sanitize() and are kept in
     third_party/ffmpeg-config/. Values that depend on the QNX C library are probed with the toolchain by
-    scripts/build_qnx.py before compiling.
+    tools/build/build_qnx.py before compiling.
   - third_party/ffmpeg-config/sources.txt lists every FFmpeg file the build needs with its SHA-256,
     objects.txt the .c and .asm files that go into libavcodec.a and libavutil.a (the same objects
     "make libavcodec/libavcodec.a libavutil/libavutil.a" builds for this configuration).
   - build_all.py takes the files from an FFmpeg checkout at tag n2.8.22 (cloned into local/ once), assembles the .asm
     files here with yasm 1.3.0 (on Windows always the official yasm-1.3.0-win64.exe, downloaded once into local/,
-    SHA-256 checked; elsewhere the yasm on PATH) into ELF objects, and scripts/build_qnx.py compiles the .c files with qcc and puts
+    SHA-256 checked; elsewhere the yasm on PATH) into ELF objects, and tools/build/build_qnx.py compiles the .c files with qcc and puts
     everything into libavcodec.a and libavutil.a.
 
 FFmpeg is LGPL 2.1 or later; with these options no GPL or non-free parts are enabled.
 
 Regenerate (Linux with gcc-multilib and yasm, only needed when the FFmpeg version or options change):
   mkdir cfg && cd cfg && <ffmpeg>/configure <CONFIGURE_ARGS> --cc="gcc -m32 -fno-pic -no-pie" --yasmexe=yasm
-  python3 scripts/ffmpeg_qnx.py generate <ffmpeg checkout> cfg
+  python3 tools/build/ffmpeg_qnx.py generate <ffmpeg checkout> cfg
 """
 import hashlib
 import os
@@ -35,7 +35,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 FFMPEG_TAG = "n2.8.22"
 FFMPEG_COMMIT = "25b3a5ef00605b37f34d49007f5c463bc6882687"
 FFMPEG_GIT = "https://github.com/FFmpeg/FFmpeg.git"
@@ -74,7 +74,7 @@ def sanitize(config):
             raise SystemExit("config.h: expected exactly one " + name)
     config = re.sub(r'^#define FFMPEG_CONFIGURATION ".*"$',
                     '#define FFMPEG_CONFIGURATION "%s --cc=i486-pc-nto-qnx6.5.0-gcc (config.h adjusted for QNX 6.5, '
-                    'see scripts/ffmpeg_qnx.py)"' % CONFIGURE_ARGS, config, count=1, flags=re.M)
+                    'see tools/build/ffmpeg_qnx.py)"' % CONFIGURE_ARGS, config, count=1, flags=re.M)
     config = re.sub(r'^#define CC_IDENT ".*"$', '#define CC_IDENT "gcc 4.4.2 (QNX 6.5.0)"', config, count=1, flags=re.M)
     return config
 
@@ -209,7 +209,7 @@ def add_ffmpeg(archive):
         key.update(hashlib.sha256(data).digest())
     # the built libraries are kept under this key (local/ffmpeg-lib-<KEY>), so FFmpeg is compiled again only when
     # something that goes into them changed, the build steps included
-    key.update(hashlib.sha256(text(ROOT / "scripts/build_qnx.py")).digest())
+    key.update(hashlib.sha256(text(ROOT / "tools/build/build_qnx.py")).digest())
     archive.add("ffmpeg-config/KEY", key.hexdigest()[:16].encode() + b"\n")
 
 

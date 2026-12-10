@@ -22,7 +22,7 @@ from pathlib import Path
 
 import build_qnx
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 LOCAL = ROOT / "local"
 HMI_LIBS = LOCAL / "hmi-libs"
 AA_PEM = LOCAL / "pem"

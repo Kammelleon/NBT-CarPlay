@@ -13,7 +13,9 @@ import subprocess
 import tarfile
 import time
 import uuid
-from aa_session_overlay import harden_session
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/build"))
+from aa_session_overlay import harden_session  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "41975f269b065dbdbc77af9f568387cd22b9ed27"

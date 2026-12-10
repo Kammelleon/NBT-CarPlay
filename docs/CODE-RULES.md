@@ -116,7 +116,7 @@ snprintf(text, sizeof text, "%.1f %s", outside, DEGREE "C");
 limits, comment length, dates, test records and the banned words. Its cases are in `tools/check/test_check_rules.py`.
 Run it before every commit.
 
-`scripts/build_all.py` runs `tools/check/ratchet.py` before it builds. The old code still breaks the rules, so
+`tools/build/build_all.py` runs `tools/check/ratchet.py` before it builds. The old code still breaks the rules, so
 `tools/check/baseline.txt` holds how many problems each file has today. The build stops when a file gets more problems
 than its line allows, or when a file that is not listed has any. When a file gets better, run
 `python tools/check/ratchet.py --update` in the same commit so the lower count becomes the new limit.
