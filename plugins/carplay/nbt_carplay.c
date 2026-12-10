@@ -1,42 +1,8 @@
-/* nbt_carplay: wired CarPlay on the NBT, one iPhone session (started by native_service when an iPhone is plugged in;
- * docs/CARPLAY.md).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- * (license and the section 7 permission for the head unit's libraries: NOTICE.md, "GPLv3 parts")
- *
- *   USB (cp_usb.c)        the iPhone's CarPlay configuration: multiplexor + NCM
- *   network (cp_ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
- *   lockdown, iAP2        pairing ("Trust", once), carkit service, identification, authentication with the car's
- *                         chip, CarPlayStartSession (cp_lockdown.c, cp_iap2.c)
- *   AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (cp_airplay.c)
- *   screen (step c)       H.264 into nbt_decoder's FIFO (cp_screen.c)
- *   audio, microphone     the car's audio manager (cp_audio.c, cp_mic.c)
- *   keys                  nbt_knob's key lines -> knob / media HID, Siri (cp_input.c)
- *
- * Wireless (--wireless, docs/WIRELESS-BRIDGE.md): the bridge board (USB gadget 1d6b:0104) instead of the iPhone.
- * Its NCM function carries our lwIP link, bridged on the board to its Wi-Fi access point; the board's relay connects
- * to our port 7100, tells us its Bluetooth and Wi-Fi (text lines), gets what it publishes over mDNS for us, then
- * relays the iPhone's iAP2 RFCOMM bytes ("iap2 <address>" line, then raw). iAP2 runs over that (cp_iap2.c, Bluetooth
- * link), the iPhone joins the Wi-Fi and comes to the AirPlay receiver, and moves iAP2 into the AirPlay tunnel. One
- * phone session per run: it ends when the AirPlay session ends, when the relay ends before the iPhone came, or when
- * the screen stream is silent for 10 s (the iPhone went out of range: its connections just go quiet); native_service
- * starts the next run and the board reconnects when the iPhone is back.
- *
- * usage: nbt_carplay [--wireless] [--stop-after usb|iap2|net|airplay|video [--seconds N]] [--pcap FILE] [--dump FILE]
- *                    [--audio-dump DIR] [--no-audio] [--no-mic] [--fps N] [--knob-invert] [--state DIR]
- *                    [--fifo PATH|none] [--input PATH]
- *   --stop-after   end N seconds (default 15) after that step worked: usb = configuration and pipes, iap2 =
- *                  CarPlayStartSession sent, net = the iPhone connected to us over NCM, airplay = pairing and the
- *                  screen stream set up, video = 60 frames written
- * Environment (native_service): NBT_AA_MEDIA_OUT (default input_multich_0, f3's input; input_stereo_1 for f6 until
- * 2026-12-06), NBT_AA_PROMPT_OUT (prompts while another source plays, e.g. input_stereo_3), NBT_AUX_SOURCE (our main
- * source, default f3), NBT_KNOB_INVERT=1,
- * NBT_AA_BG_FOCUS=1 (no frames to nbt_decoder while the page is not on screen, cp_screen.c), NBT_DRIVE_SIDE=right
- * (right-hand drive: the dock on the right, /info rightHandDrive; native_service decides it).
- * Exit status, as always: 0 after a session, 2 wrong arguments, 1 anything else. Why it could not start or ended, and
- * how far it came, is the log's last line: "summary: result=<CODE> phase=<PHASE> ran_ms=..." (CP_R_* and PH_* in
- * cp.h); native_service reads it.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: wired CarPlay on the NBT, one iPhone session (docs/CARPLAY.md). */
+
+/* Copyright (C) 2026 Valentin Radu
+ * (license and the section 7 permission for the head unit's libraries: NOTICE.md, "GPLv3 parts") */
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
@@ -111,8 +77,8 @@ static void stopped(int s)
     g_stop = 1;
 }
 
-/* The end of the program: the log's last line (cp.h), then the exit status this end has always had (`was`: 0, 1 or
- * 2). The result is in the log only: the exit status is what other programs may look at, and it stays as it was. */
+/* the end of the program: the log's last line (cp.h), then the exit status `was` (0, 1 or 2); the result is in the log
+ * only, because other programs may look at the exit status */
 static int over(int result, int was)
 {
     cp_summary(result, cp_phase_now() >= PH_AIRPLAY_SETUP ? (long long)screen_frames() : -1);
@@ -136,7 +102,7 @@ static int ncm_send(void* ctx, const unsigned char* block, unsigned n)
     return 0;
 }
 
-/* NCM in, with what the transfers end with (car 2026-11-23: no frame came from the iPhone; the reads may fail) */
+/* NCM in, with what the transfers end with */
 static void* ncm_rx(void* arg)
 {
     static unsigned char b[65536];
@@ -167,7 +133,7 @@ static void* ncm_rx(void* arg)
             ncm_counts(&fin, &fout);
             say("ncm: %llu transfers in (%llu bytes), %llu empty, frames %llu in / %llu out, %llu send errors", reads,
                 bytes, empty, fin, fout, g_send_errors);
-            if (ncm_dropped())   /* diagnostic: until now not counted (cp_ncm.c) */
+            if (ncm_dropped())
                 say("ncm: %llu frames or blocks in dropped so far (size, no buffer, lwIP's input, a bad frame table)",
                     ncm_dropped());
         }
@@ -190,8 +156,6 @@ static void* ncm_notify(void* arg)
     }
     return 0;
 }
-
-/* ---- wireless: the bridge board's relay ---- */
 
 #define RELAY_PORT 7100
 
@@ -276,9 +240,6 @@ static int parse_mac(const char* s, unsigned char m[6])
     return 0;
 }
 
-/* the relay's connection, its lines (bt, bssid, ssid, psk, channel, security, end), ours (what the board publishes
- * over mDNS: deviceid, features, pk, pi, srcvers, model, name, address, port, end), its "iap2" line, then iAP2 over
- * Bluetooth; afterwards (the iPhone moved to Wi-Fi) until the AirPlay session is over. 0 = an AirPlay session was. */
 static int wireless(struct iap2_carplay* cp)
 {
     static char ssid[64], psk[80], line[256];
@@ -354,7 +315,7 @@ static int wireless(struct iap2_carplay* cp)
                      "address %s\nport %u\nend\n",
                      g_opt.device_id, (unsigned)(f & 0xffffffffu), (unsigned)(f >> 32), cp->public_key,
                      airplay_pairing_id(), cp->source_version, cp->address, cp->port)) {
-        say("wireless: our lines could not be sent to the relay");   /* until now without a line */
+        say("wireless: our lines could not be sent to the relay");
         cp_fail(CP_R_RELAY_FAIL);
         return 1;
     }
@@ -429,8 +390,7 @@ int main(int argc, char** argv)
     g_opt.aux_source = getenv("NBT_AUX_SOURCE") ? (unsigned)strtoul(getenv("NBT_AUX_SOURCE"), 0, 16) : 0xf3;
     g_opt.knob_invert = getenv("NBT_KNOB_INVERT") && !strcmp(getenv("NBT_KNOB_INVERT"), "1");
     g_opt.right_hand_drive = getenv("NBT_DRIVE_SIDE") && !strcmp(getenv("NBT_DRIVE_SIDE"), "right");
-    /* "Prefer rounded corners" (iDrive's Advanced page, 2026-12-03): read once per run, so it applies at the next
-     * connection (cp_airplay.c, info_plist) */
+    /* "Prefer rounded corners": read once per run, so it applies at the next connection (cp_airplay.c, info_plist) */
     g_opt.rounded = access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.rounded", F_OK) == 0;
     for (i = 1; i < argc; ++i) {
         const char* a = argv[i];
@@ -519,7 +479,7 @@ int main(int argc, char** argv)
     cp_phase(PH_USB_PIPES);
     if (g_opt.pcap)
         ncm_pcap(g_opt.pcap);
-    /* this end and the next leave without usb_close(), as before: they are only reported now */
+    /* this end and the next leave without usb_close() */
     if (net_init() || ncm_start(g_usb.mac, ncm_send, 0) || pthread_create(&t, 0, ncm_rx, 0))
         return over(CP_R_NCM_DOWN, 1);
     cp_phase(PH_NCM);
