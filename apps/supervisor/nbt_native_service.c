@@ -639,6 +639,230 @@ static int switch_to_accessory(Service* s)
     return LOOP_ON;
 }
 
+/* a new Android Auto session: its count, journal line and the stock player's leftovers */
+static void android_start(Service* s)
+{
+    report("connecting", s->session);
+    ++s->attempts;
+    ++s->session;
+    s->sess_bus = s->bus;
+    s->sess_device = s->device;
+    report("starting_decoder", s->session);
+    journal("session %u start kind=android bus=%d dev=%d", s->session, s->bus, s->device);
+    old_logs(s->session);
+    step("Android Auto: starting the picture decoder");
+    drain(s->guard);
+    /* no leftover client of the shared io-nme from an earlier, abruptly ended session (only our own NmeCmdLine copy
+     * exists: the stock player works through mme/io-media-cinemo, never NmeCmdLine) */
+    if (s->hw) {
+        int r = system("slay -f -Q -s TERM NmeCmdLine >/dev/null 2>&1");
+        (void)r;
+        usleep(500000);
+        r = system("slay -f -Q -s KILL NmeCmdLine >/dev/null 2>&1");
+        (void)r;
+    }
+    if (found_aoa == AOA_PRODUCT_ACCESSORY_ADB)
+        setenv("NBT_AOA_PRODUCT", "2d01", 1);
+    else
+        unsetenv("NBT_AOA_PRODUCT");
+}
+
+/* hardware video: nbt_hwvideo shows the video window in front of iDrive */
+static void start_hwvideo(Service* s)
+{
+    char* args[] = {"./nbt_hwvideo", "--rows", "480", s->center ? "--viewport" : 0,
+                    s->right ? "0,0,800,480" : "240,0,800,480", s->right ? "--keep-hmi" : 0, 0};
+    char hwname[40];
+    snprintf(hwname, sizeof(hwname), "hwvideo-%u.log", s->session);
+    setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
+    s->hwv = child_spawn(args, 0, hwname);
+    setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
+}
+
+/* the old video chain: fifo_http, the frame writer and decode_runner, nbt_hwvideo in hardware mode */
+static void legacy_chain(Service* s)
+{
+    unlink("http.ready");
+    {
+        char* args[] = {"./fifo_http", "annexb.fifo", "http.ready", 0};
+        s->http = child_spawn(args, 0, 0);
+    }
+    if (s->hw) {
+        /* hardware mode: nothing between decoder and screen */
+    } else if (s->wal)
+        s->frames = child_spawn(s->wargv, "raw.fifo", "present.log");
+    else {
+        char* args[] = {"./native_frames", "--seconds", "0", "--fps", "3", 0};
+        s->frames = child_spawn(args, "raw.fifo", "frames.log");
+    }
+    {
+        char* args[] = {"./decode_runner", "0", RUNTIME_DIR "/NmeCmdLine", "http://127.0.0.1:18765/live.h264",
+                        s->hw ? ((s->center || s->ana) ? "screencenter" : s->res720 ? "screen720" : "screen")
+                           : RUNTIME_DIR "/raw.fifo",
+                        0};
+        char decname[40];
+        snprintf(decname, sizeof(decname), "decoder-%u.log", s->session);
+        s->decoder = child_spawn(args, 0, decname);
+    }
+    /* wait up to 10 s until the player is connected to fifo_http */
+    {
+        long long limit = ms() + 10000;
+        while (!stopping && access("http.ready", F_OK) && alive(&s->http) && alive(&s->decoder) && ms() < limit)
+            usleep(100000);
+    }
+    /* the decoder already crops to the content rows (-vr), so the window is the plain 800x480 output;
+     * viewport x,y,w,h on the 1280x480 display: centred (240,0) or left edge (0,0, iDrive stays visible) */
+    if (s->hw && !stopping)
+        start_hwvideo(s);
+}
+
+static void android_video_chain(Service* s)
+{
+    if (s->dmode) {
+        /* nbt_decoder reads the FIFO itself and creates http.ready when it waits for a writer; it is started
+         * once and kept, because starting and killing it per session froze the iDrive display */
+        decoder_ready(&s->ndec, s->ndargv, s->session);
+    } else if (!s->live)
+        legacy_chain(s);
+}
+
+/* oneplus_native --capture-video: the Android Auto session */
+static void capture_start(Service* s)
+{
+    char* args[] = {"./oneplus_native", "--capture-video", s->bus_text, s->device_text, 0};
+    snprintf(s->bus_text, sizeof(s->bus_text), "%d", s->bus);
+    snprintf(s->device_text, sizeof(s->device_text), "%d", s->device);
+    {
+        char capname[40];
+        snprintf(capname, sizeof(capname), "capture-%u.log", s->session);
+        unlink(RAM3_MEDIA); /* the phone's media state, written anew by this session */
+        unlink(RAM3_NOWPLAYING); // its title, likewise
+        unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
+        interface_dpi();
+        drive_side();
+        step("Android Auto: connecting");   /* oneplus_native goes on (aa_video_capture.cpp, the core) */
+        s->capture = child_spawn(args, 0, capname);
+        s->capture_began = ms();
+    }
+}
+
+/* until the session or a program of its chain ends, or the plugin asks for a new connection */
+static void capture_wait(Service* s)
+{
+    long long began = ms();
+    s->reconnect = 0;
+    while (!stopping && alive(&s->capture) && (s->dmode ? alive(&s->ndec) : alive(&s->http)) &&
+           (s->live || s->dmode || (alive(&s->decoder) && (s->hw || alive(&s->frames))))) {
+        usleep(200000);
+        keep_reported(s->session);
+        if (access(RECONNECT_FILE, F_OK) == 0) {
+            unlink(RECONNECT_FILE);
+            s->reconnect = 1;
+            printf("[native] a new DPI for session %u: it ends, the phone connects again\n", s->session);
+            break;
+        }
+    }
+    /* a session that ran for a minute is a good one: its end does not count as a failed attempt */
+    if (ms() - began >= 60000)
+        s->attempts = s->resets = 0;
+}
+
+static void android_capture(Service* s)
+{
+    /* the Android Auto session itself (old live mode: nbt_live_file, kept in 'http', runs all the time) */
+    if (!stopping && (s->dmode ? (!access("http.ready", F_OK) && alive(&s->ndec))
+                      : s->live ? alive(&s->http)
+                                : (!access("http.ready", F_OK) && alive(&s->decoder) && alive(&s->http)))) {
+        capture_start(s);
+        report("running", s->session);
+        capture_wait(s);
+    }
+}
+
+static void android_teardown(Service* s)
+{
+    /* tear the chain down, video window first, so iDrive is visible again */
+    report("draining", s->session);
+    end(&s->hwv);
+    if (s->center)
+        hmi_visible();
+    end(&s->capture);
+    if (!s->live)
+        end(&s->http);
+    {
+        long long limit = ms() + 3000;
+        while (alive(&s->decoder) && ms() < limit)
+            usleep(20000);
+    }
+    end(&s->decoder);
+    {
+        long long limit = ms() + 2000;
+        while (alive(&s->frames) && ms() < limit)
+            usleep(20000);
+    }
+    end(&s->frames);
+    drain(s->guard);
+    if (!s->live && !s->dmode)
+        unlink("http.ready");
+    /* Clear only the FIFO bytes left by this completed session (live mode: nbt_live_file owns the FIFO reader;
+     * decoder mode: nbt_decoder keeps reading it). */
+    if (!s->live && !s->dmode) {
+        int fd = open("annexb.fifo", O_RDONLY | O_NONBLOCK);
+        if (fd >= 0) {
+            drain(fd);
+            close(fd);
+        }
+    }
+}
+
+static void android_noted(Service* s)
+{
+    /* journal, once the chain is down: the session's program, then every other program that ended with it */
+    session_end_noted(s->session, "android", ms() - s->capture_began, &s->capture, 0);
+    noted(&s->hwv, "nbt_hwvideo");
+    noted(&s->http, s->live ? "nbt_live_file" : "fifo_http");
+    noted(&s->decoder, "decode_runner");
+    noted(&s->frames, s->wal ? "nbt_wal_present" : "native_frames");
+    noted(&s->ndec, "nbt_decoder");
+}
+
+static void android_after(Service* s)
+{
+    /* a new DPI (reconnect) is no failed attempt: the phone, still in accessory mode, gets a USB reset, returns
+     * in normal mode and the next session uses the new DPI; a device that left by itself returns alone */
+    if (s->reconnect) {
+        int b2 = -1, d2 = -1;
+        s->reconnect = 0;
+        s->attempts = s->resets = 0;
+        if (find_phone(&b2, &d2) == PHONE_ACCESSORY && b2 == s->sess_bus && d2 == s->sess_device)
+            reset_phone(s->sess_bus, s->sess_device, PHONE_ACCESSORY, 0);
+        else
+            printf("[native] reconnect: the device left the bus by itself, no USB reset\n");
+    }
+    /* a device that left the bus by itself (a wireless adapter drops off and comes back while it connects the
+     * phone) is not a stuck phone: no USB reset and no "Reconnect the phone" */
+    if (s->attempts > 0) {
+        int b2 = -1, d2 = -1;
+        if (find_phone(&b2, &d2) != PHONE_ACCESSORY || b2 != s->sess_bus || d2 != s->sess_device) {
+            printf("[native] the device reconnected by itself after session %u: no USB reset\n", s->session);
+            s->attempts = 0;
+        }
+    }
+}
+
+/* an Android phone in accessory mode: the video chain, the session, then the chain torn down */
+static void android_session(Service* s)
+{
+    android_start(s);
+    android_video_chain(s);
+    android_capture(s);
+    android_teardown(s);
+    android_noted(s);
+    android_after(s);
+    if (!stopping)
+        sleep(2);
+}
+
 int main(int argc, char** argv)
 {
     Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
@@ -709,177 +933,7 @@ int main(int argc, char** argv)
             if (next == LOOP_NEXT)
                 continue;
         }
-
-        /* the video chain for this session */
-        report("connecting", s->session);
-        ++s->attempts;
-        ++s->session;
-        s->sess_bus = s->bus;
-        s->sess_device = s->device;
-        report("starting_decoder", s->session);
-        journal("session %u start kind=android bus=%d dev=%d", s->session, s->bus, s->device);
-        old_logs(s->session);
-        step("Android Auto: starting the picture decoder");
-        drain(s->guard);
-        /* no leftover client of the shared io-nme from an earlier, abruptly ended session (only our own NmeCmdLine copy
-         * exists: the stock player works through mme/io-media-cinemo, never NmeCmdLine) */
-        if (s->hw) {
-            int r = system("slay -f -Q -s TERM NmeCmdLine >/dev/null 2>&1");
-            (void)r;
-            usleep(500000);
-            r = system("slay -f -Q -s KILL NmeCmdLine >/dev/null 2>&1");
-            (void)r;
-        }
-        if (found_aoa == AOA_PRODUCT_ACCESSORY_ADB)
-            setenv("NBT_AOA_PRODUCT", "2d01", 1);
-        else
-            unsetenv("NBT_AOA_PRODUCT");
-        if (s->dmode) {
-            /* nbt_decoder reads the FIFO itself and creates http.ready when it waits for a writer; it is started
-             * once and kept, because starting and killing it per session froze the iDrive display */
-            decoder_ready(&s->ndec, s->ndargv, s->session);
-        } else if (!s->live) {
-            unlink("http.ready");
-            {
-                char* args[] = {"./fifo_http", "annexb.fifo", "http.ready", 0};
-                s->http = child_spawn(args, 0, 0);
-            }
-            if (s->hw) {
-                /* hardware mode: nothing between decoder and screen */
-            } else if (s->wal)
-                s->frames = child_spawn(s->wargv, "raw.fifo", "present.log");
-            else {
-                char* args[] = {"./native_frames", "--seconds", "0", "--fps", "3", 0};
-                s->frames = child_spawn(args, "raw.fifo", "frames.log");
-            }
-            {
-                char* args[] = {"./decode_runner", "0", RUNTIME_DIR "/NmeCmdLine", "http://127.0.0.1:18765/live.h264",
-                                s->hw ? ((s->center || s->ana) ? "screencenter" : s->res720 ? "screen720" : "screen")
-                                   : RUNTIME_DIR "/raw.fifo",
-                                0};
-                char decname[40];
-                snprintf(decname, sizeof(decname), "decoder-%u.log", s->session);
-                s->decoder = child_spawn(args, 0, decname);
-            }
-            /* wait up to 10 s until the player is connected to fifo_http */
-            {
-                long long limit = ms() + 10000;
-                while (!stopping && access("http.ready", F_OK) && alive(&s->http) && alive(&s->decoder) && ms() < limit)
-                    usleep(100000);
-            }
-            /* the decoder already crops to the content rows (-vr), so the window is the plain 800x480 output;
-             * viewport x,y,w,h on the 1280x480 display: centred (240,0) or left edge (0,0, iDrive stays visible) */
-            if (s->hw && !stopping) {
-                char* args[] = {"./nbt_hwvideo", "--rows", "480", s->center ? "--viewport" : 0,
-                                s->right ? "0,0,800,480" : "240,0,800,480", s->right ? "--keep-hmi" : 0, 0};
-                char hwname[40];
-                snprintf(hwname, sizeof(hwname), "hwvideo-%u.log", s->session);
-                setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-                s->hwv = child_spawn(args, 0, hwname);
-                setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
-            }
-        }
-
-        /* the Android Auto session itself (old live mode: nbt_live_file, kept in 'http', runs all the time) */
-        if (!stopping && (s->dmode ? (!access("http.ready", F_OK) && alive(&s->ndec))
-                              : s->live ? alive(&s->http) : (!access("http.ready", F_OK) && alive(&s->decoder) && alive(&s->http)))) {
-            char* args[] = {"./oneplus_native", "--capture-video", s->bus_text, s->device_text, 0};
-            snprintf(s->bus_text, sizeof(s->bus_text), "%d", s->bus);
-            snprintf(s->device_text, sizeof(s->device_text), "%d", s->device);
-            {
-                char capname[40];
-                snprintf(capname, sizeof(capname), "capture-%u.log", s->session);
-                unlink(RAM3_MEDIA); /* the phone's media state, written anew by this session */
-                unlink(RAM3_NOWPLAYING); // its title, likewise
-                unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
-                interface_dpi();
-                drive_side();
-                step("Android Auto: connecting");   /* oneplus_native goes on (aa_video_capture.cpp, the core) */
-                s->capture = child_spawn(args, 0, capname);
-                s->capture_began = ms();
-            }
-            report("running", s->session);
-            {
-                long long began = ms();
-                s->reconnect = 0;
-                while (!stopping && alive(&s->capture) && (s->dmode ? alive(&s->ndec) : alive(&s->http)) &&
-                       (s->live || s->dmode || (alive(&s->decoder) && (s->hw || alive(&s->frames))))) {
-                    usleep(200000);
-                    keep_reported(s->session);
-                    if (access(RECONNECT_FILE, F_OK) == 0) {
-                        unlink(RECONNECT_FILE);
-                        s->reconnect = 1;
-                        printf("[native] a new DPI for session %u: it ends, the phone connects again\n", s->session);
-                        break;
-                    }
-                }
-                /* a session that ran for a minute is a good one: its end does not count as a failed attempt */
-                if (ms() - began >= 60000)
-                    s->attempts = s->resets = 0;
-            }
-        }
-
-        /* tear the chain down, video window first, so iDrive is visible again */
-        report("draining", s->session);
-        end(&s->hwv);
-        if (s->center)
-            hmi_visible();
-        end(&s->capture);
-        if (!s->live)
-            end(&s->http);
-        {
-            long long limit = ms() + 3000;
-            while (alive(&s->decoder) && ms() < limit)
-                usleep(20000);
-        }
-        end(&s->decoder);
-        {
-            long long limit = ms() + 2000;
-            while (alive(&s->frames) && ms() < limit)
-                usleep(20000);
-        }
-        end(&s->frames);
-        drain(s->guard);
-        if (!s->live && !s->dmode)
-            unlink("http.ready");
-        /* Clear only the FIFO bytes left by this completed session (live mode: nbt_live_file owns the FIFO reader;
-         * decoder mode: nbt_decoder keeps reading it). */
-        if (!s->live && !s->dmode) {
-            int fd = open("annexb.fifo", O_RDONLY | O_NONBLOCK);
-            if (fd >= 0) {
-                drain(fd);
-                close(fd);
-            }
-        }
-        /* journal, once the chain is down: the session's program, then every other program that ended with it */
-        session_end_noted(s->session, "android", ms() - s->capture_began, &s->capture, 0);
-        noted(&s->hwv, "nbt_hwvideo");
-        noted(&s->http, s->live ? "nbt_live_file" : "fifo_http");
-        noted(&s->decoder, "decode_runner");
-        noted(&s->frames, s->wal ? "nbt_wal_present" : "native_frames");
-        noted(&s->ndec, "nbt_decoder");
-        /* a new DPI (reconnect) is no failed attempt: the phone, still in accessory mode, gets a USB reset, returns
-         * in normal mode and the next session uses the new DPI; a device that left by itself returns alone */
-        if (s->reconnect) {
-            int b2 = -1, d2 = -1;
-            s->reconnect = 0;
-            s->attempts = s->resets = 0;
-            if (find_phone(&b2, &d2) == PHONE_ACCESSORY && b2 == s->sess_bus && d2 == s->sess_device)
-                reset_phone(s->sess_bus, s->sess_device, PHONE_ACCESSORY, 0);
-            else
-                printf("[native] reconnect: the device left the bus by itself, no USB reset\n");
-        }
-        /* a device that left the bus by itself (a wireless adapter drops off and comes back while it connects the
-         * phone) is not a stuck phone: no USB reset and no "Reconnect the phone" */
-        if (s->attempts > 0) {
-            int b2 = -1, d2 = -1;
-            if (find_phone(&b2, &d2) != PHONE_ACCESSORY || b2 != s->sess_bus || d2 != s->sess_device) {
-                printf("[native] the device reconnected by itself after session %u: no USB reset\n", s->session);
-                s->attempts = 0;
-            }
-        }
-        if (!stopping)
-            sleep(2);
+        android_session(s);
     }
 
 done:
