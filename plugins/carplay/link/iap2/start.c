@@ -9,7 +9,7 @@ static const unsigned short PHONE_SENT[] = {0x4170, 0x4172, 0x415a, 0x415c};
 #define PHONE_TAKEN 0x4171
 
 /* parameters 6 and 7: the message IDs we send and those we take */
-static unsigned message_lists(const struct link* l, unsigned char* b, unsigned at)
+static unsigned message_lists(const struct link* l, int wl, unsigned char* b, unsigned at)
 {
     static const unsigned short sent[] = {0x5000, 0x5002, 0x5200, 0x5203, 0xae00, 0xae02, 0x4157, 0x4159,
                                           0x4154, 0x4156, 0xae03, 0x4301, 0x6800, 0x6802, 0x6803};
@@ -18,7 +18,6 @@ static unsigned message_lists(const struct link* l, unsigned char* b, unsigned a
     /* 5204 = lanes; Keep the 3 wireless-only messages (4e0d, 4e0e, 5702) at the end for the "!wl" slice below */
     static const unsigned short taken[] = {0xea00, 0xea01, 0x5001, 0x5201, 0x5202, 0x5204, 0xae01, 0x4158, 0x4155,
                                            0x4300, 0x6801, 0x4e0d, 0x4e0e, 0x5702};
-    const int wl = l->cp->wireless;
     unsigned short s[40], t[40];
     unsigned sn = 0, tn = 0, i;
     const unsigned short* base = wl ? sent_wireless : sent;
@@ -38,10 +37,11 @@ static unsigned message_lists(const struct link* l, unsigned char* b, unsigned a
 }
 
 /* parameter 16 (USB host transport) or 17 (Bluetooth transport); g: the caller's group buffer */
-static unsigned transport_component(const struct iap2_carplay* cp, unsigned char* b, unsigned at, unsigned char* g)
+static unsigned transport_component(const struct iap2_carplay* cp, int wl, unsigned char* b, unsigned at,
+                                    unsigned char* g)
 {
     unsigned gn;
-    if (!cp->wireless) {
+    if (!wl) {
         gn = prm_u16(g, 0, 0, 0);
         gn = prm_str(g, gn, 1, "USBHostTransport");
         gn = prm(g, gn, 2, 0, 0);
@@ -101,7 +101,7 @@ int send_identification(struct link* l)
     at = prm_str(b, at, 3, "nbt-android-auto");
     at = prm_str(b, at, 4, "1.0");
     at = prm_str(b, at, 5, "1.0");
-    at = message_lists(l, b, at);
+    at = message_lists(l, wl, b, at);
     at = prm_u8(b, at, 8, wl ? 0 : 2);
     at = prm_u16(b, at, 9, 20);
     gn = prm_u8(g, 0, 0, 1);
@@ -110,7 +110,7 @@ int send_identification(struct link* l)
     at = prm(b, at, 10, g, gn);
     at = prm_str(b, at, 12, "en");
     at = prm_str(b, at, 13, "en");
-    at = transport_component(cp, b, at, g);
+    at = transport_component(cp, wl, b, at, g);
     gn = prm_u16(g, 0, 0, 0);
     gn = prm_str(g, gn, 1, "Media Playback Remote");
     gn = prm_u8(g, gn, 2, 1);
