@@ -50,7 +50,7 @@ From the programs that can be checked best on a PC to those only the car can che
 | 3 | `native_service` | done; journal and guard tests, a 31-scenario trace equal to the old program |
 | 4 | HMI plugin | the NBT emulator |
 | 5 | `nbt_cluster` | the `kombi_list` host test only |
-| 6 | `nbt_knob` | nothing; dozens of shared globals under locks, car only |
+| 6 | `nbt_knob` | done; 18 host tests and a 300-seed trace of the whole program equal to the old one |
 
 Android Auto (`oneplus_native`) goes through stages 1 to 4 only. Its code is not split until someone with an Android
 phone can test it in a car.
