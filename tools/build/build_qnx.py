@@ -336,7 +336,7 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
         "api/netbuf.c", "api/sockets.c", "api/tcpip.c", "netif/ethernet.c"]
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
-    ("plugins/carplay/nbt_carplay", "cp-nbt_carplay"),
+    ("plugins/carplay/main", "cp-nbt_carplay"),
     ("plugins/carplay/util/util", "cp-cp_util"),
     ("plugins/carplay/link/acp/acp", "cp-cp_acp"),
     ("plugins/carplay/usb/usb", "cp-cp_usb"),

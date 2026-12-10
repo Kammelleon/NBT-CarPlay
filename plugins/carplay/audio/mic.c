@@ -9,7 +9,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include "plugins/carplay/calls/a2i/a2i.h"
 #include "plugins/carplay/calls/callshm/callshm.h"
 #include "plugins/carplay/airplay/crypto/crypto.h"

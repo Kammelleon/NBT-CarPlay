@@ -124,7 +124,7 @@ unit started> <text>`:
 
 **`nbt_carplay`'s last log line:** `summary: result=<CODE> phase=<PHASE> ran_ms= usb_ms= link_ms= pair_ms= iap2_ms=
 setup_ms= first_frame_ms= frames=` (a step that was not reached is left out). `phase` is the last step reached,
-`result` why the program ended; both lists are in `plugins/carplay/cp.h`. The program's exit status is unchanged (0, 1
+`result` why the program ended; both lists are in `plugins/carplay/carplay.h`. The program's exit status is unchanged (0, 1
 or 2). `stuck: phase=<PHASE> for <n> s`: the phase is 30 s old and no frame came (a line, nothing is ended; said
 while the link runs and during the wait for "Trust"). A `say()` line that repeats is limited per place in the code: 16 at once, then one a second, the next printed
 one ends with `(+N more)`.

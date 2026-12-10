@@ -6,7 +6,7 @@
 #include <lwip/inet.h>
 #include <lwip/sockets.h>
 #include <lwip/tcpip.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 
 #define MAX_SOCKETS 64
 

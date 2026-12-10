@@ -43,12 +43,12 @@
     5 plugins/carplay/calls/calls.c
     1 plugins/carplay/calls/calls.h
     1 plugins/carplay/calls/callshm/callshm.h
-    2 plugins/carplay/cp.h
+    2 plugins/carplay/carplay.h
     2 plugins/carplay/input/input.c
     1 plugins/carplay/link/acp/acp.c
     9 plugins/carplay/link/iap2/iap2.c
     5 plugins/carplay/link/lockdown/lockdown.c
-    8 plugins/carplay/nbt_carplay.c
+    9 plugins/carplay/main.c
    13 plugins/carplay/nbt_carplay_probe.c
     1 plugins/carplay/net/lwip.c
     1 plugins/carplay/net/lwip_port/arch/cc.h

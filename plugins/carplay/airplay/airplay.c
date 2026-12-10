@@ -10,7 +10,7 @@
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include "plugins/carplay/airplay/bplist/bplist.h"
 #include "plugins/carplay/util/util.h"
 #include "plugins/carplay/airplay/crypto/crypto.h"
@@ -1727,7 +1727,7 @@ static void setup_streams(struct session* s, const struct bp* list, struct respo
                 bp_set(e, "dataPort", bp_int(port));
             }
             say("airplay: screen stream on port %u", port);
-            if (g_opt.wireless)   /* wired: RECORD and its stage came first (cp.h) */
+            if (g_opt.wireless)   /* wired: RECORD and its stage came first (carplay.h) */
                 cp_step(STEP_SCREEN, "CarPlay: setting up the screen");
         } else if (type >= 100 && type <= 102) {
             unsigned short dp = 0, cport = 0;
@@ -2075,7 +2075,7 @@ static void* listen_thread(void* arg)
             continue;
         }
         cp_reached(STOP_NET);   /* the network works: the iPhone reached us */
-        if (g_opt.wireless)   /* wired: 0.1 s before the next stage (cp.h) */
+        if (g_opt.wireless)   /* wired: 0.1 s before the next stage (carplay.h) */
             cp_step(STEP_NETWORK, "CarPlay: iPhone connected");
         s = (struct session*)calloc(1, sizeof(*s));
         if (!s) {

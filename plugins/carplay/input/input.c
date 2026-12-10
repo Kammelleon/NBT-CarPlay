@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include "core/contract/ram3_phone.h"
 
 static int g_select, g_back, g_home;
@@ -34,7 +34,7 @@ static void media(unsigned code)
     airplay_hid(HID_MEDIA, &r, 1);
 }
 
-void input_media_key(unsigned code)   /* cp.h: the media HID now, 1 play, 2 pause */
+void input_media_key(unsigned code)   /* carplay.h: the media HID now, 1 play, 2 pause */
 {
     media(code);
 }

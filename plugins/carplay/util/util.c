@@ -14,7 +14,7 @@
 #include <unistd.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include "plugins/carplay/util/util.h"
 #include "core/contract/ram3_screen.h"
 

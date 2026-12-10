@@ -14,7 +14,7 @@
 #include <lwip/pbuf.h>
 #include <lwip/tcpip.h>
 #include <netif/ethernet.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 
 #define NTH16 0x484d434eu   /* "NCMH" */
 #define NDP16 0x304d434eu   /* "NCM0" */
@@ -215,7 +215,7 @@ const char* ncm_address(void)
 }
 
 /* diagnostic: what the receive path drops without a line (a frame of an impossible size, no buffer, lwIP's input
- * refusing it, a block whose frame table cannot be read); only counted here, said with nbt_carplay.c's "ncm:" line */
+ * refusing it, a block whose frame table cannot be read); only counted here, said with main.c's "ncm:" line */
 static unsigned long long g_in_dropped;
 
 unsigned long long ncm_dropped(void)

@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include "plugins/carplay/screen/annexb.h"
 #include "plugins/carplay/airplay/crypto/crypto.h"
 #include "core/contract/ram3_screen.h"

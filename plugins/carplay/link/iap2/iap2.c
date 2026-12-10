@@ -9,7 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include "plugins/carplay/calls/calls.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_package.h"

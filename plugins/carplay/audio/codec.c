@@ -4,7 +4,7 @@
 /* Copyright (C) 2026 Valentin Radu */
 #include <stdlib.h>
 #include <string.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include <neaacdec.h>
 #include <opus.h>
 

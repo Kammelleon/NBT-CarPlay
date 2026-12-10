@@ -10,7 +10,7 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <lwip/sockets.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 
 struct cp_options g_opt;
 volatile int g_stop;

@@ -12,7 +12,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <psa/crypto.h>
-#include "plugins/carplay/cp.h"
+#include "plugins/carplay/carplay.h"
 #include "plugins/carplay/link/lockdown/lockdown.h"
 #include "plugins/carplay/calls/calls.h"
 #include "plugins/carplay/usb/usb.h"
@@ -77,7 +77,7 @@ static void stopped(int s)
     g_stop = 1;
 }
 
-/* the end of the program: the log's last line (cp.h), then the exit status `was` (0, 1 or 2); the result is in the log
+/* the end of the program: the log's last line (carplay.h), then the exit status `was` (0, 1 or 2); the result is in the log
  * only, because other programs may look at the exit status */
 static int over(int result, int was)
 {

@@ -3,7 +3,7 @@
 Protocol and device knowledge that used to sit in source comments, by source file. The sections follow the order of the code.
 
 
-## cp.h
+## carplay.h
 
 
 ### `say`
@@ -379,7 +379,7 @@ version 2: natp's own uplink during a CarPlay call. natp.cfg: output_multich_0 c
 
 ### Overview
 
-The car sets its wall clock while running: a timed wait against CLOCK_REALTIME (the default of a condition variable) then ends far too early or far too late. A condition variable made with cond_init_mono() waits against CLOCK_MONOTONIC, and its deadlines come from deadline_mono(); the two always go together. A header of its own, as in the GPL fork of this code ("Modified by OrpheeGT", which made the same move): cp.h is also included after lwIP's socket headers, and lwIP's port (lwip_port/sys_arch.c) uses these too.
+The car sets its wall clock while running: a timed wait against CLOCK_REALTIME (the default of a condition variable) then ends far too early or far too late. A condition variable made with cond_init_mono() waits against CLOCK_MONOTONIC, and its deadlines come from deadline_mono(); the two always go together. A header of its own, as in the GPL fork of this code ("Modified by OrpheeGT", which made the same move): carplay.h is also included after lwIP's socket headers, and lwIP's port (lwip_port/sys_arch.c) uses these too.
 
 
 ## audio/codec.c
@@ -609,7 +609,7 @@ nbt_carplay: sockets on the iPhone's NCM link, through lwIP (in this process; th
 
 ### Overview
 
-The iPhone connects to the port we gave in SETUP (stream type 110) and sends messages of a 128-byte header (u32 LE body size at 0, opcode at 4) and a body: opcode 1 = the codec configuration (avcC: SPS and PPS), not encrypted; opcode 0 = one frame, ChaCha20-Poly1305 with the header as AAD and the frame counter as nonce, NAL units with 4-byte (avcC) lengths. Written to the FIFO as Annex B (start codes), SPS / PPS before each key frame, and an access unit delimiter after each frame, so nbt_decoder decodes it at once (as oneplus_native does for Android Auto). --dump FILE keeps a copy of what goes into the FIFO (plays with ffplay). A still screen gets no frames, and nbt_decoder hides its window after decoder.stale ms (5000) without a picture: after 3 s without a frame a key frame is asked for (forceKeyFrame), at most every 3 s. screen_last_message(): when the last message came; wireless, nothing for 10 s means the iPhone left (nbt_carplay.c). Page not on screen: the frames are not decrypted and not written, so nbt_decoder decodes nothing. Back on screen a key frame is asked for (every second until it comes) and the frames go to the FIFO again from it.
+The iPhone connects to the port we gave in SETUP (stream type 110) and sends messages of a 128-byte header (u32 LE body size at 0, opcode at 4) and a body: opcode 1 = the codec configuration (avcC: SPS and PPS), not encrypted; opcode 0 = one frame, ChaCha20-Poly1305 with the header as AAD and the frame counter as nonce, NAL units with 4-byte (avcC) lengths. Written to the FIFO as Annex B (start codes), SPS / PPS before each key frame, and an access unit delimiter after each frame, so nbt_decoder decodes it at once (as oneplus_native does for Android Auto). --dump FILE keeps a copy of what goes into the FIFO (plays with ffplay). A still screen gets no frames, and nbt_decoder hides its window after decoder.stale ms (5000) without a picture: after 3 s without a frame a key frame is asked for (forceKeyFrame), at most every 3 s. screen_last_message(): when the last message came; wireless, nothing for 10 s means the iPhone left (main.c). Page not on screen: the frames are not decrypted and not written, so nbt_decoder decodes nothing. Back on screen a key frame is asked for (every second until it comes) and the frames go to the FIFO again from it.
 
 
 ### `g_silent`
@@ -787,7 +787,7 @@ The CarPlay call's sound into the Bluetooth downlink channel of natp's capture (
 One step of the feeder for o (called with g_m held, returns with it held): while the CarPlay call's sound is fresh and natp has not touched the handle for 500 ms, buffers of that sound go to the input with natp's handle, as nbt_a2i_beep does it (GetBuffer, fill, Out_Write; Start after the second for this cookie). Returns 1 if it wrote.
 
 
-## nbt_carplay.c
+## main.c
 
 
 ### Overview
@@ -826,7 +826,7 @@ NBT_AA_BG_FOCUS=1 (no frames to nbt_decoder while the page is not on screen, scr
 (right-hand drive: the dock on the right, /info rightHandDrive; native_service decides it).
 Exit status, as always: 0 after a session, 2 wrong arguments, 1 anything else. Why it could not start or ended, and
 how far it came, is the log's last line: "summary: result=<CODE> phase=<PHASE> ran_ms=..." (CP_R_* and PH_* in
-cp.h); native_service reads it.
+carplay.h); native_service reads it.
 ```
 
 
