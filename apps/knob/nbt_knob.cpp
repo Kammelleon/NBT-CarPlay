@@ -28,7 +28,7 @@
 #include "core/contract/ram3_screen.h"
 #define printf stamped
 
-namespace {
+namespace knob {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
 const char* g_fifo = RAM3_INPUT_FIFO;
@@ -2621,11 +2621,11 @@ int probe() {
     printf(missing ? "NBT_KNOB_PROBE_MISSING %d\n" : "NBT_KNOB_PROBE_OK\n", missing);
     return missing ? 4 : 0;
 }
-}
+}  // namespace knob
 
 // the instrument cluster's lists in the HMI's format (kombi_list.hpp), see README.md, Cluster lists: behaviour; main
 // thread only (kl::step), the MOST callbacks only queue events (kl::event) and note the HMI's lists (onKombi)
-namespace {
+namespace knob {
 namespace kl {
 const char* const kFavFirst = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/favourites-first";
 const char* const kRt = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
@@ -3128,7 +3128,9 @@ void finish(nbt::most::Client& most) {
     subscribe(most, false);
 }
 }  // namespace kl
-}  // namespace
+}  // namespace knob
+
+using namespace knob;
 
 int main(int argc, char** argv) {
     long seconds = 0;
