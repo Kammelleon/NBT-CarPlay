@@ -1,28 +1,7 @@
-/* nbt_carplay: the car's microphone to the iPhone (Siri, calls).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * The iPhone gives its microphone port in the main audio stream's SETUP and takes RTP packets as the audio it sends:
- * 12-byte header (the payload type mic_start is given: 100, cp_airplay.c), big-endian LPCM sealed with ChaCha20-Poly1305 (key "DataStream-Input-Encryption-
- * Key", AAD = header bytes 4..11, nonce = 4 zero bytes + a 64-bit little-endian counter, which follows the tag).
- * Captured as Android Auto's aa_mic does: A2I endpoint /output_multich_0, 22050 Hz, 4 channels (the plain NBT's
- * microphone bus); channels 0 and 1 averaged, resampled to the iPhone's rate, amplified (NBT_MIC_GAIN, default 4).
- * Wireless: the iPhone asks for Opus (mono, 16 / 24 / 48 kHz): each packet is one 20 ms Opus frame (cp_codec.c).
- * /fs/ram3/nbt-aa-mic exists while it runs (nbt_knob: the car's own source is muted meanwhile).
- * Nothing for 1.5 s: closed and opened again (car 2026-12-01: during a call over CarPlay the car's own telephone
- * sometimes held the microphone and the capture got nothing, sometimes not; a new open gets it once it is free).
- * It is the car's hands-free engine natp that holds it, when it opened it first for the call: with libnbt_a2i_shim.so
- * in natp its capture is copied to shared memory (cp_callshm.h) and taken from there whenever it comes; ours otherwise.
- * During a CarPlay call natp's own uplink comes first (cp_callshm.h: echo cancelled against the call's sound, noise
- * reduced, as over Bluetooth; NBT_MIC_HF_GAIN, default 1); MIC_RAW_FLAG: not taken (the shim does not copy it).
- * The CarPlay-only call mode (cp_tel.c, 2026-12-03, not car-tested): while its call plan holds the microphone (from the
- * ringing / the telephony stream to the end of the call) our own capture is closed and Siri's scenario not asked for
- * (MIC_HOLD: the router serves a capture bus to its first reader only, and natp's call scenario needs the
- * microphones); the iPhone gets natp's uplink from the call path's /output_mono_3 instead (echo cancelled, noise
- * reduced, at the NAD rate; NBT_MIC_HF_GAIN), and 20 ms of silence whenever nothing came for 40 ms (the iPhone must get
- * a steady stream, or the far end hears nothing). When the plan lets go (MIC_FREE: the call is over, or its path
- * failed and the call plays in the media mix), our own capture opens again.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the car's microphone to the iPhone (Siri, calls). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -45,7 +24,7 @@ static volatile int g_closing;
 static struct net_addr g_to;
 static unsigned char g_key[32];
 static int g_rate, g_channels, g_frames, g_codec;
-static int g_payload_type;   /* of our RTP packets: what mic_start was given (until 2026-12-03 fixed at 100 here) */
+static int g_payload_type;  /* of our RTP packets: what mic_start was given */
 static int g_call;   /* the main audio stream is a call's (audioType telephony), not Siri's */
 static volatile int g_capturing;   /* our own A2I capture is open (cp_tel.c: the microphone is down when it is not) */
 
@@ -196,10 +175,8 @@ static void* mic_thread(void* arg)
     c.interleaved = in_ch > 1;
     c.cookie = 0x0ABABABA;
     c.timeout_ms = 2000;
-    /* A call: natp first (car 2026-12-01: for calls dialled from CarPlay the iPhone starts the microphone with the
-     * dialling, 0.1 s before or after its call state; natp opened the bus 0.25 s after us, got nothing, and the iPhone
-     * got the raw microphones instead of natp's uplink; answered calls start it after natp has it). So for a call
-     * our capture opens only after up to 1.5 s without natp's capture (a call only over CarPlay: no natp). */
+    /* A call: natp first. So for a call our capture opens only after up to 1.5 s without natp's capture (a call only
+     * over CarPlay: no natp). */
     if (g_call && !tel_mode()) {   /* no shim in the CarPlay-only call mode: no natp capture to wait for */
         const long long t0 = ms_now();
         struct micshm* ms = 0;
@@ -212,9 +189,6 @@ static void* mic_thread(void* arg)
         say("mic: a call: %s after %lld ms", ms ? "natp's capture runs" : "no capture by natp, ours opens",
             ms_now() - t0);
     }
-    /* Siri (not a call): natp's noise-reduced microphone if nbt_knob gets handsfreed's AmxServerRecognition scenario
-     * for it (nbt_knob.cpp, "Siri over CarPlay"; not car-tested). We ask with SIRI_MIC_WANT and wait up to 0.8 s for
-     * SIRI_MIC_OK; our raw capture must not open first (one reader per bus: natp's scenario would get nothing). */
     if (!g_call && prepro_on && !tel_mic_held()) {
         const long long t0 = ms_now();
         flag_set(SIRI_MIC_WANT, 0);
@@ -437,7 +411,7 @@ opened:
             last = ms_now();
             continue;
         }
-        if (shared) {   /* ours gets nothing meanwhile; its GetNotification would wait 2 s (car 2026-12-01) */
+        if (shared) {  /* ours gets nothing meanwhile; its GetNotification would wait 2 s */
             sleep_ms(5);
             continue;
         }
