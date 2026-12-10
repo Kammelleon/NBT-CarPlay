@@ -4,7 +4,6 @@
 
 #pragma once
 #include "apps/knob/knob.hpp"
-#include "apps/knob/cluster.hpp"
 
 namespace knob {
 extern unsigned g_wheelUp;
