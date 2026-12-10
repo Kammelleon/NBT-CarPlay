@@ -270,8 +270,6 @@ static void vol_base(int muted, int type);
 static void display_pause(void);
 static void display_resume(void);
 
-/* the stream, sized like the first picture: decoder 0 = pictures from VideoFrame, DECODER_H264 = from VideoDecode;
- * source = part shown, destination = place in the buffers (both 0 = whole picture), out_h = buffer height */
 static void car_release(int streamed);
 
 /* the stream is set up: its sizes noted, and native_service told */
@@ -289,6 +287,8 @@ static void car_stream_ready(int w, int h, uint32_t decoder, int out_h)
         g_opt.height);
 }
 
+/* the stream, sized like the first picture: decoder 0 = pictures from VideoFrame, DECODER_H264 = from VideoDecode;
+ * source = part shown, destination = place in the buffers (both 0 = whole picture), out_h = buffer height */
 static int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const struct rect* source,
                            const struct rect* destination, int out_h)
 {
@@ -424,8 +424,8 @@ static void car_present_surface(const struct picture* p, int repeat)
     memcpy(params + 0xc, &p->surface, sizeof(p->surface));   /* the surface to show (0 = the one VideoFrame filled) */
     params[0x14] = 1;
     const long long t0 = now_us();
-    const int r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream,
-                                                                params);
+    const int r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS],
+                                                                g_car.stream, params);
     const long long dt = now_us() - t0;
     if (r < 0)
         say("video: VideoRenderFrame failed 0x%08x (picture %lu, surface %p)", r, p->number, p->surface);
@@ -458,7 +458,8 @@ static void car_present(const struct picture* p, int repeat)
     memset(params, 0, sizeof(params));
     params[0] = PICTURE_FRAME;
     params[0x14] = 1;   /* set on the car since the first working picture; its meaning is not traced in the library */
-    r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream, params);
+    r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream,
+                                                      params);
     if (r < 0)
         say("video: VideoRenderFrame failed 0x%08x (picture %lu)", r, p->number);
     present_count(r, repeat, dt);
@@ -472,7 +473,8 @@ static void car_present(const struct picture* p, int repeat)
 /* geometry of the info box (see README.md, Info overlay) */
 enum { PANEL_PAD_X = 12, PANEL_PAD_Y = 8 };
 enum { PANEL_LINE = PANEL_FONT_HEIGHT + 4 };   /* line pitch: 31 px at 22 px */
-enum { PANEL_X = 875, PANEL_Y = 96, PANEL_W = 384, PANEL_H = 2 * 8 + 4 * PANEL_LINE + PANEL_FONT_HEIGHT, PANEL_BG = 24, PANEL_FG = 235, PANEL_RADIUS = 16 };
+enum { PANEL_X = 875, PANEL_Y = 96, PANEL_W = 384, PANEL_H = 2 * 8 + 4 * PANEL_LINE + PANEL_FONT_HEIGHT, PANEL_BG = 24,
+       PANEL_FG = 235, PANEL_RADIUS = 16 };
 /* the small box: decoder.panelsize, two pages of a title and four lines (see README.md, Info overlay) */
 #define PANEL_PAGE2_FILE RAM3_PANEL_PAGE2
 enum { PANEL_PAGED_W = 256, PANEL_PAGED_H = PANEL_H, PANEL_H_MAX = PANEL_H };
@@ -1022,7 +1024,8 @@ static void sub_ycrcb(double r, double g, double b, uint8_t out[3])
                              G = -0.391 * (u - 128) + ly + -0.813 * (v - 128), B = 2.018 * (u - 128) + ly;
                 if (R < 0 || R >= 256 || G < 0 || G >= 256 || B < 0 || B >= 256)
                     continue;
-                const double e = ((int)R - r) * ((int)R - r) + ((int)G - g) * ((int)G - g) + ((int)B - b) * ((int)B - b);
+                const double e = ((int)R - r) * ((int)R - r) + ((int)G - g) * ((int)G - g) +
+                                 ((int)B - b) * ((int)B - b);
                 if (e < best) {
                     best = e;
                     out[0] = (uint8_t)y;
@@ -1414,7 +1417,8 @@ static void vol_base(int muted, int type)
                     index = VOL_TRACK;
             }
             const int ix = col - VOL_ICON_X, iry = row - iy;
-            if (ix >= -2 && ix < VOL_ICON_W + 2 && iry >= -2 && iry < VOL_ICON_H + 2 && vol_speaker(ix + 0.5, iry + 0.5, muted)) {
+            if (ix >= -2 && ix < VOL_ICON_W + 2 && iry >= -2 && iry < VOL_ICON_H + 2 &&
+                vol_speaker(ix + 0.5, iry + 0.5, muted)) {
                 index = VOL_PALE;
                 alpha = 15;
             }
@@ -1946,8 +1950,8 @@ static void window_policy(void)
     const long long now = now_ms();
     const int camera = camera_coming(now);   /* 2: reverse engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
-    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now) &&
-               camera != 2;
+    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) &&
+               !debug_interaction(now) && camera != 2;
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
@@ -2211,8 +2215,8 @@ static enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixe
             const int direct = rows < h && !g_opt.hwscale;
             const struct rect destination = {0, 0, (uint32_t)w, (uint32_t)(direct ? rows : h)};
             const struct rect whole = {0, 0, (uint32_t)w, (uint32_t)h};
-            say("hw: stream %dx%d (picture %dx%d, %d rows shown), profile %d level %d: asking the car to decode it", w, h,
-                avctx->width, avctx->height, rows, avctx->profile, avctx->level);
+            say("hw: stream %dx%d (picture %dx%d, %d rows shown), profile %d level %d: asking the car to decode it",
+                w, h, avctx->width, avctx->height, rows, avctx->profile, avctx->level);
             int r = car_stream_with(w, h, DECODER_H264, HW_HANDLES, &source, &destination, direct ? rows : h);
             if (r != 0 && direct) {
                 say("hw: the car refused %dx%d buffers, trying %dx%d (the rows scaled twice)", w, rows, w, h);
@@ -2601,8 +2605,9 @@ static int kd_main(int argc, const char* const* argv)
 
 static int usage(void)
 {
-    fprintf(stderr, "usage: nbt_decoder --input FIFO [--ready FILE] [--size WxH] [--fps 30|60] [--rows N] [--hw] [--hw-scale]\n"
-                    "       nbt_decoder --bench FILE\n");
+    fprintf(stderr,
+            "usage: nbt_decoder --input FIFO [--ready FILE] [--size WxH] [--fps 30|60] [--rows N] [--hw] [--hw-scale]\n"
+            "       nbt_decoder --bench FILE\n");
     return 2;
 }
 
@@ -2679,9 +2684,9 @@ int main(int argc, char** argv)
     char timeout[16];
     snprintf(timeout, sizeof(timeout), "%ld", read_number(RT_DIR "/decoder.timeout", 3000));
     setenv("NV_NMSDK_TASK_TIMEOUT_MS", timeout, 0);
-    say("nbt_decoder: %s %s, window %dx%d, %d fps, stale %ld ms, repeat after %ld ms%s%s", g_opt.bench ? "bench" : "input",
-        g_opt.input, g_opt.width, g_opt.height, g_opt.fps, g_opt.stale_ms, g_opt.repeat_ms,
-        g_opt.rows ? ", top rows only" : "", g_opt.hw ? ", hardware decoding (test)" : "");
+    say("nbt_decoder: %s %s, window %dx%d, %d fps, stale %ld ms, repeat after %ld ms%s%s",
+        g_opt.bench ? "bench" : "input", g_opt.input, g_opt.width, g_opt.height, g_opt.fps, g_opt.stale_ms,
+        g_opt.repeat_ms, g_opt.rows ? ", top rows only" : "", g_opt.hw ? ", hardware decoding (test)" : "");
     if (g_opt.bench)
         _exit(run());
     /* the video calls need libKD's thread setup: run inside NvKdLaunch */
