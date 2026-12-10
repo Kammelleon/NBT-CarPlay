@@ -24,6 +24,7 @@ CLEAN = {
     "core/video/window/flag.c": '#include "core/contract/ram3_x.h"\nint y = sizeof(RAM3_X);  // "/fs/ram3/y"\n'
                                 '/* and "/fs/ram3/z"\n   over two lines */\nint z;\n',
     "platform/most-dsi/most/client.cpp": "// --- foreign code keeps its shape (2026-11-06) ---\n" * 3,
+    "apps/knob/knob.hpp": '#include "platform/most-dsi/most/client.hpp"\n',
 }
 
 BROKEN = {

@@ -34,7 +34,7 @@ platform/    thin wrappers over the car's libraries and QNX
 A file that needs a section banner is two files.
 
 Code under another licence (`platform/most`, `platform/dsi`, the NBT-AAD session core, `third_party/`) keeps its
-original shape and notices. The limits do not apply to it.
+original shape and notices. The limits do not apply to it, and any of its headers may be included.
 
 ## Names
 
