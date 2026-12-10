@@ -1,7 +1,7 @@
-/* nbt_carplay: the cryptography AirPlay uses (Mbed TLS, Monocypher for Ed25519 / X25519).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the cryptography AirPlay uses (Mbed TLS, Monocypher for Ed25519 / X25519). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_CRYPTO_H
 #define NBT_CARPLAY_CRYPTO_H
 
