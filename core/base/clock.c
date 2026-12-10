@@ -1,7 +1,8 @@
-/* the monotonic clock of the supervisor in milliseconds */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+ * core/base: the monotonic clock in milliseconds */
 #include <time.h>
 
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 
 long long clock_ms(void)
 {

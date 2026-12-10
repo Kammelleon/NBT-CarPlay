@@ -8,7 +8,7 @@
 #include "apps/supervisor/android_chain.h"
 #include "apps/supervisor/android_usb.h"
 #include "apps/supervisor/child.h"
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 #include "apps/supervisor/ended.h"
 #include "apps/supervisor/phone_usb.h"
 #include "apps/supervisor/status.h"

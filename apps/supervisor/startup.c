@@ -8,7 +8,7 @@
 
 #include "apps/supervisor/startup.h"
 #include "apps/supervisor/child.h"
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 #include "apps/supervisor/status.h"
 #include "apps/supervisor/stop.h"
 #include "core/contract/ram3_phone.h"

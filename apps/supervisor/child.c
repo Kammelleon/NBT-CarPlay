@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "apps/supervisor/child.h"
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 #include "apps/supervisor/log_guard.h"
 #include "apps/supervisor/program_logs.h"
 

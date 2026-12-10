@@ -6,7 +6,7 @@
 #include "apps/supervisor/carplay_session.h"
 #include "apps/supervisor/car_config.h"
 #include "apps/supervisor/child.h"
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 #include "apps/supervisor/decoder.h"
 #include "apps/supervisor/ended.h"
 #include "apps/supervisor/journal.h"

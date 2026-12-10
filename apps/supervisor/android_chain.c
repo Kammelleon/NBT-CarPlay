@@ -5,7 +5,7 @@
 
 #include "apps/supervisor/android_chain.h"
 #include "apps/supervisor/child.h"
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 #include "apps/supervisor/journal.h"
 #include "apps/supervisor/log_guard.h"
 #include "apps/supervisor/phone_usb.h"

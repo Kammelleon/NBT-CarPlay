@@ -7,7 +7,7 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 #include "apps/supervisor/journal.h"
 #include "apps/supervisor/log_copy.h"
 #include "apps/supervisor/log_cut.h"

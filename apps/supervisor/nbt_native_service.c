@@ -6,7 +6,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "apps/supervisor/clock.h"
+#include "core/base/clock.h"
 #include "apps/supervisor/decoder_mode.h"
 #include "apps/supervisor/environment.h"
 #include "apps/supervisor/finish.h"
