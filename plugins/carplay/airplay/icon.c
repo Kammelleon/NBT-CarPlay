@@ -85,7 +85,8 @@ static void ring_box(const struct logo* lg, struct box* b)
 }
 
 /* the logo's circle scaled into px (size x size RGBA), 4 x 4 samples per pixel */
-static void draw_logo(const struct logo* lg, const struct box* b, unsigned char* px, unsigned size, const char* file)
+static void draw_logo(const struct logo* lg, const struct box* b, unsigned char* px, unsigned size,
+                      const char* const* file)
 {
     const int x0 = b->x0, y0 = b->y0, x1 = b->x1, y1 = b->y1;
     const unsigned w = lg->w, h = lg->h;
@@ -119,7 +120,7 @@ static void draw_logo(const struct logo* lg, const struct box* b, unsigned char*
             p[3] = (unsigned char)(in * 255 / 16);
         }
     say("airplay: the car's logo from %s (%ux%u, its circle %.0f px across at %.0f,%.0f) as a %ux%u icon",
-        file, w, h, 2 * r, cx, cy, size, size);
+        *file, w, h, 2 * r, cx, cy, size, size);
 }
 
 static unsigned char* oem_icon_car(unsigned size, unsigned* out_n)
@@ -144,7 +145,7 @@ static unsigned char* oem_icon_car(unsigned size, unsigned* out_n)
         free(f);
         return 0;
     }
-    draw_logo(&lg, &b, px, size, files[k]);
+    draw_logo(&lg, &b, px, size, files + k);
     png = png_rgba(size, px, out_n);
     free(px);
     free(f);
