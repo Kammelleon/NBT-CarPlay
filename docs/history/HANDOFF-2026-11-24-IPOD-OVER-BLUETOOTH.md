@@ -1,55 +1,55 @@
-# Handoff 2026-11-24: Android Auto als „iPod über Bluetooth“ in iDrive
+# Handoff 2026-11-24: Android Auto as "iPod over Bluetooth" in iDrive
 
-## Was jetzt geht (im Auto bestätigt am 2026-11-24)
+## What works now (confirmed in the car on 2026-11-24)
 
-Unter Multimedia erscheint ein eigener Eintrag **„Android Auto“** als Apple-Gerät, und zwar nur mit dem OnePlus. Es braucht kein iPhone und nichts im Snap-in.
+Under Multimedia a separate entry **"Android Auto"** appears as an Apple device, and only with the OnePlus. It needs no iPhone and nothing in the snap-in.
 
-- **Ton:** Die Android-Auto-Musik kommt über USB und wird vom eigenen Player des NBT abgespielt, ohne Aussetzer.
-- **Anzeige:** Titel, Interpret, Album, Cover und Länge werden angezeigt und stimmen mit dem laufenden Song überein.
-- **Bedienung:** Weiter und Zurück funktionieren über iDrive bzw. das Lenkrad.
-- **Kombiinstrument:** Die Titelanzeige im Tacho funktioniert ebenfalls (bestätigt am 2026-11-24).
-- Bild, Navigation und Bedienung von Android Auto laufen unverändert über USB.
+- **Sound:** The Android Auto music comes over USB and is played by the NBT's own player, without dropouts.
+- **Display:** Title, artist, album, cover and length are displayed and match the song that is playing.
+- **Control:** Next and Previous work through iDrive or the steering wheel.
+- **Instrument cluster:** The title display in the cluster also works (confirmed on 2026-11-24).
+- Picture, navigation and control of Android Auto run unchanged over USB.
 
-## So verbindet man es
+## How to connect it
 
-Das NBT nimmt den Apple-Eintrag nur an, wenn das Telefon sich per Bluetooth **verbindet, während unser Dienst schon läuft**. Dann liest der Vorschalter beim Verbinden die Geräteinfos mit.
+The NBT only accepts the Apple entry if the phone **connects over Bluetooth while our service is already running**. Then the pre-switch reads the device info at connection time.
 
-**Weg 1, empfohlen:** Erst das OnePlus per USB anstecken, Android Auto startet. Danach verbindet sich das OnePlus per Bluetooth. Kurz warten, dann in iDrive „Android Auto“ wählen.
+**Way 1, recommended:** First plug the OnePlus in over USB, Android Auto starts. Then the OnePlus connects over Bluetooth. Wait briefly, then choose "Android Auto" in iDrive.
 
-**Weg 2, Bluetooth war schon vorher verbunden:** Zum Beispiel weil das Telefon sich beim Einsteigen sofort verbunden hat. Dann ist zunächst nur der normale Bluetooth-Eintrag „OnePlus 7 Pro“ da, ohne Ton. In dem Fall bei laufendem Android Auto die Bluetooth-Verbindung **einmal trennen und neu verbinden**, zum Beispiel Bluetooth am OnePlus aus und wieder an. Danach erscheint „Android Auto“.
+**Way 2, Bluetooth was already connected beforehand:** For example because the phone connected immediately on getting in. Then initially only the normal Bluetooth entry "OnePlus 7 Pro" is there, without sound. In that case, with Android Auto running, **disconnect and reconnect Bluetooth once**, for example Bluetooth off and on again on the OnePlus. After that "Android Auto" appears.
 
-Ist das OnePlus nicht per Bluetooth verbunden, gibt es keinen Ton. Ein Rückfall auf den alten Player ist bewusst nicht eingebaut, das war der Wunsch des Nutzers.
+If the OnePlus is not connected over Bluetooth, there is no sound. A fallback to the old player is deliberately not built in, that was the user's wish.
 
-## Wie es funktioniert
+## How it works
 
-| Teil | Datei (Quelle) | Auf dem NBT | Aufgabe |
+| Part | File (source) | On the NBT | Task |
 |---|---|---|---|
-| Vorschalter Bluetooth-Audio | `src/android_auto/nbt_ipod_tap.c` | `$P/nbt_ipod_tap` | Sitzt vor `/fs/avrcp0` (Bluetooth-Audio-Treiber des Telefons) und reicht alles durch, außer: Geräteinfo `iap status="supported"` (Telefon gilt als iPhone), Ton-URL → `wms:/net/hu-intel.nbt//dev/wms/nbtaa`, Wiedergabestatus „spielt“, Titel-Ereignisse und Titeltexte aus Android Auto |
-| Apple-Treiber | `src/android_auto/nbt_aa_ipod.c` | `$P/nbt_aa_ipod` | Belegt `/fs/btipod` (Platz für iPod über Bluetooth), liefert Titel, Interpret, Cover und Länge, nimmt Skip-Befehle an, beantwortet die Begrüßung 0x80 wie der echte Treiber (2 s abmelden, dann wieder da), meldet Änderungen alle 500 ms |
-| Eigene Bluetooth-Tonquelle | `src/android_auto/nbt_aa_wms.c` | `$P/nbt_aa_wms` (vom Dienst als `nbt_a2i_play` gestartet) | `/dev/wms/nbtaa`: macht aus der Android-Auto-Musik (audio.fifo) SBC-Pakete wie eine echte A2DP-Quelle, mit 48 kHz, Qualitätsstufe 53, 200 ms Puffer und Tempoangleich |
-| Startskript | `scripts/nbt-aa-iap.sh` | `$P/iap.sh` | Startet den Vorschalter und den Apple-Treiber, solange der Dienst läuft |
-| Autostart | `scripts/nbt-aa-boot.sh` | `$P/boot.sh` (alt: `boot.sh.pre-iap`) | Im Apple-Modus bekommt der Dienst `nbt_aa_wms` statt des alten Players und startet `iap.sh` |
+| Bluetooth audio pre-switch | `src/android_auto/nbt_ipod_tap.c` | `$P/nbt_ipod_tap` | Sits in front of `/fs/avrcp0` (the phone's Bluetooth audio driver) and passes everything through, except: device info `iap status="supported"` (phone counts as an iPhone), sound URL → `wms:/net/hu-intel.nbt//dev/wms/nbtaa`, playback state "playing", track events and track texts from Android Auto |
+| Apple driver | `src/android_auto/nbt_aa_ipod.c` | `$P/nbt_aa_ipod` | Occupies `/fs/btipod` (slot for iPod over Bluetooth), delivers title, artist, cover and length, accepts skip commands, answers the greeting 0x80 like the real driver (log off for 2 s, then back), reports changes every 500 ms |
+| Own Bluetooth sound source | `src/android_auto/nbt_aa_wms.c` | `$P/nbt_aa_wms` (started by the service as `nbt_a2i_play`) | `/dev/wms/nbtaa`: turns the Android Auto music (audio.fifo) into SBC packets like a real A2DP source, with 48 kHz, quality level 53, 200 ms buffer and rate matching |
+| Start script | `scripts/nbt-aa-iap.sh` | `$P/iap.sh` | Starts the pre-switch and the Apple driver as long as the service is running |
+| Autostart | `scripts/nbt-aa-boot.sh` | `$P/boot.sh` (old: `boot.sh.pre-iap`) | In Apple mode the service gets `nbt_aa_wms` instead of the old player and starts `iap.sh` |
 
-`$P` = `/var/opt/hmi/data/rw/NbtAndroidAutoRT`. Laufzeitordner: `/fs/ram3/nbt-aa-native`, mit den Logs `iap.log`, `btipod.log` und `sound.log`.
+`$P` = `/var/opt/hmi/data/rw/NbtAndroidAutoRT`. Runtime folder: `/fs/ram3/nbt-aa-native`, with the logs `iap.log`, `btipod.log` and `sound.log`.
 
-**Schalter:**
-- `touch $P/iap.off`: Apple-Modus aus, beim nächsten Start gilt wieder der alte Weg (Ton auf dem Bluetooth-Eintrag, ohne Titel).
-- `touch $P/iap.verbose`: ausführliche Logs (`iap-tap.log`, `btipod.log`). Nur zur Fehlersuche, die Logs wachsen schnell.
+**Switches:**
+- `touch $P/iap.off`: Apple mode off, at the next start the old way applies again (sound on the Bluetooth entry, without titles).
+- `touch $P/iap.verbose`: verbose logs (`iap-tap.log`, `btipod.log`). Only for troubleshooting, the logs grow quickly.
 
-**Installieren bzw. aktualisieren:** `powershell -ExecutionPolicy Bypass -File scripts\Start-NbtBtIpodTest.ps1 iapinstall` lädt die drei Programme, `iap.sh` und `boot.sh` hoch. Aktiv wird es beim nächsten Dienst- bzw. NBT-Start.
+**Install or update:** `powershell -ExecutionPolicy Bypass -File scripts\Start-NbtBtIpodTest.ps1 iapinstall` uploads the three programs, `iap.sh` and `boot.sh`. It becomes active at the next service or NBT start.
 
-## Was dafür herausgefunden wurde (wichtig für später)
+## What was found out for this (important for later)
 
-1. **Begrüßung 0x80:** Aufgenommen mit einem echten iPhone über Bluetooth. Der echte Treiber meldet sich ab, antwortet und ist nach 2 s wieder da. Das ist auch die Erklärung für das „doppelte Einstecken“ beim USB-Weg.
-2. **Apple-Platz nur für Apple-Geräte:** Die Media-App nimmt `/fs/btipod` nur an, wenn die Geräteinfo des Bluetooth-Audio-Treibers (devctl 0x0e8b) `<iap status="supported"/>` enthält. Beim OnePlus steht dort `not_supported`, der Vorschalter ändert genau diese Zeile.
-3. **Ton:** Der Player des NBT (io-nme) spielt für diesen Eintrag nur „wms:“-Geräte ab, keine HTTP-Adressen. Das Format von `/dev/wms/player1` ist aufgenommen: Statusabfrage devctl 0x40200520 mit 32 Byte, `read()` liefert 1 Byte Kopf plus 8 SBC-Rahmen. Den SBC-Encoder habe ich selbst geschrieben und offline geprüft: Filterbank 64 dB, Prüfsumme wie bei echten Rahmen, Rauschabstand 65 dB.
-4. **Titel:** Sie kommen über den Apple-Treiber. Der Player braucht dafür Benachrichtigungen auf `.FS_info./control` (alle 500 ms bzw. bei jeder Änderung). Die Anzeige nimmt einen Listeneintrag relativ zur Statusnummer. Deshalb liefert jeder Eintrag der Titelliste den laufenden Song.
-5. **Ereignisformat des Bluetooth-Audio-Treibers (0x0e37):** aufgenommen und im Vorschalter nachgebaut, steht im Quelltext. Für die Anzeige war es am Ende nicht nötig.
+1. **Greeting 0x80:** Recorded with a real iPhone over Bluetooth. The real driver logs off, answers and is back after 2 s. This is also the explanation for the "double plugging in" on the USB route.
+2. **Apple slot only for Apple devices:** The media app only accepts `/fs/btipod` if the device info of the Bluetooth audio driver (devctl 0x0e8b) contains `<iap status="supported"/>`. With the OnePlus it says `not_supported` there, the pre-switch changes exactly this line.
+3. **Sound:** The NBT's player (io-nme) plays only "wms:" devices for this entry, no HTTP addresses. The format of `/dev/wms/player1` has been recorded: status query devctl 0x40200520 with 32 bytes, `read()` returns 1 byte header plus 8 SBC frames. I wrote the SBC encoder myself and checked it offline: filter bank 64 dB, checksum like real frames, signal-to-noise ratio 65 dB.
+4. **Titles:** They come through the Apple driver. For that the player needs notifications on `.FS_info./control` (every 500 ms or on every change). The display takes a list entry relative to the status number. That is why every entry of the title list delivers the running song.
+5. **Event format of the Bluetooth audio driver (0x0e37):** recorded and rebuilt in the pre-switch, it is in the source. In the end it was not needed for the display.
 
-Aufnahmen: `.local/car-logs/btipod-20261123-2311` (echtes iPhone), `wms-20261123` (AAC), `wms-sbc-20261123` (SBC), `btipod-2026112*` (unsere Läufe).
+Recordings: `.local/car-logs/btipod-20261123-2311` (real iPhone), `wms-20261123` (AAC), `wms-sbc-20261123` (SBC), `btipod-2026112*` (our runs).
 
-## Offen
+## Open
 
-- **Weg 2** (Bluetooth trennen und neu verbinden) ist nötig, wenn sich das Telefon vor dem Start des Dienstes verbindet. Abhilfe wäre, dass der Dienst früher startet oder die Bluetooth-Verbindung selbst neu anstößt. Beides ist nicht gebaut.
-- `scripts/Restore-NbtAaInstall.ps1` kennt den Apple-Modus noch nicht. Nach einem Wipe also zusätzlich `iapinstall` ausführen.
-- Nichts davon ist in git committed.
+- **Way 2** (disconnect and reconnect Bluetooth) is needed if the phone connects before the service starts. A remedy would be for the service to start earlier or to restart the Bluetooth connection itself. Neither is built.
+- `scripts/Restore-NbtAaInstall.ps1` does not know the Apple mode yet. After a wipe, therefore, also run `iapinstall`.
+- None of this is committed to git.
