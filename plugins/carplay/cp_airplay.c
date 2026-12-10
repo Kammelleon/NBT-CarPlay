@@ -1,25 +1,7 @@
-/* nbt_carplay: the AirPlay receiver CarPlay talks to (step b), as xcertplay (GPL-3.0, github.com/shilapi/xcertplay).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * After CarPlayStartSession (iAP2 4301: our address, port 7000 and Ed25519 key) the iPhone connects over the NCM link:
- *   GET /info              what we are: screen 1280x480, knob, audio formats, HID devices (binary plist)
- *   POST /pair-setup       SRP-6a (PIN 3939), Ed25519 identities exchanged (TLV8); the iPhone's key is kept
- *   POST /pair-verify      X25519 + Ed25519: the shared secret; from then on the control connection is encrypted
- *                          (ChaCha20-Poly1305 frames {u16 LE length, ciphertext, tag}, counters as nonces)
- *   POST /auth-setup       the car's authentication chip signs SHA-1(our X25519 key | the iPhone's), AES-CTR
- *   SETUP (no streams)     timing (NTP-like, UDP) and event ports; enabled features
- *   SETUP streams          screen 110 (TCP), audio 100 / 101 (UDP); per stream keys from the shared secret
- *   RECORD, TEARDOWN, POST /command (modes, UI requests), POST /feedback (audio clocks)
- * The event connection (we listen, the iPhone connects) carries our commands: HID reports (knob, media keys), Siri,
- * key frame requests.
- * Wireless (docs/WIRELESS-BRIDGE.md): deviceID and bluetoothIDs are the bridge board's Wi-Fi and Bluetooth addresses,
- * and the iPhone moves iAP2 into stream 130 (clientTypeUUID E9459FD0-..., as xcertplay's IapTunnel): it connects to
- * the data port we give and sends ChaCha20-Poly1305 frames (key from "DataStream-Salt<seed>" /
- * "DataStream-Output-Encryption-Key") of packages {u32 BE size, ..., u32 BE type at 16, body at 32}; the bodies of type
- * "comm" are iAP2 bytes. Ours go back as the command iAPSendMessage {data} on the event connection. cp_iap2.c runs
- * the link (identification, authentication again) as long as the stream lasts.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the AirPlay receiver CarPlay talks to, after xcertplay (see README.md, cp_airplay.c). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -45,12 +27,7 @@
 #define IAP_STREAM_UUID "E9459FD0-BCAD-4C45-820F-1E72447EF2F2"
 #define FEATURES 0x615653aee2ULL
 #define PLIST "application/x-apple-binary-plist"
-/* The RTP payload type of our microphone packets: 100, as sent since the first CarPlay calls (car-tested). Nothing in
- * the SETUP names one; cp_mic.c now uses the value it is given instead of its own constant (2026-12-03, as the GPL fork
- * of this code). The iPhone's own packets on stream 100 log theirs (cp_audio.c "first packet"), to compare. */
 #define MIC_PAYLOAD_TYPE 100
-
-/* ---- our identity (persistent: state file airplay-identity) and the iPhones paired with us (airplay-pairings) ---- */
 
 static unsigned char g_seed[32], g_secret[64], g_public[32];
 static char g_pairing_id[40], g_public_hex[65];
@@ -172,8 +149,6 @@ static void pairing_save(const char* id, const unsigned char key[32])
     state_write("airplay-pairings", b, at);
 }
 
-/* ---- TLV8 ---- */
-
 /* the value of a type (fragments of 255 bytes joined); its length, -1 = not there */
 static int tlv_get(const unsigned char* b, unsigned n, unsigned type, unsigned char* out, unsigned size)
 {
@@ -219,8 +194,6 @@ static void tlv_byte(unsigned char* b, unsigned* at, unsigned type, unsigned v)
 
 enum { T_METHOD = 0, T_ID = 1, T_SALT = 2, T_KEY = 3, T_PROOF = 4, T_DATA = 5, T_STATE = 6, T_ERROR = 7, T_SIG = 10 };
 
-/* ---- one session (the control connection) ---- */
-
 struct cipher {
     unsigned char key_read[32], key_write[32];
     unsigned long long n_read, n_write;
@@ -264,17 +237,10 @@ struct session {
 };
 
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;   /* g_cur and event sends */
-/* The current session: the last one that finished pair-verify (2026-12-03; before, the last connection, also one that
- * only asked for /info). The screen, the audio streams and the microphone belong to the whole process: only the
- * current session sets them up (SETUP of streams), tears them down (TEARDOWN) or ends them with its own end; a SETUP of
- * streams from an older session is refused (403), its TEARDOWN ignored, as in the GPL fork of this code ("Modified by
- * OrpheeGT"). Before, an older session's SETUP or end closed the current one's screen and sound. */
 static struct session* g_cur;
 static int g_sessions;
 static int g_open;
 static const struct iap2_carplay* g_wireless;              /* wireless: the iAP2 tunnel's CarPlay parameters */
-
-/* ---- encrypted frames: {u16 LE length, ciphertext, 16-byte tag}, AAD = the length, nonce = counter ---- */
 
 static unsigned char* seal_frames(struct cipher* c, const unsigned char* in, unsigned n, unsigned* out_n)
 {
@@ -318,8 +284,6 @@ static int open_frames(struct cipher* c, unsigned char* buf, unsigned* bufn, uns
     *bufn -= at;
     return 0;
 }
-
-/* ---- RTSP messages ---- */
 
 struct request {
     char method[16], path[128], protocol[16];
@@ -425,8 +389,6 @@ static void log_plist(const char* what, const struct bp* v)
     say("airplay: %s %s", what, b);
 }
 
-/* ---- /info ---- */
-
 static struct bp* hid_device(unsigned uid, const char* name, const unsigned char* descriptor, unsigned n)
 {
     struct bp* d = bp_dict();
@@ -499,12 +461,6 @@ static void format(struct bp* list, int type, const char* audio_type, unsigned l
         bp_set(e, "audioInputFormats", bp_uint(in));
 }
 
-/* LPCM format bits (xcertplay CarPlayAudioFormats, wired): bit 2+2i mono / 3+2i stereo for 8, 16, 24, 32, 44.1 kHz,
- * 14 / 15 for 48 kHz. Assistant mono 24-48 kHz, navigation / alerts mono or stereo 44.1 / 48 kHz, telephony mono
- * 8-24 kHz, media stereo 44.1 / 48 kHz, microphone mono 8 / 16 kHz.
- * Wireless (xcertplay's wireless table, Opus on): media also as AAC-LC 44.1 / 48 kHz stereo on stream 102 (bits 22,
- * 23), the iPhone picks it over Wi-Fi; the rest Opus mono (bits 28 / 29 / 30 = 16 / 24 / 48 kHz): assistant 24 / 48,
- * navigation / alerts 48, telephony 16 / 24 / 48, microphone 16 kHz. Decoded / encoded in cp_codec.c. */
 #define F_ASSISTANT 0x4540ULL
 #define F_NAVIGATION 0xcc00ULL
 #define F_PHONE 0x54ULL
@@ -518,20 +474,6 @@ static void format(struct bp* list, int type, const char* audio_type, unsigned l
 #define F_W_MIC 0x10000000ULL
 #define F_W_MEDIA_AAC 0xc00000ULL
 
-/* "Prefer rounded corners" (Advanced, carplay.rounded; user 2026-12-03): unticked (the default) square corners, ticked
- * CarPlay's own rounded ones. The keys are those ChairPlay (GPL-3.0, its display.corners, square by default; car-proven
- * there) sends, written here again: square = cornerMasks true in the main display's description (the screen masks its
- * corners itself, so the iPhone draws none) and no safe area in the view area when none is set; rounded = neither, a
- * full-screen safe area drawn over, which is what this code sent before (the iPhone's rounded default). A guessed
- * cornerRadius key, sent for "rounded" until now, did nothing (car 2026-12-03: rounded either way) and is gone. */
-
-/* The car's own icon in CarPlay (user 2026-12-03, as Android Auto's "BMW"): oemIconVisible, oemIconLabel and oemIcons
- * (PNG data, its size, prerendered) in /info, the keys ChairPlay (GPL-3.0) sends, written here again. Pressing it, the
- * iPhone sends requestUI (enhancedRequestCarUI is declared): nbt_knob does the car's action (/fs/ram3/nbt-aa-oem; MENU,
- * or favourite 8 with "BMW to favourite 8"). The label: the package file carplay.oem-label, else "BMW". The picture,
- * the first there is: carplay.oem-icon.png in the package (a PNG of at most 192 x 192 and 200 KB); the car's own logo
- * (oem_icon_car: the NBT's iPod logo, read from the head unit at each start; no picture is shipped); a plain round
- * one drawn here. Not car-tested. */
 #define OEM_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT/"
 static unsigned png_crc(const unsigned char* p, unsigned n, unsigned c)
 {
@@ -632,11 +574,6 @@ static unsigned char* oem_icon_drawn(unsigned size, unsigned* out_n)
     return png;
 }
 
-/* The car's own logo: the NBT keeps the logo it shows on an iPod in /opt/mm/data/ipodlogo (car 2026-12-03):
- * [width u16][height u16][row bytes u32], little endian, then RGB565 (little endian) rows; bmw_310_168.logo holds a
- * 206 x 168 picture, the round logo on a light grey ground. Its round logo is found by its dark outer ring (the
- * bounding box of the dark pixels), cut out as a circle (outside it transparent, the edge smoothed) and scaled to
- * size x size, 4 x 4 samples per pixel. 0 when there is no such file or no dark ring in it. */
 static unsigned char* oem_icon_car(unsigned size, unsigned* out_n)
 {
     static const char* const files[] = {"/fs/sda0/opt/mm/data/ipodlogo/bmw_310_168.logo",
@@ -776,9 +713,6 @@ static struct bp* info_plist(void)
     const int w = g_opt.wireless;
     const unsigned long long mic = !g_opt.mic ? 0 : w ? F_W_MIC : F_MIC;
     const unsigned long long assistant = w ? F_W_ASSISTANT : F_ASSISTANT, navigation = w ? F_W_NAVIGATION : F_NAVIGATION;
-    /* "Maintain Bluetooth" unticked (wired): telephony and its microphone only at the car's NAD rate, 8 kHz mono (16 kHz
-     * with nad-16k), so the voice needs no resampling on its way to and from natp (2026-12-03, not car-tested; as the
-     * knowledge base shared with us). Ticked: 8 / 16 / 24 kHz as before. Wireless keeps its Opus formats. */
     const int nad = !w && tel_mode();
     const unsigned long long nad_fmt = tel_nad_rate() == 16000 ? F_16K_MONO : F_8K_MONO;
     const unsigned long long phone = w ? F_W_PHONE : nad ? nad_fmt : F_PHONE;
@@ -791,16 +725,11 @@ static struct bp* info_plist(void)
     bp_set(d, "deviceID", bp_str(DEVICE_ID));
     list = bp_set(d, "bluetoothIDs", bp_array());
     bp_add(list, bp_str(BT_ID));
-    {   /* "Maintain Bluetooth" unticked: the car's own Bluetooth address too (nbt_knob reads it from 204C into
-         * /fs/ram3/nbt-bt-own-addr), after ours, so the iPhone takes the car's Bluetooth for this CarPlay car and
-         * leaves it while CarPlay runs, as with a car that has CarPlay built in (car 2026-12-03: the iPhone stayed
-         * connected to it; only the bridge board's address was listed). CAR-INPUT(bt-own-id): whether the iPhone then
-         * leaves it, and whether wireless CarPlay still finds the bridge board afterwards. The package file
-         * carplay.no-car-btid leaves it out. 2026-12-03, not car-tested. */
+    {
         char own[24];
         const int use = tel_mode() && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.no-car-btid", F_OK) != 0;
         int n = use ? file_read(RAM3_BT_OWN_ADDR, own, sizeof(own) - 1) : 0;
-        if (use && n < 17)   /* not read yet this boot (car 2026-12-03: /info can come first): the one kept before */
+        if (use && n < 17)  /* not read yet this boot: the one kept before */
             n = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/bt-own-addr", own, sizeof(own) - 1);
         if (n >= 17) {
             own[17] = 0;
@@ -812,7 +741,7 @@ static struct bp* info_plist(void)
             say("airplay: /info bluetoothIDs: %s only (the car's own address not read yet)", BT_ID);
     }
     bp_set(d, "name", bp_str("BMW NBT"));
-    bp_set(d, "rightHandDrive", bp_bool(g_opt.right_hand_drive));   /* the dock on the driver's side (2026-12-03) */
+    bp_set(d, "rightHandDrive", bp_bool(g_opt.right_hand_drive));  /* the dock on the driver's side */
     bp_set(d, "keepAliveLowPower", bp_bool(0));
     bp_set(d, "keepAliveSendStatsAsBody", bp_bool(0));
     modes = bp_set(d, "modes", bp_dict());
@@ -866,8 +795,7 @@ static struct bp* info_plist(void)
     bp_set(disp, "features", bp_int(0x02));
     bp_set(disp, "primaryInputDevice", bp_int(3));
     /* the initial UI and map appearance: automatic (0), so the iPhone follows setNightMode (see airplay_night_poll);
-     * the keys ChairPlay (GPL-3.0, upstream docs/TANG21_APPEARANCE.md: car-tested there, CarPlay followed the head
-     * unit's light / dark only once these were declared) sends, written here again */
+     * the keys ChairPlay sends, written here again */
     bp_set(disp, "uiAppearanceMode", bp_int(0));
     bp_set(disp, "uiAppearanceSetting", bp_int(0));
     bp_set(disp, "mapAppearanceMode", bp_int(0));
@@ -908,8 +836,6 @@ static struct bp* info_plist(void)
     return d;
 }
 
-/* ---- pairing ---- */
-
 static void tlv_error(struct response* a, unsigned state)
 {
     unsigned at = 0;
@@ -934,7 +860,7 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
         return;
     }
     a->type = "application/pairing+tlv8";
-    if (st[0] == 1) {   /* M1 -> M2: salt and B */
+    if (st[0] == 1) {
         const long long t0 = ms_now();
         if (srp_start(&s->srp, "Pair-Setup", "3939")) {
             tlv_error(a, 2);
@@ -954,7 +880,7 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
             tlv_put(out, &at, T_KEY, bp, bn);
         }
         tlv_put(out, &at, T_SALT, s->srp.salt, sizeof(s->srp.salt));
-    } else if (st[0] == 3) {   /* M3 -> M4: the proofs */
+    } else if (st[0] == 3) {
         unsigned char M2[64];
         const int an = tlv_get(q->body, q->body_n, T_KEY, A, sizeof(A));
         const int pn = tlv_get(q->body, q->body_n, T_PROOF, proof, sizeof(proof));
@@ -968,7 +894,7 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
         say("airplay: pair-setup M3 -> M4");
         tlv_byte(out, &at, T_STATE, 4);
         tlv_put(out, &at, T_PROOF, M2, 64);
-    } else if (st[0] == 5) {   /* M5 -> M6: Ed25519 identities */
+    } else if (st[0] == 5) {
         unsigned char key[32], nonce[12], sign_key[32], ltpk[32], sig[64], msg[200];
         char id[64];
         int idn;
@@ -1039,7 +965,7 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         return;
     }
     a->type = "application/pairing+tlv8";
-    if (st[0] == 1) {   /* M1 -> M2 */
+    if (st[0] == 1) {
         const unsigned idn = (unsigned)strlen(g_pairing_id);
         if (tlv_get(q->body, q->body_n, T_KEY, s->peer_eph, 32) != 32) {
             tlv_error(a, 2);
@@ -1062,7 +988,7 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         tlv_put(out, &at, T_DATA, data, sn + 16);
         say("airplay: pair-verify M1 -> M2");
         cp_step(STEP_AIRPLAY_PAIR, g_opt.wireless ? "CarPlay: AirPlay pairing" : "CarPlay: securing the connection");
-    } else if (st[0] == 3) {   /* M3 -> M4: the iPhone proves it is the paired one; control keys */
+    } else if (st[0] == 3) {
         char id[64];
         int idn;
         const unsigned char* ltpk;
@@ -1117,8 +1043,6 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
     a->body_n = at;
 }
 
-/* MFi authentication: {1, the iPhone's X25519 key} -> our key, the chip's certificate, its signature of
- * SHA-1(our key | the iPhone's key) encrypted with AES-128-CTR (key and IV from the X25519 secret) */
 static void auth_setup(const struct request* q, struct response* a)
 {
     unsigned char secret[32], pub[32], shared[32], h[20], key[20], iv[20], digest[32], sig[128], enc[128];
@@ -1166,8 +1090,6 @@ static void auth_setup(const struct request* q, struct response* a)
     a->type = "application/octet-stream";
     say("airplay: auth-setup: chip certificate and signature sent");
 }
-
-/* ---- the event connection ---- */
 
 /* a command to the current session's iPhone over the event connection (any thread); takes command */
 static int event_send(struct bp* command)
@@ -1322,13 +1244,6 @@ void airplay_key_frame(void)
     send_simple("forceKeyFrame", 0);
 }
 
-/* the iPhone is asked to show one of its CarPlay apps by its URL ("mobilephone:" for Phone, "maps:" for Maps; none:
- * CarPlay's home). What is known (2026-12-06): requestUI is one of the commands the iPhone accepts from the head unit
- * (iOS 27's carEndpoint_processEventCreatingResponse, github.com/luka-dev/mib2q-carplay-rgi, docs/cluster-and-rgi/
- * THIRD_PARTY_NAV_APPS.md), but nothing public gives its parameters; showUI {uuid, url} is documented there and in
- * ChairPlay (GPL-3.0, upstream AirPlaySession.showClusterUrl), though only seen for the cluster display. So: requestUI
- * {url} (as since 2026-12-03), or, with the package file carplay.ui-command saying showUI, showUI {uuid: the main
- * display's, url}: one car test decides (CAR-INPUT(tel-key-url)). Not car-tested. */
 void airplay_request_ui(const char* url)
 {
     struct bp* p = bp_dict();
@@ -1343,13 +1258,6 @@ void airplay_request_ui(const char* url)
     say("airplay: %s %s", show ? "showUI" : "requestUI", url && *url ? url : "(CarPlay's home)");
 }
 
-/* Night mode (user 2026-12-06: "Color scheme" in Advanced, color-scheme in the package: "day" / "night"; none =
- * Automatic, by the headlights as for Android Auto: the HMI plugin writes CDS controls.headlights to
- * /fs/ram3/nbt-aa-headlights as '{"headlights":N}', 0 = day). The iPhone is told with the command setNightMode
- * {params: {nightMode: bool}} on the event connection, once it is up and whenever the value changes (checked once a
- * second, airplay_night_poll from nbt_carplay's watch thread), as ChairPlay (GPL-3.0, upstream AirPlaySession
- * setNightMode: a pending value sent when the event channel is ready) does; /info declares the automatic UI and map
- * appearance it needs (the display's uiAppearance* / mapAppearance* keys). Not car-tested here. */
 #define COLOR_SCHEME_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/color-scheme"
 #define HEADLIGHTS_FILE RAM3_HEADLIGHTS
 static int g_night_told = -1;   /* what the iPhone was told on this event connection; -1 nothing yet */
@@ -1439,8 +1347,6 @@ void airplay_wireless(const struct iap2_carplay* cp)
 {
     g_wireless = cp;
 }
-
-/* ---- wireless: the iAP2 tunnel (stream 130) ---- */
 
 static struct {
     pthread_mutex_t m;
@@ -1607,18 +1513,12 @@ static int tunnel_open(const struct session* s, unsigned long long seed, unsigne
     return 0;
 }
 
-/* ---- timing: 32-byte packets, 210 request / 211 answer, timestamps at 8 (origin), 16 (receive), 24 (transmit) ---- */
-
 static pthread_mutex_t g_clock = PTHREAD_MUTEX_INITIALIZER;
 static long long g_offset_ns;   /* the iPhone's clock minus ours */
 static int g_synced;
 static long long g_wall_ns;     /* the wall clock minus CLOCK_MONOTONIC, taken once */
 static int g_wall_taken;
 
-/* Our NTP time (timing answers, /feedback): CLOCK_MONOTONIC (2026-12-03; before, CLOCK_REALTIME: the car sets its wall
- * clock while running, and a jump shifted every timestamp until the offset caught up), started at the wall clock's
- * value the first time it is read, so it still reads as an NTP date and runs on without a jump. As the GPL fork of
- * this code ("Modified by OrpheeGT") did. Not car-tested. */
 static unsigned long long ntp_now(void)
 {
     struct timespec t;
@@ -1736,8 +1636,6 @@ static void* timing_tx(void* arg)
     }
     return 0;
 }
-
-/* ---- SETUP ---- */
 
 static int is_current(const struct session* s)
 {
@@ -1975,8 +1873,6 @@ static void handle_command(struct session* s, const struct bp* body)
     }
 }
 
-/* ---- requests on the control connection ---- */
-
 static void handle(struct session* s, const struct request* q, struct response* a)
 {
     a->status = 200;
@@ -2155,7 +2051,7 @@ static void* session_thread(void* arg)
     }
     session_end(s);
     /* the secrets (SRP, K, the shared secret, the control / event / microphone keys) are wiped before the memory goes
-     * back (2026-12-03, as the GPL fork of this code did); the buffers after them are not */
+     * back; the buffers after them are not */
     mbedtls_platform_zeroize(s, offsetof(struct session, raw));
     free(s);
     say("airplay: session over");
