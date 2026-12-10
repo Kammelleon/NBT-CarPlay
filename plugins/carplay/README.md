@@ -936,7 +936,7 @@ The call ring gets the same samples at either mix rate, and the prompt output st
 ### Overview
 
 ```
-  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/airplay/bplist/test_bplist_host.c plugins/carplay/airplay/bplist/bplist.c -o test_bplist
+  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/airplay/bplist/test_bplist_host.c plugins/carplay/airplay/bplist/{bplist,encode,decode,print}.c -o test_bplist
   ./test_bplist        (exit 0 = every check passed)
 
 Strings outside ASCII round trip as UTF-16BE, also 4-byte UTF-8 (an emoji in an iPhone's name: a surrogate pair);
