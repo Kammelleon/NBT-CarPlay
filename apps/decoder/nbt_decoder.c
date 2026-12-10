@@ -601,83 +601,77 @@ static void panel_pages(char v[12][40], const int top[4], int L, int R)
     }
 }
 
-static void panel_compose(void)
+/* the cluster's overlay menu shows it (nbt_knob) */
+static void panel_avg_now(double km, double secs)
 {
-    char kombi[256], cds[1200];
-    const int have_kombi = panel_read(TRIP_KOMBI_FILE, kombi, sizeof(kombi));
-    const int have_cds = panel_read(TRIP_CDS_FILE, cds, sizeof(cds));
-    if (!have_kombi && !have_cds)
-        return;
-    char a[40], b[40], c[40];
-    char pg[12][40];   /* paged box: the values, in the order they appear on the pages */
-    const int paged = g_panel.paged;
-    int v, w;
-    double x;
-    memset(g_panel.draw, PANEL_BG, sizeof(g_panel.draw));
-    const int L = g_panel.w - PANEL_PAD_X, M = g_panel.w / 2, R = PANEL_PAD_X;
-    /* title line: "Trip computer" and a rule from after it to the right padding, a little dimmer than the text */
-    {
-        /* short-term average speed: the avgspeed file holds its start time, speedActual (CDS, km/h) is integrated
-         * once a second from there (see README.md, Info overlay) */
-        char avg[40] = "";
-        {
-            static char started[32];
-            static double km, secs;
-            static long long last;
-            char mark[32];
-            if (panel_read(RAM3_AVGSPEED, mark, sizeof(mark))) {
-                const long long now = now_ms();
-                double speed;
-                if (strcmp(mark, started)) {   /* a new start */
-                    snprintf(started, sizeof(started), "%s", mark);
-                    km = secs = 0;
-                } else if (now - last > 0 && now - last < 5000) {
-                    const double dt = (now - last) / 1000.0;
-                    secs += dt;
-                    if (cds_value(cds, "driving.speedActual", "speedActual", &speed) && speed > 0)
-                        km += speed * dt / 3600.0;
-                }
-                last = now;
-                if (secs >= 1)
-                    snprintf(avg, sizeof(avg), I_GAUGE "%.1f km/h", km / secs * 3600.0);
-                else
-                    strcpy(avg, I_GAUGE "-- km/h");
-                {   /* the cluster's overlay menu shows it (nbt_knob) */
-                    char now_txt[24];
-                    FILE* nf;
-                    if (secs >= 1)
-                        snprintf(now_txt, sizeof(now_txt), "%.1f\n", km / secs * 3600.0);
-                    else
-                        strcpy(now_txt, "--\n");
-                    if ((nf = fopen(RAM3_AVGSPEED_NOW, "w")) != NULL) {
-                        fputs(now_txt, nf);
-                        fclose(nf);
-                    }
-                }
-            } else {
-                if (started[0])
-                    unlink(RAM3_AVGSPEED_NOW);
-                started[0] = 0;
-            }
-        }
-        const char* const title = !paged ? "Trip computer" : g_panel.page == 2 ? "Vehicle" : "Trip";
-        panel_text_at(title, R, PANEL_PAD_Y, 0);
-        if (avg[0])
-            panel_text_at(avg, L, PANEL_PAD_Y, 2);
-        const int x0 = R + panel_width(title) + 10, y = PANEL_PAD_Y + PANEL_FONT_ASCENT - 7;
-        int x1 = avg[0] ? L - panel_width(avg) - 10 : L;
-        if (paged && g_panel.pages == 2 && !avg[0]) {   /* the page dots, right-aligned, centred on the rule */
-            panel_dot(L - 4 - 16, y + 1, 4, g_panel.page == 2 ? 50 : 100);
-            panel_dot(L - 4, y + 1, 4, g_panel.page == 2 ? 100 : 50);
-            x1 = L - 24 - 10;
-        }
-        for (int row = y; row < y + 2; ++row)
-            for (int col = x0; col < x1; ++col)
-                g_panel.draw[row * g_panel.w + col] = (uint8_t)(PANEL_BG + (PANEL_FG - PANEL_BG) * 6 / 10);
+    char now_txt[24];
+    FILE* nf;
+    if (secs >= 1)
+        snprintf(now_txt, sizeof(now_txt), "%.1f\n", km / secs * 3600.0);
+    else
+        strcpy(now_txt, "--\n");
+    if ((nf = fopen(RAM3_AVGSPEED_NOW, "w")) != NULL) {
+        fputs(now_txt, nf);
+        fclose(nf);
     }
-    const int top[4] = {PANEL_PAD_Y + PANEL_LINE, PANEL_PAD_Y + 2 * PANEL_LINE, PANEL_PAD_Y + 3 * PANEL_LINE,
-                        PANEL_PAD_Y + 4 * PANEL_LINE};
-    /* 1: trip start, duration, distance (cluster) */
+}
+
+/* title line: "Trip computer" and a rule from after it to the right padding, a little dimmer than the text */
+static void panel_title_line(const char* cds, int paged, int L, int R)
+{
+    /* short-term average speed: the avgspeed file holds its start time, speedActual (CDS, km/h) is integrated
+     * once a second from there (see README.md, Info overlay) */
+    char avg[40] = "";
+    {
+        static char started[32];
+        static double km, secs;
+        static long long last;
+        char mark[32];
+        if (panel_read(RAM3_AVGSPEED, mark, sizeof(mark))) {
+            const long long now = now_ms();
+            double speed;
+            if (strcmp(mark, started)) {   /* a new start */
+                snprintf(started, sizeof(started), "%s", mark);
+                km = secs = 0;
+            } else if (now - last > 0 && now - last < 5000) {
+                const double dt = (now - last) / 1000.0;
+                secs += dt;
+                if (cds_value(cds, "driving.speedActual", "speedActual", &speed) && speed > 0)
+                    km += speed * dt / 3600.0;
+            }
+            last = now;
+            if (secs >= 1)
+                snprintf(avg, sizeof(avg), I_GAUGE "%.1f km/h", km / secs * 3600.0);
+            else
+                strcpy(avg, I_GAUGE "-- km/h");
+            panel_avg_now(km, secs);
+        } else {
+            if (started[0])
+                unlink(RAM3_AVGSPEED_NOW);
+            started[0] = 0;
+        }
+    }
+    const char* const title = !paged ? "Trip computer" : g_panel.page == 2 ? "Vehicle" : "Trip";
+    panel_text_at(title, R, PANEL_PAD_Y, 0);
+    if (avg[0])
+        panel_text_at(avg, L, PANEL_PAD_Y, 2);
+    const int x0 = R + panel_width(title) + 10, y = PANEL_PAD_Y + PANEL_FONT_ASCENT - 7;
+    int x1 = avg[0] ? L - panel_width(avg) - 10 : L;
+    if (paged && g_panel.pages == 2 && !avg[0]) {   /* the page dots, right-aligned, centred on the rule */
+        panel_dot(L - 4 - 16, y + 1, 4, g_panel.page == 2 ? 50 : 100);
+        panel_dot(L - 4, y + 1, 4, g_panel.page == 2 ? 100 : 50);
+        x1 = L - 24 - 10;
+    }
+    for (int row = y; row < y + 2; ++row)
+        for (int col = x0; col < x1; ++col)
+            g_panel.draw[row * g_panel.w + col] = (uint8_t)(PANEL_BG + (PANEL_FG - PANEL_BG) * 6 / 10);
+}
+
+/* line 1: trip start, duration, distance (cluster) */
+static void panel_line_trip(const char* kombi, int paged, char pg[][40], const int top[4], int L, int M, int R)
+{
+    char a[40], b[40], c[40];
+    int v, w;
     if (strstr(kombi, "start=") && sscanf(strstr(kombi, "start=") + 6, "%d:%d", &v, &w) == 2 && v >= 0)
         snprintf(a, sizeof(a), I_CLOCK "%d:%02d", v, w);
     else
@@ -703,7 +697,15 @@ static void panel_compose(void)
         panel_text_at(b, M, top[0], 1);
         panel_text_at(c, L, top[0], 2);
     }
-    /* 2: average consumption and speed (cluster, x0.1; CDS averageConsumption2 / averageSpeed2 otherwise) */
+}
+
+/* line 2: average consumption and speed (cluster, x0.1; CDS averageConsumption2 / averageSpeed2 otherwise) */
+static void panel_line_averages(const char* kombi, const char* cds, int paged, char pg[][40], const int top[4], int L,
+                                int R)
+{
+    char a[40], b[40];
+    int v;
+    double x;
     if (kombi_value(kombi, "cons", &v) && v < 4095)
         snprintf(a, sizeof(a), I_PUMP "%d.%d L/100km", v / 10, v % 10);
     else if (cds_value(cds, "driving.averageConsumption", "averageConsumption2", &x))
@@ -723,8 +725,35 @@ static void panel_compose(void)
         panel_text_at(a, R, top[1], 0);
         panel_text_at(b, L, top[1], 2);
     }
-    /* 3: range, tank, instantaneous consumption; CDS engine.consumption is a counter, not a rate (see README.md,
-     * Info overlay) */
+}
+
+/* line 3 into the paged box's values or into the drawing */
+static void panel_line_fuel_put(const char* a, const char* b, char* c, int paged, char pg[][40], const int top[4],
+                                int L, int R)
+{
+    if (paged) {
+        strcpy(pg[5], a);
+        strcpy(pg[6], b);
+        strcpy(pg[7], c);
+    } else {
+        /* "833 km  52 L  8.8 L/100km" does not fit at 380 px: the instantaneous consumption reads "L/100" then */
+        if (R + panel_width(a) + 16 + panel_width(b) + 12 > L - panel_width(c)) {
+            char* km = strstr(c, "L/100km");
+            if (km)
+                km[5] = 0;
+        }
+        panel_text_at(a, R, top[2], 0);
+        panel_text_at(b, R + panel_width(a) + 16, top[2], 0);   /* tank right after range */
+        panel_text_at(c, L, top[2], 2);
+    }
+}
+
+/* line 3: range, tank, instantaneous consumption; CDS engine.consumption is a counter, not a rate (see README.md,
+ * Info overlay) */
+static void panel_line_fuel(const char* cds, int paged, char pg[][40], const int top[4], int L, int R)
+{
+    char a[40], b[40], c[40];
+    double x;
     if (cds_value(cds, "sensors.fuel", "range", &x))
         snprintf(a, sizeof(a), I_RANGE "%.0f km", x);
     else
@@ -766,24 +795,36 @@ static void panel_compose(void)
             }
         }
     }
-    if (paged) {
-        strcpy(pg[5], a);
-        strcpy(pg[6], b);
-        strcpy(pg[7], c);
-    } else {
-        /* "833 km  52 L  8.8 L/100km" does not fit at 380 px: the instantaneous consumption reads "L/100" then */
-        if (R + panel_width(a) + 16 + panel_width(b) + 12 > L - panel_width(c)) {
-            char* km = strstr(c, "L/100km");
-            if (km)
-                km[5] = 0;
-        }
-        panel_text_at(a, R, top[2], 0);
-        panel_text_at(b, R + panel_width(a) + 16, top[2], 0);   /* tank right after range */
-        panel_text_at(c, L, top[2], 2);
+    panel_line_fuel_put(a, b, c, paged, pg, top, L, R);
+}
+
+/* the summed width of the last line's four values */
+static int panel_items_width(const char* const items[4])
+{
+    int total = 0;
+    for (int i = 0; i < 4; ++i)
+        total += panel_width(items[i]);
+    return total;
+}
+
+/* the last line's four values spread evenly over it */
+static void panel_spread(const char* const items[4], int total, int L, int R, int row_top)
+{
+    const int gap = (L - R - total) / 3;
+    int xpos = R;
+    for (int i = 0; i < 4; ++i) {
+        panel_text_at(items[i], i == 3 ? L : xpos, row_top, i == 3 ? 2 : 0);
+        xpos += panel_width(items[i]) + (gap > 4 ? gap : 4);
     }
-    /* 4: outside, coolant and oil temperature, starter battery charge (CDS sensors.battery, percent, 255 = not
-     * known), spread evenly over the line */
+}
+
+/* line 4: outside, coolant and oil temperature, starter battery charge (CDS sensors.battery, percent, 255 = not
+ * known), spread evenly over the line */
+static void panel_line_temperatures(const char* cds, int paged, char pg[][40], const int top[4], int L, int R)
+{
+    char a[40], b[40], c[40];
     char d[40];
+    double x;
     double out_value = 0;
     const int have_out_value = cds_value(cds, "sensors.temperatureExterior", "temperatureExterior", &out_value);
     x = out_value;
@@ -813,24 +854,33 @@ static void panel_compose(void)
         return;
     }
     const char* items[4] = {a, b, c, d};
-    int total = 0;
-    for (int i = 0; i < 4; ++i)
-        total += panel_width(items[i]);
+    int total = panel_items_width(items);
     if (L - R - total < 3 * 6 && have_out_value) {   /* hot engine and cold outside at 380 px: "-12°C" */
         snprintf(a, sizeof(a), I_THERMO "%.0f\xb0" "C", out_value);
-        total = 0;
-        for (int i = 0; i < 4; ++i)
-            total += panel_width(items[i]);
+        total = panel_items_width(items);
     }
-    {
-        const int gap = (L - R - total) / 3;
-        int xpos = R;
-        for (int i = 0; i < 4; ++i) {
-            panel_text_at(items[i], i == 3 ? L : xpos, top[3], i == 3 ? 2 : 0);
-            xpos += panel_width(items[i]) + (gap > 4 ? gap : 4);
-        }
-    }
+    panel_spread(items, total, L, R, top[3]);
     g_panel.have = 1;
+}
+
+static void panel_compose(void)
+{
+    char kombi[256], cds[1200];
+    const int have_kombi = panel_read(TRIP_KOMBI_FILE, kombi, sizeof(kombi));
+    const int have_cds = panel_read(TRIP_CDS_FILE, cds, sizeof(cds));
+    if (!have_kombi && !have_cds)
+        return;
+    char pg[12][40];   /* paged box: the values, in the order they appear on the pages */
+    const int paged = g_panel.paged;
+    memset(g_panel.draw, PANEL_BG, sizeof(g_panel.draw));
+    const int L = g_panel.w - PANEL_PAD_X, M = g_panel.w / 2, R = PANEL_PAD_X;
+    panel_title_line(cds, paged, L, R);
+    const int top[4] = {PANEL_PAD_Y + PANEL_LINE, PANEL_PAD_Y + 2 * PANEL_LINE, PANEL_PAD_Y + 3 * PANEL_LINE,
+                        PANEL_PAD_Y + 4 * PANEL_LINE};
+    panel_line_trip(kombi, paged, pg, top, L, M, R);
+    panel_line_averages(kombi, cds, paged, pg, top, L, R);
+    panel_line_fuel(cds, paged, pg, top, L, R);
+    panel_line_temperatures(cds, paged, pg, top, L, R);
 }
 
 /* coverage of the box with rounded corners (PANEL_RADIUS), and of the same shape 1 px inside it; the difference is
