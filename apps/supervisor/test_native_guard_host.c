@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * host test of the supervisor's log size guard with real files and writers; needs fork(), so Linux or QNX */
 
-/* gcc -std=gnu99 -O1 -Wall -Wextra -I../.. -DJOURNAL_FILE='"guard-test-journal.log"' -DGUARD_EVERY_MS=0 -o t
- * test_native_guard_host.c clock.c journal.c log_guard.c log_copy.c log_cut.c -lrt; (cd <empty dir> && <path>/t) = 0 */
+/* gcc -std=gnu99 -O1 -Wall -Wextra -I../.. test_native_guard_host.c -o test_native_guard_host -lrt
+ * (cd <an empty folder> && <path>/test_native_guard_host)      exit 0 = every check passed */
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -12,15 +12,20 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "apps/supervisor/log_copy.h"
-#include "apps/supervisor/log_cut.h"
-#include "apps/supervisor/log_guard.h"
+/* one translation unit: the guard's sources are built here with the test's journal file and no wait */
+#define JOURNAL_FILE "guard-test-journal.log"
+#define GUARD_EVERY_MS 0
+#include "apps/supervisor/clock.c"
+#include "apps/supervisor/journal.c"
+#include "apps/supervisor/log_guard.c"
+#include "apps/supervisor/log_copy.c"
+#include "apps/supervisor/log_cut.c"
 
 #ifndef JOURNAL_FILE
-#error build with -DJOURNAL_FILE and -DGUARD_EVERY_MS=0 (the build line above), as journal.c and log_cut.c are
+#error JOURNAL_FILE must name the journal file of this test
 #endif
 #if GUARD_EVERY_MS != 0
-#error build with -DGUARD_EVERY_MS=0 (the build line above): the test looks at the logs without waiting
+#error GUARD_EVERY_MS must be 0: the test looks at the logs without waiting
 #endif
 
 static int g_checks, g_failed;
