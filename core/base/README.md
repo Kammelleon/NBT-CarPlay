@@ -5,9 +5,11 @@ the monotonic clock in milliseconds.
 
 ## Licence
 
-Every file here is under PolyForm-Noncommercial-1.0.0 (the text comes from the supervisor). Only PolyForm programs
-link it: native_service (apps/supervisor) and nbt_knob (apps/knob). The header has `extern "C"` guards, so C++
-programs call the same name; nbt_knob builds `clock.c` with its C++ flags like the rest of its sources.
+Every file here is under PolyForm-Noncommercial-1.0.0 (the text comes from the supervisor). Of the shipped programs
+only PolyForm ones link it: native_service (apps/supervisor) and nbt_knob (apps/knob). The header has `extern "C"`
+guards, so C++ programs call the same name; nbt_knob builds `clock.c` with its C++ flags like the rest of its sources.
+The supervisor's host guard test (`apps/supervisor/test_native_guard_host.c`) includes `clock.c` textually, as it
+included the supervisor's own copy before.
 
 The GPL-3.0-only programs keep their own clocks. One file has one licence (NOTICE.md):
 
