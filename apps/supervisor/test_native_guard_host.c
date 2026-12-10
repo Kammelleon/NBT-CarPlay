@@ -27,6 +27,7 @@
 #include "apps/supervisor/carplay_session.c"
 #include "apps/supervisor/phone_loop.c"
 #include "apps/supervisor/decoder_mode.c"
+#include "apps/supervisor/modes.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 
