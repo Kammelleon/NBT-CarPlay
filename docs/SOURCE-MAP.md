@@ -10,6 +10,7 @@ Old experiments and unused sources are on the `attic` branch.
 |---|---|
 | `apps/` | one folder per program of the package that is not a phone plugin; `apps/boot/` holds the package's shell scripts |
 | `plugins/carplay/`, `plugins/android-auto/` | the two phone sessions |
+| `core/contract/` | the names of the files the programs share in `/fs/ram3`, one header per topic |
 | `platform/most-dsi/` | the MOST/DSI client and iDrive controller decoder from NBT-AAD |
 | `third_party/ffmpeg-config/` | FFmpeg's configuration for `nbt_decoder` |
 | `tools/build/` | the build, the same-build proof, the toolchain smoke test |
