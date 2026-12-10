@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
-// Bounded TLS/discovery-request adapter. No capabilities or media advertised.
+
+// bounded TLS and discovery-request adapter; advertises no capabilities or media
 #include "tls_usb_probe.h"
 #include "aa_cryptor.hpp"
 #include <stdio.h>
@@ -61,7 +62,7 @@ static int discover(nbt_tls_transfer transfer, void* context, std::vector<uint8_
                 if (!crypt->isHandshakeComplete()) { puts("AA_DISCOVERY_TLS_FAILED"); return 3; }
                 if (ready) {
                     if (!discovery_body(plain)) { puts("AA_DISCOVERY_MESSAGE_REFUSED"); return 3; }
-                    // End this diagnostic explicitly; do not advertise unimplemented services.
+                    // ends the diagnostic instead of advertising unimplemented services
                     const unsigned char bye[]={0,15,8,1};
                     std::vector<uint8_t> encrypted;
                     if (!crypt->encrypt(bye,sizeof(bye),encrypted) || encrypted.size()>18432) return 3;

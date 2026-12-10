@@ -1,7 +1,8 @@
-// Alternate backend for the reference AASession's AACryptor interface.
-// Interface adapted from NBT-AAD, Copyright (c) 2026 nanaisu.
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+
+// Interface adapted from NBT-AAD, Copyright (c) 2026 nanaisu.
+// alternate backend for the AACryptor interface of the reference AASession
 #ifndef AA_CRYPTOR_HPP
 #define AA_CRYPTOR_HPP
 #include <stdint.h>
