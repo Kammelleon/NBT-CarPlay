@@ -2,7 +2,7 @@
  * files and real writers. Needs fork() and POSIX files, so a Linux host (or QNX), not Windows.
  * SPDX-License-Identifier: GPL-3.0-only
  *
- *   gcc -std=gnu99 -O1 -Wall -Wextra test_native_guard_host.c -o test_native_guard_host -lrt
+ *   gcc -std=gnu99 -O1 -Wall -Wextra -I../.. test_native_guard_host.c -o test_native_guard_host -lrt
  *   (cd <an empty folder> && <path>/test_native_guard_host)      exit 0 = every check passed
  *
  * Checks: a log over the limit written with O_APPEND is copied whole to <name>.head and cut, and its writer goes on

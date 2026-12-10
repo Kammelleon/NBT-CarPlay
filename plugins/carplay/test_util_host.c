@@ -2,8 +2,8 @@
  * (cp_util.c).
  * SPDX-License-Identifier: GPL-3.0-only
  *
- *   gcc -std=gnu99 -Wall -Wextra -Iplugins/carplay -I<work>/mbedtls-3.6.7/include plugins/carplay/test_util_host.c \
- *       -o test_util -lpthread
+ *   gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay -I<work>/mbedtls-3.6.7/include \
+ *       plugins/carplay/test_util_host.c -o test_util -lpthread
  *   ./test_util [FILE]      (exit 0 = every check passed; FILE: where the log lines under test are kept meanwhile,
  *                            default test_util_host.tmp in the current folder)
  * <work>: a work folder of tools/build/build_all.py or tools/build/build_carplay_open.py (only Mbed TLS's headers used:
