@@ -471,3 +471,63 @@ telephone volume showed briefly, then the entertainment volume). So in that mode
 call path is asked for or held, or within 2 s of it, none in the first 4 s of a call (the paths come up within about
 2 s). Only a call without the paths (failed: its sound is in CarPlay's media mix, which needs CarPlay's source to be
 heard) switches.
+
+### Restore audio source
+
+The main source when a session starts (from 100E's table: radio, Bluetooth, AUX, ... or none) is kept. When that session
+ends while Android Auto's or CarPlay's source still plays, `nbt_knob` switches back to it (053, as to f6), or removes
+Android Auto's source (054) when there was none. A session that drops for less than 5 s and comes back (USB reconnect) is
+the same session. It does nothing when the session started on Android Auto's source already, or when the driver chose
+another source meanwhile. On by default; unticked in the plugin's checkbox it is the file `restore-source-off` in the
+package.
+
+"Resume playback when coming back" (Settings, ticked unless `resume-back-off`): when leaving CarPlay or Android Auto
+(`nbt-aa-hidden` created) it remembers whether the phone was playing on our audio source. When coming back
+(`nbt-aa-hidden` removed), if it was playing when we left and is no longer (for example because the driver listened to FM
+radio or HDD in iDrive), the car's source goes back to ours and playback resumes. Not while a call is up, and a manual
+pause is never resumed if the source never left ours.
+
+"Listen to audio" (HMI plugin; `/fs/ram3/nbt-aa-listen`): the source goes to Android Auto's or CarPlay's and the phone's
+music plays. It is never a pause: CarPlay gets PLAY 126 (the media HID's play; nothing when it already plays, its
+playback state can be unknown), Android Auto gets PLAY_PAUSE 85 only when not playing (126 drops its session). The
+plugin ticks the item from the source files.
+
+### Trip computer from the cluster
+
+A box over Android Auto, drawn by `nbt_decoder`. iDrive's own trip computer page gets its data from the cluster over
+MOST: HmiMain3D's CPxyKombiInterface, FBlock E0/00 at 0101. Status payloads (big endian; the first u16 is 0 in every E0
+status):
+
+| Function | Name | Payload |
+| --- | --- | --- |
+| 509 | BordcomputerAverage | `00 00 01bd 01a5 0043 004a 01 01`: u16, speed 1, speed 2, consumption 1, consumption 2 (x0.1; 2 is the trip computer's), speed unit, consumption unit |
+| 510 | BordcomputerTravelStart | `00 00 07ea 17 0c 04 0b`: u16, year, day, hour, minute, month |
+| 511 | BordcomputerTravelData | `00 00 0000 2c 001e 0000`: u16, hours (assumed), minutes, km, s16 (meaning not traced) |
+
+The cluster also sends them to iDrive's notification registrations; our route sees those copies too. A Get from our own
+device every 30 s keeps them fresh (the cluster answers us and iDrive's registrations alike). The latest values go to
+`/fs/ram3/nbt-aa-tripkombi` (key=value lines) whenever one changes. `NBT_TRIP=0` switches it off. The cluster is polled
+only while CarPlay or Android Auto is on screen, the overlay is on and the HMI plugin is up; unconditional Get polling
+while idle or locked can keep KOMBI and the MOST ring awake.
+
+### Volume popup
+
+The audio master 100F sends the HMI FBlock 20/00 fkt C08 Status, 5 bytes, once per step, also on mute (level 0) and
+unmute: `01 00 LL 00 64`. Byte 0 is 01 (the entertainment volume, assumed), bytes 1 and 2 the level, byte 3 the kind
+(00 entertainment, 19 the telephone, seen only in calls), byte 4 the maximum, 100. Read as 16 bits, bytes 3 and 4 would be
+0x1964, which made the popup show "Entertainment" almost empty during a call. Eight steps up are 0x25 to 0x32. C30 to 2011
+carries the raw step, 0x16 to 0x1d.
+
+The keys: knob 15/0C C01 (`02 01` right, `01 01` left, `00 00` released), mute 15/0C C04 (01 pressed, 00 released),
+steering wheel 15/02 401 (`00 00 02 01` up, `00 00 01 01` down, `00 00 00 00` released). During a call the keys set the
+telephone volume.
+
+Each C08 becomes one line in `/fs/ram3/nbt-aa-volume` for `nbt_decoder`'s volume popup: `<n> <level> <max> <muted> <type>`
+(n counts up; type 1 entertainment, 2 telephone, 0x100 plus the kind byte for others). Muted means the level is 0 within
+1 s after the mute key, until a level above 0 (level 0 from turning down is not muted). Not written in a `--trace` copy.
+
+The popup shows only in response to the driver's volume controls (knob, mute, wheel + / -). The audio master also sends
+unsolicited C08 on source switches and prompt or call transitions. Real volume steps arrive within about 150 ms. 100F
+sends a revert C08 (`01 00`, entertainment) about 500 ms after telephone volume adjustments, so the window after a key is
+350 ms and entertainment (kind 0) C08 is suppressed while a telephone call is active or right after a telephone volume
+step.

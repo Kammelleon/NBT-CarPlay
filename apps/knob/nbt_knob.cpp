@@ -1859,14 +1859,13 @@ void onSource(const nbt::most::View& m, void*) {
         if (s >= 0) fprintf(f, "%04x\n", s); else fputs("none\n", f);
         fclose(f);
     }
-    // Clear kOutWant once C03 confirms f3 (kSourceFile now keeps input_multich_0 open), leaves f3, or picks another source.
+    // kOutWant is cleared once C03 confirms f3, f3 is left, or another source is chosen
     if (s == (int)g_auxSource || (prev == (int)g_auxSource && s != (int)g_auxSource) || (s >= 0 && s != (int)g_auxSource))
         clearOutWant();
     const int prevMain = g_prevMain;
     if (s >= 0) g_prevMain = s;
-    // AUX chosen in iDrive (user 2026-11-17: the AUX page is the phone's audio, show Android Auto instead): the driver
-    // switched to AUX (not our own request of the last 3 s) while a session runs -> show request to the HMI plugin.
-    // NBT_AUX_OPENS_AA=0 off.
+    // AUX chosen in iDrive while a session runs (not our own request of the last 3 s): show request to the HMI plugin;
+    // NBT_AUX_OPENS_AA=0 switches it off
     if (g_auxOpensAa && prevMain >= 0 && prevMain != (int)g_auxSource && s == (int)g_auxSource &&
         nowMs() - g_ourSourceRequestMs > 3000 && sessionRunning()) {
         if (FILE* f = fopen(RAM3_SHOW, "w")) fclose(f);
@@ -1900,7 +1899,6 @@ void onSource(const nbt::most::View& m, void*) {
     }
 }
 
-// --- AUX source through a favourite button (see the header) ---
 uint16_t g_hmiDev = 0, g_hmiSrc = 0;   // from the controller's periodic E5/0F C06: HMI address, controller-side sender
 void onE5Periodic(const nbt::most::View& m, void*) {
     pthread_mutex_lock(&g_backMx);
@@ -1910,7 +1908,7 @@ void onE5Periodic(const nbt::most::View& m, void*) {
 
 nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
     nbt::most::Msg m;
-    m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends (vehicle-tested)
+    m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends
     m.dst = dst; m.src = src; m.fblock = 0x15; m.inst = 0x0C; m.fkt = 0xC02; m.opType = 0xC; m.hdrTag = 0xFFFFu;
     m.data.assign(8, 0);
     m.data[button - 1] = v;
@@ -1920,19 +1918,9 @@ nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
 unsigned g_auxButton = 7, g_aaButton = 8;
 long long g_favNextCheck = 0;
 const char* const kFavDone = RAM3_FAV_DONE;                          // the first session of this boot
-// "Connect automatically" unticked in the menu (2026-11-27, replaces "Start at boot" / start-at-boot.off): the session
-// only starts after the driver opened our page, which then is on screen already
+// "Connect automatically" unticked: the session starts only after the driver opened our page
 const char* const kFavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on";
-// A phone session starts (user 2026-12-06; until then "start at boot", once per boot): each session native_service
-// starts (session=N in /fs/ram3/nbt-aa-state, once it says state=running) is taken once; the number taken is kept in
-// kSessionDone, so a restarted nbt_knob does not take the same session again.
-//   - "Open when connected" (Advanced, open-on-connect in the package: "never", "always"; none = "At startup", the
-//     first session of this boot, as start at boot did): the show request. Not with "Connect automatically" unticked
-//     (gate-on): that session only started because the driver opened our page.
-//   - "Resume playback when connected" (Advanced, ticked unless resume-off; user 2026-12-06): the car's source goes to
-//     CarPlay's / Android Auto's and the phone plays, exactly what "Play audio from ..." does (kListen, listenIfNeeded:
-//     never a pause). Not while a call is up (iDrive's, nbt-aa-call, or the iPhone's own, kPhoneCall).
-//   - NBT_AUX_FAVORITE (by hand, off by default): favourite button N, as before.
+// each session native_service starts is taken once, see README.md, Phone session start
 const char* const kSessionDone = RAM3_SESSION_DONE;
 const char* const kOpenOnConnect = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/open-on-connect";
 const char* const kResumeOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/resume-off";
@@ -1947,7 +1935,6 @@ void pressFavourite(nbt::most::Client& most, uint16_t src, uint16_t dst, unsigne
 }
 
 // main thread, every 200 ms until done: the service's public state
-// --- phone starts playing while the source is not AUX: switch the source to AUX (see the header) ---
 bool g_playAux = true;
 int g_prevMedia = -1;           // -1 = not read yet (the first read is only the starting point)
 long long g_mediaNextCheck = 0;
@@ -1957,8 +1944,8 @@ void playSwitchIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();
     if (now < g_mediaNextCheck) return;
     g_mediaNextCheck = now + 200;
-    // Google Assistant (2026-11-20): its reply plays over b8 (aa_media_out) without a source switch; a "playing" that
-    // starts during the voice session (music asked for) is taken once the session is over
+    // Google Assistant: its reply plays over b8 without a source switch; a "playing" that starts during the voice session
+    // (music asked for) is taken once the session is over
     if (access(kVoice, F_OK) == 0) return;
     const int st = mediaState(), prev = g_prevMedia;
     g_prevMedia = st;
@@ -1968,12 +1955,7 @@ void playSwitchIfNeeded(nbt::most::Client& most) {
     requestSource(most, g_auxSource);
 }
 
-// --- "Restore audio source" (Advanced, user 2026-11-29): when a session ends, the source it started on comes back ---
-// The main source when a session starts (from 100E's table: radio, Bluetooth, AUX, ... or none) is kept; when that
-// session ends while Android Auto's / CarPlay's source still plays, nbt_knob switches back to it (053, as to f6), or
-// removes Android Auto's source (054) when there was none. A session that drops for less than 5 s and comes back (USB
-// reconnect) is the same session. Not when the session started on Android Auto's source already, nor when the driver
-// chose another source meanwhile. On by default; unticked: restore-source-off in the package (the plugin's checkbox).
+// "Restore audio source": when a session ends, the source it started on comes back, see README.md, Restore audio source
 const char* const kRestoreSourceOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/restore-source-off";
 bool g_sessionUp = false;               // the last state seen (sessionRunning)
 long long g_sessionDownMs = -100000;    // when it went down (0 while up)
@@ -2019,17 +2001,7 @@ void restoreSourceIfNeeded(nbt::most::Client& most) {
     }
 }
 
-// --- trip computer from the cluster (user 2026-11-23: a box over Android Auto, drawn by nbt_decoder) ---
-// iDrive's own trip computer page gets it from the cluster over MOST: HmiMain3D's CPxyKombiInterface = FBlock E0/00 at
-// 0101 (nbt_key trip, car 2026-11-23, against iDrive's page: start 12:04, 44 min, 30 km, 7.4 l/100 km, 42.1 km/h).
-// Status payloads (big endian; the first u16 was 0 in every E0 status, not traced):
-//   509 BordcomputerAverage      00 00 01bd 01a5 0043 004a 01 01: u16, speed 1 / speed 2 / consumption 1 /
-//                                consumption 2 (x0.1; 2 = the trip computer's), speed unit, consumption unit
-//   510 BordcomputerTravelStart  00 00 07ea 17 0c 04 0b: u16, year, day, hour, minute, month (start 12:04)
-//   511 BordcomputerTravelData   00 00 0000 2c 001e 0000: u16, hours (assumed: 0 here), minutes, km, s16 (not traced)
-// The cluster also sends them to iDrive's notification registrations; the route sees those copies too. A Get from our
-// own device every 30 s keeps them fresh (the cluster answers us and iDrive's registrations alike, as on the car).
-// Latest values go to /fs/ram3/nbt-aa-tripkombi (key=value lines) whenever one changes. NBT_TRIP=0 off.
+// trip computer from the cluster (FBlock E0/00 at 0101), see README.md, Trip computer from the cluster
 const char* const kTripKombi = RAM3_TRIPKOMBI;
 pthread_mutex_t g_tripMx = PTHREAD_MUTEX_INITIALIZER;
 int g_tripStartH = -1, g_tripStartM = -1, g_tripHours = -1, g_tripMin = -1, g_tripKm = -1, g_tripCons = -1, g_tripSpeed = -1;
@@ -2056,19 +2028,7 @@ void onTripStatus(const nbt::most::View& m, void*) {
     pthread_mutex_unlock(&g_tripMx);
 }
 
-// Volume (car trace 2026-11-27, nbt_knob --trace: knob right / left, mute, steering wheel + / -). The audio master
-// 100F sends the HMI FBlock 20/00 fkt C08 Status, 5 bytes, once per step, also on mute (level 0) and unmute:
-//   01 00 LL 00 64   [0] 01 (always in the trace: the entertainment volume, assumed), [1..2] the level, [3..4] 100
-//                    (its maximum), big endian; e.g. 0x25 .. 0x32 for 8 steps up
-// (C30 to 2011 carries the raw step, 0x16 .. 0x1d.) The keys, for reference: knob 15/0C C01 (02 01 right, 01 01 left,
-// 00 00 released), mute 15/0C C04 (01 pressed, 00 released), wheel 15/02 401 (00 00 02 01 up, 00 00 01 01 down).
-// During a call (car 2026-12-01, a call over CarPlay with the call connection 090) the keys set the telephone volume:
-//   01 00 3d 19 64   [3] 19 instead of 00, [4] the maximum (100) alone: read as 16 bits it was 0x1964 = 6500, so the
-//                    popup showed "Entertainment" almost empty. So: the level [1..2], the kind [3] (00 entertainment,
-//                    19 seen only in calls: the telephone), the maximum [4].
-// Each C08 -> one line in /fs/ram3/nbt-aa-volume for nbt_decoder's volume popup: "<n> <level> <max> <muted> <type>"
-// (n counts up; type 1 entertainment, 2 telephone, 0x100 + the kind byte for others). Muted: the level 0 within 1 s after the mute key, until a level above 0 (level 0 from turning down is
-// not muted). Not in a --trace copy.
+// volume popup from the audio master's C08 status, see README.md, Volume popup
 const char* const kVolumeFile = RAM3_VOLUME;
 long long g_muteKeyAt = -100000;
 long long g_volKeyAt = -100000;
@@ -2078,7 +2038,7 @@ long long g_telVolAt = -100000;
 bool g_volKnobHeld = false;
 bool g_volWheelHeld = false;
 bool g_muted = false;
-// Steering wheel volume +/- (15/02 401: 00 00 02 01 up, 00 00 01 01 down, 00 00 00 00 released)
+// steering wheel volume + / -
 void onWheelVolume(const nbt::most::View& m) {
     if (m.len < 2) return;
     const long long now = nowMs();
@@ -2097,7 +2057,7 @@ void onWheelVolume(const nbt::most::View& m) {
         g_volKeyAt = now;
     }
 }
-// Dashboard volume knob (15/0C C01: 02 01 right, 01 01 left, 00 00 released) and mute button (15/0C C04: 01 pressed)
+// dashboard volume knob and mute button
 void onVolKnob(const nbt::most::View& m, void*) {
     if (m.len < 1) return;
     const long long now = nowMs();
@@ -2122,11 +2082,8 @@ void onVolume(const nbt::most::View& m, void*) {
     const unsigned type = kind == 0 ? 1 : kind == 0x19 ? 2 : 0x100 + kind;
     if (level == 0 && now - g_muteKeyAt < 1000) g_muted = true;
     else if (level > 0) g_muted = false;
-    // Only show the popup in response to user volume controls (knob, mute, wheel +/-); ignore unsolicited
-    // C08 broadcasts that the audio master sends on source switches or prompt/call transitions.
-    // Real volume steps arrive within ~150 ms; 100F sends a revert C08 (01 00 entertainment) ~500 ms after
-    // telephone volume adjustments (car 2026-12-09), so keep the post-key window tight (350 ms) and suppress
-    // entertainment (kind 0) C08 while a telephone call is active or right after a telephone volume step.
+    // popup only after the driver's volume keys (350 ms window): 100F also sends C08 on source switches and a revert C08
+    // (entertainment) ~500 ms after a telephone volume step, so entertainment C08 is dropped in and right after a call
     const bool userVol = (now - g_volKeyAt < 350) || (now - g_muteKeyAt < 600) ||
                          (g_volKnobHeld && now - g_volKnobHeldAt < 10000) ||
                          (g_volWheelHeld && now - g_volWheelHeldAt < 10000);
@@ -2157,8 +2114,8 @@ void onVolume(const nbt::most::View& m, void*) {
 void tripIfNeeded(nbt::most::Client& most) {
     if (!g_trip || most.state() != nbt::most::kUp) return;
     const long long now = nowMs();
-    // Poll KOMBI (0x0101) only while CarPlay / Android Auto is on screen, the trip overlay is enabled, and the HMI
-    // plugin is up; unconditional MOST Get polling while idle / locked can keep KOMBI and the MOST ring awake.
+    // poll KOMBI (0x0101) only while CarPlay / Android Auto is on screen, the trip overlay is on and the HMI plugin is up:
+    // MOST Get polling while idle or locked can keep KOMBI and the MOST ring awake
     if (now >= g_tripNextGet && aaActive() && access(RAM3_PANEL_OFF, F_OK) != 0 &&
         access(RAM3_HMI_DOWN, F_OK) != 0) {
         g_tripNextGet = now + 30000;
@@ -2185,9 +2142,7 @@ void tripIfNeeded(nbt::most::Client& most) {
     if (ok) rename(RAM3_TRIPKOMBI ".new", kTripKombi);
 }
 
-// "Listen to audio" in the menu (HMI plugin, 2026-11-27): /fs/ram3/nbt-aa-listen -> the source to Android Auto's /
-// CarPlay's and the phone's music playing (no pause: unlike NAV, the item only ever starts it). The plugin ticks the
-// item from kSourceFile and kAuxSourceFile.
+// "Listen to audio" (HMI plugin): the source goes to Android Auto's / CarPlay's and the phone plays, never a pause
 const char* const kListen = RAM3_LISTEN;
 const char* const kAuxSourceFile = RAM3_AUXSOURCE;
 void listenIfNeeded(nbt::most::Client& most) {
@@ -2203,19 +2158,16 @@ void listenIfNeeded(nbt::most::Client& most) {
         g_prevMedia = 2;                                           // our own play: no second switch request
         g_mediaNextCheck = nowMs() + 3000;
     } else if (st == 2) return;                                    // on it and playing: nothing to do
-    // never a pause (user 2026-11-28): CarPlay gets PLAY 126 (the media HID's play, nothing when it already plays; its
-    // playback state can be unknown); Android Auto PLAY_PAUSE 85 only when not playing (126 dropped its session)
+    // never a pause: CarPlay gets PLAY 126 (nothing when it already plays); Android Auto PLAY_PAUSE 85 only when not
+    // playing (126 drops its session)
     const unsigned key = carPlaySession() ? 126 : 85;
     if (noPlayInCall("LISTEN_PLAY")) return;
     wheelKeyLine(key, 1, "LISTEN_PLAY");
     wheelKeyLine(key, 0, "LISTEN_PLAY");
 }
 
-// "Resume playback when coming back" (Settings, below "Listen to", ticked unless resume-back-off; user 2026-12-08):
-// when leaving CarPlay / Android Auto (nbt-aa-hidden created), remember whether the phone was playing on our audio
-// source; when coming back (nbt-aa-hidden removed), if it was playing when we left and is no longer playing (for
-// example because the driver listened to FM Radio / HDD while in iDrive), switch the car's audio source back to ours
-// and resume playback. Not while a call is up, and never resumes a manual pause if the audio source never left ours.
+// "Resume playback when coming back": when the phone played on our source as we left and does not on return, the source
+// goes back to ours and it plays; not during a call, never a manual pause on our own source
 const char* const kResumeBackOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/resume-back-off";
 bool g_wasVisible = false;
 bool g_playingWhenLeft = false;
