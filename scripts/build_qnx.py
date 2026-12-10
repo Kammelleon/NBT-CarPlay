@@ -344,7 +344,7 @@ def carplay(b, tlsinc, tlslibs):
     objects = w / "carplay-obj"
     objects.mkdir(exist_ok=True)
     lw = w / "lwip" / "src"
-    inc = ["-I" + p.as_posix() for p in (w / "src/carplay", w / "src/carplay/lwip_port", lw / "include",
+    inc = ["-I" + p.as_posix() for p in (w / "plugins/carplay", w / "plugins/carplay/lwip_port", lw / "include",
                                          w / "monocypher/src", w / "monocypher/src/optional", w / "opus/include",
                                          w / "faad2/include")] + tlsinc
     jobs = []
@@ -373,7 +373,7 @@ def carplay(b, tlsinc, tlslibs):
                           "-o", (objects / ("faad-" + c.stem + ".o")).as_posix()), w))
     for c in CARPLAY:
         jobs.append((b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *inc, "-c", c + ".c",
-                          "-o", (objects / ("cp-" + c.split("/")[-1] + ".o")).as_posix()), w / "src/carplay"))
+                          "-o", (objects / ("cp-" + c.split("/")[-1] + ".o")).as_posix()), w / "plugins/carplay"))
     ok = all(b.run_all(jobs))
     # relative object names: one command line for a few hundred objects stays short
     link = sorted("carplay-obj/" + p.name for p in objects.glob("*.o"))
@@ -447,7 +447,7 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("libnbt_a2i_shim.so (CarPlay calls in the car's call audio, loaded into natp by a2i-shim.sh)")
     if not b.run(b.cc("-O2", "-Wall", "-shared", "-fPIC", "nbt_a2i_shim.c", "-o", o("libnbt_a2i_shim.so")),
-                 w / "src/carplay"):
+                 w / "plugins/carplay"):
         b.say("SKIPPED: libnbt_a2i_shim.so did not compile (see above)")
 
     b.section("nbt_decoder (decoder mode: FFmpeg 2.8.22 H.264 decoder + the car's video interface)")
@@ -478,7 +478,7 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("nbt_carplay_probe (test: CarPlay first steps, docs/CARPLAY.md)")
     if not b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *tlsinc, "nbt_carplay_probe.c", *tlslibs,
-                      "-lusbdi", "-o", o("nbt_carplay_probe")), w / "src/carplay"):
+                      "-lusbdi", "-o", o("nbt_carplay_probe")), w / "plugins/carplay"):
         b.say("SKIPPED: nbt_carplay_probe did not compile (see above)")
 
     b.section("nbt_carplay (CarPlay: lwIP, Monocypher, Mbed TLS, libopus, FAAD2; docs/CARPLAY.md)")

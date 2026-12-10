@@ -124,7 +124,7 @@ unit started> <text>`:
 
 **`nbt_carplay`'s last log line:** `summary: result=<CODE> phase=<PHASE> ran_ms= usb_ms= link_ms= pair_ms= iap2_ms=
 setup_ms= first_frame_ms= frames=` (a step that was not reached is left out). `phase` is the last step reached,
-`result` why the program ended; both lists are in `src/carplay/cp.h`. The program's exit status is unchanged (0, 1
+`result` why the program ended; both lists are in `plugins/carplay/cp.h`. The program's exit status is unchanged (0, 1
 or 2). `stuck: phase=<PHASE> for <n> s`: the phase is 30 s old and no frame came (a line, nothing is ended; said
 while the link runs and during the wait for "Trust"). A `say()` line that repeats is limited per place in the code: 16 at once, then one a second, the next printed
 one ends with `(+N more)`.
@@ -178,7 +178,7 @@ label is not found, and a 17 character build name may be replaced. Look through 
   dash and bash).
 - The journal and the log limits: `src/android_auto/test_native_journal_host.c`, and with real files and the
   service's own code `src/android_auto/test_native_guard_host.c` (needs `fork()`: Linux, not Windows); the summary
-  line and the repeat limit: `src/carplay/test_util_host.c`; the time in `knob.log`: `src/android_auto/knob/test_log_stamp_host.cpp`; the
+  line and the repeat limit: `plugins/carplay/test_util_host.c`; the time in `knob.log`: `src/android_auto/knob/test_log_stamp_host.cpp`; the
   installer's summary and filter: `installer/test_installer_safety.py`.
 
 Not checked: the head unit's own commands (`pidin info`, `df -k /fs/ram3`) and the cost of the close watch there.

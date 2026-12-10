@@ -1,4 +1,4 @@
-"""lwIP, Monocypher, libopus and FAAD2 for nbt_carplay (src/carplay), taken by build_all.py into the work folder.
+"""lwIP, Monocypher, libopus and FAAD2 for nbt_carplay (plugins/carplay), taken by build_all.py into the work folder.
 
 SPDX-License-Identifier: GPL-3.0-only
 Copyright (C) 2026 Valentin Radu

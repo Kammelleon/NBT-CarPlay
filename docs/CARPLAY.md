@@ -4,7 +4,7 @@
 
 Wired CarPlay on the original NBT, through its own USB port and its own Apple authentication chip: no adapter. Works
 in the developer's car since 2026-11-23 (BMW F30, iPhone 15 Pro Max, iOS 17.7.2): picture, sound, the iDrive
-controller, Siri, the car microphone, calls and the parking assistant. The program is `nbt_carplay` (`src/carplay/`,
+controller, Siri, the car microphone, calls and the parking assistant. The program is `nbt_carplay` (`plugins/carplay/`,
 GPLv3); the picture is shown by `nbt_decoder` as for Android Auto ([DECODER.md](DECODER.md)).
 
 Wireless CarPlay: not with wired-to-wireless adapters (they need a USB role switch); see [WIRELESS.md](WIRELESS.md).
@@ -282,17 +282,17 @@ connected to port 7000 over NCM), `airplay` (pairing done, screen stream set up)
 N seconds (default 15) later. `--pcap` writes every NCM frame (Wireshark), `--dump` the H.264 (ffplay), `--audio-dump`
 one WAV per audio stream. `--fifo none` writes no picture; also `--no-audio`, `--no-mic`, `--knob-invert`.
 
-`nbt_carplay_probe` (`src/carplay/nbt_carplay_probe.c`) tests single steps without a session: `acp` (the chip's
+`nbt_carplay_probe` (`plugins/carplay/nbt_carplay_probe.c`) tests single steps without a session: `acp` (the chip's
 version, certificate and a test signature), `usb` (the iPhone's USB configurations), `usb carplay` (the same after
 the vendor request), `lockdown`, `carkit`.
 
-On a PC: `src/carplay/test_ncm_host.c` (two lwIP stacks over NTB16 in random pieces: neighbour discovery, 2 MB TCP
-echo, UDP) and `src/carplay/test_airplay_host.c` with `scripts/carplay_test.py` (the iPhone's side of /info, pairing,
+On a PC: `plugins/carplay/test_ncm_host.c` (two lwIP stacks over NTB16 in random pieces: neighbour discovery, 2 MB TCP
+echo, UDP) and `plugins/carplay/test_airplay_host.c` with `scripts/carplay_test.py` (the iPhone's side of /info, pairing,
 encrypted control, auth-setup, SETUP, screen frames, audio packets, event connection, timing, feedback, TEARDOWN).
-`src/carplay/test_callplan_host.c` runs the call plan through the iPhone's call sequences (72 checks).
-`src/carplay/test_bplist_host.c` checks the binary property lists alone (strings with emoji both ways, a count larger
+`plugins/carplay/test_callplan_host.c` runs the call plan through the iPhone's call sequences (72 checks).
+`plugins/carplay/test_bplist_host.c` checks the binary property lists alone (strings with emoji both ways, a count larger
 than the data, references that expand without end); the build line is in its header.
-`src/carplay/test_input_host.c` checks the knob reports made from the key lines (a tilt: the end of the axis, rest
+`plugins/carplay/test_input_host.c` checks the knob reports made from the key lines (a tilt: the end of the axis, rest
 80 ms later, nothing on the release; turns, push and BACK as before); the build line is in its header.
 
 ## Notes

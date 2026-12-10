@@ -43,7 +43,7 @@ Testers, questions or suggestions that do not fit an issue: **kamilbugla22@iclou
   endings.
 - By contributing you agree that your contribution is licensed like the file it changes ([NOTICE.md](NOTICE.md)
   lists which is which): the PolyForm Noncommercial License 1.0.0 by default, GPL-3.0-only for the GPL parts
-  (`nbt_decoder`, `src/carplay/`, `nbt_reset`, the installer and the other files listed there). You also agree that
+  (`nbt_decoder`, `plugins/carplay/`, `nbt_reset`, the installer and the other files listed there). You also agree that
   the project may include your contribution in its noncommercial binary releases.
 - Most of the programs are developed in Valentin Radu's fork
   ([valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto)), which this repository follows. A change
