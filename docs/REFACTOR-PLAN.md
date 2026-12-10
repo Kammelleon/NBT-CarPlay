@@ -112,7 +112,7 @@ The tables give the target of stage 5. Stage 2 moved whole files, names unchange
 | `plugins/carplay/link/iap2/iap2.c` (1320) | `link/iap2/`: session, messages, media, calls, route guidance |
 | `plugins/carplay/airplay/airplay.c` (2212) | `airplay/`: pairing, session, streams |
 | `cp_bplist.*`, `cp_crypto.*` | `airplay/bplist/`, `airplay/crypto/` |
-| `cp_screen.c`, `cp_annexb.h` | `screen/` |
+| `plugins/carplay/screen/screen.c`, `plugins/carplay/screen/annexb.h` | `screen/` |
 | `cp_audio.c` (1526), `cp_codec.c`, `cp_mic.c` | `audio/`: mix, codecs, microphone |
 | `cp_tel.*`, `cp_callplan.*`, `cp_callshm.h`, `cp_a2i.h`, `nbt_a2i_shim.c` | `calls/` |
 | `cp_input.c` | `input/` |

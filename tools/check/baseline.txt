@@ -39,7 +39,6 @@
     1 plugins/carplay/cp_codec.c
     2 plugins/carplay/cp_input.c
     4 plugins/carplay/cp_mic.c
-    3 plugins/carplay/cp_screen.c
     5 plugins/carplay/cp_tel.c
     1 plugins/carplay/link/acp/acp.c
     9 plugins/carplay/link/iap2/iap2.c
@@ -53,7 +52,8 @@
     1 plugins/carplay/net/ncm.c
     1 plugins/carplay/net/posix.c
     3 plugins/carplay/net/test_ncm_host.c
-    7 plugins/carplay/test_annexb_host.c
+    3 plugins/carplay/screen/screen.c
+    9 plugins/carplay/screen/test_annexb_host.c
    11 plugins/carplay/test_audio_rate_host.c
     1 plugins/carplay/test_callplan_host.c
     8 plugins/carplay/usb/usb.c

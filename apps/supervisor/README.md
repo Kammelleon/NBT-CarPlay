@@ -85,7 +85,7 @@ replaces fifo_http, decode_runner and nbt_hwvideo for each session. The window h
 - `decoder.hw`: the car's own hardware H.264 decoder. `decoder.hwfail`, written by nbt_decoder when it gave up on it,
   turns it off until the next boot.
 - `NBT_AA_BG_FOCUS=1`: while the page is not on screen no video is decoded. Android Auto: the phone gets video focus
-  NATIVE and pauses its video (`aa_video_capture.cpp`). CarPlay: nbt_carplay drops the frames (`cp_screen.c`). Back on
+  NATIVE and pauses its video (`aa_video_capture.cpp`). CarPlay: nbt_carplay drops the frames (`plugins/carplay/screen/screen.c`). Back on
   screen both send a fresh key frame. `decoder.bgvideo` keeps decoding.
 
 ### Decoder mode at boot

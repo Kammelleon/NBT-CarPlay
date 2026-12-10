@@ -192,13 +192,13 @@ Night mode. The iPhone is told with the command setNightMode {params: {nightMode
 Our NTP time (timing answers, /feedback): CLOCK_MONOTONIC, started at the wall clock's value the first time it is read, so it still reads as an NTP date and runs on without a jump.
 
 
-## cp_annexb.h
+## screen/annexb.h
 
 
 ### Overview
 
 ```
-A header of its own so that it can be checked on a PC (test_annexb_host.c). Two bounds the conversion did not have
+A header of its own so that it can be checked on a PC (screen/test_annexb_host.c). Two bounds the conversion did not have
 , both only reachable by a frame no iPhone sends:
   - a NAL length close to 2^32 made "position + length" wrap around and pass the "fits in the frame" test, and the
     copy then ran far past the frame;
@@ -604,7 +604,7 @@ queue -> USB, in order. The slot being sent stays out of link_output's reach unt
 nbt_carplay: sockets on the iPhone's NCM link, through lwIP (in this process; the car's own network stack is not touched).
 
 
-## cp_screen.c
+## screen/screen.c
 
 
 ### Overview
@@ -800,7 +800,7 @@ network (net/ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
   lockdown, iAP2        pairing ("Trust", once), carkit service, identification, authentication with the car's
                         chip, CarPlayStartSession (link/lockdown/lockdown.c, link/iap2/iap2.c)
   AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (airplay/airplay.c)
-  screen (step c)       H.264 into nbt_decoder's FIFO (cp_screen.c)
+  screen (step c)       H.264 into nbt_decoder's FIFO (screen/screen.c)
   audio, microphone     the car's audio manager (cp_audio.c, cp_mic.c)
 keys                  nbt_knob's key lines -> knob / media HID, Siri (cp_input.c)
 
@@ -822,7 +822,7 @@ usage: nbt_carplay [--wireless] [--stop-after usb|iap2|net|airplay|video [--seco
 Environment (native_service): NBT_AA_MEDIA_OUT (default input_multich_0, f3's input; input_stereo_1 for f6 until
 ), NBT_AA_PROMPT_OUT (prompts while another source plays, e.g. input_stereo_3), NBT_AUX_SOURCE (our main
 source, default f3), NBT_KNOB_INVERT=1,
-NBT_AA_BG_FOCUS=1 (no frames to nbt_decoder while the page is not on screen, cp_screen.c), NBT_DRIVE_SIDE=right
+NBT_AA_BG_FOCUS=1 (no frames to nbt_decoder while the page is not on screen, screen/screen.c), NBT_DRIVE_SIDE=right
 (right-hand drive: the dock on the right, /info rightHandDrive; native_service decides it).
 Exit status, as always: 0 after a session, 2 wrong arguments, 1 anything else. Why it could not start or ended, and
 how far it came, is the log's last line: "summary: result=<CODE> phase=<PHASE> ran_ms=..." (CP_R_* and PH_* in
@@ -902,14 +902,14 @@ nbt_carplay host test: the AirPlay receiver (pairing, auth-setup, SETUP, screen,
 test_airplay_host STATE_DIR FIFO_OR_FILE INPUT_FIFO AUDIO_DIR [wireless] wireless (tools/test/carplay_wireless_test.py): the iAP2 tunnel (stream 130) is offered; iAP2's Bluetooth link runs over the first connection to 127.0.0.1:7100 (as the bridge board's relay), with test Wi-Fi parameters.
 
 
-## test_annexb_host.c
+## screen/test_annexb_host.c
 
 
 ### Overview
 
-Host test for cp_annexb.h: the conversion gives what it gave before for every well-formed frame, and stays inside both buffers for the two malformed ones it used to run past.
+Host test for screen/annexb.h: the conversion gives what it gave before for every well-formed frame, and stays inside both buffers for the two malformed ones it used to run past.
 
-gcc -Wall -Wextra -I../.. -o test_annexb_host test_annexb_host.c && ./test_annexb_host
+gcc -Wall -Wextra -I../.. -o test_annexb_host screen/test_annexb_host.c && ./test_annexb_host
 
 
 ## test_audio_rate_host.c

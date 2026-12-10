@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Host test for cp_annexb.h: the conversion of well-formed and malformed frames. */
+ * Host test for screen/annexb.h: the conversion of well-formed and malformed frames. */
 #include <stdio.h>
 #include <stdlib.h>
-#include "plugins/carplay/cp_annexb.h"
+#include "plugins/carplay/screen/annexb.h"
 
 static int g_bad;
 static void check(int ok, const char* what)
@@ -12,7 +12,7 @@ static void check(int ok, const char* what)
     printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
 }
 
-/* the conversion as cp_screen.c had it until for well-formed input only (it is what the new one must equal there) */
+/* the conversion as screen/screen.c had it until for well-formed input only (it is what the new one must equal there) */
 static unsigned old_annexb(const unsigned char* in, unsigned n, unsigned nal_len, unsigned char* out, int* key)
 {
     unsigned at = 0, o = 0;
@@ -79,7 +79,7 @@ int main(void)
         nal_len = 1 + round % 4;
         {
             const unsigned n = make_frame(in, sizeof(in), nal_len);
-            /* twice the frame is what cp_screen.c gives (more, in fact); enough for these frames with any length size
+            /* twice the frame is what screen/screen.c gives (more, in fact); enough for these frames with any length size
              * except many 1-byte units, which make_frame does not build here (its units are 128 bytes on average) */
             const unsigned oa = old_annexb(in, n, nal_len, a, &ka);
             const unsigned ob = annexb_convert(in, n, nal_len, b, 65536, &kb);

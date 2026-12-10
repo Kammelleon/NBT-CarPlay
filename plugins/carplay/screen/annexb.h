@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay: a frame of length-prefixed NAL units (avcC) to Annex B (start codes), for cp_screen.c. */
+ * nbt_carplay: a frame of length-prefixed NAL units (avcC) to Annex B (start codes), for screen/screen.c. */
 #ifndef NBT_CARPLAY_CP_ANNEXB_H
 #define NBT_CARPLAY_CP_ANNEXB_H
 
