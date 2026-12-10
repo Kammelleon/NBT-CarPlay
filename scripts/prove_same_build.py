@@ -1,0 +1,117 @@
+"""Build two commits with the QNX SDP and check that every built file is the same.
+
+SPDX-License-Identifier: GPL-3.0-only
+
+  python scripts/prove_same_build.py BASE NEW [--keep]
+
+Both commits are built in one worktree path, so paths compiled into the programs match. The build folder's time stamp
+is masked. An ELF file that still differs is compared function by function (scripts/compare_with_release.py), which
+also ignores the folder in __FILE__. Exit code 0 only when every file is the same or has the same machine code.
+"""
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKTREE = ROOT / "build" / "prove-tree"
+OBJDUMP = Path("C:/QNX650/host/win32/x86/usr/bin/ntox86-objdump.exe")
+RUN_ID = re.compile(rb"qnx-build-\d{8}T\d{6}")
+
+
+def git(*args, cwd=ROOT):
+    return subprocess.run(["git"] + list(args), cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def build(ref, keep_to):
+    if WORKTREE.exists():
+        git("worktree", "remove", "--force", str(WORKTREE))
+    git("worktree", "add", "--detach", str(WORKTREE), ref)
+    try:
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(WORKTREE / "local"), str(ROOT / "local")],
+                       check=True, capture_output=True)
+        code = ("import sys; sys.path.insert(0, 'scripts'); import build_all; "
+                "build_all.fetch_nbt_aad(build_all.NBT_AAD); print(build_all.build(None, None))")
+        out = subprocess.run([sys.executable, "-c", code], cwd=WORKTREE, capture_output=True, text=True)
+        if out.returncode:
+            sys.exit("%s: build failed\n%s" % (ref, out.stdout[-3000:] + out.stderr[-3000:]))
+        built = Path(out.stdout.strip().splitlines()[-1])
+        shutil.copytree(built / "programs", keep_to / "programs")
+        shutil.copytree(built / "plugin-resources", keep_to / "plugin-resources")
+    finally:
+        (WORKTREE / "local").rmdir()
+        git("worktree", "remove", "--force", str(WORKTREE))
+
+
+def is_elf(data):
+    return data[:4] == b"\x7fELF"
+
+
+def zip_members(path):
+    with zipfile.ZipFile(path) as z:
+        return [(i.filename, z.read(i)) for i in z.infolist()]
+
+
+def same_code(a, b, scratch):
+    listings = []
+    for path in (a, b):
+        listing = scratch / (path.parent.parent.name + "-" + path.name + ".lst")
+        with open(listing, "w") as f:
+            subprocess.run([str(OBJDUMP), "-d", "--no-show-raw-insn", str(path)], stdout=f, check=True)
+        listings.append(listing)
+    out = subprocess.run([sys.executable, str(ROOT / "scripts/compare_with_release.py"),
+                          str(a), str(listings[0]), str(b), str(listings[1])], capture_output=True, text=True)
+    report = out.stdout
+    counts = re.search(r"different: (\d+)\n.*\nonly in the release: (\d+) functions; only in ours: (\d+)", report)
+    imports = re.findall(r"^imports only in (?:the release|ours): *(.*)$", report, re.M)
+    ok = bool(counts) and counts.groups() == ("0", "0", "0") and not any(imports)
+    return ok, report
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("base")
+    parser.add_argument("new")
+    parser.add_argument("--keep", action="store_true", help="keep both builds in build/prove-*")
+    args = parser.parse_args()
+    scratch = Path(tempfile.mkdtemp(prefix="prove-", dir=ROOT / "build"))
+    for name, ref in (("base", args.base), ("new", args.new)):
+        print("building %s (%s)" % (name, git("rev-parse", "--short", ref)), flush=True)
+        build(ref, scratch / name)
+    failed = 0
+    names = sorted({p.relative_to(scratch / side).as_posix()
+                    for side in ("base", "new") for p in (scratch / side).rglob("*") if p.is_file()})
+    for name in names:
+        a, b = scratch / "base" / name, scratch / "new" / name
+        if not a.exists() or not b.exists():
+            print("MISSING  %s (only in %s)" % (name, "new" if b.exists() else "base"))
+            failed += 1
+            continue
+        da, db = RUN_ID.sub(b"qnx-build-X", a.read_bytes()), RUN_ID.sub(b"qnx-build-X", b.read_bytes())
+        if da == db:
+            print("same     %s" % name)
+            continue
+        if name.endswith(".zip") and zip_members(a) == zip_members(b):
+            print("same     %s (zip members; dates differ)" % name)
+            continue
+        if is_elf(da) and is_elf(db):
+            ok, report = same_code(a, b, scratch)
+            if ok:
+                print("code     %s (bytes differ, machine code the same)" % name)
+                continue
+            print("DIFFERS  %s\n%s" % (name, report))
+        else:
+            print("DIFFERS  %s" % name)
+        failed += 1
+    print("%d files, %d differ" % (len(names), failed))
+    if not args.keep:
+        shutil.rmtree(scratch)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
