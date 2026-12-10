@@ -16,7 +16,7 @@
 #include "core/contract/ram3_package.h"
 #include "core/contract/ram3_screen.h"
 
-#include "apps/cluster/part_link.cpp"
+#include "apps/cluster/part_link.inc"
 namespace {
 
 void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
@@ -80,18 +80,18 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
 }
 }  // namespace
 
-#include "apps/cluster/part_commands.cpp"
-#include "apps/cluster/part_arrow.cpp"
-#include "apps/cluster/part_arrow_6wa.cpp"
-#include "apps/cluster/part_detect.cpp"
-#include "apps/cluster/part_lanes.cpp"
-#include "apps/cluster/part_nav.cpp"
-#include "apps/cluster/part_bitmap.cpp"
-#include "apps/cluster/part_picture.cpp"
-#include "apps/cluster/part_road.cpp"
-#include "apps/cluster/part_bmp_probe.cpp"
-#include "apps/cluster/part_map_picture.cpp"
-#include "apps/cluster/part_bench.cpp"
+#include "apps/cluster/part_commands.inc"
+#include "apps/cluster/part_arrow.inc"
+#include "apps/cluster/part_arrow_6wa.inc"
+#include "apps/cluster/part_detect.inc"
+#include "apps/cluster/part_lanes.inc"
+#include "apps/cluster/part_nav.inc"
+#include "apps/cluster/part_bitmap.inc"
+#include "apps/cluster/part_picture.inc"
+#include "apps/cluster/part_road.inc"
+#include "apps/cluster/part_bmp_probe.inc"
+#include "apps/cluster/part_map_picture.inc"
+#include "apps/cluster/part_bench.inc"
 
 int main(int argc, char** argv) {
     long seconds = 0;

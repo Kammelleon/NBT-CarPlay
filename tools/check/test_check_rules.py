@@ -25,6 +25,8 @@ CLEAN = {
                                 '/* and "/fs/ram3/z"\n   over two lines */\nint z;\n',
     "platform/most-dsi/most/client.cpp": "// --- foreign code keeps its shape (2026-11-06) ---\n" * 3,
     "apps/knob/knob.hpp": '#include "platform/most-dsi/most/client.hpp"\n',
+    "apps/cluster/part_x.inc": "// SPDX-License-Identifier: GPL-3.0-only\n// part of x.cpp's translation unit\n\n"
+                               "namespace {\nint f()\n{\n    return 1;\n}\n}  // namespace\n",
 }
 
 BROKEN = {

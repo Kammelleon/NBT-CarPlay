@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LAYERS = ["apps", "plugins", "core", "platform"]
 FOREIGN = ["platform/most-dsi/", "plugins/android-auto/session/", "third_party/"]
 SHARED_CORE = ["core/base", "core/contract"]
-SOURCES = {".c", ".h", ".cpp", ".hpp"}
+SOURCES = {".c", ".h", ".cpp", ".hpp", ".inc"}
 LIMITS = {"file": 150, "function": 50, "line": 120, "comment": 2}
 BANNED = [
     (re.compile(r"\b20\d\d-\d\d(-\d\d)?\b"), "date in a comment"),

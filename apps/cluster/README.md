@@ -4,7 +4,7 @@
 the navigation graphics itself: the NBT remote-controls a graphics terminal in it over MOST (device 0x0101, FBlock
 0x82 `HUDTerminal`, instance 00; see `docs/CLUSTER-HUDTERMINAL.md`).
 
-`nbt_cluster.cpp` is one translation unit: it includes the `part_*.cpp` files (one topic each) in a fixed order
+`nbt_cluster.cpp` is one translation unit: it includes the `part_*.inc` files (one topic each) in a fixed order
 and holds the result tap and `main`. The parts are not compiled on their own. qcc decides what to inline from the
 whole translation unit and the order of its definitions, and separate files changed the x87 floating-point code
 of the arrows, the pictures and `main`; as one unit the program builds byte for byte as before.
