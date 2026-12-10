@@ -5,7 +5,6 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/bluetooth.hpp"
 #include "apps/knob/controller.hpp"
-#include "apps/knob/fifo.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

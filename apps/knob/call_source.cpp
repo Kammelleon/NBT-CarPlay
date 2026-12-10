@@ -5,7 +5,6 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/bluetooth.hpp"
 #include "apps/knob/call.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"
 #include "apps/knob/tel.hpp"

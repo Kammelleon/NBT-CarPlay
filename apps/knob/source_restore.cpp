@@ -3,7 +3,6 @@
 // nbt_knob: the phone plays on another source; the source back when a session ends
 
 #include "apps/knob/knob.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/prompt.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"

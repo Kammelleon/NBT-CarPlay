@@ -5,7 +5,6 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/controller.hpp"
 #include "apps/knob/favourites.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/hmi_keys.hpp"
 #include "core/base/clock.h"
 #define printf stamped

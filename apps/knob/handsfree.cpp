@@ -4,7 +4,6 @@
 
 #include "apps/knob/knob.hpp"
 #include "apps/knob/call.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/handsfree.hpp"
 #include "core/base/clock.h"
 #define printf stamped

@@ -6,7 +6,6 @@
 #include "apps/knob/call.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/controller.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"
 #include "apps/knob/voice.hpp"

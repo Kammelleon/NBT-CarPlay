@@ -5,7 +5,6 @@
 #include "apps/knob/knob.hpp"
 #include "apps/knob/call.hpp"
 #include "apps/knob/cluster.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/redirect.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/wheel.hpp"

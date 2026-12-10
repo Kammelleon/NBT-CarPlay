@@ -3,7 +3,6 @@
 // nbt_knob: the CarPlay-only call mode: one focus up, down and its progress
 
 #include "apps/knob/knob.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/tel.hpp"
 #include "core/base/clock.h"
 #define printf stamped

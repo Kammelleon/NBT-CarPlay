@@ -3,7 +3,6 @@
 // nbt_knob: Android Auto prompts and the Google Assistant over another source (connection b8)
 
 #include "apps/knob/knob.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/prompt.hpp"
 #include "apps/knob/session.hpp"
 #include "apps/knob/source.hpp"

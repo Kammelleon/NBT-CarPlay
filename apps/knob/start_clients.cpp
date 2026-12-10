@@ -4,7 +4,6 @@
 
 #include "apps/knob/knob.hpp"
 #include "apps/knob/bluetooth.hpp"
-#include "apps/knob/fifo.hpp"
 #include "apps/knob/handsfree.hpp"
 #include "apps/knob/prompt.hpp"
 #include "apps/knob/redirect.hpp"
