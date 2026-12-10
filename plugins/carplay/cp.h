@@ -1,28 +1,17 @@
-/* nbt_carplay: wired CarPlay on the NBT. Common declarations of its parts (docs/CARPLAY.md).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- * (license and the section 7 permission for the head unit's libraries: NOTICE.md, "GPLv3 parts")
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: wired CarPlay on the NBT. Common declarations of its parts (docs/CARPLAY.md). */
+
+/* Copyright (C) 2026 Valentin Radu
+ * (license and the section 7 permission for the head unit's libraries: NOTICE.md, "GPLv3 parts") */
 #ifndef NBT_CARPLAY_CP_H
 #define NBT_CARPLAY_CP_H
 
 #include <stddef.h>
 
-/* ---- cp_util.c: log, time, bytes, random, files ---- */
-
-/* say(): one log line. A call site (its format string) that goes on printing is limited: SAY_BURST lines at once, then
- * one a second; what is left out is counted, and the site's next printed line ends with " (+N more)". say_always():
- * without that limit ("summary:", "stuck:"). */
 void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void say_always(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void hexdump(const char* what, const void* b, unsigned n);
 
-/* The session's stage for the CarPlay / Android Auto page (2026-12-07): one line in /fs/ram3/nbt-aa-step (native_service
- * removes it when the session is over), "ready" once the first picture arrived (the page shows "Device connected").
- * Only forward: a step of a lower rank than the last one is not written (iAP2 runs again in the AirPlay tunnel).
- * The wired texts (2026-12-09) are worded for the driver and only name stages that last long enough to be read (car
- * logs of 2026-12-08: the link 0.1 s, the iPhone's connection 0.1 s; RECORD came before the screen stream in 4 of 4
- * sessions, so the screen's stage was never written); the wireless texts are as they were. */
 enum { STEP_CHIP = 1, STEP_USB, STEP_USB_MODE, STEP_BOARD, STEP_BOARD_READY, STEP_WAIT_PHONE, STEP_PHONE_BT,
        STEP_PAIRING, STEP_TRUST, STEP_LINK, STEP_IDENTIFY, STEP_AUTH, STEP_START, STEP_WIFI, STEP_NETWORK,
        STEP_AIRPLAY_PAIR, STEP_SCREEN, STEP_PICTURE, STEP_READY };
@@ -55,13 +44,7 @@ void flag_set(const char* path, const char* text);   /* a RAM flag file (text ma
 void airplay_request_ui(const char* url);            /* the iPhone shows that CarPlay app (cp_airplay.c) */
 void flag_clear(const char* path);
 
-/* ---- cp_util.c: how far the session came and why it ended, for the log's last line ----
- *   summary: result=<CODE> phase=<PHASE> ran_ms=<n> usb_ms=<n> link_ms=<n> pair_ms=<n> iap2_ms=<n> setup_ms=<n>
- *            first_frame_ms=<n> frames=<n>
- * (one line, ASCII, under 300 characters; a field whose step was not reached is left out). native_service reads what
- * follows "summary: " from the end of this log. Nothing else is written. */
-
-/* The phase: the last step that was reached (it only goes forward; any thread). */
+/* the phase: the last step that was reached (it only goes forward; any thread) */
 enum {
     PH_START,            /* the program runs: options, random numbers */
     PH_ACP,              /* the chip answered: its certificate is read (acp_open) */
@@ -88,8 +71,8 @@ enum {
     PH_N
 };
 
-/* The result: why the program ended. Only its name is printed (the log's last line, "summary: result=..."); the
- * program's exit status stays 0 / 1 / 2 as it always was. */
+/* the result: why the program ended; only its name is printed (the log's last line, "summary: result=..."); the
+ * exit status is 0, 1 or 2 */
 enum {
     CP_R_NONE = 0,                /* nothing noted yet (never printed) */
     CP_R_UNKNOWN = 1,             /* an end no place below noted */
@@ -143,14 +126,12 @@ enum {
 struct cp_summary {
     int result, phase;
     long long ran_ms;           /* since the start of the program */
-    long long usb_ms;           /* PH_USB_STACK -> PH_USB_PIPES: the wait for the iPhone, attach, CarPlay request,
-                                   configuration, pipes */
-    long long link_ms;          /* PH_USB_PIPES -> PH_CARKIT: lwIP, multiplexor, lockdown, pairing if any, carkit */
+    long long usb_ms;
+    long long link_ms;
     long long pair_ms;          /* inside pair() ("Trust"; part of link_ms), when it ran */
-    long long iap2_ms;          /* PH_CARKIT -> PH_CARPLAY_START */
-    long long setup_ms;         /* PH_CARPLAY_START -> PH_AIRPLAY_SETUP: the iPhone's connection, AirPlay pairing,
-                                   auth-setup, SETUP */
-    long long first_frame_ms;   /* start of the program -> PH_VIDEO */
+    long long iap2_ms;
+    long long setup_ms;
+    long long first_frame_ms;
     long long frames;           /* screen frames written, all screen streams of the run */
 };
 
@@ -165,11 +146,7 @@ int cp_cause(int otherwise);              /* what cp_fail noted, else `otherwise
 void cp_pair_time(long long ms);          /* pair() took that long */
 int cp_summary_text(char* out, unsigned size, const struct cp_summary* s);   /* the line without the time; length */
 void cp_summary(int result, long long frames);   /* the last log line; nothing is logged after it */
-void cp_stuck(long long now);             /* from the session's loop in the main thread: "stuck: phase=<PHASE> for
-                                             <n> s" when the phase is 30 s old and no frame came, then once a
-                                             minute. Only a log line: nothing is ended */
-
-/* ---- options (nbt_carplay.c) ---- */
+void cp_stuck(long long now);
 
 enum { STOP_NONE, STOP_USB, STOP_IAP2, STOP_NET, STOP_AIRPLAY, STOP_VIDEO };
 
@@ -198,14 +175,10 @@ extern struct cp_options g_opt;
 extern volatile int g_stop;            /* the whole program ends */
 void cp_reached(int step);             /* a --stop-after step is done */
 
-/* ---- cp_acp.c: the car's Apple authentication chip ---- */
-
 int acp_open(void);
 int acp_cert(const unsigned char** cert, unsigned* n);
 int acp_sign(const unsigned char* challenge, unsigned clen, unsigned char* sig, unsigned* slen);
 int acp_major(void);   /* authentication protocol major version (2 = 2.0B/C: SHA-1 digests) */
-
-/* ---- cp_net_*.c: sockets on the iPhone link (lwIP) or the host's (tests) ---- */
 
 struct net_addr {
     unsigned char ip[16];   /* IPv6, or IPv4 in the first 4 bytes (v4 = 1) */
@@ -225,8 +198,6 @@ int net_peer(int s, struct net_addr* a);
 void net_close(int s);
 const char* net_text(const struct net_addr* a, char* buf, unsigned size);
 
-/* ---- cp_ncm.c: the CDC NCM link (NTB16) and its lwIP interface ---- */
-
 typedef int (*ncm_send_fn)(void* ctx, const unsigned char* block, unsigned n);
 int ncm_start(const unsigned char mac[6], ncm_send_fn send, void* ctx);
 void ncm_input(const unsigned char* data, unsigned n);   /* bytes from the bulk IN pipe */
@@ -234,8 +205,6 @@ const char* ncm_address(void);                           /* our link-local IPv6 
 void ncm_counts(unsigned long long* in, unsigned long long* out);   /* frames */
 unsigned long long ncm_dropped(void);                    /* frames in that were not given to lwIP, blocks left */
 void ncm_pcap(const char* path);
-
-/* ---- cp_iap2.c: iAP2 (wired: the carkit service; wireless: Bluetooth through the board, then the AirPlay tunnel) ---- */
 
 struct iap2_carplay {
     const char* address;     /* our IPv6 address on the NCM link */
@@ -262,8 +231,6 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode);
                                                                                  0 = authenticated */
 int usb_gone(void);                                              /* cp_usb.c: the iPhone was unplugged */
 
-/* ---- cp_airplay.c ---- */
-
 #define AIRPLAY_PORT 7000
 #define SOURCE_VERSION "950.7.1"
 int airplay_identity(void);             /* load or make the Ed25519 identity */
@@ -289,15 +256,11 @@ void airplay_wireless(const struct iap2_carplay* cp);   /* wireless: the iAP2 tu
 /* cp_iap2.c: Status of the latest CallStateUpdate (0 none / disconnected, 2 ringing, 4 active, ...) */
 extern volatile int g_call_status;
 
-/* ---- cp_screen.c ---- */
-
 int screen_open(const unsigned char key[32], unsigned short* port);
 void screen_close(void);
 long long screen_last_message(void);   /* ms_now() of the iPhone's last screen message (one comes every second), 0 =
                                           no screen connection */
 unsigned screen_frames(void);          /* frames written in this run, all screen streams */
-
-/* ---- cp_audio.c / cp_mic.c ---- */
 
 int audio_start(void);    /* the A2I outputs */
 void audio_stop(void);
@@ -335,8 +298,6 @@ void mic_start(const struct net_addr* to, const unsigned char key[32], int codec
                int payload_type, int frames_per_packet, int call);   /* call: audioType telephony */
 void mic_stop(void);
 int mic_capture_open(void);   /* our own capture is open (cp_tel.c: the microphone is not down yet) */
-
-/* ---- cp_input.c: nbt_knob's key lines ---- */
 
 void input_start(void);
 
