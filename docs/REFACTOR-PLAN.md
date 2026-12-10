@@ -23,7 +23,7 @@ end up in another module once their bodies are read.
 | 1 | Unused code and scripts to the `attic` branch | programs identical (done) | no |
 | 2 | Moves only, into the new tree | programs identical (done) | no |
 | 2b | `scripts/` sorted into `tools/` and `apps/boot/` | programs identical (done) | no |
-| 3 | One list of `/fs/ram3` names in `core/contract/` | programs identical | no |
+| 3 | One list of `/fs/ram3` names in `core/contract/` | programs identical (done) | no |
 | 4 | Comments and documentation by the rules | programs identical | no |
 | 5 | Splitting the programs into modules, one program at a time | host tests, emulator, stand-ins, then a drive | yes |
 | 6 | CarPlay and Android Auto code out of the shared programs | as stage 5 | yes |
@@ -162,6 +162,25 @@ Kept, because something still uses them: `audio/nbt_a2i_beep.c` (built as a test
 | Laptop setup | `Setup-Laptop.ps1`, `Connect-QnxBootstrap.ps1`, `Initialize-QnxTrust.ps1`, `verify-host-key.cjs` | `tools/setup/` |
 
 `radxa/` is now `tools/wireless-bridge/`; `config/` stays.
+
+### 3.6. `/fs/ram3` names (stage 3, done)
+
+The files the programs share in `/fs/ram3` are listed in five headers in `core/contract/`: `ram3_package.h`,
+`ram3_screen.h`, `ram3_car.h`, `ram3_audio.h` and `ram3_phone.h`. Each entry says what the file means and who writes
+it. The C sources use those names only; `tools/check/check_rules.py` reports a `/fs/ram3` path written anywhere else,
+and `tools/check/check_shell_names.py` checks the paths in `apps/boot/*.sh` against the list.
+
+Found while listing them, nothing removed:
+
+| Name | What is odd |
+|---|---|
+| `RAM3_CALLINFO`, `RAM3_HMIDISPLAY`, `RAM3_KEYPOSITION` | the plugin writes them, nothing reads them |
+| `RAM3_CARPLAY_TRUST`, `RAM3_ACP_CERT`, `RAM3_REBOOT_LOG` | written, read only by people looking at the unit |
+| `RAM3_DRIVE_SIDE_CAR` | the supervisor reads it, nothing writes it |
+| `RAM3_CP_MIC_RAW`, `RAM3_CP_SKIP_MS`, `RAM3_CP_DUMP_CALL` | test switches made by hand |
+| `RAM3_TRACE_FIFO` | never created on purpose: a trace-only knob writes nowhere |
+
+The settings folder `/var/opt/hmi/data/rw/NbtAndroidAutoRT` could get the same kind of list later.
 
 ## 4. Function map of the large files
 
