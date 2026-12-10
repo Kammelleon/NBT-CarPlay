@@ -72,5 +72,8 @@ AA_HIDDEN unsigned long oeClassTi(const OeMap* m,int n,unsigned long x);
 AA_HIDDEN unsigned long oeModelIn(const OeMap* m,int n,unsigned long x,int words,long* at);
 AA_HIDDEN unsigned long oeBstLookup(const OeMap* m,int n,unsigned long root,unsigned long key);
 AA_HIDDEN int oeReadHmiString(const OeMap* m,int n,unsigned long sObj,char* out,size_t cap);
+AA_HIDDEN void oeApplyRowLabelLocked(int kind);
+AA_HIDDEN void oeEnsureDeferredLocked();
+AA_HIDDEN void oeResolvePluginIdsLocked();
 }
 #endif
