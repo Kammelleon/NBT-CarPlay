@@ -18,7 +18,7 @@
 namespace hmi_plugin {
 // Change the OE row's title cell in Multimedia's table model Q using CHmiGfxVariant + setValue to point at our
 // plugin's SHmiResourceHandle for Any ("CarPlay / Android Auto"), Android Auto, or Apple CarPlay.
-void oeApplyRowLabelLocked(int kind){
+static void oeApplyRowLabelLocked(int kind){
     const int k=(kind==1||kind==2)?kind:0;
     const volatile int applied=g_oeTitleHandles[k]?k:0;
     const unsigned long want=g_oeTitleHandles[applied];

@@ -13,6 +13,7 @@ bool g_phoneJumpDone=false;
 long long g_phoneCpPressMs=-100000;
 CallScreen g_cs={false,false,false,false,0,0,0,0,0,0,0};
 long long g_backKeyAtMs=0,g_ownBackMs=-100000;
+namespace {
 bool telModeOff() {   // /fs/ram3/nbt-cp-bt-mode "off" (boot.sh): the CarPlay-only call mode this boot
     char b[8]={0};
     const int fd=open(RAM3_CP_BT_MODE,O_RDONLY);
@@ -21,8 +22,10 @@ bool telModeOff() {   // /fs/ram3/nbt-cp-bt-mode "off" (boot.sh): the CarPlay-on
     close(fd);
     return n>=3&&!strncmp(b,"off",3);
 }
+}
 long long g_callStartMs=0,g_callEndMs=0,g_callShowMs=-100000,g_driverLeftMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
 bool g_callUp=false,g_callOverAa=false;
+namespace {
 // see CallScreen
 void csBack(Entry* e,long long now,const char* why) {
     if(e->holdFocused()){
@@ -34,7 +37,6 @@ void csBack(Entry* e,long long now,const char* why) {
     g_cs.actMs=now;
     plog(why,0);
 }
-namespace {
 // a PHONE jump during the call (or after it, the driver's own screen) 1.2 s old: its page taken off
 void csPhoneJumpOff(Entry* e,long long now,bool running,bool focused) {
     if(g_cs.phoneMs&&now-g_cs.phoneMs>=1200){
