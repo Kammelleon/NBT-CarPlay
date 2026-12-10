@@ -425,3 +425,45 @@ back).
 When the driver comes back to CarPlay / Android Auto during a call in their own way (the menu entry or a long BACK),
 after an iDrive key had ended it for this call or for a call that began in iDrive, iDrive's call screens are sent back
 again from then on, as for a call that began over CarPlay / Android Auto.
+
+## Decoder mode at boot
+
+When the picture is shown before about 34 to 40 s of uptime, nbt_decoder's window stalls for good (`docs/DECODER.md`,
+Boot). Only nbt_knob's "start at boot" waited; NAV at 33.5 s brought the picture up at 34.6 s and iDrive's own screen
+stayed. So every show request waits until `decoder.showdelay` (default 40) s of uptime: the request file stays and is
+taken by the first poll after that.
+
+## NAV after a show request
+
+iDrive opens its navigation about 1.3 s after the NAV key, after the show request has already brought Android Auto back,
+and so takes the screen again; with Android Auto already on screen (NAV pressed in Android Auto) it always did. For 4 s
+the Checker takes the focus back once more. This is not done during an iPhone call in the CarPlay-only call mode: the
+call screen's state does that (`CallScreen`).
+
+## Restart system
+
+Page 33 asks ("Reboot head unit now?", grey as page 44's question), Yes leads to the inert page 34, No back to page 42.
+When page 34 gets the focus, `nbt_reset` from the package sends UDS `11 01` (hardReset) to the head unit's own
+diagnostic server (127.0.0.1:6801, `apps/reset/hsfz.h`), the same request as Tool32's `STEUERGERAETE_RESET`. No HMI
+process is touched. `nbt_reset` runs through `/bin/sh`, which writes its exit code to `/fs/ram3/nbt-reboot.rc`; a
+Runnable on the HMI thread polls that file every 500 ms for 20 s. Its output is in `/fs/ram3/nbt-reboot.log`. Page 34
+says why nothing happens: a guard's reason, or nbt_reset's result.
+
+The HMI may restore the last page after a reboot, which must never restart the head unit again, so there are guards:
+
+- nothing within the first 30 s after boot (a mistake would be a reboot loop)
+- only when page 33 got the focus less than 2 minutes before (the driver opened it and pushed the button)
+- at most one start per 30 s (lifted again when the attempt failed)
+
+The program runs with the HMI's own environment: its `LD_LIBRARY_PATH` finds `libsocket.so.3`; with `PATH` only, the
+loader fails with "Could not load library libsocket.so.3".
+
+## Online Entertainment takeover
+
+The plugin takes over BMW's Online Entertainment row in Multimedia (command id 4, audio source f3) so that it becomes
+"CarPlay / Android Auto" (translated through text id `kTxtTitleAny` = 1). It opens the hold state (remote id 13, global
+HmiId resolved dynamically from `CRemoteApplicationIds`), keeps native command id 4 so `updateSelectionMark` ticks it
+when f3 is active, and handles MEDIA presses through the replaced `CMultimediaOEService::requestBestState`. It works
+identically whether OE is provisioned or not. No BMW binary is modified on disk; only vtable pointers in writable heap
+objects are swapped to replacement vtables in the plugin's `.data` section. All addresses and offsets are resolved at
+run time by name strings and Itanium C++ ABI RTTI (no hardcoded build addresses).

@@ -1130,10 +1130,7 @@ public:
         return true;
     }
 };
-// Decoder mode at boot (car 2026-11-20): shown before about 34-40 s of uptime, nbt_decoder's window stalls for good
-// (docs/DECODER.md, Boot). Only nbt_knob's "start at boot" waited; NAV at 33.5 s brought the picture up at 34.6 s and
-// iDrive's own screen stayed. Every show request now waits until decoder.showdelay (default 40) s of uptime: the request
-// file stays and is taken by the first poll after that.
+// in decoder mode a show request waits until decoder.showdelay (default 40) s of uptime (README.md, Decoder mode at boot)
 bool showTooEarly() {
     if(access(RAM3_DECODER_MODE,F_OK)!=0)return false;
     static long minUp=-1;
@@ -1332,7 +1329,7 @@ void TargetPoll::run() {
             if(running&&!e->holdFocused()&&!g_pdcActive){
                 touch(kHidden);
                 unlink(kLeave);
-                touch(kShowRequest);   // no MENU first any more (2026-12-04, OnlineServices: see the parking assistant)
+                touch(kShowRequest);   // no MENU first
                 plog("phone button: iDrive's page over CarPlay -> show request",0);
             }
             else plog("phone button: our page still focused, nothing to do",0);
@@ -1340,7 +1337,7 @@ void TargetPoll::run() {
         if(g_phoneJumpVerifyAtMs&&now>=g_phoneJumpVerifyAtMs){
             g_phoneJumpVerifyAtMs=0;
             if(e->holdFocused())plog("phone button: CarPlay back after BACK",0);
-            else if(running&&!g_pdcActive){   // BACK did not land on CarPlay: the show request (no MENU first since 2026-12-04)
+            else if(running&&!g_pdcActive){   // BACK did not land on CarPlay: the show request
                 touch(kShowRequest);
                 plog("phone button: CarPlay not back after BACK -> show request",0);
             }
@@ -1391,10 +1388,8 @@ void TargetPoll::run() {
     }
     if(access(kShowRequest,F_OK)==0&&!showTooEarly()&&unlink(kShowRequest)==0){
         if(!strncmp(showWhy,"call",4))plog("call screen: the ring brings CarPlay to the front",0);
-        // NAV (car 2026-11-18): iDrive opens its navigation ~1.3 s after the key, after the show request has already
-        // brought Android Auto back, and so took the screen again; with Android Auto already on screen (NAV pressed in
-        // Android Auto) it always did. For 4 s the Checker takes the focus back once more. Not during an iPhone call
-        // in the CarPlay-only call mode: the call screen's state does that (CallScreen).
+        // NAV: iDrive opens its navigation about 1.3 s after the key and takes the screen again, so for 4 s the Checker
+        // takes the focus back once more; not during an iPhone call, CallScreen does that (README.md, NAV after a show request)
         if(running)e->showUntilMs=g_cs.on||!strncmp(showWhy,"redirect",8)?0:now_ms()+4000;   // redirect: see redirectJump
         unlink(kLeave);                    // an iDrive key from before this request (written also while hidden)
         const bool backAsk=!strncmp(showWhy,"back",4);   // the driver's own way in
@@ -1413,8 +1408,7 @@ void TargetPoll::run() {
         e->showRetryAtMs=0;
         const bool anyway=e->showAnyway;
         e->showAnyway=false;
-        // the driver left Android Auto with an iDrive key in between (car 2026-11-18: RADIO right after NAV was pulled
-        // back): no retry, no follow-up
+        // the driver left Android Auto with an iDrive key in between (RADIO right after NAV was pulled back): no retry
         if(access(kLeave,F_OK)==0){e->showUntilMs=0;plog("show request retry dropped: Android Auto left",0);}
         else if((running||anyway)&&!e->holdFocused())
             e->showHold("show request not taken -> action event once more",false);
@@ -1477,18 +1471,7 @@ void BackTo::run() {
     app->post(this,1200);
 }
 
-// --- "Restart system" (moved from the NbtReboot plugin, 2026-11-12) ---------------------------------------------------
-// Page 33 asks ("Reboot head unit now?", grey as page 44's question), Yes leads to the inert page 34, No back to page 42. When page 34 gets the focus,
-// nbt_reset from the package sends UDS 11 01 (hardReset) to the head unit's own diagnostic server (127.0.0.1:6801,
-// apps/reset/hsfz.h; through the car's gateway until 2026-12-07), the same request as Tool32's
-// STEUERGERAETE_RESET (car 2026-11-12, through the gateway: accepted, the head unit rebooted). No HMI process is touched.
-// Guards (the HMI may restore the last page after a reboot, which must never restart the head unit again):
-//   - nothing within the first 30 s after boot (kept here: a mistake would be a reboot loop)
-//   - only when page 33 got the focus less than 2 minutes before (the driver opened it and pushed the button)
-//   - at most one start per 30 s (lifted again when the attempt failed)
-// Page 34 says why nothing happens: a guard's reason, or nbt_reset's result. nbt_reset runs through /bin/sh, which
-// writes its exit code to /fs/ram3/nbt-reboot.rc; a Runnable on the HMI thread polls that file every 500 ms for 20 s.
-// nbt_reset's output: /fs/ram3/nbt-reboot.log.
+// "Restart system": page 33 asks, page 34 runs nbt_reset (README.md, Restart system)
 const unsigned kSysAskState=33, kSysGoState=34, kSysModel=85;
 enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenAgain=27, kTxtSysNoGateway=28,
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
@@ -1500,8 +1483,7 @@ bmw::PluginApp* g_sysApp=0;
 void sysShow(unsigned text) { if(g_sysApp){bmw::TextID tx(text);g_sysApp->updateModel(kSysModel,tx);} }
 
 // a program of the slot through /bin/sh, its exit code into rc; stdout and stderr appended to log. The HMI's own
-// environment: its LD_LIBRARY_PATH finds libsocket.so.3 (car 2026-11-12: with PATH only, the loader failed with
-// "Could not load library libsocket.so.3")
+// environment is passed: its LD_LIBRARY_PATH finds libsocket.so.3
 bool runSlotProgram(const char* name,const char* args,const char* log,const char* rc) {
     int out=open(log,O_WRONLY|O_CREAT|O_APPEND,0644);
     int nul=open("/dev/null",O_RDWR);
@@ -1513,7 +1495,7 @@ bool runSlotProgram(const char* name,const char* args,const char* log,const char
     inh.pgroup=SPAWN_NEWPGROUP;
     sigfillset(&inh.sigdefault);
     sigemptyset(&inh.sigmask);
-    char tool[160];slotPath(name,tool,sizeof(tool));   // the slot's own (2026-12-06)
+    char tool[160];slotPath(name,tool,sizeof(tool));   // the slot's own
     char cmd[320];
     snprintf(cmd,sizeof(cmd),"%s %s; echo $? > %s",tool,args,rc);
     char* argv[]={(char*)"/bin/sh",(char*)"-c",cmd,0};
@@ -1550,7 +1532,7 @@ public:
 };
 SysPoll g_sysPoll;
 
-int g_sysHandlerObject=0;   // a null delegate object makes the HMI skip the handler (car 2026-11-12)
+int g_sysHandlerObject=0;   // a null delegate object makes the HMI skip the handler
 bool sysAskFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
     if(focused){g_sysAsk=mono_s();g_pendingSlot=0;plog("system restart page focus",1);}
@@ -1569,7 +1551,7 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
     if(t-g_sysAsk>kSysAskWindow){plog("system restart ignored: page 33 not opened just before",0);sysShow(kTxtSysOpenAgain);return true;}
     if(t-g_sysLastRun<kSysRepeatGuard){plog("system restart ignored: already started",0);sysShow(kTxtSysRunning);return true;}
     g_sysLastRun=t;
-    if(g_pendingSlot){   // "Reboot and use slot B / A": from this reboot on (2026-12-06)
+    if(g_pendingSlot){   // "Reboot and use slot B / A": from this reboot on
         slotChoose(g_pendingSlot);
         plog("reboot: slot chosen, its mark cleared",g_pendingSlot);
         g_pendingSlot=0;
@@ -1585,14 +1567,8 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
 Entry entry;
 bool created=false;
 
-// --- Online Entertainment (OE) service takeover -----------------------------------------------------------------------
-// Takes over BMW's Online Entertainment row in Multimedia (command id 4, audio source f3) so it becomes
-// "CarPlay / Android Auto" (translated via text id kTxtTitleAny = 1), opens our hold state (remote id 13, global HmiId
-// resolved dynamically from CRemoteApplicationIds), keeps native command id 4 so updateSelectionMark ticks it when f3
-// is active, and handles MEDIA presses via our replaced CMultimediaOEService::requestBestState. Works identically
-// whether OE is provisioned or not. No BMW binary is modified on disk; only vtable pointers in writable heap objects
-// are swapped to replacement vtables in our .data section. All addresses and offsets are resolved at runtime by name
-// strings and Itanium C++ ABI RTTI (no hardcoded build addresses).
+// takes over BMW's Online Entertainment row in Multimedia (command id 4, audio source f3) as "CarPlay / Android Auto"
+// by swapping vtable pointers in heap objects (README.md, Online Entertainment takeover)
 static sigjmp_buf g_oeJump;
 static void oeSegvGuard(int) { siglongjmp(g_oeJump,1); }
 static pthread_mutex_t g_oeMu=PTHREAD_MUTEX_INITIALIZER;
