@@ -1,17 +1,8 @@
-/* native_service host test: the size guard for the logs in RAM (log_guard) as the service itself runs it, with real
- * files and real writers. Needs fork() and POSIX files, so a Linux host (or QNX), not Windows.
- * SPDX-License-Identifier: GPL-3.0-only
- *
- *   gcc -std=gnu99 -O1 -Wall -Wextra -I../.. test_native_guard_host.c -o test_native_guard_host -lrt
- *   (cd <an empty folder> && <path>/test_native_guard_host)      exit 0 = every check passed
- *
- * Checks: a log over the limit written with O_APPEND is copied whole to <name>.head and cut, and its writer goes on
- * at the new start; a log that grows faster than the limit between two looks is cut again and again (to <name>.1) and
- * never switched off; a log whose writer does not append (a gap of zero bytes after the cut) is never rotated again;
- * a copy that cannot be written does not stop the cut; a very large log is cut with a bounded copy; a log whose
- * program is gone is left alone; the journal gets its lines.
- * The file system's own behaviour on the head unit (its RAM disk) is NOT checked by this.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * host test of the log size guard of nbt_native_service.c with real files and writers; needs fork(), so Linux or QNX */
+
+/* gcc -std=gnu99 -O1 -Wall -Wextra -I../.. test_native_guard_host.c -o test_native_guard_host -lrt
+ * (cd <an empty folder> && <path>/test_native_guard_host)      exit 0 = every check passed */
 #define JOURNAL_FILE "guard-test-journal.log"
 #define GUARD_EVERY_MS 0
 #define main service_main

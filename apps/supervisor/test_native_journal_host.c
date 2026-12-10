@@ -1,7 +1,6 @@
-/* Host test of nbt_journal.h (native_service's session journal and log guard, the parts without system calls).
- *   gcc -O1 -Wall -Wextra test_native_journal_host.c -o test_native_journal_host && ./test_native_journal_host
- * Checks on a PC only: the line format, the limit of 30 lines per minute with its "+N" note, what is taken from the
- * end of nbt_carplay's log, the text for a wait status and the per-session log names. */
+/* host test of nbt_journal.h: line format, rate limit, summary text, wait status and per-session log names */
+
+/* gcc -O1 -Wall -Wextra test_native_journal_host.c -o test_native_journal_host && ./test_native_journal_host */
 #include <stdio.h>
 #include <string.h>
 
