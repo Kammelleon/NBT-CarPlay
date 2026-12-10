@@ -198,6 +198,17 @@ static long read_number(const char* path, long fallback)
     return v;
 }
 
+/* the start of a small file as a string into buf, which the caller has emptied; left so without the file */
+static void read_small(const char* path, char* buf, size_t size)
+{
+    const int fd = open(path, O_RDONLY);
+    if (fd >= 0) {
+        const ssize_t n = read(fd, buf, size - 1);
+        buf[n > 0 ? n : 0] = 0;
+        close(fd);
+    }
+}
+
 /* an empty file at path, created or emptied */
 static void touch_file(const char* path)
 {
@@ -1617,12 +1628,7 @@ static void fps_policy(long long now)
 static int side_of(const char* path)
 {
     char b[16] = "";
-    const int fd = open(path, O_RDONLY);
-    if (fd >= 0) {
-        const ssize_t n = read(fd, b, sizeof(b) - 1);
-        b[n > 0 ? n : 0] = 0;
-        close(fd);
-    }
+    read_small(path, b, sizeof(b));
     return !strncmp(b, "right", 5) ? 1 : !strncmp(b, "left", 4) ? 0 : -1;
 }
 
@@ -1632,12 +1638,7 @@ static void layout_poll(void)
 {
     static int carplay = 1;   /* the last phone known: until one is, CarPlay's width (the wider) */
     char text[200] = "";
-    const int fd = open(STATE_FILE, O_RDONLY);
-    if (fd >= 0) {
-        const ssize_t n = read(fd, text, sizeof(text) - 1);
-        text[n > 0 ? n : 0] = 0;
-        close(fd);
-    }
+    read_small(STATE_FILE, text, sizeof(text));
     if (strstr(text, "kind=carplay"))
         carplay = 1;
     else if (strstr(text, "kind=android"))
@@ -1879,12 +1880,7 @@ static int session_running(long long now)
         struct stat st;
         if (stat(STATE_FILE, &st) == 0 && time(0) - st.st_mtime <= 5) {
             char text[200] = "";
-            const int fd = open(STATE_FILE, O_RDONLY);
-            if (fd >= 0) {
-                const ssize_t n = read(fd, text, sizeof(text) - 1);
-                text[n > 0 ? n : 0] = 0;
-                close(fd);
-            }
+            read_small(STATE_FILE, text, sizeof(text));
             running = strstr(text, "state=running") != 0;
         }
         if (running) {
