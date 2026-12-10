@@ -1,12 +1,13 @@
-"""Build two commits with the QNX SDP and check that every built file is the same.
+"""Build a series of commits with the QNX SDP and check that every built file stays the same.
 
 SPDX-License-Identifier: GPL-3.0-only
 
-  python scripts/prove_same_build.py BASE NEW [--keep]
+  python scripts/prove_same_build.py BASE NEW [MORE ...] [--keep]
 
-Both commits are built in one worktree path, so paths compiled into the programs match. The build folder's time stamp
-is masked. An ELF file that still differs is compared function by function (scripts/compare_with_release.py), which
-also ignores the folder in __FILE__. Exit code 0 only when every file is the same or has the same machine code.
+Each commit is compared with the one before it. All are built in one worktree path, so paths compiled into the
+programs match, and the build folder's time stamp is masked. An ELF file that still differs is compared function by
+function (scripts/compare_with_release.py), which also ignores the folder in __FILE__. Only files that are not byte
+for byte the same are listed. Exit code 0 only when every file is the same or has the same machine code.
 """
 import argparse
 import re
@@ -72,31 +73,18 @@ def same_code(a, b, scratch):
     return ok, report
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("base")
-    parser.add_argument("new")
-    parser.add_argument("--keep", action="store_true", help="keep both builds in build/prove-*")
-    args = parser.parse_args()
-    scratch = Path(tempfile.mkdtemp(prefix="prove-", dir=ROOT / "build"))
-    for name, ref in (("base", args.base), ("new", args.new)):
-        print("building %s (%s)" % (name, git("rev-parse", "--short", ref)), flush=True)
-        build(ref, scratch / name)
+def compare(old, new, scratch):
+    """Prints a line for every file that is not the same; returns how many differ."""
     failed = 0
-    names = sorted({p.relative_to(scratch / side).as_posix()
-                    for side in ("base", "new") for p in (scratch / side).rglob("*") if p.is_file()})
+    names = sorted({p.relative_to(side).as_posix() for side in (old, new) for p in side.rglob("*") if p.is_file()})
     for name in names:
-        a, b = scratch / "base" / name, scratch / "new" / name
+        a, b = old / name, new / name
         if not a.exists() or not b.exists():
-            print("MISSING  %s (only in %s)" % (name, "new" if b.exists() else "base"))
+            print("MISSING  %s (only in %s)" % (name, new.name if b.exists() else old.name))
             failed += 1
             continue
         da, db = RUN_ID.sub(b"qnx-build-X", a.read_bytes()), RUN_ID.sub(b"qnx-build-X", b.read_bytes())
-        if da == db:
-            print("same     %s" % name)
-            continue
-        if name.endswith(".zip") and zip_members(a) == zip_members(b):
-            print("same     %s (zip members; dates differ)" % name)
+        if da == db or (name.endswith(".zip") and zip_members(a) == zip_members(b)):
             continue
         if is_elf(da) and is_elf(db):
             ok, report = same_code(a, b, scratch)
@@ -108,6 +96,27 @@ def main():
             print("DIFFERS  %s" % name)
         failed += 1
     print("%d files, %d differ" % (len(names), failed))
+    return failed
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("commits", nargs="+", help="two or more commits; each is compared with the one before")
+    parser.add_argument("--keep", action="store_true", help="keep the builds in build/prove-*")
+    args = parser.parse_args()
+    if len(args.commits) < 2:
+        parser.error("give at least two commits")
+    scratch = Path(tempfile.mkdtemp(prefix="prove-", dir=ROOT / "build"))
+    builds = []
+    for ref in args.commits:
+        short = git("rev-parse", "--short", ref)
+        print("building %s" % short, flush=True)
+        builds.append(scratch / short)
+        build(ref, builds[-1])
+    failed = 0
+    for old, new in zip(builds, builds[1:]):
+        print("== %s -> %s" % (old.name, new.name))
+        failed += compare(old, new, scratch)
     if not args.keep:
         shutil.rmtree(scratch)
     return 1 if failed else 0
