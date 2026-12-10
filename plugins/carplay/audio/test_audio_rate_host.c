@@ -148,15 +148,13 @@ static void fake_mix(short* o, unsigned frames)
         o[i] = g_fake[(g_fake_at++) % (2 * 4096)];
 }
 
-int main(void)
+/* 1. a 44.1 kHz stream into a 44.1 kHz mix: every frame as it came, one frame later */
+static void check_stream_unchanged(void)
 {
-    static const double tones[] = {1000, 5000, 10000, 15000, 18000};
     static short in[2 * N];
     struct stream s;
     unsigned i, same;
     int l, r;
-
-    /* 1. a 44.1 kHz stream into a 44.1 kHz mix: every frame as it came, one frame later */
     fresh(MULTI_RATE);
     memset(&s, 0, sizeof(s));
     s.rate = 44100;
@@ -170,8 +168,12 @@ int main(void)
     for (i = 0; i + 1 < N && same; ++i)
         same = q_take(&g_q[Q_MEDIA], &l, &r) && l == in[2 * i] && r == in[2 * i + 1];
     check(same, "44.1 kHz stream, 44.1 kHz mix: every frame unchanged (noise, both channels)");
+}
 
-    /* 2. the output's step at the mix's own rate: the mix as it is, on channels 0 and 1 of 8 */
+/* 2. the output's step at the mix's own rate: the mix as it is, on channels 0 and 1 of 8 */
+static void check_output_step(void)
+{
+    unsigned i, same;
     fresh(MULTI_RATE);
     for (i = 0; i < 2 * 4096; ++i)
         g_fake[i] = (short)noise();
@@ -185,8 +187,13 @@ int main(void)
             same = same && g_out[MULTI_CHANNELS * i + ch] == 0;
     }
     check(same, "output step at the mix's rate: every frame unchanged, channels 2..7 silent");
+}
 
-    /* 3. a tone the whole way, at both mix rates */
+/* 3. a tone the whole way, at both mix rates */
+static void check_tones(void)
+{
+    static const double tones[] = {1000, 5000, 10000, 15000, 18000};
+    unsigned i;
     printf("      tone      mix 44.1 kHz: level, rest      mix 48 kHz (as it was): level, rest\n");
     for (i = 0; i < sizeof(tones) / sizeof(tones[0]); ++i) {
         double l441, r441, l48, r48;
@@ -201,50 +208,64 @@ int main(void)
             check(r48 > r441 + 20.0, what);
         }
     }
+}
 
-    /* 4. the call ring: the same samples whatever the mix rate (the shim reads it at CALLSHM_RATE) */
-    {
-        static struct callshm ring[2];
-        int mode;
-        for (mode = 0; mode < 2; ++mode) {
-            fresh(mode ? MULTI_RATE : STEREO_RATE);
-            memset(&s, 0, sizeof(s));
-            s.rate = 16000;
-            s.channels = 1;
-            s.call = 1;
-            g_cs = &ring[mode];
-            g_seed = 777;
-            for (i = 0; i < 4000; ++i) {
-                const int v = noise();
-                resample(&s, &g_q[Q_PROMPT], v, v);
-            }
-        }
-        g_cs = 0;
-        check(ring[0].wpos == 12000 && ring[1].wpos == 12000, "call ring: 3 frames for each 16 kHz frame at both mix rates");
-        check(!memcmp(ring[0].ring, ring[1].ring, sizeof(ring[0].ring)), "call ring: the same samples at both mix rates");
-    }
-
-    /* 5. the prompt output with the mix at 44.1 kHz: 48 kHz frames, the tone at its level */
-    {
-        static short out[2 * 47000];
-        double level, rest;
-        fresh(MULTI_RATE);
+/* 4. the call ring: the same samples whatever the mix rate (the shim reads it at CALLSHM_RATE) */
+static void check_call_ring(void)
+{
+    static struct callshm ring[2];
+    struct stream s;
+    unsigned i;
+    int mode;
+    for (mode = 0; mode < 2; ++mode) {
+        fresh(mode ? MULTI_RATE : STEREO_RATE);
         memset(&s, 0, sizeof(s));
-        s.rate = 44100;
-        s.channels = 2;
-        g_elsewhere = g_ready = 1;
-        for (i = 0; i < N; ++i) {
-            const int v = (int)lrint(10000.0 * sin(2.0 * M_PI * 1000.0 * i / 44100.0));
+        s.rate = 16000;
+        s.channels = 1;
+        s.call = 1;
+        g_cs = &ring[mode];
+        g_seed = 777;
+        for (i = 0; i < 4000; ++i) {
+            const int v = noise();
             resample(&s, &g_q[Q_PROMPT], v, v);
         }
-        fill_prompt(out, 47000);
-        check(g_q[Q_PROMPT].dry == 0 && g_q[Q_PROMPT].out > 43000 && g_q[Q_PROMPT].out < 43400,
-              "prompt output: 47000 frames at 48 kHz take 43181 +- 64 of the mix's 44.1 kHz frames");
-        tone(out + 2 * 8192, 47000 - 8192, 2, 48000, 1000.0, 10000.0, &level, &rest);
-        printf("      prompt output, 1000 Hz: %+.2f dB, rest %.1f dB\n", level, rest);
-        check(fabs(level) < 0.05, "prompt output: a 1 kHz tone at its level at 48 kHz");
     }
+    g_cs = 0;
+    check(ring[0].wpos == 12000 && ring[1].wpos == 12000, "call ring: 3 frames for each 16 kHz frame at both mix rates");
+    check(!memcmp(ring[0].ring, ring[1].ring, sizeof(ring[0].ring)), "call ring: the same samples at both mix rates");
+}
 
+/* 5. the prompt output with the mix at 44.1 kHz: 48 kHz frames, the tone at its level */
+static void check_prompt_output(void)
+{
+    static short out[2 * 47000];
+    struct stream s;
+    unsigned i;
+    double level, rest;
+    fresh(MULTI_RATE);
+    memset(&s, 0, sizeof(s));
+    s.rate = 44100;
+    s.channels = 2;
+    g_elsewhere = g_ready = 1;
+    for (i = 0; i < N; ++i) {
+        const int v = (int)lrint(10000.0 * sin(2.0 * M_PI * 1000.0 * i / 44100.0));
+        resample(&s, &g_q[Q_PROMPT], v, v);
+    }
+    fill_prompt(out, 47000);
+    check(g_q[Q_PROMPT].dry == 0 && g_q[Q_PROMPT].out > 43000 && g_q[Q_PROMPT].out < 43400,
+          "prompt output: 47000 frames at 48 kHz take 43181 +- 64 of the mix's 44.1 kHz frames");
+    tone(out + 2 * 8192, 47000 - 8192, 2, 48000, 1000.0, 10000.0, &level, &rest);
+    printf("      prompt output, 1000 Hz: %+.2f dB, rest %.1f dB\n", level, rest);
+    check(fabs(level) < 0.05, "prompt output: a 1 kHz tone at its level at 48 kHz");
+}
+
+int main(void)
+{
+    check_stream_unchanged();
+    check_output_step();
+    check_tones();
+    check_call_ring();
+    check_prompt_output();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
