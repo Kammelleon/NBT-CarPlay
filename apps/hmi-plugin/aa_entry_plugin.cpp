@@ -561,10 +561,10 @@ void createEntry(bmw::PluginApp* app) {
     entry.target.app=app;entry.target.e=&entry;entry.target.active=false;
 }
 // the settings pages' focus and action handlers
-void addPageHandlers(bmw::PluginApp* app) {
-    bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
-    bmw::ActionDelegate onAdvanced={&entry,&Entry::advancedFocus};
-    bmw::ActionDelegate onReset={&entry,&Entry::resetFocus};
+void addPageHandlers(bmw::PluginApp* app,const bmw::ActionDelegate& onSettings,const bmw::ActionDelegate& onAdvanced,
+                     const bmw::ActionDelegate& onReset,const bmw::ActionDelegate& onListen,
+                     const bmw::ActionDelegate& onYes,const bmw::ActionDelegate& onNo,
+                     const bmw::ActionDelegate& onOpenApp,const bmw::ActionDelegate& onTui) {
     app->addHandler(kSettingsState,kFocus,onSettings);
     app->addHandler(kAdvancedState,kFocus,onAdvanced);
     app->addHandler(kResetState,kFocus,onReset);
@@ -572,13 +572,8 @@ void addPageHandlers(bmw::PluginApp* app) {
         bmw::ActionDelegate onBox={&entry.boxSlots[i],&Entry::boxAction};
         app->addHandler(kBoxes[i].action,onBox);
     }
-    bmw::ActionDelegate onListen={&entry,&Entry::listenAction};
-    bmw::ActionDelegate onYes={&entry,&Entry::resetYes};
-    bmw::ActionDelegate onNo={&entry,&Entry::resetNo};
     app->addHandler(kListenAction,onListen);
-    bmw::ActionDelegate onOpenApp={&entry,&Entry::openAppAction};
     app->addHandler(kOpenAppAction,onOpenApp);
-    bmw::ActionDelegate onTui={&entry,&Entry::tuiAction};
     app->addHandler(kTuiAction,onTui);
     app->addHandler(kResetYes,onYes);
     app->addHandler(kResetNo,onNo);
@@ -592,20 +587,17 @@ void addPageHandlers(bmw::PluginApp* app) {
     }
 }
 // the gauges', About's, Logging's, the hold states' and the questions' handlers
-void addStateHandlers(bmw::PluginApp* app) {
-    bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
+void addStateHandlers(bmw::PluginApp* app,const bmw::ActionDelegate& onRebootNo,const bmw::ActionDelegate& onGain,
+                      const bmw::ActionDelegate& onGainChange,const bmw::ActionDelegate& onDpi,
+                      const bmw::ActionDelegate& onAbout,const bmw::ActionDelegate& onSlotNo,
+                      const bmw::ActionDelegate& onLogging,const bmw::ActionDelegate& onSysAsk,
+                      const bmw::ActionDelegate& onSysGo,const bmw::ActionDelegate& onSlotAsk) {
     app->addHandler(kRebootNo,onRebootNo);
-    bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
     app->addHandler(kGainAction,onGain);
-    bmw::ActionDelegate onGainChange={&entry,&Entry::gainChangeAction};
     app->addHandler(kGainChangeAction,onGainChange);
-    bmw::ActionDelegate onDpi={&entry,&Entry::dpiAction};
     app->addHandler(kDpiAction,onDpi);
-    bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
     app->addHandler(kAboutState,kFocus,onAbout);
-    bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
     app->addHandler(kSlotNo,onSlotNo);
-    bmw::ActionDelegate onLogging={&entry,&Entry::loggingFocus};
     app->addHandler(kLogState,kFocus,onLogging);
     for(unsigned i=0;i<kHoldCount;++i){
         bmw::ActionDelegate onHold={&entry.slots[i],&Entry::holdFocus};
@@ -614,11 +606,8 @@ void addStateHandlers(bmw::PluginApp* app) {
         app->addHandler(kHoldState+i,kVisible,onHoldVisible);  // type 11 = VISIBLE, as BMW's ActiveSeating registers it
     }
     g_sysApp=app;
-    bmw::ActionDelegate onSysAsk={&g_sysHandlerObject,&sysAskFocus};
-    bmw::ActionDelegate onSysGo={&g_sysHandlerObject,&sysGoFocus};
     app->addHandler(kSysAskState,kFocus,onSysAsk);
     app->addHandler(kSysGoState,kFocus,onSysGo);
-    bmw::ActionDelegate onSlotAsk={&g_sysHandlerObject,&slotAskFocus};
     app->addHandler(kSlotAskState,kFocus,onSlotAsk);
 }
 // boot.sh's start and the slot's mark (service.cpp), detached
@@ -638,8 +627,27 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     slotFind();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     createEntry(app);
-    addPageHandlers(app);
-    addStateHandlers(app);
+    // addHandler takes the delegates by reference: they live until create returns
+    bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
+    bmw::ActionDelegate onAdvanced={&entry,&Entry::advancedFocus};
+    bmw::ActionDelegate onReset={&entry,&Entry::resetFocus};
+    bmw::ActionDelegate onListen={&entry,&Entry::listenAction};
+    bmw::ActionDelegate onYes={&entry,&Entry::resetYes};
+    bmw::ActionDelegate onNo={&entry,&Entry::resetNo};
+    bmw::ActionDelegate onOpenApp={&entry,&Entry::openAppAction};
+    bmw::ActionDelegate onTui={&entry,&Entry::tuiAction};
+    addPageHandlers(app,onSettings,onAdvanced,onReset,onListen,onYes,onNo,onOpenApp,onTui);
+    bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
+    bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
+    bmw::ActionDelegate onGainChange={&entry,&Entry::gainChangeAction};
+    bmw::ActionDelegate onDpi={&entry,&Entry::dpiAction};
+    bmw::ActionDelegate onAbout={&entry,&Entry::aboutFocus};
+    bmw::ActionDelegate onSlotNo={&entry,&Entry::slotNo};
+    bmw::ActionDelegate onLogging={&entry,&Entry::loggingFocus};
+    bmw::ActionDelegate onSysAsk={&g_sysHandlerObject,&sysAskFocus};
+    bmw::ActionDelegate onSysGo={&g_sysHandlerObject,&sysGoFocus};
+    bmw::ActionDelegate onSlotAsk={&g_sysHandlerObject,&slotAskFocus};
+    addStateHandlers(app,onRebootNo,onGain,onGainChange,onDpi,onAbout,onSlotNo,onLogging,onSysAsk,onSysGo,onSlotAsk);
     created=true;
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start
