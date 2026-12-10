@@ -1,22 +1,5 @@
-/* nbt_carplay host test: the log's repeat limit, the result and phase names, the summary line and the "stuck" line
- * (cp_util.c).
- * SPDX-License-Identifier: GPL-3.0-only
- *
- *   gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay -I<work>/mbedtls-3.6.7/include \
- *       plugins/carplay/test_util_host.c -o test_util -lpthread
- *   ./test_util [FILE]      (exit 0 = every check passed; FILE: where the log lines under test are kept meanwhile,
- *                            default test_util_host.tmp in the current folder)
- * <work>: a work folder of tools/build/build_all.py or tools/build/build_carplay_open.py (only Mbed TLS's headers used:
- * cp_util.c includes them; the generator itself is replaced below). Also with -DSAY_BURST=1 (one line a second per
- * call site from the start) and with a small -DSAY_SITES=8.
- *
- * Checks: a call site's first line is printed; its lines beyond the burst within a second are counted, and its next
- * printed line carries " (+N more)"; call sites do not affect each other; a full table limits nothing more and loses
- * nothing; say_always is never limited; four threads on one call site lose and mix nothing; every result has a name
- * of its own and a number below 64; the summary line is ASCII, under 300 characters, and leaves out what was not
- * reached; it is the log's last line; the stuck line comes after 30 s in one phase, then once a minute, and never
- * after the first frame.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay host test: the log's repeat limit, the result and phase names */
 #ifdef _WIN32   /* MinGW: mkdir takes one argument */
 #include <direct.h>
 #include <io.h>
@@ -74,8 +57,6 @@ static void check(const char* what, int ok)
     if (!ok)
         g_failed = 1;
 }
-
-/* ---- the log lines under test go into a file ---- */
 
 static const char* g_file = "test_util_host.tmp";
 static int g_saved = -1;
@@ -156,8 +137,6 @@ static void reset(void)
     g_stuck_next = 0;
 }
 
-/* ---- the repeat limit by itself, with the time given ---- */
-
 static void test_gate(void)
 {
     static char pool[SAY_SITES + 64];   /* addresses that stand for format strings */
@@ -211,8 +190,6 @@ static void test_gate(void)
     check("the sites in the full table are limited as before", printed == SAY_BURST - 1 && g_say_counted == 6);
 }
 
-/* ---- say() itself ---- */
-
 static void test_say(void)
 {
     unsigned i, lines;
@@ -247,8 +224,6 @@ static void test_say(void)
     check("say: the next printed line of the call site ends with (+N more)",
           lines == SAY_BURST + 1 && ends_with(line_at(lines - 1), want));
 }
-
-/* ---- several threads on one call site, as the receive path and the audio threads would be ---- */
 
 enum { THREADS = 4, PER_THREAD = 20000, ALWAYS_PER_THREAD = 150 };
 
@@ -294,8 +269,6 @@ static void test_threads(void)
     check("threads: say_always lost nothing", always == THREADS * ALWAYS_PER_THREAD);
 }
 
-/* ---- names ---- */
-
 static int name_ok(const char* s)
 {
     if (!s || !*s)
@@ -340,8 +313,6 @@ static void test_names(void)
     check("every phase has a name of its own", named && unique);
     check("a phase that is not in the list is ?", !strcmp(cp_phase_name(PH_N), "?") && !strcmp(cp_phase_name(-1), "?"));
 }
-
-/* ---- the summary line ---- */
 
 static void test_summary_text(void)
 {
