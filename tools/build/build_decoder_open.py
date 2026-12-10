@@ -210,7 +210,7 @@ def main():
     files = sorted(item for item in source.iterdir() if item.is_file())
     sources = decoder_sources(args.layout, [item.name for item in files])
     for item in files:
-        if item.suffix in (".c", ".h"):
+        if item.suffix in (".c", ".h", ".inc"):
             stage.add("apps/decoder/" + item.name, text(item))
     contract = args.source.resolve() / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:

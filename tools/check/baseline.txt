@@ -1,6 +1,8 @@
    51 apps/cluster/nbt_cluster.cpp
-   25 apps/decoder/nbt_decoder.c
     3 apps/decoder/nbt_panel_font.h
+    2 apps/decoder/panel_compose.inc
+    1 apps/decoder/panel_open.inc
+    1 apps/decoder/vol_policy.inc
    91 apps/hmi-plugin/aa_entry_plugin.cpp
     1 apps/knob/kombi_list.hpp
    67 apps/knob/nbt_knob.cpp
