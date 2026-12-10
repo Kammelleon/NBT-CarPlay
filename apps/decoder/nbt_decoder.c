@@ -437,7 +437,8 @@ static void sub_ycrcb(double r, double g, double b, uint8_t out[3])
                              G = -0.391 * (u - 128) + ly + -0.813 * (v - 128), B = 2.018 * (u - 128) + ly;
                 if (R < 0 || R >= 256 || G < 0 || G >= 256 || B < 0 || B >= 256)
                     continue;
-                const double e = ((int)R - r) * ((int)R - r) + ((int)G - g) * ((int)G - g) + ((int)B - b) * ((int)B - b);
+                const double e = ((int)R - r) * ((int)R - r) + ((int)G - g) * ((int)G - g) +
+                                 ((int)B - b) * ((int)B - b);
                 if (e < best) {
                     best = e;
                     out[0] = (uint8_t)y;
@@ -578,9 +579,9 @@ void panel_open(void)
                              : g_panel.pages == 2 ? " (small)"
                              : g_panel.page == 2  ? " (car only)"
                                                   : " (trip only)";
-    decoder_say("panel: subpicture %dx%d (configure 0x%08x, palette 0x%08x, surface %p), box %dx%d%s at %d,%d, background "
-        "%02x%02x%02x%02x", g_sub.fw, g_sub.fh, r1, r2, surface, g_panel.w, g_panel.h, kind, g_sub.x, g_sub.y, g_bg_r,
-        g_bg_g, g_bg_b, g_bg_a);
+    decoder_say("panel: subpicture %dx%d (configure 0x%08x, palette 0x%08x, surface %p), box %dx%d%s at %d,%d, "
+        "background %02x%02x%02x%02x", g_sub.fw, g_sub.fh, r1, r2, surface, g_panel.w, g_panel.h, kind, g_sub.x,
+        g_sub.y, g_bg_r, g_bg_g, g_bg_b, g_bg_a);
     if (r1 < 0 || r2 < 0 || !surface)
         return;
     g_panel.ok = 1;
@@ -738,7 +739,8 @@ static void vol_base(int muted, int type)
                     index = VOL_TRACK;
             }
             const int ix = col - VOL_ICON_X, iry = row - iy;
-            if (ix >= -2 && ix < VOL_ICON_W + 2 && iry >= -2 && iry < VOL_ICON_H + 2 && vol_speaker(ix + 0.5, iry + 0.5, muted)) {
+            if (ix >= -2 && ix < VOL_ICON_W + 2 && iry >= -2 && iry < VOL_ICON_H + 2 &&
+                vol_speaker(ix + 0.5, iry + 0.5, muted)) {
                 index = VOL_PALE;
                 alpha = 15;
             }
@@ -997,8 +999,8 @@ static void layout_poll(void)
     }
     if (fps_in)
         sub_put(fps_x(), fps_y(), FPS_W, FPS_H, g_fps_px);
-    decoder_say("overlays: %s's navigation bar on the %s, %d px; trip box on the %s%s (box at %d,%d, volume at %d,%d, frame "
-        "rate at %d,%d)", carplay ? "CarPlay" : "Android Auto", right ? "right" : "left", g_lay.bar,
+    decoder_say("overlays: %s's navigation bar on the %s, %d px; trip box on the %s%s (box at %d,%d, volume at %d,%d, "
+        "frame rate at %d,%d)", carplay ? "CarPlay" : "Android Auto", right ? "right" : "left", g_lay.bar,
         left ? "left" : "right", left != right ? ", next to the bar" : "", g_sub.x, g_sub.y, vol_x(), vol_y(), fps_x(),
         fps_y());
 }
@@ -1092,8 +1094,9 @@ static void stats_maybe(void)
     const double secs = (now - g_stat.since) / 1000.0;
     const unsigned long presents = g_stat.shown + g_stat.repeated + g_stat.present_errors;
     if (g_stat.received || g_stat.errors)
-        decoder_say("stats %.1f s: received %lu (%.1f/s), decoded %lu (%.1f/s), shown %lu (%.1f/s) + %lu repeats, %lu replaced, "
-            "%lu while hidden, %lu decode / %lu show errors; decode %.1f ms per call (max %.1f), show %.1f ms (max %.1f)",
+        decoder_say("stats %.1f s: received %lu (%.1f/s), decoded %lu (%.1f/s), shown %lu (%.1f/s) + %lu repeats, "
+            "%lu replaced, %lu while hidden, %lu decode / %lu show errors; decode %.1f ms per call (max %.1f), "
+            "show %.1f ms (max %.1f)",
             secs, g_stat.received, g_stat.received / secs, g_stat.decoded, g_stat.decoded / secs, g_stat.shown,
             g_stat.shown / secs, g_stat.repeated, g_stat.replaced, g_stat.hidden, g_stat.errors, g_stat.present_errors,
             g_stat.received ? g_stat.decode_us / 1000.0 / g_stat.received : 0.0, g_stat.decode_max / 1000.0,
