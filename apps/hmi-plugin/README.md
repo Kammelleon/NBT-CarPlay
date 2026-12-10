@@ -317,3 +317,79 @@ are not known, so every value goes to the plugin log ("CDS driving.keyPosition =
 long; what is missing is a sign that iDrive's parking screen itself is gone. What iDrive reports as its current screen
 goes into the plugin log on the same clock as the PDC entries, at most 5 entries a second; nothing is decided from it.
 The value can hold a menu title, so the log stays on the car and the PC.
+
+## Call screens
+
+During calls iDrive takes the screen from Android Auto. A call that starts (connection 090 in the 100E table; nbt_knob
+writes `/fs/ram3/nbt-aa-call` while it is up) with Android Auto on screen, or left less than 3 s before (the call screen
+can come first), is "over Android Auto" until 6 s after it ends. Meanwhile our page losing the focus for 2.5 s without
+an iDrive key is one of iDrive's call screens: one when the call is made, another about 8 s after the other party
+answered, which the Checker's hold did not get back. iDrive ignores focus events while its call screen is up (whether
+it takes actionEvent 785 then is not known), but a hard key gets it off.
+
+NAV brings iDrive's navigation up first, which is not wanted. So, as after the parking assistant, nbt_knob sends MENU
+(`/fs/ram3/nbt-aa-hmi-key 01`: iDrive's home screen) and the show request follows 900 ms later; at most every 3 s. An
+iDrive key (the driver chose iDrive) ends it until the driver comes back to CarPlay / Android Auto (menu entry, long
+BACK: then it holds again, also for a call that began in iDrive). The plugin's own MENU does not count (nbt_knob).
+`communication.currentCallInfo` (CDS) is only logged (`/fs/ram3/nbt-aa-callinfo`); it does not change during a call.
+
+The page must have been off screen for 2.5 s (`kCallMenuAfterMs`) before the MENU. After 1 s the first MENU came while
+iDrive was still bringing its call screen up (about 0.8 s after the call connection); iDrive put the call screen back
+over its menu and only the retry 3 s later worked.
+
+## PHONE and TEL
+
+The phone button during a call, only over CarPlay (nbt_knob: `/fs/ram3/nbt-aa-phone-back`): iDrive, without a phone of
+its own, opens its Bluetooth connections page. 1.2 s later, if our page has lost the focus: MENU, then the show
+request, as for the call screens.
+
+TEL on the controller ("TEL to CarPlay when BT off") in the CarPlay-only call mode: nbt_carplay asks the iPhone for its
+Phone app, and iDrive jumps to its Telephone menu (the key cannot be blocked). PHONE without a call there (the
+cluster's phone list, nbt_knob): "5" with CarPlay in front, iDrive's jump taken off the same way.
+
+- CarPlay hidden ("3" from nbt_knob): CarPlay goes to the front after the jump (MENU, then the show request, as for
+  "1").
+- CarPlay in front ("5"): BACK as soon as our page loses the focus (iDrive's history goes straight back to CarPlay);
+  when it is not back 1.5 s later: MENU and the show request. Given up 3.5 s after the press.
+
+The last PHONE / TEL press with CarPlay in front ("5") counts for 3 s: a call starting within that time started in
+CarPlay, even while iDrive's jump has the screen. Otherwise a call dialled with PHONE from the cluster's list during
+the jump is taken as started in iDrive, and BACK goes "back to iDrive" after it.
+
+## Call screen state
+
+The screen around the iPhone's calls in the CarPlay-only call mode is one state per call, because separate hooks, each
+added for one case, clash with each other and with iDrive's own reactions and the result depends on timing. It is
+decided once at the call's start by where the driver was (`originCp`: CarPlay on screen, or iDrive).
+
+- During the call the call screen is CarPlay's (nbt_carplay brings it to the front at the ring). When our page loses
+  the focus without an iDrive key of the driver's: BACK if a PHONE press caused it (iDrive's jump to its Telephone
+  menu or Bluetooth page; BACK keeps iDrive's history as it was), the show request otherwise. An iDrive key of the
+  driver's (`g_driverLeftMs`, the leave flag) is their choice: nothing more for this call except taking a PHONE jump
+  off again (BACK 1.2 s after the press, CarPlay not in front).
+- After the call (no `/fs/ram3/nbt-aa-phonecall` for 1 s). Started in CarPlay: CarPlay stays (iDrive takes the screen
+  when our 090 ends: the show request, for 4 s). Started in iDrive: back to that screen, iDrive's own return left
+  alone; 1.2 s after the end, if a PHONE press hung up (its jump page is on top), BACK; then, if CarPlay is still in
+  front, BACK once more. If the driver chose a screen: nothing.
+
+Every step is logged ("call screen: ..."). For BACK from our page the hold state's full screen keeps BACK from iDrive,
+so the normal view is set first and the key sent 300 ms later. There is no 4 s focus grab of the show request during a
+call: its Checker would take the focus back on its own and put the jump page into iDrive's history.
+CAR-INPUT(phone-key-jump).
+
+## Trip computer box
+
+nbt_decoder draws a box over Android Auto instead of iDrive's split screen. The CDS properties are read as BMW's apps
+read them (names from BimmerGestalt's IDriveConnectKit, all in HmiMain3D's CDS table). Sample values:
+
+- `driving.averageConsumption` `{"averageConsumption":{"averageConsumption1":6.7,"averageConsumption2":7.4,"unit":1}}`
+  (2 is the trip computer's); `driving.averageSpeed` the same with `averageSpeed1` / `averageSpeed2`
+- `sensors.fuel` `{"fuel":{"range":833,"reserve":0,"tanklevel":52}}`
+- `sensors.temperatureExterior` `{"temperatureExterior":11.5}`
+- `engine.temperature` `{"temperature":{"engine":80,"oil":73}}`
+- `engine.consumption` `{"consumption":0}`
+
+All latest values go to `/fs/ram3/nbt-aa-trip`, one line "name json" each, rewritten on every change (RAM); only the
+first value of each property goes to the plugin log. Trip start, duration and distance are not in CDS: nbt_knob reads
+them from the cluster (`/fs/ram3/nbt-aa-tripkombi`). `engine.consumption` is a counter (it rises at idle and wraps at
+65536), not a rate: nbt_decoder turns it into L/h, and with `driving.speedActual` into L/100 km.
