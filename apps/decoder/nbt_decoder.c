@@ -249,6 +249,24 @@ static void display_resume(void);
  * source = part shown, destination = place in the buffers (both 0 = whole picture), out_h = buffer height */
 static void car_release(int streamed);
 
+/* the stream is set up: its sizes noted, and native_service told */
+static void car_stream_ready(int w, int h, uint32_t decoder, int out_h)
+{
+    g_car.w = w;
+    g_car.h = h;
+    g_car.buf_w = w;
+    g_car.out_h = out_h;
+    g_car.ready = 1;
+    {   /* for native_service: a car stream was set up in this boot (another nbt_decoder would need a reboot) */
+        const int fd = open("decoder.streamed", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd >= 0)
+            close(fd);
+    }
+    say("video: stream %dx%d (buffers %dx%d) at %d fps, id %d, %s (window %lu, %dx%d on the display)", w, h, w, out_h,
+        g_opt.fps, STREAM_ID, decoder ? "decoded by the car" : "pictures from the CPU", g_car.window, g_opt.width,
+        g_opt.height);
+}
+
 static int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const struct rect* source,
                            const struct rect* destination, int out_h)
 {
@@ -287,19 +305,7 @@ static int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, co
     const struct rect all = {0, 0, (uint32_t)w, (uint32_t)h};
     ((nv_rect_fn)nv_method(nv, NV_SOURCE))(nv, g_car.stream, source ? source : &all);
     ((nv_rect_fn)nv_method(nv, NV_DEST))(nv, g_car.stream, destination ? destination : &all);
-    g_car.w = w;
-    g_car.h = h;
-    g_car.buf_w = w;
-    g_car.out_h = out_h;
-    g_car.ready = 1;
-    {   /* for native_service: a car stream was set up in this boot (another nbt_decoder would need a reboot) */
-        const int fd = open("decoder.streamed", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0)
-            close(fd);
-    }
-    say("video: stream %dx%d (buffers %dx%d) at %d fps, id %d, %s (window %lu, %dx%d on the display)", w, h, w, out_h,
-        g_opt.fps, STREAM_ID, decoder ? "decoded by the car" : "pictures from the CPU", g_car.window, g_opt.width,
-        g_opt.height);
+    car_stream_ready(w, h, decoder, out_h);
     panel_open();
     return 0;
 }
