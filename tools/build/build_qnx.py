@@ -491,7 +491,7 @@ SUPERVISOR_SOURCES = ("nbt_native_service.c", "clock.c", "journal.c", "log_guard
                       "ended.c", "status.c", "android_usb.c", "decoder.c", "car_config.c", "log_copy.c", "log_cut.c",
                       "phone_ignored.c", "phone_usb.c", "words.c", "android_chain.c", "android_capture.c",
                       "android_session.c", "carplay_session.c", "phone_loop.c", "decoder_mode.c", "modes.c",
-                      "environment.c")
+                      "environment.c", "startup.c")
 
 
 def compile_all(b, work, out, hmi_libs):

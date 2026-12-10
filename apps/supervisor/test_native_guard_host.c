@@ -29,6 +29,7 @@
 #include "apps/supervisor/decoder_mode.c"
 #include "apps/supervisor/modes.c"
 #include "apps/supervisor/environment.c"
+#include "apps/supervisor/startup.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 
