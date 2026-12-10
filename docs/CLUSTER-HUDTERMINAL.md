@@ -97,7 +97,7 @@ die Parameter:
   - Weg A: Serialisierer im Controller (`ctl.dis`, CIcHudComm / HUDTerminal-Klassen) auswerten.
   - Weg B: unbenutzte Funktionsnummern von 82/00 mit tx=0 anfragen und die Fehlercodes (op F) auswerten:
     04 = OpType, 05/06 = Länge/Parameter.
-- **nbt_cluster v1:** Code in `src/android_auto/knob/nbt_cluster.cpp`. Lief nur im RAM, ist nach dem Neustart weg und
+- **nbt_cluster v1:** Code in `apps/cluster/nbt_cluster.cpp`. Lief nur im RAM, ist nach dem Neustart weg und
   nicht im Paket. Nav-Export in `aa_video_capture.cpp` (`nav.state`) ist gebaut (`center-test/oneplus_native`), aber
   ebenfalls nicht im Paket. Zu beheben: falsche BMW-Erkennung (gesendete Befehle merken), Aufräumen beim Ende,
   1-km-Logik, Umriss-Pfeil.

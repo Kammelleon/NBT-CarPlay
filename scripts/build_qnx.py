@@ -440,7 +440,7 @@ def compile_all(b, work, out, hmi_libs):
     b.must_all([(b.cxx(mdinc, "nbt_knob.cpp", *ref, (md / "car/ccs_input.cpp").as_posix(), "-o", o("nbt_knob")),
                  w / "apps" / "knob"),
                 (b.cxx(mdinc, "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), knob),
-                (b.cxx(mdinc, "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), knob),
+                (b.cxx(mdinc, "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), w / "apps" / "cluster"),
                 (b.cxx(mdinc, "nbt_key.cpp", *ref, "-o", o("nbt_key")), knob)])
 
     b.section("nbt_hmi_peek (test: reads values of the running HMI, docs/PARKING-RETURN.md)")
