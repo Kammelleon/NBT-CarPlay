@@ -5,7 +5,6 @@
 #ifndef DECODER_CAR_H
 #define DECODER_CAR_H
 
-#include <pthread.h>
 #include <stdint.h>
 
 struct picture;
