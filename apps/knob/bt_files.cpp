@@ -66,21 +66,23 @@ unsigned btUserSelFor(const uint8_t a[6]) {
     return g_btSelOn;
 }
 
+// the phone at offset i of the device list: the selection from its FunctionalSupport word
+static unsigned btListFound(const uint8_t a[6], const std::vector<uint8_t>& l, size_t i) {
+    const unsigned word = (unsigned)l[i + 10] << 8 | l[i + 11];
+    const unsigned sel = btSaneSel(word);
+    printf("[BT] %02x:%02x:%02x:%02x:%02x:%02x in the device list (offset %u): FunctionalSupport %04X -> %s %02X\n",
+           a[0], a[1], a[2], a[3], a[4], a[5], (unsigned)i, word, sel ? "selection" : "NOT taken, back to",
+           sel ? sel : g_btSelOn);
+    return sel;
+}
+
 // the phone's selection from 204C's last device list (0: no list, not in it, or not sensible)
 unsigned btListSel(const uint8_t a[6]) {
-    unsigned sel = 0;
     pthread_mutex_lock(&g_btMx);
     const std::vector<uint8_t> l = g_btList;
     pthread_mutex_unlock(&g_btMx);
     for (size_t i = 0; i + 12 <= l.size(); ++i)
-        if (!memcmp(&l[i], a, 6)) {
-            const unsigned word = (unsigned)l[i + 10] << 8 | l[i + 11];
-            sel = btSaneSel(word);
-            printf("[BT] %02x:%02x:%02x:%02x:%02x:%02x in the device list (offset %u): FunctionalSupport %04X -> %s %02X\n",
-                   a[0], a[1], a[2], a[3], a[4], a[5], (unsigned)i, word, sel ? "selection" : "NOT taken, back to",
-                   sel ? sel : g_btSelOn);
-            return sel;
-        }
+        if (!memcmp(&l[i], a, 6)) return btListFound(a, l, i);
     printf("[BT] %02x:%02x:%02x:%02x:%02x:%02x: %s, back to %02X afterwards\n", a[0], a[1], a[2], a[3], a[4], a[5],
            l.empty() ? "no device list (C10) seen yet" : "not in the device list", g_btSelOn);
     return 0;
