@@ -79,6 +79,7 @@ static bool phoneCpOnlyOrList(const nbt::most::View& m, bool telCall) {
 }
 
 // phone button: HEADSETHOOK 79 answers / ends a CarPlay call; Android Auto drops it; iDrive still gets the button
+// called for every wheel message, the roller's too, as telCallNow() was read before the roller filter
 bool wheelPhoneKey(const nbt::most::View& m) {
     const bool listPhone = m.fkt == 0x400 && telModeOn() && !telCallNow() && sessionRunning() && carPlaySession();
     if (phoneEdge(m, listPhone)) return true;

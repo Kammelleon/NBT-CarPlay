@@ -86,6 +86,7 @@ static void wheelRoller(const nbt::most::View& m) {
 void onWheel(const nbt::most::View& m, void*) {
     if (m.fkt == 0x512) { onVoiceButton(m); return; }                    // voice button (PTTButton1)
     if (m.fkt == 0x401) { onWheelVolume(m); return; }                    // steering wheel volume + / -
+    // for every message, the roller's too: it reads telCallNow() before the C30 / C31 filter below
     if (wheelPhoneKey(m)) return;
     if (m.len < 1 || (m.fkt != 0xC30 && m.fkt != 0xC31)) return;
     wheelRoller(m);
