@@ -28,6 +28,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <vector>
+#include "core/contract/ram3_screen.h"
 
 namespace {
 volatile sig_atomic_t g_stop = 0;
@@ -199,7 +200,7 @@ int main(int argc, char** argv) {
     while (!g_stop) {
         const long long t = nowMs();
         // hide only when the page has been away for 400 ms (BACK / side panels are put right back by the plugin)
-        bool visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+        bool visible = access(RAM3_HIDDEN, F_OK) != 0;
         if (visible) hiddenSince = 0;
         else if (!hiddenSince) hiddenSince = t;
         if (!visible && shown == 1 && t - hiddenSince < 400) visible = true;
