@@ -82,26 +82,11 @@ static int car(void)
     return 0;
 }
 
-static int phone(void)
+/* 2 MB of random bytes to the car's echo and back: 0 = identical */
+static int tcp_echo(int s)
 {
-    struct sockaddr_in6 a;
-    int s, sent = 0, got = 0, i;
+    int sent = 0, got = 0, i;
     static unsigned char out[2 << 20], in[2 << 20];
-    up(PHONE);
-    memset(&a, 0, sizeof(a));
-    a.sin6_len = sizeof(a);
-    a.sin6_family = AF_INET6;
-    a.sin6_port = lwip_htons(7000);
-    /* fe80::0011:22ff:fe33:4455 from the car's MAC (EUI-64, universal/local bit flipped) */
-    {
-        unsigned char ip[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x02 ^ 0x02, 0x11, 0x22, 0xff, 0xfe, 0x33, 0x44, 0x55};
-        memcpy(&a.sin6_addr, ip, 16);
-    }
-    sleep(1);
-    s = lwip_socket(AF_INET6, SOCK_STREAM, 0);
-    if (lwip_connect(s, (struct sockaddr*)&a, sizeof(a)) < 0)
-        return say("phone: connect failed"), 1;
-    say("phone: connected to the car");
     for (i = 0; i < (int)sizeof(out); ++i)
         out[i] = (unsigned char)rand();
     while (sent < (int)sizeof(out) || got < (int)sizeof(out)) {
@@ -123,18 +108,46 @@ static int phone(void)
     if (memcmp(in, out, sizeof(out)))
         return say("phone: echo differs"), 1;
     say("phone: 2 MB echoed over TCP, identical");
-    {
-        int u = lwip_socket(AF_INET6, SOCK_DGRAM, 0);
-        char b[64];
-        struct timeval tv = {5, 0};
-        a.sin6_port = lwip_htons(7001);
-        lwip_setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        lwip_sendto(u, "datagram", 8, 0, (struct sockaddr*)&a, sizeof(a));
-        if (lwip_recv(u, b, sizeof(b), 0) != 8 || memcmp(b, "datagram", 8))
-            return say("phone: no UDP echo"), 1;
-        say("phone: UDP echoed");
-    }
     return 0;
+}
+
+/* a datagram to the car's UDP port 7001 and back: 0 = echoed */
+static int udp_echo(struct sockaddr_in6* a)
+{
+    int u = lwip_socket(AF_INET6, SOCK_DGRAM, 0);
+    char b[64];
+    struct timeval tv = {5, 0};
+    a->sin6_port = lwip_htons(7001);
+    lwip_setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    lwip_sendto(u, "datagram", 8, 0, (struct sockaddr*)a, sizeof(*a));
+    if (lwip_recv(u, b, sizeof(b), 0) != 8 || memcmp(b, "datagram", 8))
+        return say("phone: no UDP echo"), 1;
+    say("phone: UDP echoed");
+    return 0;
+}
+
+static int phone(void)
+{
+    struct sockaddr_in6 a;
+    int s;
+    up(PHONE);
+    memset(&a, 0, sizeof(a));
+    a.sin6_len = sizeof(a);
+    a.sin6_family = AF_INET6;
+    a.sin6_port = lwip_htons(7000);
+    /* fe80::0011:22ff:fe33:4455 from the car's MAC (EUI-64, universal/local bit flipped) */
+    {
+        unsigned char ip[16] = {0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x02 ^ 0x02, 0x11, 0x22, 0xff, 0xfe, 0x33, 0x44, 0x55};
+        memcpy(&a.sin6_addr, ip, 16);
+    }
+    sleep(1);
+    s = lwip_socket(AF_INET6, SOCK_STREAM, 0);
+    if (lwip_connect(s, (struct sockaddr*)&a, sizeof(a)) < 0)
+        return say("phone: connect failed"), 1;
+    say("phone: connected to the car");
+    if (tcp_echo(s))
+        return 1;
+    return udp_echo(&a);
 }
 
 int main(void)
