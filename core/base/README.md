@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
 # core/base
 
 Small helpers with no state that several programs share word for word: today only `clock_ms` (`clock.c`, `clock.h`),
