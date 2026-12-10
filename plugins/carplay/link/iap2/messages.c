@@ -86,7 +86,8 @@ static void carplay_availability(struct link* l, const unsigned char* p, unsigne
     carplay_start(l);
 }
 
-/* the messages after authentication: CarPlay, Wi-Fi, guidance, media, calls and lists */
+/* every message other than identification and authentication (no check that authentication is done): CarPlay,
+ * Wi-Fi, guidance, media, calls and lists */
 static void on_session_message(struct link* l, unsigned id, const unsigned char* p, unsigned n)
 {
     unsigned len;
