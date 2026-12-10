@@ -1,34 +1,4 @@
-/* decode_runner: starts the stock Cinemo command line player (NmeCmdLine) as our own child and keeps it under control.
- *
- * NmeCmdLine is only a client of the shared, stock io-nme media service; this program never starts, stops or changes
- * io-nme itself. It forks, runs NmeCmdLine in its own process group, waits for it and stops it again (SIGTERM, then
- * SIGKILL after 4 s) when asked to or when the time limit is reached.
- *
- * Usage: decode_runner <seconds> <path to NmeCmdLine> <input URL or file> <mode>
- *   seconds  0 = no limit, otherwise 1..3600
- *   mode     "screen"       hardware video path: draw into the stock video window of Cinemo output 1 (the window
- *                           nbt_hwvideo makes visible), phone content rows 0..299 of 480 stretched to 800x480
- *            "screen720"    same, for a 1280x720 phone canvas (content rows 0..479)
- *            "screencenter" same, whole 800x480 canvas 1:1, nbt_hwvideo centres the window
- *            anything else  no display: decode to the raw video file/FIFO given as <mode> (old PNG pipeline)
- *
- * Exit status: 124 = stopped by us, otherwise the player's exit status (128 + signal if it was killed),
- *              2 = bad arguments, 125 = process group setup failed, 127 = NmeCmdLine could not be started.
- *
- * io-nme's options are global (disassembly of io-nme 1.24.13 / NmeCmdLine, 2026-11-12):
- *   NMECTL_SET_OPTION (0x80000501) calls NmeOptions::SetOption on io-nme's one global g_options, which every playback
- *   graph reads when it is built, whichever client created it. NmeCmdLine turns its command line switches into such
- *   SET_OPTION calls: -a0 = "Audio/Enable=0", -wd/-wi/-wm = "Video/Hardware{Decode,Deinterlace,Mix}", -vd =
- *   "Plugin/VideoDevice", -n = the Null audio/video plugins, and so on. iDrive's player (io-media-cinemo) sets its
- *   options once when it starts. So our "-a0" switched the audio off for every playback iDrive built afterwards: the
- *   source that was playing kept playing, the next source switch (Bluetooth, AUX, ...) built a graph without audio, and
- *   it stayed so until io-nme was restarted (HMI reboot) - the bug seen on the car since 2026-11-12.
- * Therefore: no "-a0" any more (the phone's H.264 stream has no audio track anyway), and the options NmeCmdLine can
- * change are saved before it starts and written back when it ends (NME_OPTS below). The first save of each boot is kept
- * in nme-options.saved (boot.sh deletes it), so a decoder killed hard cannot make a changed value the "original".
- * Audio/Enable and Video/Enable are always written back as 1: iDrive never switches them off, and this also repairs an
- * io-nme that an older version of this program had already changed.
- */
+/* starts the stock Cinemo player NmeCmdLine as a child under control; see README.md, "decode_runner" */
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
@@ -197,51 +167,42 @@ int main(int argc, char** argv)
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stdout, NULL, _IOLBF, 0);
 
-    /* Opt-in hardware decoding (user 2026-11-17): the flag file switches -wd 0 to -wd 1 (see the note below on why
-     * software is the default). Read at every decoder start, so it applies from the next session on. */
+    /* the flag file switches -wd 0 to -wd 1; software is the default, see README.md, "decode_runner" */
     wd = access(HW_DECODE_FLAG, F_OK) == 0 ? "1" : "0";
     printf("NBT_DECODE_RUNNER decoder: %s (-wd %s)\n", wd[0] == '1' ? "hardware" : "software", wd);
     nme_save();
-    nme_restore("start"); /* repairs what an earlier run left (Audio/Enable=0 from the old "-a0") */
+    nme_restore("start"); /* repairs what an earlier run left */
     child = fork();
     if (child < 0)
         return 2;
     if (!child) {
         struct rlimit core;
-        /* Software decoding on purpose (-wd 0 -wi 0 -wm 0, car test 2026-11-10): hardware decoding (-wd 1) gave a
-         * picture, but the io-nme video queue grew to 0.85 MB (seconds of delay; software keeps it at 0.004 MB), and a
-         * playback speed above normal (-s 1200) made NmeCmdLine stop after the first frame of the live stream. */
         memset(&core, 0, sizeof(core));
         if (setrlimit(RLIMIT_CORE, &core) || setpgid(0, 0)) /* no core files, own process group */
             _exit(125);
 
-        /* Common options (no -a0: see the top of this file), -i -ic timing info, -vd NmeDeviceScreen -vi <output> render into the stock
-         * window. -vf: no frame dropping (car 2026-11-07: the live stream has no usable timestamps, the renderer
-         * dropped 992 of 1204 frames and the picture froze). -x/-y/-xx/-yy: window 800x480 at 0,0 (with only -vr the
-         * window took the cropped size 800x300: lower part black, picture squashed, car 2026-11-07). -vr crops the
-         * source in 1/1000 of its size, -va 3 stretches the crop to the window.
-         * No -a0: see the top of this file. */
+        /* player options and why there is no -a0: see README.md, "decode_runner" */
 
         if (!strcmp(argv[4], "screen720"))
-            /* phone canvas 1280x720 with content rows 0..479 (insets 0,240,0,0) -> crop 667/1000 */
+            /* phone canvas 1280x720 with content rows 0..479, crop 667/1000 */
             execl(argv[2], "NmeCmdLine", "-wd", wd, "-wi", "0", "-wm", "0", "-vd", "NmeDeviceScreen", "-vi",
                   STOCK_VIDEO_OUTPUT,
                   "-vf", "-vr", "0,0,1000,667", "-va", "3", "-x", "800", "-y", "480", "-xx", "0", "-yy", "0",
                   "-i", "-ic", argv[3], (char*)0);
         else if (!strcmp(argv[4], "screencenter"))
-            /* whole 800x480 phone canvas 1:1 (no crop); nbt_hwvideo places the window in the middle of the display */
+            /* whole 800x480 phone canvas 1:1; nbt_hwvideo centres the window */
             execl(argv[2], "NmeCmdLine", "-wd", wd, "-wi", "0", "-wm", "0", "-vd", "NmeDeviceScreen", "-vi",
                   STOCK_VIDEO_OUTPUT,
                   "-vf", "-va", "3", "-x", "800", "-y", "480", "-xx", "0", "-yy", "0",
                   "-i", "-ic", argv[3], (char*)0);
         else if (!strcmp(argv[4], "screen"))
-            /* -vr 0,0,1000,625: only the phone's content rows 0..299 of 480 (insets 0,180,0,0) */
+            /* only the content rows 0..299 of 480 */
             execl(argv[2], "NmeCmdLine", "-wd", wd, "-wi", "0", "-wm", "0", "-vd", "NmeDeviceScreen", "-vi",
                   STOCK_VIDEO_OUTPUT,
                   "-vf", "-vr", "0,0,1000,625", "-va", "3", "-x", "800", "-y", "480", "-xx", "0", "-yy", "0",
                   "-i", "-ic", argv[3], (char*)0);
         else
-            /* no display (-n): decoded frames go to the raw video output argv[4] (old PNG pipeline) */
+            /* no display (-n): decoded frames go to the raw video output argv[4] */
             execl(argv[2], "NmeCmdLine", "-n", "-wd", wd, "-wi", "0", "-wm", "0", "-i", "-ic", "-dv", argv[4],
                   argv[3], (char*)0);
         _exit(127);
@@ -260,8 +221,7 @@ int main(int argc, char** argv)
         if (r < 0 && errno != EINTR)
             return 125;
         if (stop || (deadline && ms() >= deadline)) {
-            /* 4 s for a clean tear-down of the client's graph inside the shared io-nme (car 2026-11-07: after abrupt
-             * session ends the next session showed no picture until a reboot; suspected leftover graph/window) */
+            /* 4 s for a clean tear-down of the graph inside the shared io-nme, see README.md, "decode_runner" */
             if (!stage) {
                 kill(-child, SIGTERM);
                 stage = 1;
