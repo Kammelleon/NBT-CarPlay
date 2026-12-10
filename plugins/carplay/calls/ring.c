@@ -44,6 +44,66 @@ void tel_ring_pcm(const short* pcm, unsigned frames, unsigned channels, unsigned
     pthread_mutex_unlock(&calls_ring.m);
 }
 
+/* 1: not the time for the next buffer yet (slept) */
+static int ring_wait_turn(long long last, long long package_ms)
+{
+    const long long due = last + package_ms - 2, now = ms_now();
+    if (due - now > 1) {
+        sleep_ms((unsigned)(due - now));
+        return 1;
+    }
+    if (calls_a2i.notification(calls_ring.h) != 0) {
+        sleep_ms(1);
+        return 1;
+    }
+    return 0;
+}
+
+/* channel 1 silent, channel 2 the queued ringtone with its fades; under calls_ring.m */
+static void ring_fill(short* o, unsigned frames)
+{
+    unsigned i;
+    for (i = 0; i < frames; ++i) {
+        int calls_have = 0, s = 0;
+        o[2 * i] = 0;
+        if (calls_ring.waiting) {
+            if (calls_ring.n >= RING_PREBUF)
+                calls_ring.waiting = 0;
+        }
+        if (!calls_ring.waiting) {
+            if (calls_ring.n) {
+                s = calls_ring.q[calls_ring.rd];
+                calls_ring.rd = (calls_ring.rd + 1) % RING_Q;
+                --calls_ring.n;
+                calls_have = 1;
+            } else {
+                calls_ring.waiting = 1;
+                ++calls_ring.dry;
+            }
+        }
+        if (calls_have) {
+            if (calls_ring.cut) {
+                calls_ring.cut = 0;
+                calls_ring.fade = 0.0;
+                calls_ring.tail = calls_ring.last;
+            }
+            if (calls_ring.fade < 1.0) {
+                calls_ring.fade += 1.0 / 176.0;   /* ~4 ms fade-in / crossfade at 44.1 kHz */
+                if (calls_ring.fade > 1.0)
+                    calls_ring.fade = 1.0;
+            }
+            calls_ring.last = (double)s * calls_ring.fade + calls_ring.tail * (1.0 - calls_ring.fade);
+        } else {
+            calls_ring.fade = 0.0;
+            calls_ring.last *= 0.985;
+            if (fabs(calls_ring.last) < 1.0)
+                calls_ring.last = 0.0;
+            calls_ring.tail = calls_ring.last;
+        }
+        o[2 * i + 1] = (short)(calls_ring.last >= 0.0 ? calls_ring.last + 0.5 : calls_ring.last - 0.5);
+    }
+}
+
 /* the ring stream: like audio/audio.c's outputs (3 x 4096 bytes, the legacy cookie: it starts on the second write);
  * channel 1 silent, channel 2 the ringtone (silence while none is queued) */
 static void* ring_thread(void* arg)
@@ -61,67 +121,18 @@ static void* ring_thread(void* arg)
     while (!calls_ring.stop) {
         void* b = 0;
         size_t size = 0;
-        unsigned i, frames;
-        short* o;
+        unsigned frames;
         int r;
-        if (primed >= 2) {
-            const long long due = last + package_ms - 2, now = ms_now();
-            if (due - now > 1) {
-                sleep_ms((unsigned)(due - now));
-                continue;
-            }
-            if (calls_a2i.notification(calls_ring.h) != 0) {
-                sleep_ms(1);
-                continue;
-            }
-        }
+        if (primed >= 2 && ring_wait_turn(last, package_ms))
+            continue;
         r = calls_a2i.buffer(calls_ring.h, &b, &size);
         if (r || !b || !size) {
             sleep_ms(2);
             continue;
         }
-        o = (short*)b;
         frames = (unsigned)(size / 4);
         pthread_mutex_lock(&calls_ring.m);
-        for (i = 0; i < frames; ++i) {
-            int calls_have = 0, s = 0;
-            o[2 * i] = 0;
-            if (calls_ring.waiting) {
-                if (calls_ring.n >= RING_PREBUF)
-                    calls_ring.waiting = 0;
-            }
-            if (!calls_ring.waiting) {
-                if (calls_ring.n) {
-                    s = calls_ring.q[calls_ring.rd];
-                    calls_ring.rd = (calls_ring.rd + 1) % RING_Q;
-                    --calls_ring.n;
-                    calls_have = 1;
-                } else {
-                    calls_ring.waiting = 1;
-                    ++calls_ring.dry;
-                }
-            }
-            if (calls_have) {
-                if (calls_ring.cut) {
-                    calls_ring.cut = 0;
-                    calls_ring.fade = 0.0;
-                    calls_ring.tail = calls_ring.last;
-                }
-                if (calls_ring.fade < 1.0) {
-                    calls_ring.fade += 1.0 / 176.0;   /* ~4 ms fade-in / crossfade at 44.1 kHz */
-                    if (calls_ring.fade > 1.0)
-                        calls_ring.fade = 1.0;
-                }
-                calls_ring.last = (double)s * calls_ring.fade + calls_ring.tail * (1.0 - calls_ring.fade);
-            } else {
-                calls_ring.fade = 0.0;
-                calls_ring.last *= 0.985;
-                if (fabs(calls_ring.last) < 1.0)
-                    calls_ring.last = 0.0;
-                calls_ring.tail = calls_ring.last;
-            }
-            o[2 * i + 1] = (short)(calls_ring.last >= 0.0 ? calls_ring.last + 0.5 : calls_ring.last - 0.5);
-        }
+        ring_fill((short*)b, frames);
         calls_ring.frames += frames;
         pthread_mutex_unlock(&calls_ring.m);
         if (calls_a2i.write(calls_ring.h, b, size, 0)) {
