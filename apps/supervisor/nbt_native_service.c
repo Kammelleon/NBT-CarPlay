@@ -82,29 +82,30 @@ static void hmi_visible(void)
     (void)r;
 }
 
-int main(int argc, char** argv)
+/* the first line of native.log: date, version, slot and where the session logs go */
+static void log_banner(void)
 {
-    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
-    Service* s = &service;
-    int lock = -1;
-    (void)argv;
+    const char* version = getenv("NBT_AA_VERSION");
+    const char* slot = getenv("NBT_AA_SLOT");
+    time_t now = time(0);
+    char date[32] = "";
+    strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
+    printf("=== native.log %s UTC, version %s (%s)\n[native] session logs: %s%s\n", date,
+           version ? version : "unknown", slot ? slot : "no slot", g_log_dir ? g_log_dir : "in RAM",
+           g_log_dir ? " (persistent logging)" : "");
+}
 
+/* the runtime directory, the native.log banner, the stop signals and the lock of the one instance; 2 = exit */
+static int claim(int argc)
+{
+    int lock = -1;
     if (argc != 1 || geteuid() != 0 || chdir(RUNTIME_DIR))
         return 2;
     setvbuf(stdout, 0, _IOLBF, 0);   /* native.log (boot.sh): each line as it happens */
     g_log_dir = getenv("NBT_AA_LOG_DIR");
     if (g_log_dir && !g_log_dir[0])
         g_log_dir = 0;
-    {
-        const char* version = getenv("NBT_AA_VERSION");
-        const char* slot = getenv("NBT_AA_SLOT");
-        time_t now = time(0);
-        char date[32] = "";
-        strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", gmtime(&now));
-        printf("=== native.log %s UTC, version %s (%s)\n[native] session logs: %s%s\n", date,
-               version ? version : "unknown", slot ? slot : "no slot", g_log_dir ? g_log_dir : "in RAM",
-               g_log_dir ? " (persistent logging)" : "");
-    }
+    log_banner();
     signal(SIGTERM, stopped);
     signal(SIGINT, stopped);
     signal(SIGPIPE, SIG_IGN);
@@ -113,16 +114,35 @@ int main(int argc, char** argv)
     if (lock < 0)
         return 2;
     close(lock);
-    own_log_appends();
-    journal("service start pid=%d", (int)getpid());
+    return 0;
+}
+
+/* the FIFOs and the reader kept open on raw.fifo; -1 = the service cannot run */
+static int open_fifos(Service* s)
+{
     /* annexb.fifo stays while a kept nbt_decoder waits on it */
     if ((mkfifo("annexb.fifo", 0600) && errno != EEXIST) || (mkfifo("raw.fifo", 0600) && errno != EEXIST))
-        goto done;
+        return -1;
     /* keep a reader on raw.fifo open so a writer (shared Cinemo service in the old PNG mode) never gets SIGPIPE */
     s->guard = open("raw.fifo", O_RDONLY | O_NONBLOCK);
     if (s->guard < 0)
-        goto done;
+        return -1;
     fcntl(s->guard, F_SETFD, FD_CLOEXEC);
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
+    Service* s = &service;
+    (void)argv;
+
+    if (claim(argc))
+        return 2;
+    own_log_appends();
+    journal("service start pid=%d", (int)getpid());
+    if (open_fifos(s))
+        goto done;
 
     /* environment for oneplus_native and the NBT-AAD core */
     setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
