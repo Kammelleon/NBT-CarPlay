@@ -2,9 +2,7 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include "apps/decoder/base.h"
-#include "apps/decoder/options.h"
 #include "apps/decoder/car.h"
-#include "apps/decoder/panel.h"
 #include "apps/decoder/overlay.h"
 
 /* the mixer made by OnVideoConfigure has no room for a layer: right after VideoConfigure it is replaced by one with
@@ -13,11 +11,6 @@ enum { NV_DEVICE_AT = 0x1e0, CVIDEO_MIXER_AT = 0x60 };
 typedef void* (*nvva_mixer_create_fn)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 typedef void (*nvva_destroy_fn)(void*);
 int g_sub_mixer;   /* the stream has our mixer with a layer */
-
-int panel_possible(int w, int out_h)
-{
-    return g_opt.width >= PANEL_X + PANEL_W && w == g_opt.width && out_h == g_opt.height;
-}
 
 void sub_mixer(int w, int h, int buf_w, int out_h)
 {

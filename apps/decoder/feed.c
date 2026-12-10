@@ -1,21 +1,14 @@
 /* the FIFO cut into NAL units and access units */
-#include <errno.h>
 #include <stdint.h>
 #include <string.h>
-#include <sys/select.h>
-#include <sys/time.h>
-#include <unistd.h>
 #include <libavcodec/avcodec.h>
 #include "apps/decoder/base.h"
-#include "apps/decoder/options.h"
-#include "apps/decoder/window.h"
 #include "apps/decoder/decode.h"
 
-enum { INPUT_SIZE = 1 << 20, AU_SIZE = 1 << 20 };
-static uint8_t g_input[INPUT_SIZE];
+uint8_t g_input[INPUT_SIZE];
 static uint8_t g_au[AU_SIZE + AV_INPUT_BUFFER_PADDING_SIZE];
-static size_t g_au_len;
-static int g_au_slices;
+size_t g_au_len;
+int g_au_slices;
 
 /* a NAL unit with its start code; a new access unit starts with AUD, SPS, PPS, SEI or types 14-18 after a slice, or
  * with a slice whose first_mb_in_slice is 0 (its first bit is 1) */
@@ -46,7 +39,7 @@ static void nal_unit(const uint8_t* nal, size_t len)
 }
 
 /* the start codes from scan on: each NAL unit before one to nal_unit; returns where the last one starts */
-static long feed_scan(size_t fill, size_t scan, long start)
+long feed_scan(size_t fill, size_t scan, long start)
 {
     for (size_t i = scan; i + 3 <= fill; ++i) {
         if (g_input[i + 2] > 1) {
@@ -73,57 +66,10 @@ static long feed_scan(size_t fill, size_t scan, long start)
 }
 
 /* the writer closed: the last NAL unit and access unit decoded */
-static void feed_end(size_t fill, long start)
+void feed_end(size_t fill, long start)
 {
     if (start >= 0)
         nal_unit(g_input + start, fill - (size_t)start);
     if (g_au_slices)
         decode(g_au, g_au_len);
-}
-
-/* one writer, until it closes the FIFO (0) or the program is told to stop (-1) */
-int read_session(int fd)
-{
-    size_t fill = 0, scan = 0;
-    long start = -1;   /* the NAL unit being read */
-    g_au_len = 0;
-    g_au_slices = 0;
-    while (!g_quit) {
-        if (!g_opt.bench) {
-            window_policy();
-            fd_set in;
-            FD_ZERO(&in);
-            FD_SET(fd, &in);
-            /* 20 ms: reverse has to be seen quickly (camera_coming) */
-            struct timeval wait = {0, 20000};
-            if (select(fd + 1, &in, 0, 0, &wait) <= 0)
-                continue;
-        }
-        stats_maybe();
-        if (fill == INPUT_SIZE) {
-            say("input: no start code in %d bytes, starting over", INPUT_SIZE);
-            fill = scan = 0;
-            start = -1;
-        }
-        const ssize_t n = read(fd, g_input + fill, INPUT_SIZE - fill);
-        if (n == 0) {
-            feed_end(fill, start);
-            return 0;
-        }
-        if (n < 0) {
-            if (errno == EINTR)
-                continue;
-            say("input: %s", strerror(errno));
-            return 0;
-        }
-        fill += (size_t)n;
-        start = feed_scan(fill, scan, start);
-        if (start > 0) {
-            memmove(g_input, g_input + start, fill - (size_t)start);
-            fill -= (size_t)start;
-            start = 0;
-        }
-        scan = fill > 3 ? fill - 3 : 1;
-    }
-    return -1;
 }

@@ -2,38 +2,22 @@
 #include <stdint.h>
 #include "apps/decoder/base.h"
 #include "apps/decoder/car.h"
+#include "apps/decoder/panel.h"
 #include "apps/decoder/overlay.h"
 
 struct subpicture_state g_sub;
 
-/* a palette entry as OnSubPicturePalette reads it: Y, Cr, Cb (BT.601 video range), each colour channel truncated and
- * stored as a byte without clamping (outside 0-255 it wraps): the nearest entry that stays inside */
-void sub_ycrcb(double r, double g, double b, uint8_t out[3])
+void panel_reset_for_reconfigure(void)
 {
-    const double k = 1 + 0.391 / 2.018 + 0.813 / 1.596;
-    const double l = (g + 0.391 * b / 2.018 + 0.813 * r / 1.596) / k;
-    const int y0 = (int)(l / 1.164 + 16.5), v0 = (int)((r - l) / 1.596 + 128.5), u0 = (int)((b - l) / 2.018 + 128.5);
-    double best = 1e30;
-    out[0] = 16;
-    out[1] = out[2] = 128;
-    for (int y = y0 - 2; y <= y0 + 2; ++y)
-        for (int v = v0 - 2; v <= v0 + 2; ++v)
-            for (int u = u0 - 2; u <= u0 + 2; ++u) {
-                if (y < 0 || y > 255 || v < 0 || v > 255 || u < 0 || u > 255)
-                    continue;
-                const double ly = 1.164 * (y - 16), R = 1.596 * (v - 128) + ly,
-                             G = -0.391 * (u - 128) + ly + -0.813 * (v - 128), B = 2.018 * (u - 128) + ly;
-                if (R < 0 || R >= 256 || G < 0 || G >= 256 || B < 0 || B >= 256)
-                    continue;
-                const double e = ((int)R - r) * ((int)R - r) + ((int)G - g) * ((int)G - g) +
-                                 ((int)B - b) * ((int)B - b);
-                if (e < best) {
-                    best = e;
-                    out[0] = (uint8_t)y;
-                    out[1] = (uint8_t)v;
-                    out[2] = (uint8_t)u;
-                }
-            }
+    if (g_sub.live) {
+        const int r = ((nv_sub_abort_fn)nv_method(g_car.nv, NV_SUB_ABORT))(g_car.nv, g_car.stream);
+        say("panel: aborting subpicture for reconfigure (0x%08x)", r);
+    }
+    g_sub.stream = 0;
+    g_sub.live = 0;
+    g_sub_live = 0;
+    g_panel.ok = 0;
+    g_panel.shown = 0;
 }
 
 /* a w x h block of the frame at x, y: from src (rows of w), or cleared (src 0); clipped to the frame */

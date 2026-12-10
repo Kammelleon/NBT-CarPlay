@@ -43,18 +43,9 @@ struct panel_state {
 #define I_BATTERY "\x0c"
 
 extern struct panel_state g_panel;
-int panel_width(const char* t);
-void panel_text_at(const char* t, int x, int top, int align);
 int panel_read(const char* path, char* buf, size_t size);
 int kombi_value(const char* text, const char* key, int* out);
 int cds_value(const char* text, const char* name, const char* key, double* out);
-void panel_pages(char v[12][40], const int top[4], int L, int R);
-void panel_title_line(const char* cds, int paged, int L, int R);
-void panel_line_trip(const char* kombi, int paged, char pg[][40], const int top[4], int L, int M, int R);
-void panel_line_averages(const char* kombi, const char* cds, int paged, char pg[][40], const int top[4], int L, int R);
-void panel_line_fuel(const char* cds, int paged, char pg[][40], const int top[4], int L, int R);
-void panel_compose(void);
-void vol_text(const char* t, int x, int top);
-void fps_text_cover(const char* text, uint8_t* cov);
+void panel_files_at_start(void);
 
 #endif

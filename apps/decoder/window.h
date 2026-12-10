@@ -24,6 +24,5 @@ struct decoder_stats {
 extern struct window_state g_win;
 extern struct decoder_stats g_stat;
 void window_policy(void);
-void stats_maybe(void);
 
 #endif

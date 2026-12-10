@@ -71,39 +71,14 @@ enum { VOL_RADIUS = PANEL_RADIUS, VOL_ALPHA = 12 };   /* corners as the box's; t
 /* dismissed: faded out in VOL_FADE_STEPS uploads over VOL_FADE_MS */
 enum { VOL_FADE_MS = 300, VOL_FADE_STEPS = 6 };
 
-int round_cover(int col, int row, int w, int h, double r0, double inset);
-extern unsigned g_bg_r, g_bg_g, g_bg_b, g_bg_a;
 extern struct subpicture_state g_sub;
-extern struct volume_state g_vol;
-extern struct fps_state g_fps;
-extern struct overlay_layout g_lay;
-void sub_ycrcb(double r, double g, double b, uint8_t out[3]);
 extern int g_sub_mixer;
 int panel_possible(int w, int out_h);
 void sub_mixer(int w, int h, int buf_w, int out_h);
-extern char g_panel_size[16];
-void panel_geometry(void);
 void panel_reset_for_reconfigure(void);
 void panel_open(void);
 void sub_put(int x, int y, int w, int h, const uint8_t* src);
 void sub_commit(void);
-void box_put(void);
-void box_take(void);
-extern uint8_t g_vol_faded[VOL_W * VOL_H];
-extern uint8_t g_vol_px[VOL_W * VOL_H];
-extern uint8_t g_vol_text[VOL_W * VOL_H];
-int vol_x(void);
-int vol_y(void);
-extern uint8_t g_vol_base[VOL_W * VOL_H];
-extern int g_vol_base_muted, g_vol_base_type;
-void vol_base(int muted, int type);
-void vol_take(void);
-extern uint8_t g_fps_px[FPS_W * FPS_H];
-int fps_x(void);
-int fps_y(void);
-void fps_policy(long long now);
-void settings_poll(long long now);
 void panel_policy(void);
-void panel_files_at_start(void);
 
 #endif

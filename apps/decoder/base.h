@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 #include <signal.h>
+#include <stdint.h>
 
 #define RT_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 

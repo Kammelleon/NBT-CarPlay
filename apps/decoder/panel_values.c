@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include "apps/decoder/base.h"
 #include "apps/decoder/panel.h"
 
 struct panel_state g_panel;
@@ -48,18 +49,17 @@ int cds_value(const char* text, const char* name, const char* key, double* out)
     return 0;
 }
 
-/* paged box: each page's four lines with one or two values. v = start, duration, distance, average consumption,
- * average speed, range, tank, instantaneous consumption, outside, coolant, oil, battery */
-void panel_pages(char v[12][40], const int top[4], int L, int R)
+/* the page and the info box itself at the start of a session */
+void panel_files_at_start(void)
 {
-    static const signed char page[2][4][2] = {
-        {{0, 1}, {2, -1}, {3, -1}, {4, -1}},    /* Trip */
-        {{5, 6}, {7, -1}, {8, 11}, {9, 10}},    /* Car */
-    };
-    const int p = g_panel.page == 2;
-    for (int line = 0; line < 4; ++line) {
-        panel_text_at(v[(int)page[p][line][0]], R, top[line], 0);
-        if (page[p][line][1] >= 0)
-            panel_text_at(v[(int)page[p][line][1]], L, top[line], 2);
-    }
+    /* the paged box starts on its first page, on its second with decoder.panelpage2 (the cluster's overlay
+     * menu keeps "Vehicle" so) */
+    if (access(RT_DIR "/decoder.panelpage2", F_OK) == 0)
+        touch_file(PANEL_PAGE2_FILE);
+    else
+        unlink(PANEL_PAGE2_FILE);
+    if (access(RT_DIR "/panel-at-start", F_OK) == 0)
+        unlink(PANEL_OFF_FILE);
+    else
+        touch_file(PANEL_OFF_FILE);
 }
