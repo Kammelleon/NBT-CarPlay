@@ -102,16 +102,10 @@ static int usage(void)
     return over(CP_R_USAGE, 2);
 }
 
-int main(int argc, char** argv)
+static const char* steps[] = {"", "usb", "iap2", "net", "airplay", "video"};
+
+static void set_defaults(void)
 {
-    static const char* steps[] = {"", "usb", "iap2", "net", "airplay", "video"};
-    struct iap2_carplay cp;
-    struct stream* carkit;
-    char mac[20];
-    pthread_t t;
-    int i, r;
-    setvbuf(stdout, 0, _IOLBF, 0);
-    cp_begin();
     g_opt.width = 1280;
     g_opt.height = 480;       /* native 1280x480; nbt_decoder reconfigures INvVideo in-place when switching with 1280x720 Android Auto */
     g_opt.view_height = 480;
@@ -130,73 +124,101 @@ int main(int argc, char** argv)
     g_opt.right_hand_drive = getenv("NBT_DRIVE_SIDE") && !strcmp(getenv("NBT_DRIVE_SIDE"), "right");
     /* "Prefer rounded corners": read once per run, so it applies at the next connection (airplay/airplay.c, info_plist) */
     g_opt.rounded = access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.rounded", F_OK) == 0;
+}
+
+static int parse_stop_after(const char* v)
+{
+    unsigned k;
+    for (k = 1; k < sizeof(steps) / sizeof(steps[0]) && strcmp(v, steps[k]); ++k) {
+    }
+    if (k == sizeof(steps) / sizeof(steps[0]))
+        return -1;
+    g_opt.stop_after = (int)k;
+    return 1;
+}
+
+static int parse_size(const char* v)
+{
+    if (sscanf(v, "%dx%d", &g_opt.width, &g_opt.height) != 2 || g_opt.width < 320 || g_opt.height < 240)
+        return -1;
+    g_opt.view_height = g_opt.height < 480 ? g_opt.height : 480;
+    g_opt.width_mm = (243 * g_opt.width + 640) / 1280;
+    g_opt.height_mm = (91 * g_opt.height + 240) / 480;
+    return 1;
+}
+
+/* an option followed by its value: 1 = taken with the value, 0 = not such an option, -1 = wrong */
+static int parse_valued(const char* a, const char* v)
+{
+    if (!strcmp(a, "--stop-after") && v)
+        return parse_stop_after(v);
+    if (!strcmp(a, "--seconds") && v)
+        g_opt.seconds = atoi(v);
+    else if (!strcmp(a, "--pcap") && v)
+        g_opt.pcap = v;
+    else if (!strcmp(a, "--dump") && v)
+        g_opt.dump = v;
+    else if (!strcmp(a, "--audio-dump") && v)
+        g_opt.audio_dump = v;
+    else if (!strcmp(a, "--state") && v)
+        g_opt.state_dir = v;
+    else if (!strcmp(a, "--fifo") && v)
+        g_opt.fifo = strcmp(v, "none") ? v : 0;
+    else if (!strcmp(a, "--input") && v)
+        g_opt.input = v;
+    else if (!strcmp(a, "--size") && v)
+        return parse_size(v);
+    else if (!strcmp(a, "--fps") && v)
+        g_opt.fps = atoi(v);
+    else
+        return 0;
+    return 1;
+}
+
+/* an option without a value: 0 = taken, -1 = unknown */
+static int parse_flag(const char* a)
+{
+    if (!strcmp(a, "--no-audio"))
+        g_opt.audio = g_opt.mic = 0;
+    else if (!strcmp(a, "--no-mic"))
+        g_opt.mic = 0;
+    else if (!strcmp(a, "--knob-invert"))
+        g_opt.knob_invert = 1;
+    else if (!strcmp(a, "--wireless"))
+        g_opt.wireless = 1;
+    else
+        return -1;
+    return 0;
+}
+
+/* 0 = all options read, -1 = a wrong one */
+static int parse_args(int argc, char** argv)
+{
+    int i;
     for (i = 1; i < argc; ++i) {
-        const char* a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : 0;
-        if (!strcmp(a, "--stop-after") && v) {
-            unsigned k;
-            for (k = 1; k < sizeof(steps) / sizeof(steps[0]) && strcmp(v, steps[k]); ++k) {
-            }
-            if (k == sizeof(steps) / sizeof(steps[0]))
-                return usage();
-            g_opt.stop_after = (int)k;
-            ++i;
-        } else if (!strcmp(a, "--seconds") && v) {
-            g_opt.seconds = atoi(v);
-            ++i;
-        } else if (!strcmp(a, "--pcap") && v) {
-            g_opt.pcap = v;
-            ++i;
-        } else if (!strcmp(a, "--dump") && v) {
-            g_opt.dump = v;
-            ++i;
-        } else if (!strcmp(a, "--audio-dump") && v) {
-            g_opt.audio_dump = v;
-            ++i;
-        } else if (!strcmp(a, "--state") && v) {
-            g_opt.state_dir = v;
-            ++i;
-        } else if (!strcmp(a, "--fifo") && v) {
-            g_opt.fifo = strcmp(v, "none") ? v : 0;
-            ++i;
-        } else if (!strcmp(a, "--input") && v) {
-            g_opt.input = v;
-            ++i;
-        } else if (!strcmp(a, "--size") && v) {
-            if (sscanf(v, "%dx%d", &g_opt.width, &g_opt.height) != 2 || g_opt.width < 320 || g_opt.height < 240)
-                return usage();
-            g_opt.view_height = g_opt.height < 480 ? g_opt.height : 480;
-            g_opt.width_mm = (243 * g_opt.width + 640) / 1280;
-            g_opt.height_mm = (91 * g_opt.height + 240) / 480;
-            ++i;
-        } else if (!strcmp(a, "--fps") && v) {
-            g_opt.fps = atoi(v);
-            ++i;
-        } else if (!strcmp(a, "--no-audio"))
-            g_opt.audio = g_opt.mic = 0;
-        else if (!strcmp(a, "--no-mic"))
-            g_opt.mic = 0;
-        else if (!strcmp(a, "--knob-invert"))
-            g_opt.knob_invert = 1;
-        else if (!strcmp(a, "--wireless"))
-            g_opt.wireless = 1;
-        else
-            return usage();
+        int taken = parse_valued(argv[i], v);
+        if (taken == 0)
+            taken = parse_flag(argv[i]);
+        if (taken < 0)
+            return -1;
+        i += taken;
     }
-    {
-        const char* bg = getenv("NBT_AA_BG_FOCUS");
-        g_opt.pause_hidden = bg && !strcmp(bg, "1");
-    }
-    if (g_opt.fps < 15 || g_opt.fps > 60 || g_opt.seconds < 0)
-        return usage();
-    signal(SIGTERM, stopped);
-    signal(SIGINT, stopped);
-    signal(SIGPIPE, SIG_IGN);
+    return 0;
+}
+
+static void say_options(void)
+{
     say("nbt_carplay: %dx%d (view %dx%d, %dx%d mm) at %d fps, state in %s%s%s%s", g_opt.width, g_opt.height,
         g_opt.width, g_opt.view_height, g_opt.width_mm, g_opt.height_mm, g_opt.fps, g_opt.state_dir,
         g_opt.wireless ? ", wireless" : "", g_opt.stop_after ? ", stop after " : "",
         g_opt.stop_after ? steps[g_opt.stop_after] : "");
-    tel_init();   /* "Maintain Bluetooth" unticked: the CarPlay-only call mode (calls/calls.c); after the options (--wireless) */
+}
+
+/* random numbers, the authentication chip and the watch thread: 0 = go on, else the exit status */
+static int start_chip(void)
+{
+    pthread_t t;
     if (cp_random_init() || psa_crypto_init() != PSA_SUCCESS) {
         say("nbt_carplay: no random numbers");
         return over(CP_R_NO_RANDOM, 1);
@@ -210,6 +232,13 @@ int main(int argc, char** argv)
     airplay_identity();
     if (pthread_create(&t, 0, watch, 0))
         return over(CP_R_NO_THREAD, 1);
+    return 0;
+}
+
+/* USB, the NCM network and the AirPlay port: 0 = go on, else the exit status */
+static int start_link(void)
+{
+    pthread_t t;
     cp_step(STEP_USB, g_opt.wireless ? "Wireless: connecting to the bridge board"
                                      : "CarPlay: waiting for the iPhone on USB");
     if (usb_open(&g_usb, 60))   /* every way out of it notes its reason (usb/usb.c) */
@@ -226,32 +255,76 @@ int main(int argc, char** argv)
     cp_reached(STOP_USB);
     if (airplay_start(AIRPLAY_PORT))
         return over(CP_R_AIRPLAY_NO_LISTEN, 1);
+    return 0;
+}
+
+static void start_media(void)
+{
     if (g_opt.audio)
         audio_start();
     if (g_opt.audio)
         tel_start();   /* the CarPlay-only call mode's call runtime (calls/calls.c) */
     input_start();
-    snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x", g_usb.mac[0], g_usb.mac[1], g_usb.mac[2],
+}
+
+static void describe_session(struct iap2_carplay* cp, char* mac, size_t mac_size)
+{
+    snprintf(mac, mac_size, "%02x:%02x:%02x:%02x:%02x:%02x", g_usb.mac[0], g_usb.mac[1], g_usb.mac[2],
              g_usb.mac[3], g_usb.mac[4], g_usb.mac[5]);
-    memset(&cp, 0, sizeof(cp));
-    cp.address = ncm_address();
-    cp.port = AIRPLAY_PORT;
-    cp.mac = mac;
-    cp.public_key = airplay_public_hex();
-    cp.source_version = SOURCE_VERSION;
-    cp.ncm_interface = g_usb.ncm_ctrl;
-    r = -1;
+    memset(cp, 0, sizeof(*cp));
+    cp->address = ncm_address();
+    cp->port = AIRPLAY_PORT;
+    cp->mac = mac;
+    cp->public_key = airplay_public_hex();
+    cp->source_version = SOURCE_VERSION;
+    cp->ncm_interface = g_usb.ncm_ctrl;
+}
+
+/* the session over the relay or the wired iAP2 link; 0 when it ended well */
+static int run_session(struct iap2_carplay* cp)
+{
+    struct stream* carkit;
+    int r = -1;
     if (!g_opt.wireless)
         cp_step(STEP_PAIRING, "CarPlay: connecting to the iPhone");   /* the question itself: link/lockdown/lockdown.c */
     if (g_opt.wireless) {
-        r = g_stop ? 1 : wireless(&cp);
+        r = g_stop ? 1 : wireless(cp);
         g_stop = 1;
         net_close(g_relay.s);
     } else if (!g_stop && !carkit_connect(&g_usb, &carkit)) {
         struct iap2_io io = {carkit_write, carkit_read, 0};
         io.ctx = carkit;
-        r = iap2_run(&io, &cp, IAP2_WIRED);
+        r = iap2_run(&io, cp, IAP2_WIRED);
     }
+    return r;
+}
+
+int main(int argc, char** argv)
+{
+    struct iap2_carplay cp;
+    char mac[20];
+    int r;
+    setvbuf(stdout, 0, _IOLBF, 0);
+    cp_begin();
+    set_defaults();
+    if (parse_args(argc, argv))
+        return usage();
+    {
+        const char* bg = getenv("NBT_AA_BG_FOCUS");
+        g_opt.pause_hidden = bg && !strcmp(bg, "1");
+    }
+    if (g_opt.fps < 15 || g_opt.fps > 60 || g_opt.seconds < 0)
+        return usage();
+    signal(SIGTERM, stopped);
+    signal(SIGINT, stopped);
+    signal(SIGPIPE, SIG_IGN);
+    say_options();
+    tel_init();   /* "Maintain Bluetooth" unticked: the CarPlay-only call mode (calls/calls.c); after the options (--wireless) */
+    if ((r = start_chip()) || (r = start_link()))
+        return r;
+    start_media();
+    describe_session(&cp, mac, sizeof(mac));
+    r = run_session(&cp);
     g_stop = 1;
     carkit_close();
     tel_stop();
