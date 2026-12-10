@@ -21,6 +21,48 @@ static int main_wanted(void)
     return 0;
 }
 
+static void main_mix_reset(void)
+{
+    memset(&g_rs, 0, sizeof(g_rs));
+    lim_reset(&g_main_lim, (double)g_gain_q12 / 4096.0);
+    g_m_fade = g_m_last_l = g_m_last_r = g_m_tail_l = g_m_tail_r = 0.0;
+    pthread_mutex_lock(&g_m);
+    g_media_cut = 0;
+    pthread_mutex_unlock(&g_m);
+}
+
+/* the main output open while the car plays our source, closed while another one plays */
+static void main_follow_source(long long now, long long* next_want, long long* retry_open)
+{
+    const int want = main_wanted();
+    *next_want = now + 20;
+    if (want && !g_main.h && now >= *retry_open) {
+        main_mix_reset();
+        if (out_open(&g_main) == 0) {
+            flag_set(OUT_OPEN_FLAG, g_main.endpoint);
+            say("audio: main output opened on demand (f3 active/requested)");
+        } else {
+            *retry_open = now + 250;
+        }
+    } else if (!want && g_main.h) {
+        flag_clear(OUT_OPEN_FLAG);
+        out_close(&g_main);
+        main_mix_reset();
+        say("audio: main output closed (another car source active)");
+    }
+}
+
+static void queue_stats_log(void)
+{
+    int i;
+    pthread_mutex_lock(&g_m);
+    for (i = 0; i < Q_N; ++i)
+        if (g_q[i].in)
+            say("audio: %s: in %llu out %llu queued %u dry %llu dropped %llu frames", g_q[i].name,
+                g_q[i].in, g_q[i].out, g_q[i].count, g_q[i].dry, g_q[i].dropped);
+    pthread_mutex_unlock(&g_m);
+}
+
 void* main_thread(void* arg)
 {
     long long next = ms_now() + 30000, next_want = 0, retry_open = 0;
@@ -30,34 +72,8 @@ void* main_thread(void* arg)
     raise_priority();
     while (!g_audio_stop) {
         const long long now = ms_now();
-        if (g_main.multich && now >= next_want) {
-            const int want = main_wanted();
-            next_want = now + 20;
-            if (want && !g_main.h && now >= retry_open) {
-                memset(&g_rs, 0, sizeof(g_rs));
-                lim_reset(&g_main_lim, (double)g_gain_q12 / 4096.0);
-                g_m_fade = g_m_last_l = g_m_last_r = g_m_tail_l = g_m_tail_r = 0.0;
-                pthread_mutex_lock(&g_m);
-                g_media_cut = 0;
-                pthread_mutex_unlock(&g_m);
-                if (out_open(&g_main) == 0) {
-                    flag_set(OUT_OPEN_FLAG, g_main.endpoint);
-                    say("audio: main output opened on demand (f3 active/requested)");
-                } else {
-                    retry_open = now + 250;
-                }
-            } else if (!want && g_main.h) {
-                flag_clear(OUT_OPEN_FLAG);
-                out_close(&g_main);
-                memset(&g_rs, 0, sizeof(g_rs));
-                lim_reset(&g_main_lim, (double)g_gain_q12 / 4096.0);
-                g_m_fade = g_m_last_l = g_m_last_r = g_m_tail_l = g_m_tail_r = 0.0;
-                pthread_mutex_lock(&g_m);
-                g_media_cut = 0;
-                pthread_mutex_unlock(&g_m);
-                say("audio: main output closed (another car source active)");
-            }
-        }
+        if (g_main.multich && now >= next_want)
+            main_follow_source(now, &next_want, &retry_open);
         if (g_main.h) {
             pump(&g_main, fill);
         } else {
@@ -65,14 +81,8 @@ void* main_thread(void* arg)
             sleep_ms(20);
         }
         if (ms_now() >= next) {
-            int i;
             next = ms_now() + 30000;
-            pthread_mutex_lock(&g_m);
-            for (i = 0; i < Q_N; ++i)
-                if (g_q[i].in)
-                    say("audio: %s: in %llu out %llu queued %u dry %llu dropped %llu frames", g_q[i].name,
-                        g_q[i].in, g_q[i].out, g_q[i].count, g_q[i].dry, g_q[i].dropped);
-            pthread_mutex_unlock(&g_m);
+            queue_stats_log();
         }
     }
     return 0;
