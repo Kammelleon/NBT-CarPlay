@@ -553,17 +553,15 @@ public:
 };
 static OeStart g_oeStart;
 
-bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
-    if(created)return 0;
-    g_stopping=0;
-    g_startTime=time(0);
-    unlink(kHmiDown);
-    slotFind();
-    bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
+// the hold state's pages and timers on this PluginApp
+void createEntry(bmw::PluginApp* app) {
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
     entry.backAdvanced.app=app;entry.backAbout.app=app;
     entry.target.app=app;entry.target.e=&entry;entry.target.active=false;
+}
+// the settings pages' focus and action handlers
+void addPageHandlers(bmw::PluginApp* app) {
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
     bmw::ActionDelegate onAdvanced={&entry,&Entry::advancedFocus};
     bmw::ActionDelegate onReset={&entry,&Entry::resetFocus};
@@ -592,6 +590,9 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
                 app->addHandler(kChoices[c].firstAction+i,onChoice);
             }
     }
+}
+// the gauges', About's, Logging's, the hold states' and the questions' handlers
+void addStateHandlers(bmw::PluginApp* app) {
     bmw::ActionDelegate onRebootNo={&entry,&Entry::rebootNo};
     app->addHandler(kRebootNo,onRebootNo);
     bmw::ActionDelegate onGain={&entry,&Entry::gainAction};
@@ -619,6 +620,26 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kSysGoState,kFocus,onSysGo);
     bmw::ActionDelegate onSlotAsk={&g_sysHandlerObject,&slotAskFocus};
     app->addHandler(kSlotAskState,kFocus,onSlotAsk);
+}
+// boot.sh's start and the slot's mark (service.cpp), detached
+void startThreads() {
+    pthread_attr_t at; pthread_t th;
+    pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
+    pthread_create(&th,&at,autostartThread,0);
+    plog("loaded from slot",g_slot);
+    if(g_slot)pthread_create(&th,&at,provenThread,0);
+    pthread_attr_destroy(&at);
+}
+bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
+    if(created)return 0;
+    g_stopping=0;
+    g_startTime=time(0);
+    unlink(kHmiDown);
+    slotFind();
+    bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
+    createEntry(app);
+    addPageHandlers(app);
+    addStateHandlers(app);
     created=true;
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start
@@ -626,14 +647,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->post(&g_oeStart,200);   // OE takeover runs off the plugin-load thread, so HmiMain3D and boot.sh start at once
     entry.target.active=true;app->post(&entry.target,5000);   // show requests (Start at boot) before the page is opened
     g_cds.registered=false;g_cds.app=app;app->post(&g_cds,3000);
-    {
-        pthread_attr_t at; pthread_t th;
-        pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
-        pthread_create(&th,&at,autostartThread,0);
-        plog("loaded from slot",g_slot);
-        if(g_slot)pthread_create(&th,&at,provenThread,0);
-        pthread_attr_destroy(&at);
-    }
+    startThreads();
     return reinterpret_cast<bmw::IPluginApp*>(app);
 }
 void destroy(bmw::IPluginApp* p) {
