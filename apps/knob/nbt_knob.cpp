@@ -455,7 +455,8 @@ void promptRouteIfNeeded(nbt::most::Client& most) {
 
 // 100E's answer to our build / remove: ResultAck (D) or ErrorAck (9, "06 nn" = parameter nn wrong, 42 not available)
 void onSourceResult(const nbt::most::View& m, void*) {
-    if ((m.fkt != 0x053 && m.fkt != 0x054) || m.len < 2 || m.data[0] == 0x00) return;  // handles below 0x0100: the HMI's
+    // the HMI's handles are below 0x0100
+    if ((m.fkt != 0x053 && m.fkt != 0x054) || m.len < 2 || m.data[0] == 0x00) return;
     const unsigned handle = (unsigned)m.data[0] << 8 | m.data[1];
     printf("[Source] %s handle %04X: %s", m.fkt == 0x053 ? "build" : "remove", handle,
            m.op == 0xD ? "done" : m.op == 0x9 ? "ERROR" : "?");
@@ -641,7 +642,7 @@ void onBtUnit(const nbt::most::View& m, void*) {
         g_btUnit = m.src;
         g_btUnitKnown = true;
     }
-    if (m.op == 0x6 && m.fkt == 0xC13 && m.len >= 9 && g_selfDev && m.src != g_selfDev) {   // iDrive's own (see kBtUser)
+    if (m.op == 0x6 && m.fkt == 0xC13 && m.len >= 9 && g_selfDev && m.src != g_selfDev) {   // iDrive's own
         pthread_mutex_lock(&g_btMx);
         memcpy(g_btUserAddr, m.data + 2, 6);
         g_btUserSel = m.data[8];
@@ -1233,7 +1234,7 @@ bool amSend(uint32_t req, const TelFocus& f, bool withReg, const char* what) {
     return ok;
 }
 
-bool g_nadHeld = false;                 // natp's call scenario: added, or asked and not answered (removed on the way down)
+bool g_nadHeld = false;                 // natp's call scenario: added, or asked and not answered
 // main thread: a ring / call path is asked for or held (telIfNeeded), and when that was last so
 bool g_telBusy = false;
 long long g_telBusyMs = 0;
@@ -1396,8 +1397,8 @@ std::string telWant() {
 
 bool g_telFailed = false;               // the last want failed: nothing again until it changes
 std::string g_telLast;
-// natp's call scenario AmxHandsfree_NAD, answered 0 within 5 s = added (not AmxHandsfreeRefCh_NAD: its echo
-// reference is flat without that connection); removed after the call focus is down if the add was answered 0 or not at all
+// natp's call scenario AmxHandsfree_NAD, answered 0 within 5 s = added; not AmxHandsfreeRefCh_NAD (its echo reference
+// is flat without that connection). Removed after the call focus is down, if the add was answered 0 or not at all
 bool g_nadOk = false;                   // answered 0
 long long g_nadAskedMs = 0;
 
@@ -1498,7 +1499,7 @@ long long g_voiceDownMs = 0;
 bool g_voicePaused = false, g_voiceMuted = false;
 long long g_voicePausedMs = 0;
 int g_auxState = -1;            // Android Auto's source in the 100E table: 0 playing, 4 muted, -1 not in it
-pthread_mutex_t g_voiceMx = PTHREAD_MUTEX_INITIALIZER;   // the button and the table come on the MOST thread, the timer on main
+pthread_mutex_t g_voiceMx = PTHREAD_MUTEX_INITIALIZER;   // button and table: MOST thread; timer: main
 
 void voiceResume(const char* why) {
     g_voicePaused = false;
@@ -1607,9 +1608,9 @@ void callState(int call, bool other) {
 }
 
 
-// is a phone connected to the car's telephone (FBlock 50 fkt 700 PhoneConnectionStatus)? see README.md, The car's telephone
+// is a phone connected to the car's telephone (FBlock 50 fkt 700)? see README.md, The car's telephone
 volatile int g_telConn[3] = { -1, -1, -1 };   // per instance 1, 2: -1 no answer yet, -2 error (no such instance), else
-volatile int g_telLive[3] = { -1, -1, -1 };   // latest PhoneConnectionStatus (never cleared by telAsk; for TEL forwarding)
+volatile int g_telLive[3] = { -1, -1, -1 };   // latest PhoneConnectionStatus (not cleared by telAsk)
 long long g_telAskMs = 0;
 bool g_telNotifyAsk = true;
 unsigned g_telNotifyUnit = 0;
@@ -1643,8 +1644,8 @@ void onTelephone(const nbt::most::View& m, void*) {
         printf("[Tel] 50/%02X PhoneConnectionStatus: %s %02x\n", m.inst, m.op == 0xC ? "status" : "error",
                m.len >= 1 ? m.data[0] : 0);
 }
-// main thread: subscribe to 50/01..02 PhoneConnectionStatus on link up (and poll every 10 s while TEL forwarding is on
-// during a session as a fallback if 50/xx does not push notifications), keeping g_telLive fresh without touching g_telConn
+// main thread: subscribe to 50/01..02 PhoneConnectionStatus on link up; during a session with TEL forwarding on also
+// poll every 10 s, in case 50/xx pushes nothing; keeps g_telLive fresh without touching g_telConn
 void telStatusIfNeeded(nbt::most::Client& most) {
     if (most.state() != nbt::most::kUp) { g_telNotifyAsk = true; return; }
     const unsigned unit = g_telUnit;
@@ -1944,8 +1945,8 @@ void playSwitchIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();
     if (now < g_mediaNextCheck) return;
     g_mediaNextCheck = now + 200;
-    // Google Assistant: its reply plays over b8 without a source switch; a "playing" that starts during the voice session
-    // (music asked for) is taken once the session is over
+    // Google Assistant: its reply plays over b8 without a source switch; a "playing" that starts in the voice session
+    // (music asked for) is taken once it is over
     if (access(kVoice, F_OK) == 0) return;
     const int st = mediaState(), prev = g_prevMedia;
     g_prevMedia = st;
@@ -2082,8 +2083,8 @@ void onVolume(const nbt::most::View& m, void*) {
     const unsigned type = kind == 0 ? 1 : kind == 0x19 ? 2 : 0x100 + kind;
     if (level == 0 && now - g_muteKeyAt < 1000) g_muted = true;
     else if (level > 0) g_muted = false;
-    // popup only after the driver's volume keys (350 ms window): 100F also sends C08 on source switches and a revert C08
-    // (entertainment) ~500 ms after a telephone volume step, so entertainment C08 is dropped in and right after a call
+    // popup only after the driver's volume keys (350 ms window): 100F also sends C08 on source switches and a
+    // revert C08 (entertainment) ~500 ms after a telephone volume step, so entertainment C08 is dropped in and right after a call
     const bool userVol = (now - g_volKeyAt < 350) || (now - g_muteKeyAt < 600) ||
                          (g_volKnobHeld && now - g_volKnobHeldAt < 10000) ||
                          (g_volWheelHeld && now - g_volWheelHeldAt < 10000);
@@ -2114,7 +2115,7 @@ void onVolume(const nbt::most::View& m, void*) {
 void tripIfNeeded(nbt::most::Client& most) {
     if (!g_trip || most.state() != nbt::most::kUp) return;
     const long long now = nowMs();
-    // poll KOMBI (0x0101) only while CarPlay / Android Auto is on screen, the trip overlay is on and the HMI plugin is up:
+    // poll KOMBI (0x0101) only while CarPlay / Android Auto is on screen, the overlay is on and the HMI plugin is up:
     // MOST Get polling while idle or locked can keep KOMBI and the MOST ring awake
     if (now >= g_tripNextGet && aaActive() && access(RAM3_PANEL_OFF, F_OK) != 0 &&
         access(RAM3_HMI_DOWN, F_OK) != 0) {
@@ -2257,8 +2258,8 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     const uint16_t dst = g_hmiDev, src = g_hmiSrc;
     pthread_mutex_unlock(&g_backMx);
     if (g_auxButton && (!dst || !src)) return;                    // HMI address not known yet (favourite only)
-    // decoder mode: the show waits until the head unit has run for decoder.showdelay seconds (default 40), see README.md,
-    // Hold state: BACK, MENU and the hard keys
+    // decoder mode: the show waits until the head unit has run for decoder.showdelay seconds (default 40), see
+    // README.md, Hold state: BACK, MENU and the hard keys
     if (access(RAM3_DECODER_MODE, F_OK) == 0) {
         static long long minUp = -1;
         if (minUp < 0) {
@@ -2307,8 +2308,8 @@ void favouritesIfNeeded(nbt::most::Client& most) {
 }
 
 
-// a hard key asked for by the HMI plugin (sendHmiKey below); addresses and the first message: see README.md, Hold state:
-// BACK, MENU and the hard keys
+// a hard key asked for by the HMI plugin (sendHmiKey below); addresses and first message: see README.md, Hold
+// state: BACK, MENU and the hard keys
 void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what);
 
 // a long BACK on the TerminalUI hold state, see README.md, Hold state: BACK, MENU and the hard keys
@@ -2475,8 +2476,8 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
             g_backHeld = false;
             pthread_mutex_unlock(&g_backMx);
             if (wasLong || ev.cancel) return;
-            // no session: the main page is in full screen too, which keeps BACK from iDrive; a short BACK is sent again as a
-            // long one
+            // no session: the main page is in full screen too, which keeps BACK from iDrive; a short BACK is sent
+            // again as a long one
             if (!sessionRunning()) {
                 pthread_mutex_lock(&g_backMx);
                 leaveForIdrive(0x02, "BACK");
@@ -2773,7 +2774,6 @@ kombi::Info phone(kombi::Info i) {
     return i;
 }
 
-// --- phone ---
 void phoneList(bool favs) {
     const char* const path = favs ? RAM3_CP_FAVOURITES : RAM3_CP_RECENTS;
     std::string s;
@@ -2783,12 +2783,11 @@ void phoneList(bool favs) {
     for (size_t i = 0; i < ls.size() && g_cur.rows.size() < kMaxRows; ++i) {
         const std::vector<std::string> f = split(ls[i], '\t');   // type, number, name
         if (f.size() < 3 || (f[1].empty() && f[2].empty())) continue;
-        // favourites: "★ name" (user 2026-12-04: which list is up at a glance; the cluster's font has U+2605, car
-        // 2026-12-04, unlike most symbols)
+        // favourites: "★ name" (the cluster's font has U+2605, unlike most symbols)
         addText(std::string(favs ? "\xe2\x98\x85 " : "") + (f[2].empty() ? f[1] : f[2]),
                 f[1].empty() ? std::string("-") : "dial " + f[1]);
     }
-    if (g_cur.rows.empty()) {   // the iPhone sent no list (car 2026-12-03: none came): what works without one
+    if (g_cur.rows.empty()) {   // the iPhone sent no list: what works without one
         addText("Redial", "redial");
         addText("Phone app", "phoneapp");
         addText(favs ? (have ? "No favourites" : "Favourites not available")
@@ -2833,26 +2832,24 @@ void command(const std::string& c) {
     printf("[Cluster] to the iPhone: %s\n", c.c_str());
 }
 
-// --- track ---
-// the track playing: nbt_carplay's file with CarPlay, the Android Auto session's (plugins/android-auto/patches/nbt-aad-aa_session-media-
-// title.patch, the phone's media metadata) otherwise; the same lines (title, artist, queue position)
+// the track playing: nbt_carplay's file with CarPlay, the Android Auto session's media metadata otherwise (title,
+// artist, queue position)
 const char* nowFile() { return carPlaySession() ? RAM3_CP_NOWPLAYING : RAM3_NOWPLAYING; }
 std::string nowTitle() {
     std::string s;
     readText(nowFile(), s);
     return split(s, '\n')[0];
 }
-// the title as the track list shows it: "|| " before it while paused (user 2026-12-04; the cluster's font has no
-// play / pause signs, car 2026-12-04: ASCII is safe), nothing while playing; /fs/ram3/nbt-aa-media (2 playing,
-// 3 paused) comes from either phone. A change of either redraws the list (step).
+// the title as the track list shows it: "|| " before it while paused (the cluster's font has no play / pause signs),
+// nothing while playing; /fs/ram3/nbt-aa-media (2 playing, 3 paused) comes from either phone; a change redraws it
 std::string shownTitle() { return (mediaState() == 3 ? "|| " : "") + nowTitle(); }
 // a track list can be shown: a session runs and its title comes (CarPlay always; Android Auto once the phone has sent
 // a title: before that, and with a phone that sends none, the roller keeps its keys)
 bool trackList() {
     return sessionRunning() && (carPlaySession() || access(RAM3_NOWPLAYING, F_OK) == 0);
 }
-// the track list: the cluster draws symbol 01 (top) as next, 02 (bottom) as previous (car 2026-12-03, user); 10 s
-// (user: a track change can take a while over the network)
+// the track list: the cluster draws symbol 01 (top) as next, 02 (bottom) as previous; closes after 10 s (a track
+// change can take a while)
 void mediaList(unsigned focus) {
     g_title = shownTitle();
     begin(kMedia, kombi::skipListInfo(), kMediaMs);
@@ -2867,7 +2864,6 @@ void mediaKey(unsigned key, const char* what) {
     wheelKeyLine(key, 0, what);
 }
 
-// --- overlay menu ---
 // the overlay's mode now: 0 Trip (small, page 1), 1 Vehicle (small, page 2), 2 Hidden, 3 Large (nbt_decoder's files)
 int overlayMode() {
     if (access(RAM3_PANEL_OFF, F_OK) == 0) return 2;
@@ -2901,7 +2897,7 @@ void overlaySet(int mode) {
 }
 void menuList(unsigned focus) {
     begin(kMenu, kombi::stationListInfo(), kTimeoutMs);
-    std::string avg = "Start average";   // the texts: user 2026-12-03
+    std::string avg = "Start average";
     if (access(RAM3_AVGSPEED, F_OK) == 0) {
         std::string v;   // nbt_decoder: the average so far, once a second ("--" before the first second)
         readText(RAM3_AVGSPEED_NOW, v);
@@ -2921,7 +2917,6 @@ void menuList(unsigned focus) {
     g_cur.focus = focus ? focus : 1;
 }
 
-// --- the steering wheel ---
 bool callNow() { return g_call.st >= 1 && g_call.st <= 5; }
 bool moveFocus(int dir) {
     for (int i = (int)g_cur.focus - 1 + dir; i >= 0 && i < (int)g_cur.rows.size(); i += dir)
@@ -2969,18 +2964,15 @@ bool callAgain(nbt::most::Client& most, const char* why) {
     if (telModeOn() && carPlaySession()) { callList(); show(most, why); }
     return true;
 }
-// dir +1 a step down (0x7e: the focus one row down), -1 up. In a list (the track list too, user 2026-12-03) it moves
-// the focus. With none open (or "Call ended"): the track list with the focus on the arrow of that direction (up:
-// next, the top row; down: previous, the bottom one), no skip (user 2026-12-04: a turn is a glance at the title; a
-// push on the arrow skips). CarPlay and Android Auto alike (user 2026-12-04); an Android Auto phone that has sent no
-// title yet: the skip at once, as before (trackList).
+// dir +1 a step down (0x7e), -1 up: in a list it moves the focus; with none open (or "Call ended") the track list opens
+// with the focus on the arrow of that direction (up next, down previous) and skips nothing: a push on the arrow skips
 void onTurn(nbt::most::Client& most, int dir) {
     if (g_cur.kind != kNone && g_cur.kind != kEnded) {
         if (moveFocus(dir)) position(most);
         extend();
         return;
     }
-    if (callAgain(most, "turn")) return;   // in a call: its list again (user 2026-12-08, as the car's own call list)
+    if (callAgain(most, "turn")) return;   // in a call: its list again
     if (callNow()) return;   // no track skips during the iPhone's call
     if (!wheelAllowed(dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP")) return;
     if (trackList()) {
@@ -3088,8 +3080,8 @@ void step(nbt::most::Client& most) {
     heard = g_hmiHeard;
     pthread_mutex_unlock(&g_mx);
     const long long now = nowMs();
-    // the HMI's notifications: asked for until it answers (it sends its lists' state at once), again every 10 s (car
-    // 2026-12-03: asked once at start, right after boot, the HMI's "Connect telephone" stayed over ours)
+    // the HMI's notifications: asked for until it answers (it sends its lists' state at once), again every 10 s; asked
+    // once at start, its "Connect telephone" stayed over ours
     if (!heard && now >= g_subscribeAt) {
         if (g_subscribeAt) printf("[Cluster] the HMI has not answered the notification request yet: again\n");
         subscribe(most, true);
@@ -3223,7 +3215,7 @@ int main(int argc, char** argv) {
     g_btAudio = wheelKey("NBT_BT_AUDIO", 1) != 0 && !trace;
     g_telMode = !trace && telModeOff();
     if (g_telMode && getenv("NBT_CP_TEL") && !strcmp(getenv("NBT_CP_TEL"), "0")) {
-        // the kill switch (2026-12-03): Maintain Bluetooth off behaves as on (only without the shim, linked at boot)
+        // the kill switch: Maintain Bluetooth off behaves as on (only without the shim, linked at boot)
         g_telMode = false;
         printf("[Tel] NBT_CP_TEL=0: Maintain Bluetooth off, but the CarPlay-only call mode is switched off\n");
     }
@@ -3336,8 +3328,7 @@ int main(int argc, char** argv) {
                 nextCounterAsk = nowMs() + (counterAsks == 1 ? 5000 : 25000);
             }
         }
-        // any other hard key for the HMI plugin (2026-11-28, after the parking assistant): /fs/ram3/nbt-aa-hmi-key holds
-        // its sensor bit in hex (01 MENU)
+        // any other hard key for the HMI plugin: /fs/ram3/nbt-aa-hmi-key holds its sensor bit in hex (01 MENU)
         if (!trace) {
             char kb[8] = "";
             if (FILE* kf = fopen(RAM3_HMI_KEY, "r")) {
