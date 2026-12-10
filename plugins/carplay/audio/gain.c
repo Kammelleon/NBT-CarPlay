@@ -61,6 +61,33 @@ static double lim_softclip(double x, double ceil, double knee)
     return x < 0.0 ? -y : y;
 }
 
+/* Run LR2 crossover continuously so crossing 0 dB is phase-continuous and click-free */
+static void lim_crossover(struct gain_lim* lim, double in_l, double in_r, double* l_lp, double* l_hp, double* r_lp,
+                          double* r_hp)
+{
+    *l_lp = LR2_B0L * in_l + lim->ll1;
+    lim->ll1 = LR2_B1L * in_l - LR2_A1 * *l_lp + lim->ll2;
+    lim->ll2 = LR2_B2L * in_l - LR2_A2 * *l_lp;
+    *l_hp = -(LR2_B0H * in_l + lim->lh1);
+    lim->lh1 = LR2_B1H * in_l + LR2_A1 * *l_hp + lim->lh2;
+    lim->lh2 = LR2_B2H * in_l + LR2_A2 * *l_hp;
+    *r_lp = LR2_B0L * in_r + lim->rl1;
+    lim->rl1 = LR2_B1L * in_r - LR2_A1 * *r_lp + lim->rl2;
+    lim->rl2 = LR2_B2L * in_r - LR2_A2 * *r_lp;
+    *r_hp = -(LR2_B0H * in_r + lim->rh1);
+    lim->rh1 = LR2_B1H * in_r + LR2_A1 * *r_hp + lim->rh2;
+    lim->rh2 = LR2_B2H * in_r + LR2_A2 * *r_hp;
+}
+
+/* the band's peak envelope: up at once, 40 ms release at 48 kHz */
+static void lim_follow(double* env, double a)
+{
+    if (a > *env)
+        *env = a;
+    else
+        *env += (a - *env) * (1.0 / 1920.0);
+}
+
 void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
 {
     const double target_g = (double)gain_q12 / 4096.0;
@@ -69,19 +96,7 @@ void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
     if (!lim->inited)
         lim_reset(lim, target_g);
     lim->gain_smooth += (target_g - lim->gain_smooth) * (1.0 / 960.0);
-    /* Run LR2 crossover continuously so crossing 0 dB is phase-continuous and click-free */
-    l_lp = LR2_B0L * in_l + lim->ll1;
-    lim->ll1 = LR2_B1L * in_l - LR2_A1 * l_lp + lim->ll2;
-    lim->ll2 = LR2_B2L * in_l - LR2_A2 * l_lp;
-    l_hp = -(LR2_B0H * in_l + lim->lh1);
-    lim->lh1 = LR2_B1H * in_l + LR2_A1 * l_hp + lim->lh2;
-    lim->lh2 = LR2_B2H * in_l + LR2_A2 * l_hp;
-    r_lp = LR2_B0L * in_r + lim->rl1;
-    lim->rl1 = LR2_B1L * in_r - LR2_A1 * r_lp + lim->rl2;
-    lim->rl2 = LR2_B2L * in_r - LR2_A2 * r_lp;
-    r_hp = -(LR2_B0H * in_r + lim->rh1);
-    lim->rh1 = LR2_B1H * in_r + LR2_A1 * r_hp + lim->rh2;
-    lim->rh2 = LR2_B2H * in_r + LR2_A2 * r_hp;
+    lim_crossover(lim, in_l, in_r, &l_lp, &l_hp, &r_lp, &r_hp);
     if (lim->gain_smooth <= 1.0) {
         lim->env_l *= (1.0 - 1.0 / 1920.0);
         lim->env_h *= (1.0 - 1.0 / 1920.0);
@@ -96,14 +111,8 @@ void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
         const double al = al_l > al_r ? al_l : al_r;
         const double ah = ah_l > ah_r ? ah_l : ah_r;
         double gl, gh, bl_l, bl_r, bh_l, bh_r, ml, mr;
-        if (al > lim->env_l)
-            lim->env_l = al;
-        else
-            lim->env_l += (al - lim->env_l) * (1.0 / 1920.0);   /* 40 ms release at 48 kHz */
-        if (ah > lim->env_h)
-            lim->env_h = ah;
-        else
-            lim->env_h += (ah - lim->env_h) * (1.0 / 1920.0);
+        lim_follow(&lim->env_l, al);
+        lim_follow(&lim->env_h, ah);
         gl = lim->env_l > 16000.0 ? sqrt(16000.0 / lim->env_l) : 1.0;
         gh = lim->env_h > 16000.0 ? sqrt(16000.0 / lim->env_h) : 1.0;
         bl_l = lim_softclip(xl_l * gl, 20000.0, 0.60);
