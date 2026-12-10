@@ -404,11 +404,9 @@ static void test_summary_limits(void)
           n == (int)sizeof(small) - 1 && strlen(small) == sizeof(small) - 1);
 }
 
-static void test_session(void)
+/* the first reason counts; the phase only goes forward */
+static void test_cause_and_phase(void)
 {
-    unsigned lines, i;
-    long long t;
-    /* the first reason counts */
     reset();
     check("no reason noted: the one given", cp_cause(CP_R_UNKNOWN) == CP_R_UNKNOWN);
     cp_fail(CP_R_MUX_READ_ERROR);
@@ -424,7 +422,11 @@ static void test_session(void)
     cp_phase(PH_N);
     cp_phase(-1);
     check("the phase only goes forward", cp_phase_now() == PH_CARKIT && !g_ph_at[PH_MUX]);
-    /* the last line */
+}
+
+static void test_last_line(void)
+{
+    unsigned lines, i;
     reset();
     capture();
     cp_begin();
@@ -449,7 +451,13 @@ static void test_session(void)
     check("before it: how many lines were counted and not printed",
           ends_with(line_at(lines - 2), " log: 3 repeated lines were counted, not printed"));
     check("the summary line is under 300 characters", strlen(line_at(lines - 1)) < 300);
-    /* a session that stands still */
+}
+
+/* a session that stands still */
+static void test_stuck(void)
+{
+    unsigned lines;
+    long long t;
     reset();
     capture();
     cp_begin();
@@ -481,6 +489,13 @@ static void test_session(void)
     lines = captured();
     check("stuck: a new phase waits its own 30 s; nothing after the first frame",
           lines == 1 && ends_with(line_at(0), " stuck: phase=AIRPLAY for 31 s"));
+}
+
+static void test_session(void)
+{
+    test_cause_and_phase();
+    test_last_line();
+    test_stuck();
 }
 
 int main(int argc, char** argv)
