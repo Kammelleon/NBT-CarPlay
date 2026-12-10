@@ -15,18 +15,17 @@
 /* one translation unit: the guard's sources are built here with the test's journal file and no wait */
 #define JOURNAL_FILE "guard-test-journal.log"
 #define GUARD_EVERY_MS 0
-#include "apps/supervisor/clock.c"
-#include "apps/supervisor/journal.c"
-#include "apps/supervisor/log_guard.c"
-#include "apps/supervisor/log_copy.c"
-#include "apps/supervisor/log_cut.c"
-
 #ifndef JOURNAL_FILE
 #error JOURNAL_FILE must name the journal file of this test
 #endif
 #if GUARD_EVERY_MS != 0
 #error GUARD_EVERY_MS must be 0: the test looks at the logs without waiting
 #endif
+#include "apps/supervisor/clock.c"
+#include "apps/supervisor/journal.c"
+#include "apps/supervisor/log_guard.c"
+#include "apps/supervisor/log_copy.c"
+#include "apps/supervisor/log_cut.c"
 
 static int g_checks, g_failed;
 
