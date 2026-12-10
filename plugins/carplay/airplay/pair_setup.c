@@ -51,9 +51,10 @@ static int setup_m3(struct session* s, const struct request* q, struct response*
 }
 
 /* m bytes of M5's decrypted data: the iPhone's id, long-term key and signature, checked and saved */
-static int setup_m5_identity(struct session* s, struct response* a, const unsigned char* plain, unsigned m)
+static int setup_m5_identity(struct session* s, struct response* a, const unsigned char* plain, unsigned m,
+                             unsigned char sign_key[32])
 {
-    unsigned char sign_key[32], ltpk[32], sig[64], msg[200];
+    unsigned char ltpk[32], sig[64], msg[200];
     char id[64];
     const int idn = tlv_get(plain, m, T_ID, (unsigned char*)id, sizeof(id) - 1);
     if (idn <= 0 || tlv_get(plain, m, T_KEY, ltpk, 32) != 32 || tlv_get(plain, m, T_SIG, sig, 64) != 64) {
@@ -75,10 +76,11 @@ static int setup_m5_identity(struct session* s, struct response* a, const unsign
     return 0;
 }
 
+/* sign_key: the one M5 used, overwritten here */
 static void setup_m6(struct session* s, struct setup_buffers* b, const unsigned char* key, unsigned char* nonce,
-                     unsigned* at)
+                     unsigned char sign_key[32], unsigned* at)
 {
-    unsigned char sign_key[32], sig[64], msg[200];
+    unsigned char sig[64], msg[200];
     unsigned sn = 0;
     hkdf512(s->K, 64, "Pair-Setup-Accessory-Sign-Salt", "Pair-Setup-Accessory-Sign-Info", sign_key, 32);
     memcpy(msg, sign_key, 32);
@@ -97,7 +99,7 @@ static void setup_m6(struct session* s, struct setup_buffers* b, const unsigned 
 static int setup_m5(struct session* s, const struct request* q, struct response* a, struct setup_buffers* b,
                     unsigned* at)
 {
-    unsigned char key[32], nonce[12];
+    unsigned char key[32], nonce[12], sign_key[32];
     const int k = tlv_get(q->body, q->body_n, T_DATA, b->data, sizeof(b->data));
     if (!s->have_K || k < 16) {
         tlv_error(a, 6);
@@ -110,9 +112,9 @@ static int setup_m5(struct session* s, const struct request* q, struct response*
         tlv_error(a, 6);
         return -1;
     }
-    if (setup_m5_identity(s, a, b->plain, (unsigned)k - 16))
+    if (setup_m5_identity(s, a, b->plain, (unsigned)k - 16, sign_key))
         return -1;
-    setup_m6(s, b, key, nonce, at);
+    setup_m6(s, b, key, nonce, sign_key, at);
     return 0;
 }
 
