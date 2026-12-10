@@ -2149,17 +2149,9 @@ static int hw_get_buffer(AVCodecContext* avctx, AVFrame* frame, int flags)
  * 0x15c is kept across VideoConfigure (see README.md, Car video library) */
 enum { CVIDEO_SEQ_AT = 0x15c };
 
-static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
+/* the pictures held and the car's surfaces dropped before the stream is configured again */
+static void hw_forget_surfaces(void)
 {
-    const int rows = shown_rows(pic_h);
-    const struct rect source = {0, 0, (uint32_t)pic_w, (uint32_t)rows};
-    const struct rect destination = {0, 0, (uint32_t)g_car.buf_w, (uint32_t)g_car.out_h};
-    const struct conf_video conf = {(uint32_t)w, (uint32_t)h, 1.0f, (float)g_opt.fps, 0, DECODER_H264, 0, 0, 0,
-                                    50000000u, 0, HW_HANDLES, STREAM_ID};
-    void* nv = g_car.nv;
-    uint32_t* const seq_slot = (uint32_t*)((uint8_t*)g_car.stream + CVIDEO_SEQ_AT);
-
-    display_pause();
     for (int i = 0; i < 3; ++i) {
         if (g_box.pic[i].hw)
             av_frame_unref(g_box.pic[i].hw);
@@ -2175,6 +2167,20 @@ static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
         if (busy)
             say("hw: note: %d handle(s) still marked in_use before reconfigure", busy);
     }
+}
+
+static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
+{
+    const int rows = shown_rows(pic_h);
+    const struct rect source = {0, 0, (uint32_t)pic_w, (uint32_t)rows};
+    const struct rect destination = {0, 0, (uint32_t)g_car.buf_w, (uint32_t)g_car.out_h};
+    const struct conf_video conf = {(uint32_t)w, (uint32_t)h, 1.0f, (float)g_opt.fps, 0, DECODER_H264, 0, 0, 0,
+                                    50000000u, 0, HW_HANDLES, STREAM_ID};
+    void* nv = g_car.nv;
+    uint32_t* const seq_slot = (uint32_t*)((uint8_t*)g_car.stream + CVIDEO_SEQ_AT);
+
+    display_pause();
+    hw_forget_surfaces();
 
     panel_reset_for_reconfigure();
 
