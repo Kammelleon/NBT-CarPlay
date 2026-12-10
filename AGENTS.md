@@ -6,3 +6,8 @@ by disconnecting the vehicle battery.
 
 To reset the head unit, **use the vehicle's ZGW (central gateway)** to send the diagnostic reset to the NBT.
 Follow the [documented NBT reset procedure](src/idrive/reboot/README.md).
+
+# Code rules
+
+Layout, size limits and comment rules are in [docs/CODE-RULES.md](docs/CODE-RULES.md). Follow them in every new or
+moved file.
