@@ -3,6 +3,15 @@
 
 /* Copyright (C) 2026 Kammelleon */
 #include "plugins/carplay/audio/audio.c"
+#include "plugins/carplay/audio/queue.c"
+#include "plugins/carplay/audio/media.c"
+#include "plugins/carplay/audio/call_ring.c"
+#include "plugins/carplay/audio/stream_in.c"
+#include "plugins/carplay/audio/stream_session.c"
+#include "plugins/carplay/audio/output.c"
+#include "plugins/carplay/audio/gain.c"
+#include "plugins/carplay/audio/mixer.c"
+#include "plugins/carplay/audio/output_threads.c"
 
 struct cp_options g_opt;
 volatile int g_stop;
