@@ -72,29 +72,65 @@ int A2I_Client_Stop(void* h)
     return r_stop ? r_stop(h) : -1;
 }
 
+/* natp writes again (or the call's sound is not fresh): our feeding ends, with a Stop if we started it */
+static void feed_stop(struct out* o, void* h)
+{
+    int r;
+    o->feeding = 0;
+    lg("%s: feeding off (%llu buffers fed)", g_target, o->fed);
+    if (o->we_started && r_stop && !o->closing) {
+        o->busy = 1;
+        pthread_mutex_unlock(&g_m);
+        r = r_stop(h);
+        pthread_mutex_lock(&g_m);
+        o->busy = 0;
+        pthread_cond_broadcast(&g_c);
+        lg("%s: Stop -> %d", g_target, r);
+    }
+    o->we_started = 0;
+}
+
+/* one buffer with natp's handle: taken, filled, written, Start after the second; called without g_m, returns with it */
+static int feed_buffer(struct out* o, void* h)
+{
+    void* b = 0;
+    size_t n = 0;
+    int r, wrote = 0;
+    r = r_buffer(h, &b, &n);
+    pthread_mutex_lock(&g_m);
+    if (!r && b && n) {
+        inject(o, b, n, 0);
+        pthread_mutex_unlock(&g_m);
+        r = r_write(h, b, n, 0);
+        pthread_mutex_lock(&g_m);
+        if (r) {
+            lg("%s: Out_Write -> %d", g_target, r);
+        } else {
+            wrote = 1;
+            ++o->fed;
+            if (++o->primed == 2 && !o->we_started) {
+                pthread_mutex_unlock(&g_m);
+                r = r_start(h);
+                pthread_mutex_lock(&g_m);
+                o->we_started = 1;
+                lg("%s: Start -> %d", g_target, r);
+            }
+        }
+    } else if (r && r != 0x14 && o->fed < 3) {
+        lg("%s: GetBuffer -> %d", g_target, r);
+    }
+    return wrote;
+}
+
 static int feed(struct out* o)
 {
     const long long now = now_ms();
     void* h = o->h;
-    void* b = 0;
-    size_t n = 0;
-    int r, wrote = 0;
+    int wrote = 0;
     const int want = !o->closing && fresh(o, now) && now - o->natp_ms > 500;
     if (!want) {
-        if (o->feeding) {
-            o->feeding = 0;
-            lg("%s: feeding off (%llu buffers fed)", g_target, o->fed);
-            if (o->we_started && r_stop && !o->closing) {
-                o->busy = 1;
-                pthread_mutex_unlock(&g_m);
-                r = r_stop(h);
-                pthread_mutex_lock(&g_m);
-                o->busy = 0;
-                pthread_cond_broadcast(&g_c);
-                lg("%s: Stop -> %d", g_target, r);
-            }
-            o->we_started = 0;
-        }
+        if (o->feeding)
+            feed_stop(o, h);
         return 0;
     }
     if (!o->feeding) {
@@ -104,33 +140,10 @@ static int feed(struct out* o)
     }
     o->busy = 1;
     pthread_mutex_unlock(&g_m);
-    if (o->primed >= 2 && r_notification(h) != 0) {
+    if (o->primed >= 2 && r_notification(h) != 0)
         pthread_mutex_lock(&g_m);
-    } else {
-        r = r_buffer(h, &b, &n);
-        pthread_mutex_lock(&g_m);
-        if (!r && b && n) {
-            inject(o, b, n, 0);
-            pthread_mutex_unlock(&g_m);
-            r = r_write(h, b, n, 0);
-            pthread_mutex_lock(&g_m);
-            if (r) {
-                lg("%s: Out_Write -> %d", g_target, r);
-            } else {
-                wrote = 1;
-                ++o->fed;
-                if (++o->primed == 2 && !o->we_started) {
-                    pthread_mutex_unlock(&g_m);
-                    r = r_start(h);
-                    pthread_mutex_lock(&g_m);
-                    o->we_started = 1;
-                    lg("%s: Start -> %d", g_target, r);
-                }
-            }
-        } else if (r && r != 0x14 && o->fed < 3) {
-            lg("%s: GetBuffer -> %d", g_target, r);
-        }
-    }
+    else
+        wrote = feed_buffer(o, h);
     o->busy = 0;
     pthread_cond_broadcast(&g_c);
     return wrote;
