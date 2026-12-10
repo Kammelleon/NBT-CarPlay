@@ -90,30 +90,26 @@ static void feed_stop(struct out* o, void* h)
     o->we_started = 0;
 }
 
-/* the buffer r_buffer gave (r its result): filled, written, Start after the second; g_m held on entry and on return */
-static int feed_buffer(struct out* o, void* h, int r, void* b, size_t n)
+/* the buffer natp's handle gave: filled, written, Start after the second; g_m held on entry and on return */
+static int feed_buffer(struct out* o, void* h, void* b, size_t n)
 {
-    int wrote = 0;
-    if (!r && b && n) {
-        inject(o, b, n, 0);
-        pthread_mutex_unlock(&g_m);
-        r = r_write(h, b, n, 0);
-        pthread_mutex_lock(&g_m);
-        if (r) {
-            lg("%s: Out_Write -> %d", g_target, r);
-        } else {
-            wrote = 1;
-            ++o->fed;
-            if (++o->primed == 2 && !o->we_started) {
-                pthread_mutex_unlock(&g_m);
-                r = r_start(h);
-                pthread_mutex_lock(&g_m);
-                o->we_started = 1;
-                lg("%s: Start -> %d", g_target, r);
-            }
+    int r, wrote = 0;
+    inject(o, b, n, 0);
+    pthread_mutex_unlock(&g_m);
+    r = r_write(h, b, n, 0);
+    pthread_mutex_lock(&g_m);
+    if (r) {
+        lg("%s: Out_Write -> %d", g_target, r);
+    } else {
+        wrote = 1;
+        ++o->fed;
+        if (++o->primed == 2 && !o->we_started) {
+            pthread_mutex_unlock(&g_m);
+            r = r_start(h);
+            pthread_mutex_lock(&g_m);
+            o->we_started = 1;
+            lg("%s: Start -> %d", g_target, r);
         }
-    } else if (r && r != 0x14 && o->fed < 3) {
-        lg("%s: GetBuffer -> %d", g_target, r);
     }
     return wrote;
 }
@@ -143,7 +139,10 @@ static int feed(struct out* o)
         size_t n = 0;
         const int r = r_buffer(h, &b, &n);
         pthread_mutex_lock(&g_m);
-        wrote = feed_buffer(o, h, r, b, n);
+        if (!r && b && n)
+            wrote = feed_buffer(o, h, b, n);
+        else if (r && r != 0x14 && o->fed < 3)
+            lg("%s: GetBuffer -> %d", g_target, r);
     }
     o->busy = 0;
     pthread_cond_broadcast(&g_c);
