@@ -21,16 +21,19 @@ end up in another module once their bodies are read.
 |---|---|---|---|
 | 0 | Preparation: valinet merged, rule checker, same-build proof | done | no |
 | 1 | Unused code and scripts to the `attic` branch | programs identical (done) | no |
-| 2 | Moves only, into the new tree | programs identical | no |
+| 2 | Moves only, into the new tree | programs identical (done) | no |
+| 2b | `scripts/` sorted into `tools/` and `apps/boot/` | programs identical (done) | no |
 | 3 | One list of `/fs/ram3` names in `core/contract/` | programs identical | no |
 | 4 | Comments and documentation by the rules | programs identical | no |
 | 5 | Splitting the programs into modules, one program at a time | host tests, emulator, stand-ins, then a drive | yes |
 | 6 | CarPlay and Android Auto code out of the shared programs | as stage 5 | yes |
 
-"Programs identical" means `python scripts/prove_same_build.py BASE NEW` reports no difference: every built file is
-the same byte for byte, or has the same machine code where only a path in `__FILE__` changed.
+"Programs identical" means `python tools/build/prove_same_build.py BASE NEW [MORE ...]` reports no difference: every
+built file is the same byte for byte, has the same machine code where only a path compiled into it changed, or is a
+shell script whose only changes are comment lines.
 
-Stage 2 also wires `tools/check/check_rules.py` into the build. Stage 4 translates the German documents
+Since stage 2 every build runs `tools/check/ratchet.py`: no file may get more rule problems than
+`tools/check/baseline.txt` allows. Stage 4 translates the German documents
 (`docs/history/`, `docs/CLUSTER-HUDTERMINAL.md`, `docs/HW-VIDEO-PATH.md`, `docs/AA-AUDIO-PLAN.md`) into English.
 
 ### Stage 5 order
@@ -50,6 +53,26 @@ Android Auto (`oneplus_native`) goes through stages 1 to 4 only. Its code is not
 phone can test it in a car.
 
 ## 3. File map
+
+The tables give the target of stage 5. Stage 2 moved whole files, names unchanged:
+
+| Before | After stage 2 |
+|---|---|
+| `src/carplay/` | `plugins/carplay/` |
+| `src/android_auto/` Android Auto files, its tests and diagnostics, `patches/` | `plugins/android-auto/` |
+| `src/android_auto/knob/ref/` | `platform/most-dsi/`, one folder: its files include each other as `car/...` and `most/...`, and splitting it would change PolyForm code |
+| `knob/nbt_knob.cpp`, `kombi_list.hpp`, `log_stamp.hpp` and their tests | `apps/knob/` |
+| `knob/nbt_cluster.cpp` | `apps/cluster/` |
+| `nbt_native_service.c`, `nbt_journal.h` and their tests | `apps/supervisor/` |
+| `decoder/nbt_decoder.c`, `nbt_hwdec.h`, `nbt_panel_font.h` | `apps/decoder/` |
+| `decoder/ffmpeg/` | `third_party/ffmpeg-config/`; the configure line recorded in its `config.h` keeps the old path, since FFmpeg compiles that text in |
+| `nbt_decode_runner.c`, `nbt_fifo_http.c`, `accessory_window.c`, `knob/nbt_hwvideo.cpp`, `h264_sps_timing.hpp` and their tests | `apps/legacy-video/` |
+| `knob/nbt_key.cpp`, `idrive/nbt_hmi_peek.c`, `audio/nbt_a2i_beep.c` | `tools/car/` |
+| `idrive/aa_entry_plugin.cpp`, `nbt_image_abi.hpp`, `NbtAndroidAuto.xml`, `.manifest`, `make_aa_entry_resources.py` | `apps/hmi-plugin/` |
+| `idrive/aa_loader.c` | `apps/hmi-loader/` |
+| `idrive/reboot/` | `apps/reset/` |
+| `hello_nbt.c` | `tools/build/` |
+| `src/README.md` | `docs/SOURCE-MAP.md` |
 
 ### 3.1. Shared programs
 
@@ -71,7 +94,7 @@ phone can test it in a car.
 | `src/idrive/NbtAndroidAuto.xml`, `.manifest`, `make_aa_entry_resources.py` | `core/hmi/resources/` |
 | `src/idrive/nbt_image_abi.hpp` | `core/hmi/abi/` |
 | `src/idrive/reboot/` | `apps/reset/` |
-| `scripts/nbt-aa-boot.sh`, `nbt-aa-restart.sh`, `nbt-gpu-watch.sh`, `nbt-a2i-shim.sh` | `core/boot/` |
+| `apps/boot/nbt-aa-boot.sh`, `nbt-aa-restart.sh`, `nbt-gpu-watch.sh`, `nbt-a2i-shim.sh` | `apps/boot/` |
 
 ### 3.2. CarPlay
 
@@ -123,21 +146,22 @@ package or live script uses them:
 
 Kept, because something still uses them: `audio/nbt_a2i_beep.c` (built as a test program), `src/hello_nbt.c` (the
 `Makefile` and `docs/DEVELOPMENT.md`), `usb_inventory.c`, `connection_inventory.c` and `tls_capabilities.c`
-(`scripts/Test-AndroidAutoCore.py`). They are sorted in stage 2 with the scripts.
+(`scripts/Test-AndroidAutoCore.py`). Stage 2 put them in `tools/car/`, `tools/build/` and `plugins/android-auto/`.
 
 `nbt_key.cpp` and `nbt_hmi_peek.c` are built but are diagnostic tools: `tools/car/`.
 
-### 3.5. `scripts/` (67 files)
+### 3.5. `scripts/` (stage 2b, done)
 
 | Group | Files | After |
 |---|---|---|
-| Build | `build_*.py`, `ffmpeg_qnx.py`, `build-ffmpeg-qnx.sh`, `carplay_deps.py`, `mbedtls_*.py`, `gen_panel_font.py`, `local_setup.py`, `compare_with_release.py`, `prove_same_build.py`, `Invoke-QnxBuild.ps1` | `tools/build/` |
+| Build | `build_*.py`, `ffmpeg_qnx.py`, `build-ffmpeg-qnx.sh`, `carplay_deps.py`, `mbedtls_*.py`, `aa_session_overlay.py`, `gen_panel_font.py`, `local_setup.py`, `compare_with_release.py`, `prove_same_build.py`, `Invoke-QnxBuild.ps1` | `tools/build/` |
 | Emulator | `emulator.py`, `emulator/` | `tools/emulator/` |
-| Tests | `carplay_test.py`, `carplay_wireless_test.py`, `Test-*.py`, `test-boot-*.sh`, `test_*.py` | `tools/test/` or next to the code |
-| Package | `nbt-aa-boot.sh`, `nbt-aa-restart.sh`, `nbt-gpu-watch.sh`, `nbt-a2i-shim.sh` | `core/boot/` |
-| Car | `car-*.sh`, `Inspect-*`, `Start-Nbt*.ps1`, `Install-*`, `Restore-*`, `Upload-*`, `Update-*`, `nbt-cluster-trace.sh`, `nbt_reset.py` and the rest | one by one: used ones to `tools/car/`, one-off ones to `attic` |
+| Tests | `carplay_test.py`, `carplay_wireless_test.py`, `Test-*.py`, `test_aa_tls_inspection.py` | `tools/test/` |
+| Package | `nbt-aa-boot.sh`, `nbt-aa-restart.sh`, `nbt-gpu-watch.sh`, `nbt-a2i-shim.sh`, and their tests `test-boot-*.sh` | `apps/boot/`: they are programs of the package, so they sit with the others |
+| Car | `car-*.sh`, `Inspect-*`, `Install-*`, `Upload-*`, `nbt-cluster-trace.sh`, `nbt_reset.py`, `Audit-NbtMediaAbi.py`, `tools/nbt_request.py`, `tools/nbt_ssh_session.py` | `tools/car/`; which of them are one-off and go to `attic` is decided one by one later |
+| Laptop setup | `Setup-Laptop.ps1`, `Connect-QnxBootstrap.ps1`, `Initialize-QnxTrust.ps1`, `verify-host-key.cjs` | `tools/setup/` |
 
-`radxa/` goes to `tools/wireless-bridge/`, `tools/*.py` to `tools/car/`, `config/` stays.
+`radxa/` is now `tools/wireless-bridge/`; `config/` stays.
 
 ## 4. Function map of the large files
 
