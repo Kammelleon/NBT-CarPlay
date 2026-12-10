@@ -343,6 +343,11 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
         "core/ipv6/ethip6.c", "core/ipv6/icmp6.c", "core/ipv6/inet6.c", "core/ipv6/ip6.c", "core/ipv6/ip6_addr.c",
         "core/ipv6/ip6_frag.c", "core/ipv6/mld6.c", "core/ipv6/nd6.c", "api/api_lib.c", "api/api_msg.c", "api/err.c",
         "api/netbuf.c", "api/sockets.c", "api/tcpip.c", "netif/ethernet.c"]
+# nbt_decoder: its sources in apps/decoder, without .c
+DECODER = (
+    "nbt_decoder", "base",
+)
+
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
     ("plugins/carplay/main", "cp-nbt_carplay"),
@@ -572,7 +577,8 @@ def compile_all(b, work, out, hmi_libs):
             ffmpeg(b)
             if not b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99",
                               "-I" + (w / "ffmpeg-lib/include").as_posix(), "-I" + (w / "ffmpeg").as_posix(),
-                              top, (w / "apps/decoder/nbt_decoder.c").as_posix(), (w / "ffmpeg-lib/libavcodec.a").as_posix(),
+                              top, *[(w / ("apps/decoder/%s.c" % n)).as_posix() for n in DECODER],
+                              (w / "ffmpeg-lib/libavcodec.a").as_posix(),
                               (w / "ffmpeg-lib/libavutil.a").as_posix(), "-lm", "-o", o("nbt_decoder")), w):
                 b.say("SKIPPED: nbt_decoder did not compile (see above)")
         except SystemExit as error:
