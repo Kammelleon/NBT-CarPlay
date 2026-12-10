@@ -349,6 +349,8 @@ CARPLAY = [
     ("plugins/carplay/airplay/bplist/decode", "cp-cp_bplist-2"),
     ("plugins/carplay/airplay/bplist/print", "cp-cp_bplist-3"),
     ("plugins/carplay/airplay/crypto/crypto", "cp-cp_crypto"),
+    ("plugins/carplay/airplay/crypto/curves", "cp-cp_crypto-1"),
+    ("plugins/carplay/airplay/crypto/srp", "cp-cp_crypto-2"),
     ("plugins/carplay/airplay/airplay", "cp-cp_airplay"),
     ("plugins/carplay/screen/screen", "cp-cp_screen"),
     ("plugins/carplay/audio/audio", "cp-cp_audio"),
