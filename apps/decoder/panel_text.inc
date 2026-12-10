@@ -5,9 +5,6 @@
 
 static void vol_base(int muted, int type);
 
-#define TRIP_KOMBI_FILE RAM3_TRIPKOMBI
-#define TRIP_CDS_FILE RAM3_TRIP
-
 static int panel_glyph(unsigned char c)
 {
     return c >= 32 && c <= 126 ? c - 32 : c == 0xb0 ? 95 : c >= 1 && c <= 12 ? 95 + c : '?' - 32;

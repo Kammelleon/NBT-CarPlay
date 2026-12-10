@@ -3,6 +3,9 @@
 
 /* part of nbt_decoder.c's single translation unit: composing the info box's picture */
 
+#define TRIP_KOMBI_FILE RAM3_TRIPKOMBI
+#define TRIP_CDS_FILE RAM3_TRIP
+
 static void panel_compose(void)
 {
     char kombi[256], cds[1200];
