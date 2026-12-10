@@ -20,5 +20,6 @@ The GPL-3.0-only programs keep their own clocks. One file has one licence (NOTIC
 
 `tools/check/check_rules.py` reports a file of those programs that includes anything from `core/base/`.
 
-What may come here: code that already exists in the same form in two PolyForm programs, so moving it changes no
-machine code. A helper with state (log line helpers, rate limits) stays with its program.
+What may come here: code that already exists in the same form in two PolyForm programs; move it and verify that the
+generated instructions and call targets match. A helper with state (log line helpers, rate limits) stays with its
+program.
