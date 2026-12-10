@@ -341,7 +341,7 @@ CARPLAY = [
     ("plugins/carplay/link/acp/acp", "cp-cp_acp"),
     ("plugins/carplay/usb/usb", "cp-cp_usb"),
     ("plugins/carplay/link/lockdown/lockdown", "cp-cp_lockdown"),
-    ("plugins/carplay/cp_iap2", "cp-cp_iap2"),
+    ("plugins/carplay/link/iap2/iap2", "cp-cp_iap2"),
     ("plugins/carplay/net/ncm", "cp-cp_ncm"),
     ("plugins/carplay/net/lwip", "cp-cp_net_lwip"),
     ("plugins/carplay/cp_bplist", "cp-cp_bplist"),

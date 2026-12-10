@@ -157,7 +157,7 @@ static struct stream g_s[3];   /* types 100, 101, 102 */
  * any music that still comes is not heard (taken from its queue, so none piles up). */
 static volatile int g_calls;
 volatile int audio_playing;
-static int g_call_on;                     /* the iPhone has a call (iAP2 call state, cp_iap2.c) */
+static int g_call_on;                     /* the iPhone has a call (iAP2 call state, link/iap2/iap2.c) */
 static int g_call_played;                 /* ... and its music played when it began */
 static volatile unsigned g_call_gen;      /* +1 at each call's start */
 

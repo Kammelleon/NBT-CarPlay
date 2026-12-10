@@ -104,7 +104,7 @@ The formats seen in the traces (2026-12-03):
 e5 02 / 03 picks the symbol top left (telephone / entertainment). The steering wheel: FBlock 15 instance 02, C30
 roller (`80` up, `7e` down, `7f` no step), C31 push (`01` / `00`), 400 PHONE.
 
-## The data (nbt_carplay, `cp_iap2.c`)
+## The data (nbt_carplay, `plugins/carplay/link/iap2/iap2.c`)
 
 | RAM file | Content |
 |---|---|

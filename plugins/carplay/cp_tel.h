@@ -12,7 +12,7 @@ unsigned tel_nad_rate(void); /* the rate of the car's NAD links and of the telep
 /* the call runtime (cp_tel.c): only in that mode, wired; otherwise all of these do nothing (tel_route: the mix) */
 void tel_start(void);        /* after audio_start */
 void tel_stop(void);         /* at the end: whatever is up goes down */
-void tel_call_state(int status, int direction, const unsigned char* uuid, unsigned uuid_n);   /* cp_iap2.c */
+void tel_call_state(int status, int direction, const unsigned char* uuid, unsigned uuid_n);   /* link/iap2/iap2.c */
 void tel_stream(const char* audio_type, int open);   /* cp_audio.c: a main stream of that type opened / closed */
 int tel_route(const char* audio_type);               /* cp_audio.c: CP_ROUTE_* (cp_callplan.h) for its frames */
 void tel_ring_pcm(const short* pcm, unsigned frames, unsigned channels, unsigned rate);   /* the ringtone */

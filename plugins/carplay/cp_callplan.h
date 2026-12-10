@@ -20,7 +20,7 @@ enum {
     CPA_SHOW = 64        /* CarPlay on screen if it is hidden */
 };
 
-/* the iAP2 CallStateUpdate Status values (cp_iap2.c) */
+/* the iAP2 CallStateUpdate Status values (link/iap2/iap2.c) */
 enum { CS_DISCONNECTED, CS_SENDING, CS_RINGING, CS_CONNECTING, CS_ACTIVE, CS_HELD, CS_DISCONNECTING };
 
 /* where a frame of the main audio stream goes */

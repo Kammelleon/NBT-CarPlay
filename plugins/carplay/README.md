@@ -97,7 +97,7 @@ Wireless (docs/WIRELESS-BRIDGE.md): deviceID and bluetoothIDs are the bridge boa
 and the iPhone moves iAP2 into stream 130 (clientTypeUUID E9459FD0-..., as xcertplay's IapTunnel): it connects to
 the data port we give and sends ChaCha20-Poly1305 frames (key from "DataStream-Salt<seed>" /
 "DataStream-Output-Encryption-Key") of packages {u32 BE size, ..., u32 BE type at 16, body at 32}; the bodies of type
-"comm" are iAP2 bytes. Ours go back as the command iAPSendMessage {data} on the event connection. cp_iap2.c runs
+"comm" are iAP2 bytes. Ours go back as the command iAPSendMessage {data} on the event connection. link/iap2/iap2.c runs
 the link (identification, authentication again) as long as the stream lasts.
 ```
 
@@ -398,7 +398,7 @@ Over Wi-Fi the iPhone sends media as AAC-LC (stream 102) and the rest (Siri, nav
 pad = 384 bytes.
 
 
-## cp_iap2.c
+## link/iap2/iap2.c
 
 
 ### Overview
@@ -540,7 +540,7 @@ A line longer than the buffer (nbt_knob's are under 50 bytes) is skipped up to i
 
 ### Overview
 
-Multiplexor (usbmux version 2, as LIVI / xcertplay): frames {protocol, length, 0xfeedface, our sequence, the last one received} (big-endian), first {0, 20, 2, 0, 0} raw (version 2, answered the same), then a setup frame (protocol 2, one byte 7). Protocol 6 carries a small TCP {source port, destination port, seq, ack, 0x50, flags, window, 0, 0}; lockdown listens on 62078. Lockdown messages: a 4-byte big-endian length, then an XML plist. Pairing (the iPhone asks "Trust This Computer?" once): a root key and certificate (CA), a host key and certificate and a certificate for the iPhone's own key, all RSA-2048 (made once: 12-24 s on the car), kept in the state directory (pair-*). StartSession turns on TLS (the root certificate and key as our identity); StartService com.apple.carkit.service gives the port of the carkit service, TLS too, over which iAP2 runs (cp_iap2.c).
+Multiplexor (usbmux version 2, as LIVI / xcertplay): frames {protocol, length, 0xfeedface, our sequence, the last one received} (big-endian), first {0, 20, 2, 0, 0} raw (version 2, answered the same), then a setup frame (protocol 2, one byte 7). Protocol 6 carries a small TCP {source port, destination port, seq, ack, 0x50, flags, window, 0, 0}; lockdown listens on 62078. Lockdown messages: a 4-byte big-endian length, then an XML plist. Pairing (the iPhone asks "Trust This Computer?" once): a root key and certificate (CA), a host key and certificate and a certificate for the iPhone's own key, all RSA-2048 (made once: 12-24 s on the car), kept in the state directory (pair-*). StartSession turns on TLS (the root certificate and key as our identity); StartService com.apple.carkit.service gives the port of the carkit service, TLS too, over which iAP2 runs (link/iap2/iap2.c).
 
 
 ### Near `if (g_mux.u->mux_in.errs && g_mux.u->mux_in.err_status != g_`
@@ -624,7 +624,7 @@ diagnostic: nothing at all from the iPhone (not even the empty message of every 
 
 nbt_carplay: the CarPlay-only call mode ("Maintain Bluetooth" unticked in iDrive's Advanced settings).
 
-boot.sh decides the mode once per boot (/fs/ram3/nbt-cp-bt-mode "on" / "off", from maintain-bt-on in the package). "on": the iPhone stays the car's Bluetooth telephone. "off": the iPhone is not the car's Bluetooth telephone during CarPlay (nbt_knob, selection 00), and its calls are played the car's own way: the ring through the ring connection 093, the call through natp's NAD links and the call connection 090. Telephony rate: the car's NAD links run at 8000 Hz mono, 16 bit; in the "off" mode the iPhone is offered telephony (and its microphone) at that rate only, so the voice needs no resampling. CAR-INPUT(nad-16k): whether the NAD links also take 16000 Hz is not known (NOT PROVEN in the knowledge base); NBT_NAD_16K=1 or the package file nad-16k runs them at 16000 and offers 16 kHz instead, to try it. The runtime: the call plan (cp_callplan.c) gets the iPhone's call state (cp_iap2.c) and its telephony stream's opening and end (cp_audio.c), and says where the ringtone ("alert") and the voice ("telephony") go: the ring / call path, nowhere while a path comes up, or the media mix as before this mode. One worker thread carries out what the plan returns, downs before ups, and is the only one that waits (on nbt_knob, on the audio manager). With nbt_knob (it holds the audio manager's DSI client): TEL_WANT "<ring | scenario | call> <counter>" (rewritten every second while wanted: nbt_knob drops it when the counter stops), TEL_HAVE "<what> <waiting | ok | failed> <counter>" (the counter of the want it answers: an older answer is never taken) or "none <counter>" back. Ring path (connection 093; the knowledge base's section 3): /input_stereo_4 (44100 Hz, 2 channels) opened FIRST (the focus wakes the car's ring player, which opens the same input, and the router serves its first writer only), then nbt_knob takes the focus (0x80, 0x01). The ringtone (the "alert" stream) resampled to 44100 goes into channel 2; channel 1 is the Bluetooth chip's uplink and stays silent. Down: the stream closed, then the focus released. Call path (connection 090): see "call path" below.
+boot.sh decides the mode once per boot (/fs/ram3/nbt-cp-bt-mode "on" / "off", from maintain-bt-on in the package). "on": the iPhone stays the car's Bluetooth telephone. "off": the iPhone is not the car's Bluetooth telephone during CarPlay (nbt_knob, selection 00), and its calls are played the car's own way: the ring through the ring connection 093, the call through natp's NAD links and the call connection 090. Telephony rate: the car's NAD links run at 8000 Hz mono, 16 bit; in the "off" mode the iPhone is offered telephony (and its microphone) at that rate only, so the voice needs no resampling. CAR-INPUT(nad-16k): whether the NAD links also take 16000 Hz is not known (NOT PROVEN in the knowledge base); NBT_NAD_16K=1 or the package file nad-16k runs them at 16000 and offers 16 kHz instead, to try it. The runtime: the call plan (cp_callplan.c) gets the iPhone's call state (link/iap2/iap2.c) and its telephony stream's opening and end (cp_audio.c), and says where the ringtone ("alert") and the voice ("telephony") go: the ring / call path, nowhere while a path comes up, or the media mix as before this mode. One worker thread carries out what the plan returns, downs before ups, and is the only one that waits (on nbt_knob, on the audio manager). With nbt_knob (it holds the audio manager's DSI client): TEL_WANT "<ring | scenario | call> <counter>" (rewritten every second while wanted: nbt_knob drops it when the counter stops), TEL_HAVE "<what> <waiting | ok | failed> <counter>" (the counter of the want it answers: an older answer is never taken) or "none <counter>" back. Ring path (connection 093; the knowledge base's section 3): /input_stereo_4 (44100 Hz, 2 channels) opened FIRST (the focus wakes the car's ring player, which opens the same input, and the router serves its first writer only), then nbt_knob takes the focus (0x80, 0x01). The ringtone (the "alert" stream) resampled to 44100 goes into channel 2; channel 1 is the Bluetooth chip's uplink and stays silent. Down: the stream closed, then the focus released. Call path (connection 090): see "call path" below.
 
 
 ### `CALL_FRAME`
@@ -798,7 +798,7 @@ nbt_carplay: wired CarPlay on the NBT, one iPhone session (started by native_ser
   USB (usb/usb.c)        the iPhone's CarPlay configuration: multiplexor + NCM
 network (net/ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
   lockdown, iAP2        pairing ("Trust", once), carkit service, identification, authentication with the car's
-                        chip, CarPlayStartSession (link/lockdown/lockdown.c, cp_iap2.c)
+                        chip, CarPlayStartSession (link/lockdown/lockdown.c, link/iap2/iap2.c)
   AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (cp_airplay.c)
   screen (step c)       H.264 into nbt_decoder's FIFO (cp_screen.c)
   audio, microphone     the car's audio manager (cp_audio.c, cp_mic.c)
@@ -807,7 +807,7 @@ keys                  nbt_knob's key lines -> knob / media HID, Siri (cp_input.c
 Wireless (--wireless, docs/WIRELESS-BRIDGE.md): the bridge board (USB gadget 1d6b:0104) instead of the iPhone.
 Its NCM function carries our lwIP link, bridged on the board to its Wi-Fi access point; the board's relay connects
 to our port 7100, tells us its Bluetooth and Wi-Fi (text lines), gets what it publishes over mDNS for us, then
-relays the iPhone's iAP2 RFCOMM bytes ("iap2 <address>" line, then raw). iAP2 runs over that (cp_iap2.c, Bluetooth
+relays the iPhone's iAP2 RFCOMM bytes ("iap2 <address>" line, then raw). iAP2 runs over that (link/iap2/iap2.c, Bluetooth
 link), the iPhone joins the Wi-Fi and comes to the AirPlay receiver, and moves iAP2 into the AirPlay tunnel. One
 phone session per run: it ends when the AirPlay session ends, when the relay ends before the iPhone came, or when
 the screen stream is silent for 10 s (the iPhone went out of range: its connections just go quiet); native_service

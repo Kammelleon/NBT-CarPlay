@@ -603,7 +603,7 @@ sight. A device without the FBlock answers with an error, nothing else.
 runs on the main thread (`kl::step`, every loop round); the MOST callbacks only queue the steering wheel's events
 (`kl::event`) and note the HMI's lists (`onKombi`).
 
-- Phone (CarPlay-only call mode, "Maintain Bluetooth" unticked, with CarPlay; `nbt_carplay`'s RAM files, `cp_iap2.c`):
+- Phone (CarPlay-only call mode, "Maintain Bluetooth" unticked, with CarPlay; `nbt_carplay`'s RAM files, `plugins/carplay/link/iap2/iap2.c`):
   - PHONE without a call: the iPhone's recent calls (names where known), or its favourites first with "Favourites before
     Recent calls" (Advanced, `favourites-first` in the package). The roller moves, its push or PHONE again dials the one in
     focus (`nbt_carplay`: InitiateCall); a long push switches between the two lists. It is shown on the key's release,

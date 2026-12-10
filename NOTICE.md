@@ -110,7 +110,7 @@ They contain no code from NBT-AAD:
   `SPDX-License-Identifier: GPL-3.0-only` with his copyright line
 - `tools/build/build-ffmpeg-qnx.sh` (the FFmpeg build for a QNX VM, as used until 2026-11-29)
 
-Changes made in this project, by JayJay3071, under the same license (GPL-3.0-only): in `plugins/carplay/cp_iap2.c` the
+Changes made in this project, by JayJay3071, under the same license (GPL-3.0-only): in `plugins/carplay/link/iap2/iap2.c` the
 route guidance for the instrument cluster (iAP2 messages 5201, 5202 and 5204 into `nav.state`: manoeuvres, roundabout
 exits, lanes), marked there; in `plugins/carplay/usb/usb.c` no time-limited USB transfers and in
 `plugins/carplay/link/lockdown/lockdown.c` the pairing keys made once (both of 2026-11-26, taken into the fork by its author).

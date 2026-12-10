@@ -37,12 +37,12 @@
     1 plugins/carplay/cp_callplan.c
     1 plugins/carplay/cp_codec.c
     3 plugins/carplay/cp_crypto.c
-    9 plugins/carplay/cp_iap2.c
     2 plugins/carplay/cp_input.c
     4 plugins/carplay/cp_mic.c
     3 plugins/carplay/cp_screen.c
     5 plugins/carplay/cp_tel.c
     1 plugins/carplay/link/acp/acp.c
+    9 plugins/carplay/link/iap2/iap2.c
     5 plugins/carplay/link/lockdown/lockdown.c
     4 plugins/carplay/nbt_a2i_shim.c
     7 plugins/carplay/nbt_carplay.c
