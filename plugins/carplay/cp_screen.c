@@ -1,21 +1,7 @@
-/* nbt_carplay: the screen stream (step c): H.264 from the iPhone into nbt_decoder's FIFO.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * The iPhone connects to the port we gave in SETUP (stream type 110) and sends messages of a 128-byte header (u32 LE
- * body size at 0, opcode at 4) and a body: opcode 1 = the codec configuration (avcC: SPS and PPS), not encrypted;
- * opcode 0 = one frame, ChaCha20-Poly1305 with the header as AAD and the frame counter as nonce, NAL units with
- * 4-byte (avcC) lengths. Written to the FIFO as Annex B (start codes), SPS / PPS before each key frame, and an access
- * unit delimiter after each frame, so nbt_decoder decodes it at once (as oneplus_native does for Android Auto).
- * --dump FILE keeps a copy of what goes into the FIFO (plays with ffplay).
- * A still screen gets no frames (car 2026-11-23: gaps of several seconds; only opcode 2, an empty message, every
- * second), and nbt_decoder hides its window after decoder.stale ms (5000) without a picture: after 3 s without a frame
- * a key frame is asked for (forceKeyFrame), at most every 3 s.
- * screen_last_message(): when the last message came; wireless, nothing for 10 s means the iPhone left (nbt_carplay.c).
- * Page not on screen (/fs/ram3/nbt-aa-hidden for 0.5 s, with NBT_AA_BG_FOCUS=1 from native_service, user 2026-11-25):
- * the frames are not decrypted and not written, so nbt_decoder decodes nothing. Back on screen a key frame is asked for
- * (every second until it comes) and the frames go to the FIFO again from it.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the screen stream (step c): H.264 from the iPhone into nbt_decoder's FIFO. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -173,9 +159,6 @@ static int read_all(int s, unsigned char* b, unsigned n)
         if (r == -2) {
             if (g_closing || g_stop)
                 return -1;
-            /* diagnostic: nothing at all from the iPhone (not even the empty message of every second). Everything
-             * that asks for a key frame or notices the page's return runs only after a message, so a silent iPhone
-             * would never be asked again; this entry shows whether that happens. */
             if (++g_silent == 3)
                 say("screen: nothing from the iPhone for 3 s (frames %s, the page is %s)",
                     g_paused ? "not decoded" : "decoded",
