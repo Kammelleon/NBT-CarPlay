@@ -19,6 +19,7 @@
 #include "apps/supervisor/log_copy.c"
 #include "apps/supervisor/log_cut.c"
 #include "apps/supervisor/phone_ignored.c"
+#include "apps/supervisor/phone_usb.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 

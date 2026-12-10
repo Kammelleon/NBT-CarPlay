@@ -23,5 +23,9 @@ typedef struct {
 } UsbDev;
 
 extern unsigned found_v, found_p;
+extern unsigned found_aoa;
+extern int g_carplay;
+
+int find_phone(int* bus, int* device);
 
 #endif
