@@ -1,5 +1,6 @@
 // the Online Entertainment takeover's state: what it found, the hooked objects and vtables
 #include "apps/hmi-plugin/oe.hpp"
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <setjmp.h>
