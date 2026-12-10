@@ -15,6 +15,8 @@
 
 #include "apps/supervisor/ended.h"
 #include "apps/supervisor/status.h"
+#include "apps/supervisor/android_usb.h"
+#include "apps/supervisor/phone_usb.h"
 #include "apps/supervisor/log_guard.h"
 #include "apps/supervisor/program_logs.h"
 #include "apps/supervisor/child.h"
@@ -164,21 +166,6 @@ void log_guard(void)
     }
 }
 
-/* phone detection: every USB device that is not the head unit's own, Apple, a hub or of another class, and not
- * refused by the AOA probe is a candidate; exactly one is required (see README.md, Phone detection) */
-#define USB_VENDOR_PEIKER 0x2239
-#define USB_VENDOR_APPLE 0x05ac
-#define USB_VENDOR_GOOGLE 0x18d1
-#define AOA_PRODUCT_ACCESSORY 0x2d00
-#define AOA_PRODUCT_ACCESSORY_ADB 0x2d01
-#define PHONE_NONE 0
-#define PHONE_NORMAL 1    /* a candidate phone in its normal USB mode: has to be switched to accessory mode */
-#define PHONE_ACCESSORY 2 /* already in Android Open Accessory mode: ready for the session */
-#define PHONE_CARPLAY 3   /* an iPhone, CarPlay mode on: nbt_carplay takes it */
-#define PHONE_BRIDGE 4    /* the wireless CarPlay bridge board (docs/WIRELESS-BRIDGE.md): nbt_carplay --wireless */
-#define USB_VENDOR_LINUX 0x1d6b /* the board's USB gadget 1d6b:0104 */
-#define BRIDGE_PRODUCT 0x0104
-
 /* CarPlay mode (docs/CARPLAY.md): with nbt_carplay in the runtime directory, decoder mode and no carplay.off, an
  * Apple device is a candidate too */
 static int g_carplay;
@@ -209,7 +196,7 @@ static void ignore_dev(int bus, int addr, unsigned v, unsigned p)
     }
 }
 
-static unsigned found_v, found_p; /* vendor/product of the last normal-mode candidate (for NBT_PHONE_ID) */
+unsigned found_v, found_p; /* vendor/product of the last normal-mode candidate (for NBT_PHONE_ID) */
 static unsigned found_aoa;        /* product id of the last accessory-mode device (0x2d00 or 0x2d01) */
 
 /* Parses the output of the QNX "usb" tool. Returns PHONE_NORMAL / PHONE_ACCESSORY with *bus / *device set when exactly
@@ -305,49 +292,6 @@ static int find_phone(int* bus, int* device)
                    : result == PHONE_CARPLAY || result == PHONE_BRIDGE ? 2
                                                                        : 1;
     return matches == 1 ? result : 0;
-}
-
-/* 1 if the file contains token on one of its lines */
-static int log_has(const char* path, const char* token)
-{
-    FILE* f = fopen(path, "r");
-    char l[256];
-    int hit = 0;
-    if (!f)
-        return 0;
-    while (!hit && fgets(l, sizeof(l), f))
-        hit = strstr(l, token) != 0;
-    fclose(f);
-    return hit;
-}
-
-/* USB reset of the phone through oneplus_native --reset (see oneplus_aoa.c); log of the last one in reset.log */
-static void reset_phone(int bus, int device, int type, int n)
-{
-    char bus_text[16], device_text[16];
-    char* args[] = {"./oneplus_native", "--reset", bus_text, device_text, 0};
-    Child c;
-    long long limit;
-    snprintf(bus_text, sizeof(bus_text), "%d", bus);
-    snprintf(device_text, sizeof(device_text), "%d", device);
-    if (type == PHONE_ACCESSORY)
-        setenv("NBT_RESET_AOA", "1", 1);
-    else {
-        char id[16];
-        snprintf(id, sizeof(id), "%04x:%04x", found_v, found_p);
-        setenv("NBT_PHONE_ID", id, 1);
-        unsetenv("NBT_RESET_AOA");
-    }
-    if (n)
-        printf("native_service: failed attempt, USB reset %d of 3 (bus %d device %d)\n", n, bus, device);
-    else   /* a new connection for a setting (reconnect) */
-        printf("native_service: USB reset for a new connection (bus %d device %d)\n", bus, device);
-    c = child_spawn(args, 0, "reset.log");
-    limit = ms() + 10000;
-    while (alive(&c) && ms() < limit)
-        usleep(100000);
-    end(&c);
-    unsetenv("NBT_RESET_AOA");
 }
 
 /* read and discard everything currently in a non-blocking descriptor */
