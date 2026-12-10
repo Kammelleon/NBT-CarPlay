@@ -23,7 +23,7 @@
 
 namespace knob {
 // the first wait for the MOST link, and the --send messages once it is up
-void runSends(nbt::most::Client& most, const std::vector<nbt::most::Msg>& sends) {
+void loopSends(nbt::most::Client& most, const std::vector<nbt::most::Msg>& sends) {
     if (!sends.empty()) {
         for (int w = 0; w < 50 && most.state() != nbt::most::kUp; ++w) usleep(100000);
         g_mydev = most.deviceId();
@@ -37,7 +37,7 @@ void runSends(nbt::most::Client& most, const std::vector<nbt::most::Msg>& sends)
 }
 
 // ask the controller for its counter (see g_selfDev): at start, again after 5 s and 30 s if no answer
-void runCounterAsk(nbt::most::Client& most, int& counterAsks, long long& nextCounterAsk) {
+void loopCounterAsk(nbt::most::Client& most, int& counterAsks, long long& nextCounterAsk) {
     pthread_mutex_lock(&g_backMx);
     const bool known = g_counterKnown;
     pthread_mutex_unlock(&g_backMx);
@@ -56,7 +56,7 @@ void runCounterAsk(nbt::most::Client& most, int& counterAsks, long long& nextCou
 }
 
 // any other hard key for the HMI plugin: /fs/ram3/nbt-aa-hmi-key holds its sensor bit in hex (01 MENU)
-void runHmiKey(nbt::most::Client& most) {
+void loopHmiKey(nbt::most::Client& most) {
     char kb[8] = "";
     if (FILE* kf = fopen(RAM3_HMI_KEY, "r")) {
         if (!fgets(kb, sizeof(kb), kf)) kb[0] = 0;
@@ -68,7 +68,7 @@ void runHmiKey(nbt::most::Client& most) {
 }
 
 // the main loop's steps, in their order
-void runSteps(nbt::most::Client& most, bool trace) {
+void loopChecks(nbt::most::Client& most, bool trace) {
     favouritesIfNeeded(most);
     auxPendingIfNeeded(most);
     if (!trace) { screenIfNeeded(most); telStatusIfNeeded(most); redirectIfNeeded(most); }
@@ -92,7 +92,7 @@ void runSteps(nbt::most::Client& most, bool trace) {
 }
 
 // the counters to the log every 30 s
-void runReport(nbt::most::Client& most, long el, long& last_report) {
+void loopReport(nbt::most::Client& most, long el, long& last_report) {
     if (el - last_report >= 30) {
         last_report = el;
         pthread_mutex_lock(&g_mx);
@@ -103,7 +103,7 @@ void runReport(nbt::most::Client& most, long el, long& last_report) {
 }
 
 // the end: what we built or asked for is undone, then the process leaves
-void runEnd(nbt::most::Client& most, bool trace, bool subscribed) {
+void loopShutdown(nbt::most::Client& most, bool trace, bool subscribed) {
     unlink(kOutWant);
     if (g_promptBuilt) { connectionCmd(most, 0x054, g_promptConn); unlink(kPromptReady); usleep(200000); }
     if (subscribed) { sourceNotification(most, false); usleep(200000); }

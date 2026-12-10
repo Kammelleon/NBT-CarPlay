@@ -7,16 +7,16 @@
 
 namespace knob {
 unsigned wheelKey(const char* name, unsigned dflt);
-void startProcess(bool trace);
-void startRoutes(nbt::most::Client& most, bool trace);
-void startTelephone(nbt::most::Client& most, bool trace);
-void startBluetooth();
-void startClients(bool trace);
-bool startFiles(nbt::most::Client& most, bool trace);
-void runSends(nbt::most::Client& most, const std::vector<nbt::most::Msg>& sends);
-void runCounterAsk(nbt::most::Client& most, int& counterAsks, long long& nextCounterAsk);
-void runHmiKey(nbt::most::Client& most);
-void runSteps(nbt::most::Client& most, bool trace);
-void runReport(nbt::most::Client& most, long el, long& last_report);
-void runEnd(nbt::most::Client& most, bool trace, bool subscribed);
+void startupProcess(bool trace);
+void startupRoutes(nbt::most::Client& most, bool trace);
+void startupTelephone(nbt::most::Client& most, bool trace);
+void startupBluetooth();
+void startupClients(bool trace);
+bool startupFiles(nbt::most::Client& most, bool trace);
+void loopSends(nbt::most::Client& most, const std::vector<nbt::most::Msg>& sends);
+void loopCounterAsk(nbt::most::Client& most, int& counterAsks, long long& nextCounterAsk);
+void loopHmiKey(nbt::most::Client& most);
+void loopChecks(nbt::most::Client& most, bool trace);
+void loopReport(nbt::most::Client& most, long el, long& last_report);
+void loopShutdown(nbt::most::Client& most, bool trace, bool subscribed);
 }  // namespace knob

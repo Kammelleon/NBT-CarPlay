@@ -16,7 +16,7 @@
 
 namespace knob {
 // the Bluetooth Audio a run before may have left off, or the driver's selection at every start
-void startBluetooth() {
+void startupBluetooth() {
     if (g_btAudio && readBtAddr(kBtRestore, g_btOnAddr, &g_btOnSel)) {   // Audio may still be off from before
         g_btOn = true;
         {
@@ -40,7 +40,7 @@ void startBluetooth() {
 }
 
 // the prompt connection, handsfreed for Siri and the call path, the audio manager for the call focus
-void startClients(bool trace) {
+void startupClients(bool trace) {
     {
         const char* v = getenv("NBT_PROMPT_CONN");             // hex, 0 = no prompts over another source
         g_promptConn = trace ? 0 : (v && *v ? (unsigned)strtoul(v, 0, 16) : 0xB8u);
@@ -71,7 +71,7 @@ void startClients(bool trace) {
 }
 
 // the files a run before may have left, the trace tap and iDrive's screen; false: the tap could not be set
-bool startFiles(nbt::most::Client& most, bool trace) {
+bool startupFiles(nbt::most::Client& most, bool trace) {
     unlink(kSourceFile);
     unlink(kOutWant);
     if (!trace) if (FILE* f = fopen(kAuxSourceFile, "w")) { fprintf(f, "%04x\n", g_auxSource); fclose(f); }

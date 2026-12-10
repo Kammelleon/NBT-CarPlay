@@ -19,7 +19,7 @@
 
 namespace knob {
 // the process: line-buffered log, signals, and only BACK of the hard keys to the phone
-void startProcess(bool trace) {
+void startupProcess(bool trace) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     g_stamp = !trace;
     signal(SIGTERM, onSignal);
@@ -36,7 +36,7 @@ void startProcess(bool trace) {
 }
 
 // the steering wheel, trip, volume, source and cluster routes, with their settings from the environment
-void startRoutes(nbt::most::Client& most, bool trace) {
+void startupRoutes(nbt::most::Client& most, bool trace) {
     g_wheelUp = wheelKey("NBT_WHEEL_UP", 87); g_wheelDown = wheelKey("NBT_WHEEL_DOWN", 88);
     g_wheelPush = wheelKey("NBT_WHEEL_PUSH", 85);
     if (!most.addRoute(0x15, 0x02, nbt::most::kAny, 0xC, &onWheel, NULL))
@@ -77,7 +77,7 @@ void startRoutes(nbt::most::Client& most, bool trace) {
 }
 
 // the CarPlay-only call mode, the Bluetooth selections and the telephone and Bluetooth unit routes
-void startTelephone(nbt::most::Client& most, bool trace) {
+void startupTelephone(nbt::most::Client& most, bool trace) {
     g_btAudio = wheelKey("NBT_BT_AUDIO", 1) != 0 && !trace;
     g_telMode = !trace && telModeOff();
     if (g_telMode && getenv("NBT_CP_TEL") && !strcmp(getenv("NBT_CP_TEL"), "0")) {

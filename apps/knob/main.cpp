@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     const int rc = parseArgs(argc, argv, seconds, trace, sends);
     if (rc >= 0) return rc;
     if (strncmp(g_fifo, RAM3_ROOT "/", 9) || strstr(g_fifo, "..") || seconds < 0) return 2;
-    startProcess(trace);
+    startupProcess(trace);
 
     static nbt::most::Client most;
     static nbt::car::CcsInput ccs;
@@ -77,17 +77,17 @@ int main(int argc, char** argv) {
     if (!most.addRoute(0xE5, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onE5, NULL))
         printf("[Knob] no room for the controller message route\n");
     if (!ccs.attach(most, nbt::car::readCcsConfig(), &onKnob, NULL)) return 3;
-    startRoutes(most, trace);
-    startTelephone(most, trace);
-    startBluetooth();
-    startClients(trace);
-    if (!startFiles(most, trace)) return 3;
+    startupRoutes(most, trace);
+    startupTelephone(most, trace);
+    startupBluetooth();
+    startupClients(trace);
+    if (!startupFiles(most, trace)) return 3;
     if (!most.start("NBTPROJ_KNOB")) return 3;
     printf("nbt_knob: observing the iDrive controller, forwarding to %s%s\n", g_fifo, seconds ? "" : " until SIGTERM");
     struct timespec t0, t;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     long last_report = 0;
-    runSends(most, sends);
+    loopSends(most, sends);
     if (trace && g_notify_n && most.state() == nbt::most::kUp) notifyAll(most, true);
     bool subscribed = false;
     int counterAsks = 0;
@@ -98,13 +98,13 @@ int main(int argc, char** argv) {
         else if (!g_selfDev) g_selfDev = (uint16_t)most.deviceId();   // our own keys' source (ownKey, g_e5)
         else if (!subscribed) subscribed = sourceNotification(most, true);   // answered with the current source
         if (!trace && most.state() == nbt::most::kUp && counterAsks < 3 && nowMs() >= nextCounterAsk)
-            runCounterAsk(most, counterAsks, nextCounterAsk);
-        if (!trace) runHmiKey(most);
-        runSteps(most, trace);
+            loopCounterAsk(most, counterAsks, nextCounterAsk);
+        if (!trace) loopHmiKey(most);
+        loopChecks(most, trace);
         clock_gettime(CLOCK_MONOTONIC, &t);
         long el = (long)(t.tv_sec - t0.tv_sec);
         if (seconds && el >= seconds) break;
-        runReport(most, el, last_report);
+        loopReport(most, el, last_report);
     }
-    runEnd(most, trace, subscribed);
+    loopShutdown(most, trace, subscribed);
 }
