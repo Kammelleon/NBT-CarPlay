@@ -22,7 +22,7 @@ Most of the files under the PolyForm Noncommercial License were written or rewor
 (the service, the sound path, `nbt_knob` with the instrument cluster's lists, the iDrive pages, the build scripts);
 they also contain code of this project's earlier versions and, where listed under [NBT-AAD](#nbt-aad), of NBT-AAD.
 Changes this project made to them since (the restart guard in `scripts/nbt-aa-boot.sh`, the radio panel's skip keys
-and the call list on a roller turn in `src/android_auto/knob/nbt_knob.cpp`) are under the license of the file.
+and the call list on a roller turn in `apps/knob/nbt_knob.cpp`) are under the license of the file.
 
 Required Notice: Copyright (c) 2026 the NBT Android Auto contributors
 
@@ -105,7 +105,7 @@ They contain no code from NBT-AAD:
   `scripts/carplay_wireless_test.py`
 - the wireless CarPlay bridge board: everything in `radxa/`, `docs/WIRELESS-BRIDGE.md`
 - `docs/DECODER.md`, `docs/FORK-CHANGES.md`, `docs/WORKFLOW.md`, `docs/SSH-ACCESS-SERIAL.md`, `docs/WIRELESS.md`
-- `src/android_auto/knob/kombi_list.hpp` with its host test `test_kombi_list_host.cpp` (the instrument cluster's list
+- `apps/knob/kombi_list.hpp` with its host test `test_kombi_list_host.cpp` (the instrument cluster's list
   messages), `src/idrive/nbt_hmi_peek.c`, `scripts/nbt-a2i-shim.sh`, and every other file that carries
   `SPDX-License-Identifier: GPL-3.0-only` with his copyright line
 - `scripts/build-ffmpeg-qnx.sh` (the FFmpeg build for a QNX VM, as used until 2026-11-29)

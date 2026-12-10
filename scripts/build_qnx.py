@@ -437,7 +437,8 @@ def compile_all(b, work, out, hmi_libs):
     md = w / "platform" / "most-dsi"
     ref = [(md / "dsi_client.cpp").as_posix(), (md / "most/client.cpp").as_posix()]
     mdinc = "-I" + md.as_posix()
-    b.must_all([(b.cxx(mdinc, "nbt_knob.cpp", *ref, (md / "car/ccs_input.cpp").as_posix(), "-o", o("nbt_knob")), knob),
+    b.must_all([(b.cxx(mdinc, "nbt_knob.cpp", *ref, (md / "car/ccs_input.cpp").as_posix(), "-o", o("nbt_knob")),
+                 w / "apps" / "knob"),
                 (b.cxx(mdinc, "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), knob),
                 (b.cxx(mdinc, "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), knob),
                 (b.cxx(mdinc, "nbt_key.cpp", *ref, "-o", o("nbt_key")), knob)])

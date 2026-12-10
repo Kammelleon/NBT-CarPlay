@@ -226,7 +226,7 @@ def build_knob(folder):
     import build_qnx
     build_qnx.use_toolchain()
     folder.mkdir(parents=True, exist_ok=True)
-    knob_dir = ROOT / "src/android_auto/knob"
+    knob_dir = ROOT / "apps/knob"
     md = ROOT / "platform/most-dsi"
     ref = [str(md / "dsi_client.cpp"), str(md / "most/client.cpp")]
     knob = folder / "nbt_knob"
