@@ -5,7 +5,7 @@
 #include "apps/hmi-plugin/plugin_app_abi.hpp"
 #include "apps/hmi-plugin/settings.hpp"
 namespace hmi_plugin {
-class AA_HIDDEN Entry;
+class Entry;
 // hold states: nested inert states, 13 up (README.md, Hold states)
 const unsigned kHoldCount=1;
 // decides shortly after a hold state lost the focus: nothing if another hold state has it, hide after a hard key or

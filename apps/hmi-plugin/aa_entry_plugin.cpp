@@ -31,6 +31,7 @@
 #include "apps/hmi-plugin/service.hpp"
 #include "apps/hmi-plugin/cds.hpp"
 #include "apps/hmi-plugin/entry.hpp"
+#include "apps/hmi-plugin/call_screen.hpp"
 extern char** environ;
 using namespace hmi_plugin;
 namespace {
@@ -52,38 +53,6 @@ void logCount(const char* dir,int* sessions,long long* bytes) {
 }
 char g_aboutSlot=0;     // the slot About's button offers: set at About's focus
 char g_pendingSlot=0;   // "Reboot and use slot B / A": set by page 53's focus, cleared by page 33's (plain Reboot)
-// iDrive's call screens over Android Auto (README.md, Call screens)
-const char* const kCall=RAM3_CALL;
-// how long our page is off screen before the MENU (README.md, Call screens)
-const long long kCallMenuAfterMs=2500;
-// the phone button during a call only over CarPlay: iDrive opens its Bluetooth connections page; after 1.2 s without
-// the focus MENU and the show request follow (README.md, PHONE and TEL)
-const char* const kPhoneBack=RAM3_PHONE_BACK;
-long long g_phoneBackAtMs=0;
-// TEL and PHONE jumps of iDrive in the CarPlay-only call mode (README.md, PHONE and TEL)
-long long g_phoneJumpFromMs=0,g_phoneJumpVerifyAtMs=0;
-bool g_phoneJumpDone=false;
-// last PHONE / TEL press with CarPlay in front ("5"): a call starting within 3 s of it started in CarPlay
-long long g_phoneCpPressMs=-100000;
-// one state per iPhone call in the CarPlay-only call mode (README.md, Call screen state)
-const char* const kPhoneCallFlag=RAM3_PHONECALL;
-struct CallScreen {
-    bool on, originCp, driver, cpShown;
-    long long startMs, endMs, phoneMs, lostMs, actMs, noCallMs;
-    int endStep;
-};
-CallScreen g_cs={false,false,false,false,0,0,0,0,0,0,0};
-long long g_backKeyAtMs=0,g_ownBackMs=-100000;
-bool telModeOff() {   // /fs/ram3/nbt-cp-bt-mode "off" (boot.sh): the CarPlay-only call mode this boot
-    char b[8]={0};
-    const int fd=open(RAM3_CP_BT_MODE,O_RDONLY);
-    if(fd<0)return false;
-    const int n=read(fd,b,sizeof(b)-1);
-    close(fd);
-    return n>=3&&!strncmp(b,"off",3);
-}
-long long g_callStartMs=0,g_callEndMs=0,g_callShowMs=-100000,g_driverLeftMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
-bool g_callUp=false,g_callOverAa=false;
 }
 namespace hmi_plugin {
 void CdsSubscribe::run() {
@@ -600,17 +569,8 @@ bool showTooEarly() {
     if(!told){told=true;plog("show request held until this many s of uptime (decoder mode)",(int)minUp);}
     return true;
 }
-// see CallScreen
-void csBack(Entry* e,long long now,const char* why) {
-    if(e->holdFocused()){
-        static bmw::Parcel* off=new bmw::Parcel(false);
-        e->app->setProperty(kHoldState,kTuiFullscreenProperty,*off);   // full screen keeps BACK from iDrive
-        g_backKeyAtMs=now+300;
-    } else g_backKeyAtMs=now;
-    e->showUntilMs=0;
-    g_cs.actMs=now;
-    plog(why,0);
 }
+namespace hmi_plugin {
 void callScreenStep(Entry* e,long long now,bool running) {
     const bool call=access(kPhoneCallFlag,F_OK)==0;
     const bool focused=e->holdFocused();
@@ -692,6 +652,8 @@ void callScreenStep(Entry* e,long long now,bool running) {
     if(g_cs.endStep==2&&now-g_cs.actMs>=1500)g_cs.on=false;
 }
 
+}
+namespace {
 static void oeDeferredTick();
 static void oeSyncRowLabel(int kind);
 static void oeProcessLeaveBack(Entry* e);
