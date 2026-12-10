@@ -90,6 +90,8 @@ struct call_audio_state {
 };
 extern struct call_audio_state calls_call;
 void calls_jb_take(short* o, unsigned k);
+void* call_writer(void* arg);
+int call_may_die(void);   /* the focus has been up long enough for a failing link to mean a dead one */
 int calls_up(void);
 void calls_down(void);
 void* calls_worker(void* arg);
