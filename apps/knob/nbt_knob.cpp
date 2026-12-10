@@ -1,103 +1,7 @@
-// nbt_knob - iDrive controller -> Android Auto key events for the original NBT (in the installed package, car-proven
-// since 2026-11-07).
-//
-// Observe-only: it registers one DSI client on the MOST server and receives COPIES of the controller's status messages
-// (FBlock 0xE5). Nothing is ever sent to the controller or any other function block; the HMI keeps receiving every event.
-// The MOST/DSI client and the decoder are the NBT-AAD reference code (platform/most-dsi, PolyForm Noncommercial,
-// notices kept), adapted for this NBT: libsys_dsi_colibry.so.3, MOSTSubSystemIntel.DSYSMOSTServer 4.4.
-//
-// Mapping wanted by the user (2026-11-06):
-//   turn            -> AA rotary (keycode 65536, delta)   = focus forward / back in Android Auto
-//   tilt up/down/left/right -> DPAD_UP/DOWN/LEFT/RIGHT (19..22)
-//   push            -> DPAD_CENTER (23)
-//   BACK key        -> BACK (4)
-//   MENU, OPTION, COM, MEDIA, NAV, MAP -> NOT forwarded: they stay with iDrive (they leave the Android Auto page)
-// Each event is one text line written to the FIFO the AA session reads (oneplus_native --capture-video, live mode):
-//   "R <keycode> <delta>\n"   or   "K <keycode> <1 down|0 up>\n"
-// While /fs/ram3/nbt-aa-hidden exists (Android Auto page not on screen) presses are not forwarded; releases always are,
-// so the phone never keeps a key held down.
-//
-// The hold state is iDrive's TerminalUI page in full screen (2026-11-28, aa_entry_plugin): iDrive gives it the
-// controller, so tilts and BACK no longer move iDrive; the tricks this program used to keep iDrive on the page (BACK
-// after a tilt right, the BACK guard and the tilt left guard: C20 messages sent to the HMI) are gone. It still sends a
-// hard key to the HMI for the HMI plugin (NAV after the parking assistant). Car-tested with nbt_key: this controller
-// speaks the older CCS protocol, E5/01 fkt C20 from 3002 to 2025, one event per message, [2] = message counter; ours
-// copy the controller's addresses and continue its counter. Only for C20 controllers (C46/C47 ones: not implemented).
-//
-// Steering wheel roller (2026-11-12, user: phone audio over AUX, so the wheel's skip buttons did nothing): MOST FBlock
-// 0x15 instance 02, op Status, src 3002, one byte each (car trace 2026-11-12, every message arrives twice, once per HMI
-// receiver):
-//   fkt C30  0x80 = one step up, 0x7e = one step down, 0x7f = no step (also sent with every press)
-//   fkt C31  01 pressed, 00 released
-// Startup NEXT (user 2026-11-17: once per start, Android Auto skipped to the next song; knob.log of that boot showed one
-// WHEEL_UP ~30-60 s after start with nobody touching the roller): the first C30 after nbt_knob starts is a status
-// report, not a turn, and is only taken as the baseline now; and only 0x80 / 0x7e count as one step (before, any value
-// above / below 0x7f did). The raw value is logged.
-// Phone list (user 2026-11-17: the roller also skipped songs while scrolling the contact list opened with the steering
-// wheel phone button). Car trace 2026-11-17: the phone button = 15/02 fkt 400 (01 pressed, 00 released); nothing on MOST
-// marks the list closing. So after the phone button the roller stays with iDrive until it has been still for
-// NBT_LIST_HOLD_S seconds (default 4, the list's own timeout: user 2026-11-17, it closes 4 s after the last turn;
-// every step inside the list restarts the time). 0 = off.
-// Forwarded as Android Auto media keys, also while the Android Auto page is not on screen: up -> NEXT 87,
-// down -> PREVIOUS 88 (user 2026-12-03, as the cluster's track list shows them: next on top; 2026-11-28 to 12-03 the
-// other way round), press -> PLAY_PAUSE 85. Override / switch off with NBT_WHEEL_UP / _DOWN / _PUSH = keycode / 0.
-// iDrive still gets the roller too.
-// 2026-11-13 (user): only while the audio source is AUX (the phone's audio); on Bluetooth / radio the roller is left to
-// iDrive alone. Source from the C03 status below (asked for at start); still unknown = treated as AUX.
-// NBT_WHEEL_AUX_ONLY=0: always forward, as before.
-//
-// AUX source + Android Auto in front (2026-11-12, user: phone audio over AUX; favourite button 7 = the AUX page, which
-// switches the source; favourite button 8 = the Android Auto entry, which leads straight to the picture while the
-// session runs): when the first session of this service is running, nbt_knob presses favourite 7, waits 1.5 s, then
-// presses favourite 8. So the car starts into Android Auto with AUX as the source. Later sessions (replug, drop-out)
-// press nothing. Car trace 2026-11-12: favourite keypad = FBlock 15 instance 0C fkt C02 op Status, from 3002 to the
-// HMI, 8 bytes = one per button, byte N-1: 02 -> 01 (~110 ms) -> 00 (~60 ms). The HMI's address is the destination of
-// the controller's periodic E5/0F C06 (every 2 s). NBT_AUX_FAVORITE / NBT_AA_FAVORITE = button 1..8, 0 = off
-// (defaults 7 / 8: what these buttons hold in THIS car; a favourite can also hold a phone number).
-// 2026-11-13 (user): only favourite 8, as soon as the session runs - AUX is usually the source already, and another
-// source may be wanted. NBT_AUX_FAVORITE now defaults to 0 (set it to 7 for the old AUX press).
-// Switch (2026-11-12, "Start at boot" in the Android Auto menu): only once per boot (marker /fs/ram3/nbt-aa-fav-done,
-// so restarting Android Auto presses nothing), and not while the file start-at-boot.off exists in the package
-// (/var/opt/hmi/data/rw/NbtAndroidAutoRT; the menu creates / deletes it, read when the session starts).
-// 2026-11-17: no favourite button any more (user: free favourite 8). nbt_knob creates /fs/ram3/nbt-aa-show and the HMI
-// plugin brings the picture to the front with its focus event (car 2026-11-17: works while another screen is in front).
-// The favourite code stays for NBT_AUX_FAVORITE (off by default).
-//
-// Pause on source change (2026-11-12, user: phone audio over AUX; music should stop when iDrive switches away from AUX).
-// Car trace 2026-11-12 (AUX -> Bluetooth -> AUX -> Radio -> AUX): on every source switch 100E sends FBlock 03 inst 00
-// fkt C03 op Status to the HMI (and 2011 / 2038): first "00 00" (2 bytes, the old source off), then 5 bytes with the new
-// source in byte 3: BB = AUX, C7 = Bluetooth audio, 01 = radio. When the source leaves AUX while Android Auto runs,
-// nbt_knob sends PLAY_PAUSE (85) to the phone; when it comes back to AUX and that pause was ours, PLAY_PAUSE again.
-// Not MEDIA_PAUSE 127 / MEDIA_PLAY 126: car 2026-11-13, after a 127 the phone dropped the session and reconnected; 85 is
-// the key the steering wheel push has sent without trouble. Drawback: 85 toggles, so music that was already paused when
-// AUX was left starts (unheard, the source is not AUX) and is paused again on the way back. So the key goes out only
-// while the phone reports "playing": the session writes the phone's media state to /fs/ram3/nbt-aa-media (2 = playing,
-// 3 = paused, car 2026-11-13; plugins/android-auto/patches/nbt-aad-aa_session-media-state.patch); no file = unknown = as before.
-// Current source at start (car 2026-11-17, nbt_key source): a Get of 03/00 C03 is refused (Error 05), but a
-// notification registration with 100E (03/00 fkt 001 Set {01, our device id, 0C 03}) is answered at once with the
-// current C03 status, and later switches come to us as well. nbt_knob registers whenever its MOST link comes up and
-// clears the registration (02 ...) when it ends normally.
-// Source switch (car 2026-11-17, nbt_key cm): 03/00 fkt 053 op StartResultAck to 100E, data {handle hi, handle lo,
-// source hi, source lo}: "00 10 00 bb" switched the car to AUX (C03 to the HMI, then ResultAck "00 10"); with 2 or 3
-// bytes 100E answers ErrorAck "06 01" (parameter 1 wrong). No HMI page change, the picture stays.
-// Play -> AUX (user 2026-11-17): when the phone's media state changes to playing (2) while a session runs and the known
-// source is not AUX, nbt_knob switches the source to AUX that way. Only on the change to "playing" (session start with
-// autoplay, play on the phone / wheel / in Android Auto), so leaving AUX while music plays is not undone.
-// NBT_PLAY_AUX=0 off.
-// NBT_AUX_SOURCE = source byte of AUX (hex, default BB), NBT_AUX_PAUSE=0 off, NBT_AUX_RESUME=0 pause only.
-// 2026-11-18: with Android Auto sound in the car (aa_media_out) native_service sets NBT_AUX_SOURCE=f6 (main source
-// f6, io-amp input input_stereo_1; since 2026-12-06 f3, input_multich_0, and NBT_AUX_OPENS_AA=1) and NBT_AUX_OPENS_AA=0:
-// everything above that says AUX then means f6 (now f3), and iDrive's
-// own AUX stays factory. Without it (file media-jack) the Android Auto source is AUX, as before.
-// NAV (user 2026-11-28): iDrive's alone, like MENU (it acts on the press, so a long press cannot be ours). The play /
-// pause on NAV in Android Auto (2026-11-18), NAV bringing Android Auto to the front (2026-11-17) and long NAV cycling
-// the info overlay (2026-11-23) are gone: a long BACK brings the picture up ("Hold BACK to show"), "Show info
-// overlay" (Settings, also from OPTION's panel) shows / hides the overlay.
-//
-// usage: nbt_knob --probe                 only dlopen the DSI library and resolve its symbols (no connection)
-//        nbt_knob [--seconds N] [--fifo PATH]   observe and forward (default FIFO /fs/ram3/nbt-aa-native/input.fifo)
-// Environment: NBT_MOST_ROLE / NBT_MOST_MAJOR / NBT_MOST_MINOR, NBT_DSI_LIB, NBT_KNOB_INST, NBT_KNOB_CCS_INST,
-//              NBT_KNOB_INVERT=1, NBT_KEY_<MENU|BACK|OPTIONS|COM|MEDIA|NAV|MAP>=keycode (0 = keep for iDrive)
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+// nbt_knob: iDrive controller and steering wheel to Android Auto / CarPlay keys, and the cluster lists; see README.md
+
 #include "most/client.hpp"
 #include "kombi_list.hpp"
 #include "car/ccs_config.hpp"
@@ -115,8 +19,7 @@
 #include <string>
 #include <vector>
 
-// knob.log: every line begins with the time since the head unit started (log_stamp.hpp). Off for --trace (those lines
-// carry their own time) and for --probe.
+// every log line starts with the time since boot; off for --trace and --probe
 #include "log_stamp.hpp"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
@@ -134,7 +37,7 @@ pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 unsigned g_sent = 0, g_dropped = 0;
 
 void forward(const char* line, size_t n) {
-    // DSI callback thread: never block (non-blocking FIFO, a full or absent reader just drops the event)
+    // DSI callback thread: never block; a full or absent reader drops the event
     pthread_mutex_lock(&g_mx);
     if (g_fd < 0) g_fd = open(g_fifo, O_WRONLY | O_NONBLOCK);
     if (g_fd >= 0 && write(g_fd, line, n) == (ssize_t)n) ++g_sent;
@@ -147,37 +50,24 @@ void forward(const char* line, size_t n) {
 
 long long nowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 
-// --- BACK after a tilt right (split-screen mode), see the header ---
 pthread_mutex_t g_backMx = PTHREAD_MUTEX_INITIALIZER;
 uint16_t g_ccsSrc = 0, g_ccsDst = 0;   // addresses of the controller's last C20
-// Controller messages in iDrive (HmiMain3D CHmiCCSController::onCCSPushButton, disassembled 2026-11-19): the counter is
-// not checked for sequence. A C20 is dropped when its counter is ff or when the controller is not "alive" yet (no
-// message since HMI start); either case marks it alive and makes iDrive send the rotary encoder config again. Other
-// drops: sender / receiver not 01 / 1D, HMI power state not 3..5, key state unchanged (press while pressed).
-// nbt_knob asks the controller for its counter at start (Get, E5/01 fkt C20, to 3002 from our own device), only to
-// know whether the controller has sent anything yet (answer ff: nothing since boot).
+// how iDrive treats a C20 and why we ask for the counter: see README.md, Hold state and the controller protocol
 uint16_t g_selfDev = 0;
 bool g_counterKnown = false;
 uint8_t g_ccsCounter = 0;              // its last counter
-// our own C20 (sendHmiKey: MENU / BACK for the HMI plugin) comes back here with our own device as its source (car
-// 2026-11-19: 2032): while they can still come back, a C20 does not change the controller's addresses or counter
+// our own C20 comes back with our device as its source; while one can come back, a C20 changes no address or counter
 long long g_ownC20Until = 0;
-const char* g_ownKey = "";   // the key sendHmiKey sent last ("MENU" / "BACK"), see ownKey
-// The message a key event comes from (onE5, registered before CcsInput: it runs first for every E5 message, CcsInput's
-// decoder right after it in the same dispatch). Car 2026-12-04, NAV to CarPlay:
-//   - a driver's NAV within 1 s of a BACK of ours was taken for our own key and dropped (the rule then: every key
-//     within 1 s of one of ours). Now our own is a key from our own device, or within 1 s the very key we sent.
-//   - ~1-3 s after NAV over CarPlay, as iDrive opened its navigation, a "MAP" key (TEL on this controller) came that
-//     nobody pressed: CarPlay's Phone app was asked for and the plugin sent BACK. A key counts as the driver's only
-//     from the controller: the source and protocol of its knob turns (C10: the older CCS protocol, keys in C20; C46:
-//     CCS35up, keys in C47 / C4F). Every hard key's message goes to the log (which one that MAP was is not known yet).
+const char* g_ownKey = "";   // last key sendHmiKey sent ("MENU" / "BACK")
+// last E5 message (onE5 runs before CcsInput's decoder); only a key from the controller counts as the driver's
+// (see README.md, Hold state and the controller protocol)
 struct E5Msg { bool valid; uint16_t src, dst, fkt; uint8_t inst, op, len, d[8]; };
 E5Msg g_e5 = {false, 0, 0, 0, 0, 0, 0, {0}};
 uint16_t g_ctrlSrc = 0;   // the controller's source address, from its knob turns
 int g_ctrlProto = 0;      // 1: C10 turns, C20 keys; 2: C46 turns, C47 / C4F keys
 
 bool sessionRunning();
-// the Android Auto picture is on screen AND a phone session runs (NAV's audio action)
+// the Android Auto picture is on screen and a phone session runs (NAV's audio action)
 bool aaActive() { return access(RAM3_HIDDEN, F_OK) != 0 && sessionRunning(); }
 
 void onC20(const nbt::most::View& m, void*) {
@@ -198,8 +88,7 @@ void onC20(const nbt::most::View& m, void*) {
     pthread_mutex_unlock(&g_backMx);
 }
 
-// every E5 message, first (see g_e5): remembered for the key events CcsInput makes of it; the controller learned from
-// its first knob turn; C20 from instance 01 to onC20 as before
+// every E5 message, before CcsInput: remembered for its key events; learns the controller from its first knob turn
 void onE5(const nbt::most::View& m, void* user) {
     g_e5.valid = true;
     g_e5.src = m.src; g_e5.dst = m.dst; g_e5.fkt = m.fkt; g_e5.inst = m.inst; g_e5.op = m.op;
@@ -223,7 +112,7 @@ uint8_t nextCounter(uint8_t c) { c = (uint8_t)(c + 1); return c == 0xFF ? 0 : c;
 // hard key message as the controller sends it; sensor bit = slot of ccs_decoder.hpp (0x01 MENU, 0x02 BACK, ...)
 nbt::most::Msg hardKeyMsg(uint16_t src, uint16_t dst, uint8_t counter, bool down, uint8_t bit) {
     nbt::most::Msg m;
-    m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends (vehicle-tested)
+    m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends
     m.dst = dst; m.src = src; m.fblock = 0xE5; m.inst = 0x01; m.fkt = 0xC20; m.opType = 0xC; m.hdrTag = 0xFFFFu;
     const uint8_t d[7] = { 0x01, 0x1D, counter, (uint8_t)(down ? 1 : 0), 0x00, 0x00, bit };
     m.data.assign(d, d + 7);
@@ -236,7 +125,6 @@ nbt::most::Msg rebaseMsg(uint16_t src, uint16_t dst) {
     return m;
 }
 
-// --- steering wheel roller -> media keys (see the header) ---
 unsigned wheelKey(const char* name, unsigned dflt) {
     const char* v = getenv(name);
     return v && *v ? (unsigned)strtoul(v, 0, 10) : dflt;
@@ -274,10 +162,7 @@ enum Ev { kTurn, kPush, kLong, kPhone, kSkip };
 void event(int ev, int arg);
 }
 
-// Radio panel skip keys (JayJay3071; car 2026-11-13: 15/0C fkt C07, one byte, 02 while the key is pressed, 00 released;
-// 01 taken as the other key, not seen in that trace; user 2026-12-08: the keys did nothing with the phone's source).
-// One press arrives once per HMI receiver and stays 02 while held: a key on the change to 02 / 01 only. 02 = next,
-// 01 = previous, to the phone as the roller's keys (kl, main thread). Every change is logged with its raw value.
+// radio panel skip keys (see README.md, Radio panel skip keys); a key counts on the change to 02 / 01 only
 void onPanelSkip(const nbt::most::View& m, void*) {
     static uint8_t last = 0;
     if (m.len < 1 || m.data[0] == last) return;
@@ -298,18 +183,13 @@ bool telModeOn();    // the CarPlay-only call mode (below, with the mode)
 bool carPlaySession();
 // the iPhone's call is only over CarPlay: no phone connected to the car's telephone (callSourceIfNeeded keeps it)
 volatile bool g_cpOnly = false;
-// PHONE pressed for the cluster's phone list: the list opens on the release (car 2026-12-03: opened on the press, it
-// came ~100 ms before the HMI's "Connect telephone", sent on the release, and the cluster showed the HMI's)
+// the cluster's phone list opens on the PHONE release: opened on the press it lost to the HMI's own list
 bool g_phoneListPressed = false;
 void onWheelVolume(const nbt::most::View& m);
 void onWheel(const nbt::most::View& m, void*) {
     if (m.fkt == 0x512) { onVoiceButton(m); return; }                    // voice button (PTTButton1)
     if (m.fkt == 0x401) { onWheelVolume(m); return; }                    // steering wheel volume + / -
-    // phone button (01 pressed, 00 released; a copy per HMI receiver): KEYCODE_HEADSETHOOK 79 for CarPlay, which
-    // answers / ends a call over its telephony HID (user 2026-11-27: over iDrive's Bluetooth it took ages). Android
-    // Auto drops 79 (allowed_key); iDrive still gets the button
-    // The CarPlay-only call mode without a call (2026-12-03): the PHONE key opens the cluster's phone list (kl), the
-    // hook key does not go to the iPhone then
+    // phone button: HEADSETHOOK 79 answers / ends a CarPlay call; Android Auto drops it; iDrive still gets the button
     const bool listPhone = m.fkt == 0x400 && telModeOn() && !telCallNow() && sessionRunning() && carPlaySession();
     if (m.fkt == 0x400 && m.len >= 1 && (m.data[0] == 1) != g_phoneDown && m.data[0] <= 1) {
         g_phoneDown = m.data[0] == 1;
@@ -320,27 +200,14 @@ void onWheel(const nbt::most::View& m, void*) {
             return;
         }
     }
-    // A call only over CarPlay (2026-12-01: g_cpOnly, the iPhone reports a call and no phone is connected to the car's
-    // telephone, see callSourceIfNeeded): the button answers / ends it over CarPlay (cp_input.c), but iDrive, without a
-    // phone of its own, opens its Bluetooth connections page (user 2026-11-30). The HMI plugin brings CarPlay back
-    // (/fs/ram3/nbt-aa-phone-back: MENU, then the hold, as after iDrive's call screens), and the roller is not kept
-    // for iDrive's phone list.
-    // The CarPlay-only call mode (2026-12-03): the iPhone is never the car's phone; during its call the button answers /
-    // ends over CarPlay, and iDrive jumps to its Telephone menu: "2" asks the plugin to watch for that and bring
-    // CarPlay back (aa_entry_plugin, g_phoneJumpFromMs).
+    // the PHONE key in the CarPlay-only call mode, see README.md, Phone button and the CarPlay-only call mode
     const bool telCall = telCallNow();
-    // The CarPlay-only call mode (user 2026-12-03, car: the PHONE key took iDrive to its empty Telephone menu, also
-    // with CarPlay hidden). One press arrives once per HMI receiver: the first one counts.
-    //   during the iPhone's call: "6", the plugin's call screen state takes iDrive's jump off again (CallScreen)
-    //   no call, CarPlay (user 2026-12-03): the cluster's phone list (recent calls / favourites, kl); with CarPlay in
-    //   front "5", the plugin takes iDrive's jump to its Telephone menu off again (BACK). "CALL to CarPlay when BT off"
-    //   (CarPlay's Phone app on PHONE) is gone with it.
     if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && telModeOn() && sessionRunning()) {
         static long long last = 0;
         const long long now = nowMs();
         if (now - last < 500) return;
         last = now;
-        if (telCall) {   // the HMI plugin's call screen state decides what to do with iDrive's jump (CallScreen)
+        if (telCall) {
             if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { fputs("6\n", f); fclose(f); }
             printf("[Wheel] phone button during the iPhone's call (answer / end over CarPlay)\n");
             return;
@@ -362,7 +229,7 @@ void onWheel(const nbt::most::View& m, void*) {
         }
         return;
     }
-    if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && g_listHoldMs) {   // phone button pressed
+    if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && g_listHoldMs) {
         const bool copy = g_listUntil - (nowMs() + g_listHoldMs) > -200;   // the same press, once per HMI receiver
         g_listUntil = nowMs() + g_listHoldMs;
         if (!copy) printf("[Wheel] phone button: roller stays with iDrive (phone list) until %u s without a turn\n", g_listHoldMs / 1000);
@@ -385,16 +252,11 @@ void onWheel(const nbt::most::View& m, void*) {
         printf("[Wheel] %s %02x: phone list open, not for the phone\n", m.fkt == 0xC30 ? "roller" : "push", v);
         return;
     }
-    // one step (up 0x80, down 0x7e) and the short push (on its release) go to the cluster's lists (kl, main thread),
-    // which also send the media keys
     if (m.fkt == 0xC30) {
         if (v != 0x80 && v != 0x7e && v != 0x7f) printf("[Wheel] roller value %02x: not one step, ignored\n", v);
         if (v == 0x80 || v == 0x7e) kl::event(kl::kTurn, v == 0x7e ? 1 : -1);
     } else {
-        // roller push (car 2026-11-23: 01 pressed, 00 released, 3.4 s apart when held; the roller reports 7f once a
-        // second meanwhile). Short: on the release, at once (user 2026-12-03: no double push any more, so no wait for
-        // a second one). Held NBT_PUSH_LONG_MS (700): the long push (wheelLongIfNeeded, main thread); its release does
-        // nothing then.
+        // roller push: 01 pressed, 00 released; a short push counts on the release, a long one is wheelLongIfNeeded's
         pthread_mutex_lock(&g_backMx);
         if (v == 1 && !g_wheelPushDown) {
             g_wheelPushDown = true;
@@ -411,8 +273,6 @@ void onWheel(const nbt::most::View& m, void*) {
     }
 }
 
-// --- long roller push (main thread): the cluster's lists take it (kl: the overlay menu, or recent calls / favourites).
-// The short-term average speed it toggled until 2026-12-03 is the overlay menu's first row now.
 void wheelLongIfNeeded() {
     pthread_mutex_lock(&g_backMx);
     const bool go = g_wheelPushDown && !g_wheelPushLong && nowMs() - g_wheelPushDownMs >= g_pushLongMs;
@@ -421,7 +281,6 @@ void wheelLongIfNeeded() {
     if (go) kl::event(kl::kLong, 0);
 }
 
-// --- pause / resume Android Auto when the audio source leaves / returns to AUX (see the header) ---
 bool g_auxPause = true, g_auxResume = true;
 bool g_wePaused = false;        // the last pause came from us (resume only then)
 long long g_auxLeftMs = -100000; // when onSource paused on source leave (under g_auxMx)
