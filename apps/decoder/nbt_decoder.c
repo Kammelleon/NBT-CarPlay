@@ -1447,6 +1447,27 @@ static void vol_draw(int level, int max, int muted, int type)
     }
 }
 
+/* VOL_SHOW_MS after the last line: faded out, then out of the picture */
+static void vol_fade(long long now)
+{
+    if (g_sub.vol_in && now >= g_vol.until + VOL_FADE_MS) {
+        sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
+        g_sub.vol_in = 0;
+        g_vol.fade = 0;
+    } else if (g_sub.vol_in && now >= g_vol.until) {   /* fading: each step its alpha scaled down */
+        const int step = 1 + (int)((now - g_vol.until) * VOL_FADE_STEPS / VOL_FADE_MS);   /* 1 .. VOL_FADE_STEPS */
+        if (step != g_vol.fade && step < VOL_FADE_STEPS) {
+            g_vol.fade = step;
+            const int keep = VOL_FADE_STEPS - step;
+            for (int i = 0; i < VOL_W * VOL_H; ++i) {
+                const int a = (g_vol_px[i] >> 4) * keep / VOL_FADE_STEPS;
+                g_vol_faded[i] = a ? (uint8_t)(a << 4 | (g_vol_px[i] & 15)) : 0;
+            }
+            sub_put(vol_x(), vol_y(), VOL_W, VOL_H, g_vol_faded);
+        }
+    }
+}
+
 /* every window policy round: a new line in VOL_FILE shows the popup, VOL_SHOW_MS after the last one it goes */
 static void vol_policy(long long now)
 {
@@ -1487,22 +1508,7 @@ static void vol_policy(long long now)
             }
         }
     }
-    if (g_sub.vol_in && now >= g_vol.until + VOL_FADE_MS) {
-        sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
-        g_sub.vol_in = 0;
-        g_vol.fade = 0;
-    } else if (g_sub.vol_in && now >= g_vol.until) {   /* fading: each step its alpha scaled down */
-        const int step = 1 + (int)((now - g_vol.until) * VOL_FADE_STEPS / VOL_FADE_MS);   /* 1 .. VOL_FADE_STEPS */
-        if (step != g_vol.fade && step < VOL_FADE_STEPS) {
-            g_vol.fade = step;
-            const int keep = VOL_FADE_STEPS - step;
-            for (int i = 0; i < VOL_W * VOL_H; ++i) {
-                const int a = (g_vol_px[i] >> 4) * keep / VOL_FADE_STEPS;
-                g_vol_faded[i] = a ? (uint8_t)(a << 4 | (g_vol_px[i] & 15)) : 0;
-            }
-            sub_put(vol_x(), vol_y(), VOL_W, VOL_H, g_vol_faded);
-        }
-    }
+    vol_fade(now);
 }
 
 /* the frame rate overlay (decoder.showfps): a small box in the top corner with the pictures shown in the last
