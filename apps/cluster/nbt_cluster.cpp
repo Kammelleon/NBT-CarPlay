@@ -19,7 +19,9 @@
 namespace {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
-long long nowMs() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+long long nowMs() {
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
 
 const uint16_t kKombi = 0x0101;
 const uint8_t kFb = 0x82;
@@ -48,7 +50,9 @@ volatile long long g_bmwUntil = 0;
 volatile unsigned g_bmwResults = 0;
 
 bool g_probe = false;                                // --bmp: log every HUDTerminal answer
-void put16(std::vector<uint8_t>& b, int v) { b.push_back((uint8_t)((v >> 8) & 0xff)); b.push_back((uint8_t)(v & 0xff)); }
+void put16(std::vector<uint8_t>& b, int v) {
+    b.push_back((uint8_t)((v >> 8) & 0xff)); b.push_back((uint8_t)(v & 0xff));
+}
 void send(uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx = 4) {
     nbt::most::Msg m;
     // HUDTerminal: transmission type 4, TXControl 0, as the NBT sets it
@@ -57,7 +61,8 @@ void send(uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx = 4) {
     m.data = data;
     pthread_mutex_lock(&g_mx);
     Pending& p = g_pend[g_pendNext++ % 128];
-    p.fkt = fkt; p.inst0 = data.size() > 0 ? data[0] : 0; p.inst1 = data.size() > 1 ? data[1] : 0; p.t = nowMs(); p.used = false;
+    p.fkt = fkt; p.inst0 = data.size() > 0 ? data[0] : 0; p.inst1 = data.size() > 1 ? data[1] : 0; p.t = nowMs();
+    p.used = false;
     pthread_mutex_unlock(&g_mx);
     g_most.send(m);
     usleep(15000);                                   // a few ms between commands, like the NBT's own bursts
@@ -85,7 +90,8 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         g_probeC04 = (m.op == 0xD) ? 1 : 0;
     if (g_benchInst && m.fblock == kFb && m.fkt == 0xC05) {
         if (cls == nbt::most::kTxStatus) printf("[bench] transmit status %u\n", (unsigned)m.varVal);
-        else if (m.src == kKombi && m.len >= 2 && (unsigned)((m.data[0] << 8) | m.data[1]) == g_benchInst && g_benchOp < 0) {
+        else if (m.src == kKombi && m.len >= 2 && (unsigned)((m.data[0] << 8) | m.data[1]) == g_benchInst
+                 && g_benchOp < 0) {
             g_benchT = nowMs(); g_benchOp = m.op;
         }
     }
@@ -100,7 +106,8 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
     pthread_mutex_lock(&g_mx);
     for (unsigned i = 0; i < 128 && !ours; ++i) {
         Pending& p = g_pend[i];
-        if (!p.used && p.fkt == m.fkt && t - p.t < 8000 && (m.len < 2 || (m.data[0] == p.inst0 && m.data[1] == p.inst1))) {
+        if (!p.used && p.fkt == m.fkt && t - p.t < 8000
+            && (m.len < 2 || (m.data[0] == p.inst0 && m.data[1] == p.inst1))) {
             p.used = true; ours = true;
         }
     }
@@ -116,14 +123,19 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         if (t - lastLog > 1000) {
             lastLog = t;
             printf("[cluster] foreign result fkt %03X len %u: %02X %02X %02X %02X (count %u)\n", m.fkt, (unsigned)m.len,
-                   m.len > 0 ? m.data[0] : 0, m.len > 1 ? m.data[1] : 0, m.len > 2 ? m.data[2] : 0, m.len > 3 ? m.data[3] : 0, count);
+                   m.len > 0 ? m.data[0] : 0, m.len > 1 ? m.data[1] : 0, m.len > 2 ? m.data[2] : 0,
+                   m.len > 3 ? m.data[3] : 0, count);
         }
         if (count >= 4) { g_bmwUntil = t + 20000; ++g_bmwResults; }
     }
 }
 
-void visible(unsigned inst, bool on) { std::vector<uint8_t> b; put16(b, inst); b.push_back(on ? 1 : 0); send(0x204, b); }
-void swapInst(unsigned oldInst, unsigned newInst) { std::vector<uint8_t> b; put16(b, oldInst); put16(b, newInst); send(0x20E, b); }
+void visible(unsigned inst, bool on) {
+    std::vector<uint8_t> b; put16(b, inst); b.push_back(on ? 1 : 0); send(0x204, b);
+}
+void swapInst(unsigned oldInst, unsigned newInst) {
+    std::vector<uint8_t> b; put16(b, oldInst); put16(b, newInst); send(0x20E, b);
+}
 void clearInst(unsigned inst) { std::vector<uint8_t> b; put16(b, inst); send(0x220, b); }
 void colour(unsigned inst, uint8_t c) { std::vector<uint8_t> b; put16(b, inst); b.push_back(c); send(0x21B, b); }
 void lineWidth(unsigned inst, uint8_t w) { std::vector<uint8_t> b; put16(b, inst); b.push_back(w); send(0x219, b); }
@@ -159,7 +171,8 @@ struct Pt { int x, y; };
 unsigned g_item = 0x80;
 unsigned g_inst = kDraw;                             // instance the polygons go to
 void polyline(const std::vector<Pt>& p, int type) {
-    std::vector<uint8_t> b; put16(b, g_inst); put16(b, g_item++); b.push_back((uint8_t)type); b.push_back((uint8_t)p.size());
+    std::vector<uint8_t> b; put16(b, g_inst); put16(b, g_item++); b.push_back((uint8_t)type);
+    b.push_back((uint8_t)p.size());
     for (size_t i = 0; i < p.size(); ++i) { put16(b, p[i].x); put16(b, p[i].y); }
     send(0x21D, b);
 }
@@ -169,14 +182,16 @@ struct V { double x, y; };
 V norm(V a) { double l = sqrt(a.x * a.x + a.y * a.y); V r = { l > 0 ? a.x / l : 0, l > 0 ? a.y / l : 0 }; return r; }
 Pt P(double x, double y) { Pt p; p.x = (int)floor(x + 0.5); p.y = (int)floor(y + 0.5); return p; }
 // path: centre line from the car to the base of the arrow head, which continues the last segment
-void arrowOutline(const std::vector<V>& path, double half = kHalf, double headLen = 28, double headHalf = 25, int type = 2) {
+void arrowOutline(const std::vector<V>& path, double half = kHalf, double headLen = 28, double headHalf = 25,
+                  int type = 2) {
     const size_t n = path.size();
     if (n < 2) return;
     // at a joint the inner side meets in the miter point; a sharp turn bevels the outer side, because the miter
     // shoots far out (a 135 degree turn drew a big triangle)
     std::vector<V> sideA, sideB;                         // A = +normal side, B = -normal side
     for (size_t i = 0; i < n; ++i) {
-        V d1 = i > 0 ? norm(V{path[i].x - path[i - 1].x, path[i].y - path[i - 1].y}) : norm(V{path[1].x - path[0].x, path[1].y - path[0].y});
+        V d1 = i > 0 ? norm(V{path[i].x - path[i - 1].x, path[i].y - path[i - 1].y})
+                     : norm(V{path[1].x - path[0].x, path[1].y - path[0].y});
         V d2 = i + 1 < n ? norm(V{path[i + 1].x - path[i].x, path[i + 1].y - path[i].y}) : d1;
         V n1 = { -d1.y, d1.x }, n2 = { -d2.y, d2.x };
         const double dot = d1.x * d2.x + d1.y * d2.y, cross = d1.x * d2.y - d1.y * d2.x;
@@ -186,8 +201,10 @@ void arrowOutline(const std::vector<V>& path, double half = kHalf, double headLe
         V mA = { path[i].x + m.x * k, path[i].y + m.y * k }, mB = { path[i].x - m.x * k, path[i].y - m.y * k };
         if (i == 0 || i + 1 == n || dot > 0.5) { sideA.push_back(mA); sideB.push_back(mB); continue; }
         // sharp joint: cross > 0 bends towards +normal, so side B is the outer one
-        V a1 = { path[i].x + n1.x * half, path[i].y + n1.y * half }, a2 = { path[i].x + n2.x * half, path[i].y + n2.y * half };
-        V b1 = { path[i].x - n1.x * half, path[i].y - n1.y * half }, b2 = { path[i].x - n2.x * half, path[i].y - n2.y * half };
+        V a1 = { path[i].x + n1.x * half, path[i].y + n1.y * half },
+          a2 = { path[i].x + n2.x * half, path[i].y + n2.y * half };
+        V b1 = { path[i].x - n1.x * half, path[i].y - n1.y * half },
+          b2 = { path[i].x - n2.x * half, path[i].y - n2.y * half };
         if (cross > 0) { sideA.push_back(mA); sideB.push_back(b1); sideB.push_back(b2); }     // B is outer
         else { sideA.push_back(a1); sideA.push_back(a2); sideB.push_back(mB); }                // A is outer
     }
@@ -201,14 +218,19 @@ void arrowOutline(const std::vector<V>& path, double half = kHalf, double headLe
     for (size_t i = sideB.size(); i-- > 0;) o.push_back(P(sideB[i].x, sideB[i].y));
     if (type == 2) o.push_back(o[0]);                    // closed outline (filled polygons close themselves)
     polyline(o, type);
-}V at(V o, double angDeg, double len) { double a = angDeg * kPi / 180; V p = { o.x + sin(a) * len, o.y - cos(a) * len }; return p; }
+}
+V at(V o, double angDeg, double len) {
+    double a = angDeg * kPi / 180; V p = { o.x + sin(a) * len, o.y - cos(a) * len }; return p;
+}
 double g_dy = 0;                                     // big arrow moved up while a lane row is shown
 const double kLift = 32;                             // everything raised
 double Y(double y) { return y - g_dy - kLift; }
 // the plane is drawn in perspective: vertical distances look about half as long as horizontal ones, so vertical
 // components are stretched
 const double kStretch = 1.5;
-V atS(V o, double angDeg, double len) { double a = angDeg * kPi / 180; V p = { o.x + sin(a) * len, o.y - cos(a) * len * kStretch }; return p; }
+V atS(V o, double angDeg, double len) {
+    double a = angDeg * kPi / 180; V p = { o.x + sin(a) * len, o.y - cos(a) * len * kStretch }; return p;
+}
 void turnArrow(double angDeg) {
     std::vector<V> p; p.push_back(V{116, Y(172)});
     if (angDeg == 0) { p.push_back(V{116, Y(78)}); arrowOutline(p); return; }
@@ -385,13 +407,17 @@ void drawManeuver(int type, bool hasAngle, long long angle, const std::string& e
     }
 }
 
-struct Nav { int status, type, unit, type2, speedLimit; long long angle, dist; bool hasAngle; long mtime; std::string distText, road, road2, lanes, exits; };
+struct Nav {
+    int status, type, unit, type2, speedLimit; long long angle, dist; bool hasAngle; long mtime;
+    std::string distText, road, road2, lanes, exits;
+};
 bool readNav(Nav& n) {
     struct stat st;
     if (stat(kNav, &st) != 0) return false;
     FILE* f = fopen(kNav, "r");
     if (!f) return false;
-    n = Nav(); n.status = n.type = n.unit = n.speedLimit = 0; n.type2 = -1; n.angle = 0; n.dist = -1; n.hasAngle = false; n.mtime = (long)st.st_mtime;
+    n = Nav(); n.status = n.type = n.unit = n.speedLimit = 0; n.type2 = -1; n.angle = 0; n.dist = -1;
+    n.hasAngle = false; n.mtime = (long)st.st_mtime;
     char line[300];
     while (fgets(line, sizeof(line), f)) {
         size_t l = strlen(line);
@@ -419,7 +445,10 @@ bool aaRunning() {
     return strstr(buf, "state=running") != 0;
 }
 std::string unitText(int u) {
-    switch (u) { case 1: return "m"; case 2: case 3: return "km"; case 4: case 5: return "mi"; case 6: return "ft"; case 7: return "yd"; default: return ""; }
+    switch (u) {
+        case 1: return "m"; case 2: case 3: return "km"; case 4: case 5: return "mi"; case 6: return "ft";
+        case 7: return "yd"; default: return "";
+    }
 }
 std::string fitStreet(const std::string& isoIn) {  // the field shows about 15 characters and cuts on the left
     std::string iso = isoIn;
@@ -442,7 +471,9 @@ std::string fitStreet(const std::string& isoIn) {  // the field shows about 15 c
 const int kIconW = 305, kIconH = 44;
 const uint32_t kClear = 0x00000000, kBlue = 0xFF00579C, kYellow = 0xFFFFC000, kWhite = 0xFFFFFFFF, kBlack = 0xFF000000;
 // byte order on the wire is A B G R
-void putArgb(std::vector<uint8_t>& o, uint32_t c) { o.push_back(c >> 24); o.push_back(c); o.push_back(c >> 8); o.push_back(c >> 16); }
+void putArgb(std::vector<uint8_t>& o, uint32_t c) {
+    o.push_back(c >> 24); o.push_back(c); o.push_back(c >> 8); o.push_back(c >> 16);
+}
 void flushLit(std::vector<uint8_t>& o, std::vector<uint32_t>& lit) {
     if (lit.empty()) return;
     o.push_back((uint8_t)lit.size());
@@ -493,29 +524,34 @@ const double* strokes(char c, int& n) {
     static const double d0[] = { 1,0, 3,0, 4,1.2, 4,6.8, 3,8, 1,8, 0,6.8, 0,1.2, 1,0 };
     static const double d1[] = { 0.8,1.8, 2.6,0, 2.6,8 };
     static const double d2[] = { 0,1.6, 1,0, 3,0, 4,1.2, 4,2.9, 0,8, 4.2,8 };
-    static const double d3[] = { 0,1.2, 1,0, 3,0, 4,1.1, 4,2.9, 3,3.9, 1.6,3.9, -1,-1, 3,3.9, 4,5, 4,6.9, 3,8, 1,8, 0,6.8 };
+    static const double d3[] = { 0,1.2, 1,0, 3,0, 4,1.1, 4,2.9, 3,3.9, 1.6,3.9, -1,-1, 3,3.9, 4,5, 4,6.9, 3,8, 1,8,
+                                 0,6.8 };
     static const double d4[] = { 3.2,8, 3.2,0, 0,5.6, 4.3,5.6 };
     static const double d5[] = { 4,0, 0.6,0, 0.2,3.7, 1.4,3.3, 3,3.3, 4,4.4, 4,6.9, 3,8, 1,8, 0,6.9 };
     static const double d6[] = { 3.6,0.2, 2.6,0, 1.4,0, 0,1.8, 0,6.8, 1,8, 3,8, 4,6.8, 4,5, 3,3.9, 1,3.9, 0,5 };
     static const double d7[] = { 0,0, 4.1,0, 1.4,8 };
-    static const double d8[] = { 1,3.9, 0,2.9, 0,1.1, 1,0, 3,0, 4,1.1, 4,2.9, 3,3.9, 1,3.9, 0,5, 0,6.9, 1,8, 3,8, 4,6.9, 4,5, 3,3.9 };
+    static const double d8[] = { 1,3.9, 0,2.9, 0,1.1, 1,0, 3,0, 4,1.1, 4,2.9, 3,3.9, 1,3.9, 0,5, 0,6.9, 1,8, 3,8,
+                                 4,6.9, 4,5, 3,3.9 };
     static const double d9[] = { 0.4,7.8, 1.4,8, 2.6,8, 4,6.2, 4,1.2, 3,0, 1,0, 0,1.2, 0,3, 1,4.1, 3,4.1, 4,3 };
     static const double* t[10] = { d0, d1, d2, d3, d4, d5, d6, d7, d8, d9 };
-    static const int s[10] = { sizeof(d0), sizeof(d1), sizeof(d2), sizeof(d3), sizeof(d4), sizeof(d5), sizeof(d6), sizeof(d7),
+    static const int s[10] = { sizeof(d0), sizeof(d1), sizeof(d2), sizeof(d3), sizeof(d4), sizeof(d5), sizeof(d6),
+                               sizeof(d7),
                                sizeof(d8), sizeof(d9) };
     if (c < '0' || c > '9') { n = 0; return 0; }
     n = s[c - '0'] / (int)sizeof(double) / 2;
     return t[c - '0'];
 }
 // a number centred at (cx, cy), digit height h px, stroke width sw px
-void drawNumber(std::vector<uint32_t>& px, const std::string& num, double cx, double cy, double h, double sw, uint32_t ink) {
+void drawNumber(std::vector<uint32_t>& px, const std::string& num, double cx, double cy, double h, double sw,
+                uint32_t ink) {
     const double sc = h / 8.0, dw = 4 * sc, gap = sc * 1.6;
     const double total = num.size() * dw + (num.size() > 1 ? (num.size() - 1) * gap : 0);
     double x0 = cx - total / 2;
     for (size_t k = 0; k < num.size(); ++k, x0 += dw + gap) {
         int n = 0; const double* p = strokes(num[k], n);
         if (!p) continue;
-        const int bx0 = (int)floor(x0 - sw), bx1 = (int)ceil(x0 + dw + sw), by0 = (int)floor(cy - h / 2 - sw), by1 = (int)ceil(cy + h / 2 + sw);
+        const int bx0 = (int)floor(x0 - sw), bx1 = (int)ceil(x0 + dw + sw), by0 = (int)floor(cy - h / 2 - sw),
+                  by1 = (int)ceil(cy + h / 2 + sw);
         for (int y = by0; y <= by1; ++y)
             for (int x = bx0; x <= bx1; ++x) {
                 double best = 1e9;
@@ -569,7 +605,8 @@ void speedSign(std::vector<uint32_t>& px, int cx, int limit) {
 }
 // the whole top-line picture: road shield at the left, speed limit sign next to it (either may be missing)
 std::vector<uint32_t> topLine(const std::string& sh, int limit) {
-    std::vector<uint32_t> px = sh.empty() ? std::vector<uint32_t>(kIconW * kIconH, kClear) : shield(sh[0] == 'A', sh.substr(1));
+    std::vector<uint32_t> px = sh.empty() ? std::vector<uint32_t>(kIconW * kIconH, kClear)
+                                          : shield(sh[0] == 'A', sh.substr(1));
     if (limit > 0) speedSign(px, sh.empty() ? 23 : 80, limit);
     return px;
 }
@@ -612,21 +649,29 @@ std::string withoutShield(const std::string& road, const std::string& sh) {
 // probe variants for the C05 parameter layout (the controller's records: u16 u16 u16 u8 u8 u8 u8 Stream)
 void bmpProbe(int variant, unsigned inst, bool autobahn, const std::string& number, uint8_t id) {
     std::vector<uint8_t> rle = rle32(shield(autobahn, number));
-    printf("[bmp] variant %d inst %02X %s %s: %u bytes RLE\n", variant, inst, autobahn ? "A" : "B", number.c_str(), (unsigned)rle.size());
+    printf("[bmp] variant %d inst %02X %s %s: %u bytes RLE\n", variant, inst, autobahn ? "A" : "B", number.c_str(),
+           (unsigned)rle.size());
     if (variant == 0) {                                 // ImageGetSize: u16 inst, u8 file type
         std::vector<uint8_t> b; put16(b, inst); b.push_back(1); send(0xC04, b); return;
     }
     std::vector<uint8_t> b; put16(b, inst);
     switch (variant) {
-        case 1: case 2: put16(b, 0); put16(b, 0); b.push_back(id); b.push_back(1); b.push_back(kIconW); b.push_back(kIconH); break;
-        case 3: case 4: put16(b, kIconW); put16(b, kIconH); b.push_back(id); b.push_back(1); b.push_back(0); b.push_back(0); break;
-        case 5: case 6: put16(b, 0); put16(b, 0); b.push_back(id); b.push_back(1); b.push_back(kIconW); b.push_back(kIconH);
+        case 1: case 2: put16(b, 0); put16(b, 0); b.push_back(id); b.push_back(1); b.push_back(kIconW);
+                b.push_back(kIconH); break;
+        case 3: case 4: put16(b, kIconW); put16(b, kIconH); b.push_back(id); b.push_back(1); b.push_back(0);
+                b.push_back(0); break;
+        case 5: case 6: put16(b, 0); put16(b, 0); b.push_back(id); b.push_back(1); b.push_back(kIconW);
+                b.push_back(kIconH);
                 put16(b, (int)rle.size()); break;
         // variant 2 fails with ErrorAck 06 04 (parameter out of range, 4th parameter); tx 4 gets no answer
-        case 8: put16(b, 0); put16(b, 0); b.push_back(1); b.push_back(id); b.push_back(kIconW); b.push_back(kIconH); break;
-        case 10: put16(b, 0); put16(b, 0); b.push_back(1); b.push_back(1); b.push_back(kIconW); b.push_back(kIconH); break;
-        case 12: put16(b, 0); put16(b, 0); b.push_back(0); b.push_back(1); b.push_back(kIconW); b.push_back(kIconH); break;
-        case 14: put16(b, kIconW); put16(b, kIconH); b.push_back(1); b.push_back(1); b.push_back(0); b.push_back(0); break;
+        case 8: put16(b, 0); put16(b, 0); b.push_back(1); b.push_back(id); b.push_back(kIconW); b.push_back(kIconH);
+                break;
+        case 10: put16(b, 0); put16(b, 0); b.push_back(1); b.push_back(1); b.push_back(kIconW); b.push_back(kIconH);
+                 break;
+        case 12: put16(b, 0); put16(b, 0); b.push_back(0); b.push_back(1); b.push_back(kIconW); b.push_back(kIconH);
+                 break;
+        case 14: put16(b, kIconW); put16(b, kIconH); b.push_back(1); b.push_back(1); b.push_back(0); b.push_back(0);
+                 break;
     }
     b.insert(b.end(), rle.begin(), rle.end());
     visible(kArea, true); visible(inst, true);
@@ -653,14 +698,16 @@ std::vector<uint32_t> mapPicture(int w, int h, int detail, int shift) {
                 if (x > w - 60 + s && y > h - 45) c = water;
             }
             if (detail >= 1) {
-                static const double r[6][4] = { { 0, 30, 1, 60 }, { 0, 110, 1, 95 }, { 0.2, 0, 0.3, 1 }, { 0.75, 0, 0.6, 1 }, { 0, 150, 0.9, 0 }, { 0.5, 0, 1, 120 } };
+                static const double r[6][4] = { { 0, 30, 1, 60 }, { 0, 110, 1, 95 }, { 0.2, 0, 0.3, 1 },
+                                                { 0.75, 0, 0.6, 1 }, { 0, 150, 0.9, 0 }, { 0.5, 0, 1, 120 } };
                 for (int i = 0; i < 6; ++i) {
                     const double ax = r[i][0] <= 1 ? r[i][0] * w : r[i][0], ay = r[i][1] <= 1 ? r[i][1] * h : r[i][1];
                     const double bx = r[i][2] <= 1 ? r[i][2] * w : r[i][2], by = r[i][3] <= 1 ? r[i][3] * h : r[i][3];
                     if (segDist(x, y, ax + s, ay, bx + s, by) < 1.5) c = road;
                 }
             }
-            if (segDist(x, y, w * 0.5 + s, h - 1, w * 0.5 + s, h * 0.55) < 3 || segDist(x, y, w * 0.5 + s, h * 0.55, w * 0.8 + s, h * 0.15) < 3) c = route;
+            if (segDist(x, y, w * 0.5 + s, h - 1, w * 0.5 + s, h * 0.55) < 3
+                || segDist(x, y, w * 0.5 + s, h * 0.55, w * 0.8 + s, h * 0.15) < 3) c = route;
             if (segDist(x, y, w * 0.5 + s, h - 14, w * 0.5 + s, h - 14) < 6) c = kWhite;
             px[y * w + x] = c;
         }
@@ -669,7 +716,8 @@ std::vector<uint32_t> mapPicture(int w, int h, int detail, int shift) {
 // coarse vertical bars over the whole picture: a picture with many runs (size test)
 std::vector<uint32_t> barsPicture(int w, int h, int period) {
     std::vector<uint32_t> px(w * h, kClear);
-    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if ((x / period) % 2) px[y * w + x] = (y / 8) % 2 ? kYellow : kBlue;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) if ((x / period) % 2) px[y * w + x] = (y / 8) % 2 ? kYellow : kBlue;
     return px;
 }
 // sends one bitmap and waits for the cluster's answer; returns the time in ms, -1 = no answer
@@ -685,8 +733,10 @@ long benchSend(const char* label, unsigned inst, const std::vector<uint32_t>& px
     send(0xC05, b, tx);
     while (g_benchOp < 0 && nowMs() - t0 < timeoutMs && !g_stop) usleep(5000);
     const long ms = g_benchOp < 0 ? -1 : (long)(g_benchT - t0);
-    if (ms < 0) printf("[bench] %s: inst %02X tx %u, %u bytes -> NO ANSWER in %ld ms\n", label, inst, (unsigned)tx, (unsigned)b.size(), timeoutMs);
-    else printf("[bench] %s: inst %02X tx %u, %u bytes -> op %X after %ld ms (%ld bytes/s)\n", label, inst, (unsigned)tx,
+    if (ms < 0) printf("[bench] %s: inst %02X tx %u, %u bytes -> NO ANSWER in %ld ms\n", label, inst, (unsigned)tx,
+                       (unsigned)b.size(), timeoutMs);
+    else printf("[bench] %s: inst %02X tx %u, %u bytes -> op %X after %ld ms (%ld bytes/s)\n", label, inst,
+                (unsigned)tx,
                 (unsigned)b.size(), g_benchOp, ms, ms > 0 ? (long)(b.size() * 1000 / ms) : 0);
     g_benchInst = 0;
     return g_benchOp == 0xD ? ms : -1;
@@ -707,15 +757,19 @@ void bench() {
     const unsigned areas[2] = { 0x21, 0x1F };
     for (int a = 0; a < 2 && !g_stop; ++a) {
         clearInst(areas[a]); visible(areas[a], true);
-        if (benchSend("map area, route only", areas[a], mapPicture(221, 158, 0, 0), 0, 15000) < 0) { visible(areas[a], false); continue; }
+        if (benchSend("map area, route only", areas[a], mapPicture(221, 158, 0, 0), 0, 15000) < 0) {
+            visible(areas[a], false); continue;
+        }
         usleep(1500000);
         benchSend("map area, route + roads", areas[a], mapPicture(221, 158, 1, 0), 0, 25000);
         usleep(1500000);
         // three frames in a row give the frame rate of a moving map
         const long long t0 = nowMs(); int ok = 0;
-        for (int i = 1; i <= 3 && !g_stop; ++i) if (benchSend("map frame", areas[a], mapPicture(221, 158, 1, i * 6), 0, 25000) >= 0) ++ok;
+        for (int i = 1; i <= 3 && !g_stop; ++i)
+            if (benchSend("map frame", areas[a], mapPicture(221, 158, 1, i * 6), 0, 25000) >= 0) ++ok;
         const long long dt = nowMs() - t0;
-        printf("[bench] area %02X: %d of 3 frames in %lld ms = %.2f frames/s\n", areas[a], ok, dt, dt > 0 ? ok * 1000.0 / dt : 0.0);
+        printf("[bench] area %02X: %d of 3 frames in %lld ms = %.2f frames/s\n", areas[a], ok, dt,
+               dt > 0 ? ok * 1000.0 / dt : 0.0);
         usleep(3000000);
         clearInst(areas[a]); visible(areas[a], false);
     }
@@ -737,7 +791,8 @@ void bench2() {
     benchSend("async, bars 16", a, barsPicture(221, 158, 16), 1, 20000);
     usleep(800000);
     const long long t0 = nowMs(); int ok = 0;
-    for (int i = 1; i <= 3 && !g_stop; ++i) if (benchSend("async map frame", a, mapPicture(221, 158, 1, i * 6), 1, 15000) >= 0) ++ok;
+    for (int i = 1; i <= 3 && !g_stop; ++i)
+        if (benchSend("async map frame", a, mapPicture(221, 158, 1, i * 6), 1, 15000) >= 0) ++ok;
     const long long dt = nowMs() - t0;
     printf("[bench] async: %d of 3 frames in %lld ms = %.2f frames/s\n", ok, dt, dt > 0 ? ok * 1000.0 / dt : 0.0);
     usleep(2000000);
@@ -801,7 +856,8 @@ int main(int argc, char** argv) {
     if (frames) {
         // frame around each area with a mark (an X in 0x21, a middle line in 0x23, nothing in 0x1D)
         g_probe = true;
-        struct F { unsigned inst, w, h; int mark; } fs[3] = { { 0x21, 221, 158, 1 }, { 0x23, 283, 40, 2 }, { 0x1D, 145, 44, 0 } };
+        struct F { unsigned inst, w, h; int mark; } fs[3] = { { 0x21, 221, 158, 1 }, { 0x23, 283, 40, 2 },
+                                                              { 0x1D, 145, 44, 0 } };
         visible(kArea, true);
         for (int i = 0; i < 3; ++i) {
             const F& f = fs[i];
@@ -809,7 +865,8 @@ int main(int argc, char** argv) {
             clearInst(f.inst); colour(f.inst, kColour); lineWidth(f.inst, kLine);
             // frame 5 px inside, because lines on the very edge are cut off, and 1 to 3 filled squares in the middle
             const int m = 5;
-            std::vector<Pt> r; r.push_back(P(m, m)); r.push_back(P(f.w - 1 - m, m)); r.push_back(P(f.w - 1 - m, f.h - 1 - m));
+            std::vector<Pt> r; r.push_back(P(m, m)); r.push_back(P(f.w - 1 - m, m));
+            r.push_back(P(f.w - 1 - m, f.h - 1 - m));
             r.push_back(P(m, f.h - 1 - m)); r.push_back(P(m, m));
             polyline(r, 2);
             const int count = f.mark == 1 ? 1 : f.mark == 2 ? 2 : 3, sz = 12;
@@ -856,7 +913,10 @@ int main(int argc, char** argv) {
         // the phone updates the position about every second while it guides
         const bool fresh = haveNav && time(0) - n.mtime < 15;
         const bool bmw = t < g_bmwUntil;
-        if (g_bmwResults != lastBmw) { if (!bmw || shown) printf("[cluster] iDrive navigation draws: yielding\n"); lastBmw = g_bmwResults; }
+        if (g_bmwResults != lastBmw) {
+            if (!bmw || shown) printf("[cluster] iDrive navigation draws: yielding\n");
+            lastBmw = g_bmwResults;
+        }
         const bool want = !bmw && fresh && (n.status == 1 || n.status == 3) && (demo || aaRunning());
         if (want && !shown) {
             printf("[cluster] show (%s navigation active)\n", g_6wa ? "6WA" : "6WB");
@@ -897,7 +957,8 @@ int main(int argc, char** argv) {
                 if (unit != shownUnit) { text(k6waUnit, unit); shownUnit = unit; }
             } else {
                 if (big != drawn || ang != drawnAngle || n.lanes != drawnLanes || n.exits != drawnExits) {
-                    printf("[cluster] big arrow: type %d (%lld m), next: type %d '%s'\n", big, n.dist, n.type2, n.road2.c_str());
+                    printf("[cluster] big arrow: type %d (%lld m), next: type %d '%s'\n", big, n.dist, n.type2,
+                           n.road2.c_str());
                     clearInst(kDraw); g_item = 0x80;
                     colour(kDraw, kColour); lineWidth(kDraw, kLine);
                     std::vector<Lane> lanes = parseLanes(n.lanes);
@@ -965,7 +1026,8 @@ int main(int argc, char** argv) {
             clearInst(k6waDrawA); clearInst(k6waDrawB);
             visible(k6waArea, false);
         } else {
-            clearInst(kDraw); text(kStreet, ""); text(kDist, ""); text(kUnit, ""); visible(kIconA, false); visible(kIconB, false);
+            clearInst(kDraw); text(kStreet, ""); text(kDist, ""); text(kUnit, ""); visible(kIconA, false);
+            visible(kIconB, false);
             clearInst(kLanes); visible(kLanes, false); visible(kBar, false); visible(kArea, false);
         }
         usleep(300000);
