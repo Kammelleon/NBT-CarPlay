@@ -2,10 +2,10 @@
 
 // nbt_knob: iDrive controller and steering wheel to Android Auto / CarPlay keys, and the cluster lists; see README.md
 
-#include "most/client.hpp"
-#include "kombi_list.hpp"
-#include "car/ccs_config.hpp"
-#include "car/ccs_input.hpp"
+#include "platform/most-dsi/most/client.hpp"
+#include "apps/knob/kombi_list.hpp"
+#include "platform/most-dsi/car/ccs_config.hpp"
+#include "platform/most-dsi/car/ccs_input.hpp"
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -20,7 +20,7 @@
 #include <vector>
 
 // every log line starts with the time since boot; off for --trace and --probe
-#include "log_stamp.hpp"
+#include "apps/knob/log_stamp.hpp"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
 #include "core/contract/ram3_package.h"
