@@ -70,7 +70,7 @@ static int grow_buffers(struct frame_buffers* fb, unsigned size)
     return 0;
 }
 
-static void ask_key_frames(struct stream_stats* st, unsigned op)
+static void ask_key_frames(struct stream_state* st, unsigned op)
 {
     if (g_wait_key && ms_now() - g_key_asked >= 1000) {
         g_key_asked = ms_now();
@@ -110,7 +110,7 @@ static int read_message(int c, unsigned char* head, unsigned head_n, struct fram
     return 0;
 }
 
-static void stream_frames(int c, struct frame_buffers* fb, struct stream_stats* st)
+static void stream_frames(int c, struct frame_buffers* fb, struct stream_state* st)
 {
     unsigned char head[128];
     while (!g_closing && !g_stop) {
@@ -127,7 +127,7 @@ static void stream_frames(int c, struct frame_buffers* fb, struct stream_stats* 
         st->last_frame = ms_now();
         if (g_paused) {   /* not decrypted: only the nonce counter goes on */
             if (size >= 16)
-                ++st->counter;
+                ++st->nonce_counter;
             continue;
         }
         step = stream_frame(head, sizeof(head), size, fb, st);
@@ -143,7 +143,7 @@ static void stream_frames(int c, struct frame_buffers* fb, struct stream_stats* 
 void* screen_thread(void* arg)
 {
     struct frame_buffers fb = {0, 0, 0, 0};
-    struct stream_stats st = {0, 0, 0, 0, 0, 0, 0, 0};
+    struct stream_state st = {0, 0, 0, 0, 0, 0, 0, 0};
     int c;
     (void)arg;
     st.last = ms_now();

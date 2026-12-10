@@ -10,8 +10,8 @@ struct frame_buffers {
     unsigned cap;
 };
 
-struct stream_stats {
-    unsigned long long counter, bytes, last_frames;
+struct stream_state {
+    unsigned long long nonce_counter, bytes, last_frames;
     long long last, first, last_frame, asked;
     int heartbeats;
 };
@@ -19,6 +19,6 @@ struct stream_stats {
 enum frame_step { FRAME_ON, FRAME_SKIP, FRAME_STOP };
 
 enum frame_step stream_frame(const unsigned char* head, unsigned head_n, unsigned size,
-                             const struct frame_buffers* fb, struct stream_stats* st);
+                             const struct frame_buffers* fb, struct stream_state* st);
 
 #endif

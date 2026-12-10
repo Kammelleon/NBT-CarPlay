@@ -8,7 +8,7 @@
 #include "plugins/carplay/screen/stream_state.h"
 #include "plugins/carplay/screen/stream_frame.h"
 
-static void first_frame(struct stream_stats* st, unsigned on, int key)
+static void first_frame(struct stream_state* st, unsigned on, int key)
 {
     st->first = ms_now();
     say("screen: first frame (%u bytes, %s)", on, key ? "key frame" : "not a key frame");
@@ -16,7 +16,7 @@ static void first_frame(struct stream_stats* st, unsigned on, int key)
     cp_step(STEP_READY, "ready");
 }
 
-static void stream_rate(struct stream_stats* st)
+static void stream_rate(struct stream_state* st)
 {
     if (ms_now() - st->last >= 10000) {
         say("screen: %llu frames (%.1f/s), %.1f Mbit/s", g_frames,
@@ -29,7 +29,7 @@ static void stream_rate(struct stream_stats* st)
 }
 
 enum frame_step stream_frame(const unsigned char* head, unsigned head_n, unsigned size,
-                             const struct frame_buffers* fb, struct stream_stats* st)
+                             const struct frame_buffers* fb, struct stream_state* st)
 {
     static const unsigned char aud[6] = {0, 0, 0, 1, 0x09, 0xf0};
     unsigned char nonce[12];
@@ -37,9 +37,9 @@ enum frame_step stream_frame(const unsigned char* head, unsigned head_n, unsigne
     unsigned fn = size, on;
     int key;
     if (size >= 16) {
-        nonce_counter(nonce, st->counter++);
+        nonce_counter(nonce, st->nonce_counter++);
         if (aead_open(g_key, nonce, head, head_n, fb->body, size, fb->plain)) {
-            say("screen: frame %llu not authentic: stopping", st->counter - 1);
+            say("screen: frame %llu not authentic: stopping", st->nonce_counter - 1);
             return FRAME_STOP;
         }
         frame = fb->plain;
