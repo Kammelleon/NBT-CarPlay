@@ -1,18 +1,4 @@
-// aa_video_capture: runs one Android Auto session (the NBT-AAD core, nbt::AASession) over the phone's USB accessory link
-// and takes care of what the head unit needs from it. Part of the oneplus_native program (--capture-video).
-//
-// Two modes:
-//   capture mode (diagnostics)  H.264 frames go to <prefix>.h264 with an index <prefix>.csv; bounded by time, frame
-//                               count and 8 MB.
-//   live mode (the product)     NBT_AA_LIVE_FIFO is set by native_service: H.264 goes into annexb.fifo for the decoder
-//                               (via a queue and a writer thread), iDrive controller keys come in from input.fifo,
-//                               navigation guidance goes out to nav.state for nbt_cluster. Runs until SIGTERM.
-//
-// Data flow:
-//   USB (transfer callback) --reader thread--> socket pair --> AASession (TLS, protocol)
-//   AASession video callback --> save() --> live queue --> live_writer thread --> annexb.fifo --> fifo_http --> decoder
-//   input.fifo (nbt_knob) --> handle_input() --> AASession key / rotary events
-//   AASession navigation callback --> nav_status() --> /fs/ram3/nbt-aa-native/nav.state
+// one Android Auto session over the USB accessory link; see README.md, "Video capture and live session"
 #include "aa_video_capture.h"
 #include "aa_session.hpp"
 #include "aa_media_out.hpp"
@@ -36,10 +22,7 @@
 #include "core/contract/ram3_package.h"
 #include "core/contract/ram3_screen.h"
 
-// The session's stage for the CarPlay / Android Auto page (2026-12-07): one line in /fs/ram3/nbt-aa-step, replaced at
-// each stage ("ready" once the first picture has arrived; the plugin then shows "Device connected"). The NBT-AAD core
-// calls it at the version exchange, the TLS handshake, the service discovery and the channel opening
-// (plugins/android-auto/patches/nbt-aad-session-steps.patch); this file at the video configuration and the first frame.
+// session stage for the CarPlay / Android Auto page, see README.md, "Session stage"
 extern "C" void nbt_session_step(const char* what)
 {
     FILE* f = fopen(RAM3_STEP ".tmp", "w");
@@ -53,18 +36,7 @@ extern "C" void nbt_session_step(const char* what)
 
 namespace {
 
-// ===== Android Auto navigation status (channel 10) -> nav.state for nbt_cluster (2026-11-08) ==========================
-//
-// Message ids and protobuf field numbers (aasdk navigationstatus):
-//   0x8003 NavigationStatus          {1 status: 1 active, 2 inactive, 3 rerouting}
-//   0x8006 NavigationState           {1 steps[] {1 maneuver {1 type, 2 exit_number, 3 exit_angle}, 2 road {1 name},
-//                                                3 lanes[] {1 directions[] {1 shape, 2 highlighted}}}}
-//   0x8007 NavigationCurrentPosition {1 step_distance {1 distance {1 meters, 2 display_value, 3 display_units}}}
-// older phones:
-//   0x8004 NextTurnEvent             {1 road, 2 turn_side, 3 event, 6 exit_angle}
-//   0x8005 NextTurnDistanceEvent     {1 distance_m, 3 display_distance_e3, 4 unit}
-// Maneuver type = androidx.car.app.navigation.model.Maneuver TYPE_*.
-// nav.state is written atomically (tmp + rename) whenever something changes; the file is small and in RAM.
+// navigation status (channel 10) to nav.state for nbt_cluster; message ids and fields in README.md, "Navigation status"
 enum NavMessage {
     kNavStatus = 0x8003,
     kNextTurnEvent = 0x8004,         // old phones
@@ -87,7 +59,7 @@ struct NavInfo {
 };
 NavInfo g_nav;
 
-// ---- minimal protobuf reader (no generated code on the head unit) ----
+// minimal protobuf reader, since there is no generated code on the head unit
 
 // one varint at p (advances p); false if it runs past e
 bool pb_varint(const uint8_t*& p, const uint8_t* e, unsigned long long& v)
@@ -102,8 +74,8 @@ bool pb_varint(const uint8_t*& p, const uint8_t* e, unsigned long long& v)
     return false;
 }
 
-// First occurrence of field num in a message: varint -> *v, length-delimited -> *d / *n.
-// Returns the wire type (0 or 2) or -1 if the field is missing or the message is malformed.
+// first occurrence of field num in a message: a varint goes to *v, a length-delimited field to *d and *n
+// the result is the wire type (0 or 2), or -1 if the field is missing or the message is malformed
 int pb_field(const uint8_t* p, size_t len, unsigned num, unsigned long long* v, const uint8_t** d, size_t* n)
 {
     const uint8_t* e = p + len;
@@ -213,7 +185,6 @@ std::string pb_str(const uint8_t* p, size_t len, unsigned num)
     return s;
 }
 
-// ---- nav.state ----
 
 void nav_write()
 {
@@ -246,7 +217,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
         if (pb_int(b, len, 1, &x))
             g_nav.status = (int)x;
     } else if (id == kNavState) {
-        // first step = the next maneuver
+        // the first step is the next maneuver
         const uint8_t* st;
         size_t sn;
         if (!pb_sub(b, len, 1, &st, &sn))
@@ -263,9 +234,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
         }
         if (pb_sub(st, sn, 2, &d, &n)) // road
             g_nav.road = pb_str(d, n, 1);
-        // lanes of this step: field 3 repeated {1 repeated LaneDirection {1 shape, 2 highlighted}} -> "4h,1o,1o" (left to
-        // right; per lane the highlighted direction, else the first; shape 1 straight, 2/3 slight, 4/5 normal, 6/7 sharp,
-        // 8/9 u-turn left/right; h = highlighted, o = other)
+        // lanes of this step as text such as "4h,1o,1o", see README.md, "Navigation status"
         g_nav.lanes.clear();
         {
             const uint8_t* ln;
@@ -292,7 +261,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
                 g_nav.lanes += t;
             }
         }
-        // second step = the maneuver after the next one
+        // the second step is the maneuver after the next one
         g_nav.type2 = -1;
         g_nav.road2.clear();
         const uint8_t* st2;
@@ -317,7 +286,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
                 g_nav.unit = (int)x;
         }
     } else if (id == kNextTurnEvent) {
-        // old event numbers -> maneuver type for a left / right turn: {event, type if left, type if right}
+        // maps old event numbers to the maneuver type of a left or right turn: {event, type if left, type if right}
         static const int legacy[][3] = {{1, 1, 1},    {2, 2, 2},    {3, 5, 6},    {4, 7, 8},    {5, 9, 10},
                                         {6, 11, 12},  {7, 15, 16},  {8, 23, 24},  {9, 25, 26},  {10, 27, 28},
                                         {11, 34, 32}, {12, 34, 32}, {13, 34, 32}, {14, 36, 36}, {16, 37, 37},
@@ -362,13 +331,7 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
 
 namespace {
 
-// ===== video: session thread -> queue -> writer thread -> decoder FIFO =================================================
-//
-// Live mode (car 2026-11-07): writing H.264 into the decoder FIFO directly from the AA session thread blocked that thread
-// whenever the decoder fell behind (up to 2 s per frame). Media acks and controller keys then queued behind it (3-4 s input
-// lag), the phone throttled the video and finally ended the session. Now the session thread only queues the access unit;
-// a writer thread feeds the FIFO. When the queue exceeds its budget the frames are dropped up to the next IDR picture, so
-// the decoder always resumes on a clean picture and the session thread never waits.
+// video: session thread, queue, writer thread, decoder FIFO; see README.md, "Video queue"
 struct LiveQueue {
     pthread_mutex_t m;
     pthread_cond_t cv;
@@ -402,9 +365,7 @@ struct Capture {
     unsigned frames, configs, frame_limit;
     bool live;
     LiveQueue queue;
-    // Video flow control (2026-11-19, AASession::setDeferredVideoAcks): each video frame is reported once it was written
-    // into the decoder FIFO or dropped, and only then acked to the phone; so the phone can be at most its video window
-    // (10 frames) ahead of the decoder. NBT_AA_VIDEO_ACKS=0: acked on arrival as before.
+    // frames are acked once they reach the decoder FIFO, see README.md, "Video queue"
     nbt::AASession* session;
     bool vacks;
     Capture() : socket(-1), data(-1), index(-1), error(0), bytes(0), frames(0), configs(0), frame_limit(300), live(false),
@@ -466,9 +427,7 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
     q.dropping = false;
     q.items.push_back(std::vector<uint8_t>(p, p + n));
     q.frame.push_back(!config);
-    // NBT_AA_PAD (bytes, car 2026-11-07): a static Android Auto screen is only ~600 bytes per frame (~16 KB/s), so any
-    // byte-sized input buffer of the decoder chain (HTTP client, demuxer) delays the picture by seconds. Each access
-    // unit is padded with one H.264 filler NAL (type 12, ignored by decoders) up to this size.
+    // NBT_AA_PAD pads each access unit with a filler NAL, see README.md, "Video queue"
     static long pad = -1;
     if (pad < 0) {
         const char* e = getenv("NBT_AA_PAD");
@@ -484,10 +443,7 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
         v.insert(v.end(), fill, (uint8_t)0xff);
         v.push_back(0x80); // rbsp trailing bits
     }
-    // End of the picture (2026-11-19): the decoder only knows a NAL unit, and so a picture, is complete when the next
-    // start code arrives, i.e. with the phone's NEXT frame. Waze / the Android Auto screens send ~30-60 frames per second,
-    // YouTube Music only a few, so the knob's focus change showed up late there. An access unit delimiter (type 9) after
-    // each frame starts the next access unit at once; nbt_decoder decodes the picture as soon as it sees it.
+    // an access unit delimiter ends the picture without waiting for the next frame, see README.md, "Video queue"
     if (!config) {
         static const uint8_t aud[6] = {0, 0, 0, 1, 0x09, 0xf0};
         q.items.back().insert(q.items.back().end(), aud, aud + 6);
@@ -575,9 +531,7 @@ void video(uint32_t, const uint8_t* p, size_t n, uint64_t pts, void* v)
     save((Capture*)v, p, n, pts, false);
 }
 
-// Android Auto sound into the car (2026-11-18, aa_media_out.hpp): the service sets NBT_AA_MEDIA_OUT to the io-amp input
-// of the Android Auto audio source (input_multich_0 = connection f3 since 2026-12-06; input_stereo_1 = f6 before) and
-// offers the media channel to the phone.
+// Android Auto sound into the car (aa_media_out.hpp): NBT_AA_MEDIA_OUT is the io-amp input of the audio source
 void media_audio(uint8_t channel, const uint8_t* pcm, size_t len, uint64_t, void*)
 {
     nbt::mediaout::onAudio(channel, pcm, len);
@@ -593,11 +547,8 @@ void media_consumed(uint8_t channel, size_t bytes, void* session)
     static_cast<nbt::AASession*>(session)->postAudioConsumed(channel, bytes);
 }
 
-// The phone asked for the screen back (car 2026-11-10: the "exit to car" icon in the Android Auto rail, picked with the
-// controller): it stops the video, our decoder ran dry ("stream inactive"), the service ended the session and the phone
-// refused the reconnect - the "connected but nothing works" drop-out. This head unit has no native screen to hand back
-// to (MENU leaves Android Auto), so the projection is given back to the phone half a second later and AA simply goes on.
-volatile long long g_refocus_at = 0; // monotonic ms at which to send video focus PROJECTED again (0 = nothing pending)
+// the phone asked for the screen back: see README.md, "Screen focus and background"
+volatile long long g_refocus_at = 0; // monotonic ms to send video focus PROJECTED again; 0 is none
 
 void focus_request(bool projected, uint32_t reason, void*)
 {
@@ -605,7 +556,7 @@ void focus_request(bool projected, uint32_t reason, void*)
         return;
     printf("AA_FOCUS phone asked for the native screen (reason %u): giving the projection back in 0.5 s\n",
            (unsigned)reason);
-    // the car's action for it (user 2026-12-03, as CarPlay's car icon): nbt_knob, MENU or favourite 8
+    // the car's action for the car icon, as in CarPlay: nbt_knob, MENU or favourite 8
     {
         const int fd = open(RAM3_OEM, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) {
@@ -625,7 +576,7 @@ void config(const uint8_t* p, size_t n, void* v)
     save((Capture*)v, p, n, 0, true);
 }
 
-// reader thread: USB -> socket pair (the session reads the other end)
+// reader thread: USB to the socket pair (the session reads the other end)
 void* reader(void* v)
 {
     Capture* c = (Capture*)v;
@@ -652,7 +603,7 @@ long long now_ms()
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-// live mode writer: queue -> decoder FIFO. Waits as long as the decoder needs (the queue absorbs it), stops on a hard error.
+// live mode writer: queue to decoder FIFO; waits as long as the decoder needs, stops on a hard error
 void* live_writer(void* v)
 {
     Capture* c = (Capture*)v;
@@ -712,20 +663,10 @@ void stop_live(int)
     live_stop = 1;
 }
 
-// ===== iDrive controller input (live mode) =============================================================================
-//
-// nbt_knob writes "R <key> <delta>" (rotary) / "K <key> <0|1>" (key up/down) lines into this FIFO.
-// Opened O_RDWR so the FIFO never reports EOF when nbt_knob is not running. Only the keys declared on input channel 7
-// are accepted: HOME 3, BACK 4, CALL 5, DPAD 19..23, SEARCH 84, ROTARY 65536, MEDIA 65537, NAVIGATION 65538, TEL 65540
-// (its dialer: "Open telephone in ... when pressing TEL", user 2026-12-06), and the media keys PLAY_PAUSE 85, NEXT 87,
-// PREVIOUS 88 (steering wheel, 2026-11-12; all in the DHU template's keycodes_supported, which lists 65536..65543).
+// controller keys from nbt_knob, see README.md, "Controller keys"
 const char* const kInputFifo = RAM3_INPUT_FIFO;
 
-// Car day/night for Android Auto's night mode (dark maps at night). "Color scheme" in Advanced (user 2026-12-06:
-// color-scheme in the package, "day" / "night") forces it; Automatic (no file) follows the headlights, as before: this
-// NBT has no day/night car data property, so the HMI plugin writes CDS controls.headlights to kHeadlightsFile as
-// '{"headlights":N}'; 0 = day, anything else = night. Returns 1 night, 0 day, -1 unknown (Automatic without the
-// headlights' value, or an error answer: keep what the phone has). Checked once a second, so a change applies at once.
+// day or night for the night mode of the phone, see README.md, "Day and night"
 const char* const kHeadlightsFile = RAM3_HEADLIGHTS;
 const char* const kColorSchemeFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/color-scheme";
 int car_night()
@@ -804,11 +745,7 @@ void handle_input(int fd, InputLines& in, nbt::AASession& session)
 
 } // namespace
 
-// ===== entry point (called by oneplus_aoa.c once the phone is in accessory mode) =======================================
-//
-// transfer: USB bulk transfer callback (direction 0 = to the phone, 1 = from the phone); context: its transport.
-// prefix:   capture mode file prefix (must be under /fs/ram3/nbt-aa- when running as root).
-// Returns 0 = session produced video, 2 = bad arguments / files, 3 = session failed.
+// entry point, called by oneplus_aoa.c once the phone is in accessory mode; see README.md, "Entry point"
 extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* context, const char* prefix)
 {
     if (!transfer || !prefix || !*prefix || strlen(prefix) > 200)
@@ -832,7 +769,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     }
     const std::string name(prefix);
 
-    // ---- output: live FIFO (only the one native_service creates) or capture files ----
+    // output: the live FIFO (only the one native_service creates) or capture files
     if (live_fifo) {
         if (strcmp(live_fifo, RAM3_ANNEXB_FIFO))
             return 2;
@@ -864,7 +801,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         return 2;
     }
 
-    // ---- session over a socket pair: pair[0] for the session, pair[1] for our USB pump ----
+    // the session runs over a socket pair: pair[0] for the session, pair[1] for the USB pump
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
         close(c.data);
@@ -888,7 +825,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         if (media_out && *media_out) {
             nbt::mediaout::setConsumedCallback(media_consumed, &session);
             if (nbt::mediaout::start(media_out)) {
-                // acks once played: the phone sends at the speed the car plays (no queue growing, no cuts)
+                // acks once played, so the phone sends at the speed the car plays
                 session.setDeferredAudioAcks(true);
                 session.setAudioFrameCallback(media_audio, 0);
                 session.setAudioStateCallback(media_state, 0);
@@ -897,12 +834,12 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
                 printf("AA_MEDIA_OUT not available: no Android Auto sound in the car this session\n");
             }
         }
-        // car microphone to the phone while it asks for it (Google Assistant, voice search), aa_mic.hpp
-        unlink(RAM3_VOICE);   // the voice session flag (session patch voice-session): none yet
+        // car microphone to the phone while it asks for it, aa_mic.hpp
+        unlink(RAM3_VOICE);   // voice session flag of the session patch voice-session
         nbt::mic::start(session);
     }
-    setenv("NBT_VID_RES", "1", 0); // 800x480 unless the service asks for 1280x720 (res720)
-    // Day/night before the session starts: the phone asks for the NIGHT_MODE sensor early and gets this value
+    setenv("NBT_VID_RES", "1", 0); // 800x480 unless the service asks for 1280x720
+    // before the session starts: the phone asks for the NIGHT_MODE sensor early
     int night_posted = c.live ? car_night() : -1;
     if (night_posted >= 0) {
         session.postNightMode(night_posted != 0);
@@ -950,21 +887,16 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
             input = open(kInputFifo, O_RDWR | O_NONBLOCK);
         printf("AA_INPUT %s\n", input >= 0 ? "controller FIFO open" : "no controller FIFO (video only)");
     }
-    // NBT_AA_BG_FOCUS=1 (native_service: decoder mode unless decoder.bgvideo, 2026-11-25): while the Android Auto page
-    // is not on screen (/fs/ram3/nbt-aa-hidden) tell the phone it lost the screen (video focus NATIVE): it pauses the
-    // video and sends a fresh key frame when the page comes back. Unset: the phone keeps streaming in the background.
+    // NBT_AA_BG_FOCUS=1 tells the phone it lost the screen while the page is hidden, see README.md, "Screen focus"
     const char* bg = getenv("NBT_AA_BG_FOCUS");
     const bool bg_focus = c.live && bg && !strcmp(bg, "1");
     int shown_state = 1;
     long long next_focus_check = 0;
     const long long start = now_ms();
-    // Clean end (car 2026-11-10): an abrupt end (service restart, decoder gone) left Android Auto on the phone stuck until
-    // it was force-stopped ("Invalid channel ... premature encryption" right after the next VersionRequest). Before
-    // stopping, a ByeByeRequest goes out and the session keeps pumping both directions for up to 1 s until the phone's
-    // ByeByeResponse ends it.
+    // ByeByeRequest before stopping, see README.md, "Clean end"
     long long bye_until = 0;
 
-    // ---- main loop: socket pair -> USB, controller FIFO -> session, focus and shutdown handling ----
+    // main loop: socket pair to USB, controller FIFO to the session, focus and shutdown handling
     while (start >= 0 && session.isActive()) {
         pthread_mutex_lock(&c.mutex);
         const bool finished = c.error || c.frames >= c.frame_limit;
@@ -1015,7 +947,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
             break;
         if (ready && input >= 0 && FD_ISSET(input, &fds))
             handle_input(input, lines, session);
-        if (ready && FD_ISSET(c.socket, &fds)) { // session -> phone
+        if (ready && FD_ISSET(c.socket, &fds)) { // session to phone
             unsigned char b[65536];
             ssize_t n = recv(c.socket, b, sizeof(b), 0);
             if (n <= 0)
@@ -1026,7 +958,6 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         }
     }
 
-    // ---- shutdown ----
     if (input >= 0)
         close(input);
     if (bye_until)
@@ -1038,7 +969,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     session.stop();
     if (c.live)
         unlink(RAM3_NAV_STATE);
-    // USB reader's individual transfer is bounded; no cancellation of a live URB.
+    // every transfer of the USB reader is bounded; a live URB is never cancelled
     pthread_join(thread, 0);
     if (have_writer) {
         pthread_mutex_lock(&c.queue.m);

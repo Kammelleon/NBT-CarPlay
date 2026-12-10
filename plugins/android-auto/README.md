@@ -99,6 +99,126 @@ stereo-linked two-band loudness maximizer works:
 Every +3 dB step from 0 to +24 dB then raises the perceived loudness cleanly, without intermodulation of bass on
 vocals. The table of linear factors is 10^(dB/20) times 4096.
 
+## Video capture and live session (aa_video_capture.cpp)
+
+The file runs one Android Auto session (the NBT-AAD core, `nbt::AASession`) over the USB accessory link of the phone and
+handles what the head unit needs from it. It is part of the oneplus_native program (`--capture-video`).
+
+Two modes:
+
+| mode                    | behaviour                                                                                      |
+|-------------------------|------------------------------------------------------------------------------------------------|
+| capture (diagnostics)   | H.264 frames go to `<prefix>.h264` with an index `<prefix>.csv`, bounded by time, frame count and 8 MB |
+| live (the product)      | `NBT_AA_LIVE_FIFO` is set by native_service. H.264 goes into annexb.fifo for the decoder through a queue and a writer thread, iDrive controller keys come in from input.fifo, navigation guidance goes out to nav.state for nbt_cluster. It runs until SIGTERM |
+
+Data flow:
+
+- USB transfer callback, reader thread, socket pair, AASession (TLS, protocol)
+- AASession video callback, `save()`, live queue, `live_writer` thread, annexb.fifo, fifo_http, decoder
+- input.fifo (nbt_knob), `handle_input()`, AASession key and rotary events
+- AASession navigation callback, `nav_status()`, `/fs/ram3/nbt-aa-native/nav.state`
+
+### Session stage
+
+`nbt_session_step` writes one line to `/fs/ram3/nbt-aa-step` and replaces it at each stage. It is `ready` once the first
+picture has arrived, and the plugin then shows "Device connected". The NBT-AAD core calls it at the version exchange, the
+TLS handshake, the service discovery and the channel opening
+(`plugins/android-auto/patches/nbt-aad-session-steps.patch`). This file calls it at the video configuration and at the
+first frame.
+
+### Navigation status (channel 10) and nav.state
+
+Message ids and protobuf field numbers (aasdk navigationstatus):
+
+| id     | message                  | fields                                                                                      |
+|--------|--------------------------|---------------------------------------------------------------------------------------------|
+| 0x8003 | NavigationStatus         | 1 status (1 active, 2 inactive, 3 rerouting)                                                |
+| 0x8006 | NavigationState          | 1 steps[] {1 maneuver {1 type, 2 exit_number, 3 exit_angle}, 2 road {1 name}, 3 lanes[] {1 directions[] {1 shape, 2 highlighted}}} |
+| 0x8007 | NavigationCurrentPosition| 1 step_distance {1 distance {1 meters, 2 display_value, 3 display_units}}                   |
+| 0x8004 | NextTurnEvent (older phones) | 1 road, 2 turn_side (1 left, 2 right), 3 event, 6 exit_angle                            |
+| 0x8005 | NextTurnDistanceEvent (older phones) | 1 distance_m, 3 display_distance_e3 (1/1000 of the unit), 4 unit              |
+
+The maneuver type is an `androidx.car.app.navigation.model.Maneuver` `TYPE_*` value. The display unit is 1 m, 2 or 3 km,
+4 or 5 mi, 6 ft, 7 yd. nav.state is written atomically (temporary file and rename) whenever something changes; the file
+is small and in RAM. The first step is the next maneuver and the second step is the maneuver after it.
+
+Lanes of a step are the repeated field 3, each lane holding repeated LaneDirection `{1 shape, 2 highlighted}`. They are
+written as a text such as `4h,1o,1o`, from left to right. Per lane the highlighted direction is used, else the first.
+Shapes: 1 straight, 2 and 3 slight, 4 and 5 normal, 6 and 7 sharp, 8 and 9 u-turn left and right. `h` is highlighted,
+`o` is other.
+
+### Video queue
+
+Writing H.264 into the decoder FIFO directly from the session thread blocked that thread whenever the decoder fell
+behind, for up to 2 s per frame. Media acks and controller keys then queued behind it, which gave 3 to 4 s of input lag,
+the phone throttled the video and finally ended the session. The session thread therefore only queues the access unit and
+a writer thread feeds the FIFO. When the queue exceeds its budget, frames are dropped up to the next IDR picture, so the
+decoder always resumes on a clean picture and the session thread never waits.
+
+Video flow control (`AASession::setDeferredVideoAcks`): each video frame is reported once it was written into the decoder
+FIFO or dropped, and only then acked to the phone. The phone can be at most its video window (10 frames) ahead of the
+decoder. `NBT_AA_VIDEO_ACKS=0` acks on arrival instead.
+
+`NBT_AA_PAD` (bytes): a static Android Auto screen is only about 600 bytes per frame (about 16 KB/s), so any byte-sized
+input buffer of the decoder chain (HTTP client, demuxer) delays the picture by seconds. Each access unit is padded with
+one H.264 filler NAL (type 12, ignored by decoders) up to this size.
+
+The decoder only knows that a NAL unit, and so a picture, is complete when the next start code arrives, which is the next
+frame of the phone. Waze and the Android Auto screens send 30 to 60 frames per second, YouTube Music only a few, so the
+focus change of the knob showed up late there. An access unit delimiter (type 9) after each frame starts the next access
+unit at once, and nbt_decoder decodes the picture as soon as it sees it.
+
+### Screen focus and background
+
+When the phone asks for the screen back (the "exit to car" icon in the Android Auto rail, picked with the controller), it
+stops the video, the decoder runs dry ("stream inactive"), the service ends the session and the phone refuses the
+reconnect, which is the "connected but nothing works" drop-out. This head unit has no native screen to hand back to
+(MENU leaves Android Auto), so the projection is given back to the phone half a second later. The request also triggers
+the car's action for the car icon, as in CarPlay (nbt_knob, MENU or favourite 8).
+
+`NBT_AA_BG_FOCUS=1` (native_service sets it in decoder mode unless `decoder.bgvideo`): while the Android Auto page is not
+on screen (`/fs/ram3/nbt-aa-hidden`) the phone is told it lost the screen (video focus NATIVE). It pauses the video and
+sends a fresh key frame when the page comes back. When the variable is unset, the phone keeps streaming in the
+background.
+
+### Clean end
+
+An abrupt end (service restart, decoder gone) leaves Android Auto on the phone stuck until it is force-stopped: the next
+VersionRequest is answered with "Invalid channel ... premature encryption". Before stopping, a ByeByeRequest is sent and
+the session keeps pumping both directions for up to 1 s until the ByeByeResponse of the phone ends it.
+
+### Controller keys
+
+nbt_knob writes lines `R <key> <delta>` (rotary) and `K <key> <0|1>` (key up, key down) into the input FIFO. It is opened
+O_RDWR so that it never reports EOF when nbt_knob is not running. Only the keys declared on input channel 7 are accepted,
+all of them in the keycodes_supported of the DHU template, which lists 65536 to 65543:
+
+| key                          | code                      |
+|------------------------------|---------------------------|
+| HOME, BACK, CALL             | 3, 4, 5                   |
+| DPAD                         | 19 to 23                  |
+| SEARCH                       | 84                        |
+| ROTARY, MEDIA, NAVIGATION    | 65536, 65537, 65538       |
+| TEL (opens the phone dialer) | 65540                     |
+| PLAY_PAUSE, NEXT, PREVIOUS (steering wheel) | 85, 87, 88 |
+
+### Day and night
+
+Android Auto's night mode (dark maps at night) follows the setting "Color scheme" (Advanced): the file `color-scheme` in
+the package holds `day` or `night` and forces it. "Automatic" (no file) follows the headlights. This NBT has no day/night
+car data property, so the HMI plugin writes the CDS value `controls.headlights` to the headlights file as
+`{"headlights":N}`, where 0 is day and anything else is night. The result is 1 for night, 0 for day and -1 for unknown
+(Automatic without a headlights value, or an error answer), in which case the phone keeps what it has. The value is
+checked once a second, so a change applies at once. It is read before the session starts, because the phone asks for the
+NIGHT_MODE sensor early.
+
+### Entry point
+
+`nbt_video_capture_run(transfer, context, prefix)`: `transfer` is the USB bulk transfer callback (direction 0 is to the
+phone, 1 is from the phone) and `context` its transport. `prefix` is the capture mode file prefix; it must be under
+`/fs/ram3/nbt-aa-` when running as root. The result is 0 when the session produced video, 2 for bad arguments or files and
+3 when the session failed.
+
 ## Microphone (aa_mic)
 
 The phone opens the microphone over the Android Auto connection (channel 14, offered by the NBT-AAD service
