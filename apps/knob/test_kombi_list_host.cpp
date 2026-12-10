@@ -25,7 +25,8 @@ static void check(const char* what, const std::vector<uint8_t>& got, const char*
     printf("FAIL %s\n  got  %s\n  want %s\n", what, h.c_str(), want);
 }
 
-int main() {
+// the telephone lists: phone list, dialling, call ended, incoming
+static void testPhoneLists() {
     using namespace kombi;
     std::vector<Row> r;
     // the HMI's phone list (Bluetooth phone, trace 1, list 02)
@@ -62,6 +63,12 @@ int main() {
           "00000000010a02010100002b0034003000370035003000340035003600360039003600000000020a0200010000410063006300650070007400000000030a0200010000520065006a006500630074000000ffff0affffff000000ff");
     Info ii = callInfo(2); ii.phone = 1; ii.signal = 2;
     check("incoming info", info(0x0a, ii), "0a09010002000000000000040202");
+}
+
+// the skip, station, test and closed lists, and text that is not valid UTF-8
+static void testOtherLists() {
+    using namespace kombi;
+    std::vector<Row> r;
     // the track skip list (Bluetooth audio, trace 5, list 0e): the title cut at 25 characters as the HMI does
     r.clear();
     r.push_back(symbolRow(1, 2));
@@ -91,6 +98,11 @@ int main() {
     r.push_back(textRow("a\xff" "b\xf0\x9f\x98\x80" "c", true));
     s = content(0x01, r);
     check("broken text", std::vector<uint8_t>(s.begin() + 10, s.begin() + 20), "0061003f0062003f0063");
+}
+
+int main() {
+    testPhoneLists();
+    testOtherLists();
     printf("%d of %d checks passed\n", g_n - g_fail, g_n);
     return g_fail ? 1 : 0;
 }
