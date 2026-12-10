@@ -1,7 +1,7 @@
-/* lwIP options for nbt_carplay: IPv6 only, one Ethernet interface (the iPhone's NCM link), sockets from several threads.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * lwIP options for nbt_carplay: IPv6 only, one Ethernet interface (the iPhone's NCM link) */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_LWIPOPTS_H
 #define NBT_CARPLAY_LWIPOPTS_H
 
@@ -82,6 +82,5 @@
 #define LWIP_CHECKSUM_ON_COPY 0
 #define LWIP_NETIF_STATUS_CALLBACK 0
 #define LWIP_NETIF_LINK_CALLBACK 0
-
 
 #endif
