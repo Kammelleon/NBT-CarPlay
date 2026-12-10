@@ -1,13 +1,7 @@
-/* nbt_carplay host test: the key lines of input.fifo as knob HID reports (cp_input.c's line()).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Kammelleon
- *
- *   gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/test_input_host.c -lpthread -o test_input
- *   ./test_input        (exit 0 = every check passed)
- *
- * Checks what a tilt sends (the end of the axis in its direction, the rest report TILT_MS later, nothing on the
- * release), and that turns, the push and BACK send what they did.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay host test: the key lines of input.fifo as knob HID reports (cp_input.c's line()). */
+
+/* Copyright (C) 2026 Kammelleon */
 #include "cp_input.c"
 
 struct cp_options g_opt;
