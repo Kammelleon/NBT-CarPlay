@@ -24,8 +24,6 @@ Experimental: the sysroot's headers are hand-written and the result is not valid
 (tools/build/compare_with_release.py says how far the machine code agrees with the release's).
 """
 import argparse
-import ast
-import re
 import shlex
 import shutil
 import subprocess
@@ -168,27 +166,16 @@ class Builder:
         return [True] * len(results)
 
 
-def decoder_sources(tree, source):
-    """The .c files to compile: nbt_decoder.c alone for a tree from before the split (no other .c file in its
-    decoder folder), otherwise the DECODER list of that tree's tools/build/build_qnx.py, checked."""
-    if [item.name for item in source.glob("*.c")] == ["nbt_decoder.c"]:
+def decoder_sources(present):
+    """The .c files to compile, from the names in the --source tree's decoder folder: this repository's
+    build_qnx.DECODER when all are there, nbt_decoder.c alone for a tree from before the split."""
+    listed = ["%s.c" % name for name in build_qnx.DECODER]
+    missing = [name for name in listed if name not in present]
+    if not missing:
+        return listed
+    if "nbt_decoder.c" in present and missing == [name for name in listed if name != "nbt_decoder.c"]:
         return ["nbt_decoder.c"]
-    builder = tree / "tools" / "build" / "build_qnx.py"
-    try:
-        module = ast.parse(builder.read_text(encoding="utf-8"), str(builder))
-    except (OSError, SyntaxError, ValueError) as error:
-        raise SystemExit("%s: cannot read the DECODER list (%s)" % (builder, error))
-    lists = [node.value for node in module.body if isinstance(node, ast.Assign)
-             and [getattr(target, "id", None) for target in node.targets] == ["DECODER"]]
-    if len(lists) != 1 or not isinstance(lists[0], (ast.Tuple, ast.List)) or not lists[0].elts:
-        raise SystemExit("%s: no single non-empty DECODER tuple or list of names" % builder)
-    names = [getattr(item, "value", None) for item in lists[0].elts]
-    for name in names:
-        if not isinstance(name, str) or not re.fullmatch(r"\w+", name) or not (source / (name + ".c")).is_file():
-            raise SystemExit("%s: DECODER names %r, not a .c file in %s" % (builder, name, source))
-    if len(set(names)) != len(names):
-        raise SystemExit("%s: DECODER names a file twice" % builder)
-    return [name + ".c" for name in names]
+    raise SystemExit("the decoder folder lacks %s of build_qnx.DECODER" % ", ".join(missing))
 
 
 def main():
@@ -213,9 +200,12 @@ def main():
     source = args.source.resolve() / "apps" / "decoder"
     if not source.is_dir():   # a tree from before the new layout
         source = args.source.resolve() / "src" / "android_auto" / "decoder"
-    sources = decoder_sources(args.source.resolve(), source)
-    for item in sorted(source.iterdir()):
-        if item.is_file() and item.suffix in (".c", ".h"):
+    if not source.is_dir():
+        raise SystemExit("%s: no decoder folder (apps/decoder or src/android_auto/decoder)" % args.source)
+    files = sorted(item for item in source.iterdir() if item.is_file())
+    sources = decoder_sources([item.name for item in files])
+    for item in files:
+        if item.suffix in (".c", ".h"):
             stage.add("apps/decoder/" + item.name, text(item))
     contract = args.source.resolve() / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
