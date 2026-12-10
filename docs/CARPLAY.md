@@ -287,7 +287,7 @@ version, certificate and a test signature), `usb` (the iPhone's USB configuratio
 the vendor request), `lockdown`, `carkit`.
 
 On a PC: `plugins/carplay/test_ncm_host.c` (two lwIP stacks over NTB16 in random pieces: neighbour discovery, 2 MB TCP
-echo, UDP) and `plugins/carplay/test_airplay_host.c` with `scripts/carplay_test.py` (the iPhone's side of /info, pairing,
+echo, UDP) and `plugins/carplay/test_airplay_host.c` with `tools/test/carplay_test.py` (the iPhone's side of /info, pairing,
 encrypted control, auth-setup, SETUP, screen frames, audio packets, event connection, timing, feedback, TEARDOWN).
 `plugins/carplay/test_callplan_host.c` runs the call plan through the iPhone's call sequences (72 checks).
 `plugins/carplay/test_bplist_host.c` checks the binary property lists alone (strings with emoji both ways, a count larger

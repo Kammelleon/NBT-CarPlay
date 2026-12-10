@@ -282,7 +282,7 @@ read-only diagnostic option (`--registry-all`, 2026-11-08) than the shipped prog
 
 Release assets: the Windows .exe, the Python package ZIP (installer + payload), and SHA-256 sums.
 
-The older test scripts `scripts/Test-QnxTls.py`, `Test-AndroidAutoCore.py` and `Test-AndroidAutoSession.py` still run
+The older test scripts `tools/test/Test-QnxTls.py`, `Test-AndroidAutoCore.py` and `Test-AndroidAutoSession.py` still run
 the offline TLS and protocol tests (simulated phone) in the VM.
 
 ## Working on the car

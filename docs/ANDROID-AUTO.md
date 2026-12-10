@@ -608,7 +608,7 @@ changing the compiler target will not provide the original NBT's runtime paths.
 
 ## VM implementation and validation
 
-1. `scripts/Test-AndroidAutoCore.py`: 8 upstream component tests passed with
+1. `tools/test/Test-AndroidAutoCore.py`: 8 upstream component tests passed with
    qcc 4.4.2 gcc_ntox86_cpp: service discovery, channel filtering, audio format,
    audio channels, deferred acknowledgements, media acknowledgements, media
    metadata and session ownership. aa_session, aa_cryptor, usb_accessory and
@@ -616,7 +616,7 @@ changing the compiler target will not provide the original NBT's runtime paths.
 2. The stock SDK/runtime has OpenSSL 0.9.8m. `tls_capabilities` confirms the
    required TLSv1_2_client_method export is missing. An object compiling is
    not sufficient to link the original cryptor against this library.
-3. `scripts/Test-QnxTls.py`: builds the official Mbed TLS 3.6.7 release,
+3. `tools/test/Test-QnxTls.py`: builds the official Mbed TLS 3.6.7 release,
    verifies archive SHA256, retains upstream license, uses C99 and disables
    AESNI, HAVE_ASM and PADLOCK because the old compiler cannot compile their
    intrinsics/assembly. Libraries are static, private build artifacts.
@@ -630,7 +630,7 @@ changing the compiler target will not provide the original NBT's runtime paths.
    with bounded input/output queues. Its test checks missing credentials,
    fragmented mutual TLS, encryption/decryption, terminal failure after
    tampering, reinitialization and oversized input rejection.
-6. `scripts/Test-AndroidAutoSession.py`: links the actual reference AASession
+6. `tools/test/Test-AndroidAutoSession.py`: links the actual reference AASession
    against this backend and produces `libnbt_aa_core.a`. Its 400-cycle test
    exercises version requests, peer closure, local stop, reconnect and a stop
    racing with peer closure. File descriptors: **5 before, 5 after**.
@@ -685,9 +685,9 @@ qualification or target performance test.
 Reproduction from the project directory (use the real Python executable):
 
 ```powershell
-& $python scripts/Test-AndroidAutoCore.py
-& $python scripts/Test-QnxTls.py
-& $python scripts/Test-AndroidAutoSession.py --core-build build/<core-run> --tls-build build/<tls-run>
+& $python tools/test/Test-AndroidAutoCore.py
+& $python tools/test/Test-QnxTls.py
+& $python tools/test/Test-AndroidAutoSession.py --core-build build/<core-run> --tls-build build/<tls-run>
 ```
 
 The latter command uses the two successful result directories from the first
@@ -754,7 +754,7 @@ opening devices or sending io_fdinfo requests. The five-second bounded tool
 checks numeric arguments, enumeration limits and query errors. No arguments
 runs its VM self-test (own connection, cross-process inspection, detach).
 The self-test uses a side channel so fork/exit cannot send IO_CLOSE to the
-dummy server. `scripts/Test-AndroidAutoCore.py` now builds/tests this diagnostic.
+dummy server. `tools/test/Test-AndroidAutoCore.py` now builds/tests this diagnostic.
 Successful build: `build/aa-core-20261105T222827Z-bf38736f`, all eight component
 tests passed and connection_inventory returned zero. The earlier failed VM
 self-test at 222644Z used a normal descriptor and was corrected before deployment.

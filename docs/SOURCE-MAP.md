@@ -95,8 +95,8 @@ The protocol itself (version exchange, TLS, service discovery, channels) is **NB
 
 ## Tests and diagnostics (VM)
 
-- `plugins/android-auto/test_*.c(pp)`: offline tests run in the QNX VM by `scripts/Test-QnxTls.py`,
-  `scripts/Test-AndroidAutoCore.py` and `scripts/Test-AndroidAutoSession.py` (TLS in memory, a simulated phone,
+- `plugins/android-auto/test_*.c(pp)`: offline tests run in the QNX VM by `tools/test/Test-QnxTls.py`,
+  `tools/test/Test-AndroidAutoCore.py` and `tools/test/Test-AndroidAutoSession.py` (TLS in memory, a simulated phone,
   certificate formats, H.264 splitting, decoder supervision).
 - `plugins/android-auto/usb_inventory.c`, `connection_inventory.c`, `tls_capabilities.c`: read-only diagnostics used while
   exploring the head unit.

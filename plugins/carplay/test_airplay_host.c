@@ -1,10 +1,10 @@
 /* nbt_carplay host test: the AirPlay receiver (pairing, auth-setup, SETUP, screen, audio, event connection, timing)
- * on the host's loopback, driven by scripts/carplay_test.py. A fake authentication chip signs with a test RSA key.
+ * on the host's loopback, driven by tools/test/carplay_test.py. A fake authentication chip signs with a test RSA key.
  * SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Valentin Radu
  *
  *   test_airplay_host STATE_DIR FIFO_OR_FILE INPUT_FIFO AUDIO_DIR [wireless]
- * wireless (scripts/carplay_wireless_test.py): the iAP2 tunnel (stream 130) is offered, and iAP2's Bluetooth link runs
+ * wireless (tools/test/carplay_wireless_test.py): the iAP2 tunnel (stream 130) is offered; iAP2's Bluetooth link runs
  * over the first connection to 127.0.0.1:7100 (as the bridge board's relay), with test Wi-Fi parameters.
  */
 #include <pthread.h>

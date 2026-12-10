@@ -14,7 +14,7 @@ Copyright (C) 2026 Valentin Radu
      48 kHz stereo) and as Opus (100 telephony, 48 kHz mono), made with ffmpeg, comes out decoded (--audio-dump WAVs).
 Only checks nbt_carplay against itself and xcertplay's description: the iPhone is the real test.
 
-  python3 scripts/carplay_wireless_test.py AUDIO_DIR   (test_airplay_host's audio dump folder; needs ffmpeg)
+  python3 tools/test/carplay_wireless_test.py AUDIO_DIR   (test_airplay_host's audio dump folder; needs ffmpeg)
 """
 import glob
 import os

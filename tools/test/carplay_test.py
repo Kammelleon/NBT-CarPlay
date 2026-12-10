@@ -9,7 +9,7 @@ screen and an audio stream, the screen stream (configuration + encrypted frames 
 audio stream (encrypted RTP -> WAV), the event connection (a key line in the input FIFO -> HID report), timing,
 feedback and TEARDOWN. Needs Python 3.8+ with "cryptography".
 
-  python3 scripts/carplay_test.py DUMP_FILE INPUT_FIFO AUDIO_DIR
+  python3 tools/test/carplay_test.py DUMP_FILE INPUT_FIFO AUDIO_DIR
 """
 import hashlib
 import os
