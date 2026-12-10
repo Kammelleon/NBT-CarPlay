@@ -17,7 +17,7 @@
 
 /* optional HMI gate (gate.mode): the phone is only touched after the Android Auto page was opened, which
  * creates the request file (apps/hmi-plugin/aa_entry_plugin.cpp) */
-static int gate_closed(Service* s)
+static int handle_closed_gate(Service* s)
 {
     if (!((s->gate || access(GATE_FILE, F_OK) == 0) && access(HMI_REQUEST_FILE, F_OK)))
         return 0;
@@ -100,7 +100,7 @@ static int switch_to_accessory(Service* s)
 void phone_loop(Service* s)
 {
     while (!stopping && child_alive(&s->lease)) {
-        if (gate_closed(s))
+        if (handle_closed_gate(s))
             continue;
         s->type = find_phone(&s->bus, &s->device);
         if (!s->type) {
