@@ -413,3 +413,61 @@ Safety rules (each from a car session of the knowledge base):
 
 The same DSI client asks for the call mode's scenario `AmxHandsfree_NAD`. The answers (0x80000003 add, 0x80000004 remove)
 name no scenario, so each goes to the oldest request of its kind still unanswered.
+
+### Voice dialog and calls over Android Auto music
+
+A short press of the steering wheel's voice button starts the car's own voice dialog, which mutes the music; the phone
+would keep playing into the mute. While Android Auto's source plays and the phone plays, the short press pauses the phone
+(PLAY_PAUSE). The phone plays again when the dialog is over: when Android Auto's source, muted by the dialog's
+interrupting connection (state 04 in the 100E table), plays again (state 00). If the source is not muted within 4 s of
+the press, the dialog did not take the sound and the phone plays again then. Leaving Android Auto's source in the
+meantime drops the resume. A long press is the Google Assistant (CcsInput, `NBT_PTT_ASSISTANT`): nothing here.
+
+A call does not mute Android Auto's source with state 04. It adds connection 090 to the 100E table (`00 f6 01 00 90 01`,
+later `00 f6 00 00 90 00`). While 090 (or 093, the second phone's, a guess) is in the table, the phone is paused if it
+played on Android Auto's source, and it plays again when the call connection is gone. `NBT_CALL_PAUSE=0` switches it
+off. Ringing and talking need not be one unbroken connection 090, so the call ends only once the table has had no call
+connection and no other interrupting connection (not a main source, not our b8) for 2 s. The `[Source]` table lines in
+the log show what the car did.
+
+With CarPlay the iPhone's own calls are left to the iPhone (it pauses and resumes its music itself); only another
+phone's call on the car's telephone pauses CarPlay's music. Which one it is, is decided from the iPhone's call state
+1.5 s after the call connection came; then the explicit Pause (127, media HID 2) and later Play (126) are sent.
+
+### Main audio sources
+
+The main sources are the connection IDs of category 01 in HmiMain3D's connection table. The C03 table can list more
+than one connection: an interrupting one (traffic news, a prompt, the browser b8) sits next to the main source and mutes
+it. The source is the first main-source entry; none is -2. CD/DVD without a disc leaves the table empty (`00 00`), so
+Android Auto music then has no connection while `nbt_knob` would still believe in F6. The table is `{00 00}` and then
+per connection `{id hi, id lo, state}`; state 00 is playing, 04 muted by an interrupting connection.
+
+### The car's telephone: is a phone connected to it?
+
+"No 093 / 090 yet" does not show that a call is only over CarPlay: a call made from CarPlay by an iPhone that is also the
+car's Bluetooth telephone has none for its first seconds either. The car's telephone itself says whether a phone is
+connected: HmiMain3D's CPxyTelephone, FBlock 50 (base constructor 0x50, inst), at 204E (50/02 answers from 204E, iDrive
+gets its statuses there), function 700 PhoneConnectionStatus, one byte (01 with the iPhone connected over Bluetooth;
+00 is taken as none, not checked). The telephone unit's address is learned like the Bluetooth unit's, 204E until a
+server message on 50/xx.
+
+When the iPhone reports a call, `nbt_knob` asks (Get) instances 01 and 02: any non-zero means a phone is the car's
+telephone (its own call path, iDrive's call screen). All zero, or no such instance (error), means the call is only over
+CarPlay. No answer within 1.5 s means not known, and nothing is done. Another phone as the car's telephone while the
+iPhone is only on CarPlay counts as "a phone" too; then nothing is done for the iPhone's call.
+
+### A call only over CarPlay: the source
+
+When no phone is connected to the car's telephone, the iPhone's calls come only over CarPlay (the iPhone reports a call
+from ringing or dialling to the end). Then the source goes to CarPlay's (f6) unless it is already, so the call plays in
+CarPlay's sound. When the call is over, the source goes back to the one before (or f6 is removed when there was none),
+unless the driver chose another source meanwhile. Car sources left for the call (Bluetooth audio, USB, ...) are
+presumably paused by iDrive itself on the switch, as on any source change (not checked). The phone is not paused for our
+switch back.
+
+In the CarPlay-only call mode our own 093 and 090 are not the car's call (no `nbt-aa-call`), and without a rule the
+iPhone's call counted as "only over CarPlay" and the source went to CarPlay's media source over our call connection (the
+telephone volume showed briefly, then the entertainment volume). So in that mode the switch waits: none while a ring or
+call path is asked for or held, or within 2 s of it, none in the first 4 s of a call (the paths come up within about
+2 s). Only a call without the paths (failed: its sound is in CarPlay's media mix, which needs CarPlay's source to be
+heard) switches.

@@ -1396,10 +1396,8 @@ std::string telWant() {
 
 bool g_telFailed = false;               // the last want failed: nothing again until it changes
 std::string g_telLast;
-// natp's call scenario (the knowledge base's section 4): AddAmxAudioScenario("AmxHandsfree_NAD"), answered 0 within
-// 5 s = added; not AmxHandsfreeRefCh_NAD (its echo reference is the external amplifier's return, flat without that
-// connection: no echo cancelling). Removed after the call focus is down, only if the add was answered 0 or never
-// answered (then it may be set).
+// natp's call scenario AmxHandsfree_NAD, answered 0 within 5 s = added (not AmxHandsfreeRefCh_NAD: its echo
+// reference is flat without that connection); removed after the call focus is down if the add was answered 0 or not at all
 bool g_nadOk = false;                   // answered 0
 long long g_nadAskedMs = 0;
 
@@ -1490,18 +1488,8 @@ void telIfNeeded() {
     } else if (g_telRing.step == 0 && g_telCall.step == 0 && !g_nadHeld) telHave("none");
 }
 
-// --- BMW's voice control over Android Auto music (2026-11-20) ---
-// A short press of the steering-wheel voice button starts the car's own voice dialog, which mutes the music; the phone
-// would keep playing into the mute. While Android Auto's source plays and the phone plays, the short press pauses the
-// phone (PLAY_PAUSE), and it plays again when the dialog is over: when Android Auto's source, muted by the dialog's
-// interrupting connection (state 04 in the 100E table), plays again (state 00). If the source is not muted within 4 s
-// of the press, the dialog did not take the sound and the phone plays again then. Leaving Android Auto's source in the
-// meantime drops the resume. A long press is the Google Assistant (CcsInput, NBT_PTT_ASSISTANT): nothing here.
-// Calls (user 2026-11-20: pause on a call made / answered in iDrive, play again after it). Car 2026-11-20: a call
-// does not mute Android Auto's source with state 04; it adds connection 090 to the 100E table (00 f6 01 00 90 01, then
-// 00 f6 00 00 90 00). While 090 (or 093, the second phone's in the same category: a guess) is in the table, the
-// phone is paused if it played on Android Auto's source; it plays again when the call connection is gone.
-// NBT_CALL_PAUSE=0 off.
+// a short voice button press pauses the phone while the car's voice dialog mutes the music, a call does the same:
+// see README.md, Voice dialog and calls over Android Auto music
 bool g_callPause = true;
 bool g_callActive = false, g_callPaused = false;   // under g_voiceMx
 bool isCallConnection(unsigned id) { return id == 0x090 || id == 0x093; }
@@ -1554,14 +1542,11 @@ void voiceIfNeeded() {
     pthread_mutex_unlock(&g_voiceMx);
 }
 
-// Call end (user 2026-11-20: an incoming call paused the music, picking it up played it again; it must stay paused
-// until the call is over). Ringing and talking need not be one unbroken connection 090 in the table. So the call ends
-// only once the table has had no call connection and no other interrupting connection (not a main source, not our b8)
-// for 2 s; the [Source] table lines show what the car did.
+// the call ends once the table has had no call and no other interrupting connection (not a main source, not our
+// b8) for 2 s
 long long g_callGoneMs = 0;                    // under g_voiceMx: the call connection left the table (0 = still there)
-// CarPlay (user 2026-12-01): the iPhone's own calls are left to the iPhone (it pauses and resumes its music itself);
-// only another phone's call on the car's telephone pauses CarPlay's music. Which one it is: the iPhone's call state
-// (kPhoneCall) 1.5 s after the call connection came; then the explicit Pause (127, media HID 2), and Play (126) after.
+// CarPlay: only another phone's call pauses its music (Pause 127, Play 126 after); the iPhone's call state decides,
+// 1.5 s after the call connection came
 long long g_callCpCheckMs = 0;                 // under g_voiceMx: when to decide (0 = nothing to decide)
 bool g_callCpPaused = false;                   // under g_voiceMx: that pause was CarPlay's (Play 126 after, not 85)
 
@@ -1622,16 +1607,7 @@ void callState(int call, bool other) {
 }
 
 
-// --- the car's telephone: is a phone connected to it? (2026-12-01) ---
-// User 2026-12-01: "no 093 / 090 yet" was no test for "only over CarPlay": a call made from CarPlay by an iPhone that is
-// also the car's Bluetooth telephone has none for its first seconds either, and got the CarPlay-only handling. The car's
-// telephone itself says whether a phone is connected: HmiMain3D's CPxyTelephone, FBlock 50 (base constructor 0x50,
-// inst), at 204E (car 2026-12-01, nbt_key: 50/02 answered from 204E, iDrive gets its statuses there), function 700
-// PhoneConnectionStatus, one byte (01 with the iPhone connected over Bluetooth, car 2026-12-01; 00 taken as none, not
-// checked). When the iPhone reports a call, nbt_knob asks (Get) instances 01 and 02: any non-zero = a phone is the car's
-// telephone (its own call path, iDrive's call screen); all zero or no such instance (error) = the call is only over
-// CarPlay; no answer within 1.5 s = not known, nothing done. Another phone as the car's telephone while the iPhone is
-// only on CarPlay counts as "a phone" too: then nothing is done for the iPhone's call (not handled).
+// is a phone connected to the car's telephone (FBlock 50 fkt 700 PhoneConnectionStatus)? see README.md, The car's telephone
 volatile int g_telConn[3] = { -1, -1, -1 };   // per instance 1, 2: -1 no answer yet, -2 error (no such instance), else
 volatile int g_telLive[3] = { -1, -1, -1 };   // latest PhoneConnectionStatus (never cleared by telAsk; for TEL forwarding)
 long long g_telAskMs = 0;
@@ -1725,24 +1701,15 @@ int telCpOnly() {
     return 1;
 }
 
-// --- a call only over CarPlay: the source to CarPlay's for it, back afterwards (user 2026-11-30) ---
-// When no phone is connected to the car's telephone (above), the iPhone's calls come only over CarPlay: the iPhone
-// reports a call (kPhoneCall, from ringing / dialling to the end). Then the source goes to CarPlay's (f6) unless it is
-// already, so the call plays in CarPlay's sound; when the call is over, back to the one before (or f6 removed when there
-// was none), unless the driver chose another source meanwhile. Car sources left for the call (Bluetooth audio, USB, ...)
-// are paused by iDrive itself on the switch, as on any source change (a guess, not checked); the phone is not paused for
-// our switch back (onSource's "left" pause).
+// a call only over CarPlay: the source goes to CarPlay's for it and back afterwards, see README.md, A call only over
+// CarPlay
 bool g_callSwitched = false;            // we switched to CarPlay's source for the call
 int g_sourceBeforeCall = -1;            // the source then (-2 none)
 bool g_phoneSeen = false;               // kPhoneCall seen at the last check
 long long g_callSourceNext = 0;
 long long g_phoneSinceMs = 0;           // when kPhoneCall came
-// The CarPlay-only call mode (car 2026-12-03, user: an outgoing call showed the telephone volume briefly, then the
-// entertainment volume again): our own 093 / 090 are not the car's call (no nbt-aa-call), so the iPhone's call counted
-// as "only over CarPlay" and the source went to CarPlay's media source over our call connection. In that mode the
-// switch waits: none while a ring / call path is asked for or held (g_telBusy) or within 2 s of it, none in the first
-// 4 s of a call (the paths come up within ~2 s); only a call without them (failed: its sound is in CarPlay's media mix,
-// which needs CarPlay's source to be heard) switches, as before. Not car-tested.
+// in the CarPlay-only call mode the switch waits: not while a ring / call path is asked for or held, nor in the first
+// 4 s of a call; only a call without the paths switches
 
 void callSourceIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();
@@ -1830,11 +1797,8 @@ void voiceSourceState(int auxState, int other, const nbt::most::View& m) {
     pthread_mutex_unlock(&g_voiceMx);
 }
 
-// Main audio sources: the connection IDs of category 01 in HmiMain3D's connection table (0x9877344, car 2026-11-18).
-// The C03 table can list more than one connection: an interrupting one (traffic news, a prompt, the browser b8) sits
-// next to the main source and mutes it. The source is the first main-source entry; none = -2 (car 2026-11-18: CD/DVD
-// without a disc leaves the table empty, "00 00", so Android Auto music had no connection while nbt_knob still
-// believed in F6 and NAV only toggled play / pause).
+// main audio sources: the connection IDs of category 01 in HmiMain3D's connection table; none = -2, see README.md,
+// Main audio sources
 const uint16_t kMainSources[] = {
     0x001, 0x068, 0x062, 0x018, 0x020, 0x024, 0x027, 0x028, 0x086, 0x01b, 0x050, 0x053, 0x04d, 0x080, 0x07d,
     0x077, 0x09a, 0x09d, 0x0a0, 0x0b4, 0x0bb, 0x0be, 0x123, 0x0c1, 0x122, 0x1b0, 0x1b3, 0x088, 0x0c7, 0x150,
