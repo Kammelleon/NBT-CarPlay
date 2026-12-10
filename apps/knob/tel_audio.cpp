@@ -10,7 +10,6 @@ namespace knob {
 // the CarPlay-only call mode, the car's own ring and call connections: see README.md, CarPlay-only call mode
 const char* const kTelWant = RAM3_CP_TEL_WANT;
 const char* const kTelHave = RAM3_CP_TEL_HAVE;
-nbt::DsiClient g_am;
 pthread_mutex_t g_amMx = PTHREAD_MUTEX_INITIALIZER;
 int g_amReg = AM_REG_HEADER;
 uint32_t g_amRegNext = 0x4e42;          // registration ids, each up a fresh one

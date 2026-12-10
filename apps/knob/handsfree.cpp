@@ -24,7 +24,6 @@ bool isBmwMicConnection(unsigned id) {   // a telephone, eCall, telematics or vo
         return false;
     }
 }
-nbt::DsiClient g_hf;
 pthread_mutex_t g_hfMx = PTHREAD_MUTEX_INITIALIZER;
 volatile int g_hfAdd = -2;            // the add's answer: -2 none asked, -1 waiting, else handsfreed's result
 bool g_hfActive = false;              // main thread: we added the scenario (or asked to)

@@ -83,7 +83,6 @@ std::string telWant() {
 }
 
 bool g_telFailed = false;               // the last want failed: nothing again until it changes
-std::string g_telLast;
 // natp's call scenario AmxHandsfree_NAD, answered 0 within 5 s = added; not AmxHandsfreeRefCh_NAD (its echo reference
 // is flat without that connection). Removed after the call focus is down, if the add was answered 0 or not at all
 bool g_nadOk = false;                   // answered 0

@@ -34,14 +34,14 @@ LOCAL_CONFIGURATION = ROOT / "local" / "qnxconfig"
 CC = ["-V4.4.2,gcc_ntox86"]
 CXX = ["-V4.4.2,gcc_ntox86_cpp", "-lang-c++", "-O1", "-Wall", "-D_QNX_SOURCE", "-Wc,-std=gnu++0x"]
 # nbt_knob's own sources, in apps/knob (tools/emulator/emulator.py builds them too)
-KNOB_SOURCES = ["main.cpp", "start_routes.cpp", "start_clients.cpp", "run_loop.cpp", "fifo.cpp", "controller.cpp",
-                "session.cpp", "wheel.cpp", "wheel_phone.cpp", "source_table.cpp", "source_request.cpp", "prompt.cpp",
-                "bt_state.cpp", "bt_files.cpp", "bt_unit.cpp", "bt_connect.cpp", "bt_audio.cpp", "handsfree.cpp",
-                "call_pause.cpp", "redirect.cpp", "tel_audio.cpp", "tel_want.cpp", "tel_focus.cpp", "tel_mode.cpp",
-                "voice.cpp", "car_phone.cpp", "call_source.cpp", "favourites.cpp", "source_restore.cpp", "trip.cpp",
-                "volume.cpp", "playback.cpp", "hmi_keys.cpp", "knob_keys.cpp", "knob_back.cpp", "trace.cpp",
-                "cluster_state.cpp", "cluster_show.cpp", "cluster_menu.cpp", "cluster_input.cpp", "cluster_step.cpp",
-                "log_stamp.cpp"]
+KNOB_SOURCES = ["main.cpp", "globals.cpp", "start_routes.cpp", "start_clients.cpp", "run_loop.cpp", "fifo.cpp",
+                "controller.cpp", "session.cpp", "wheel.cpp", "wheel_phone.cpp", "source_table.cpp",
+                "source_request.cpp", "prompt.cpp", "bt_state.cpp", "bt_files.cpp", "bt_unit.cpp", "bt_connect.cpp",
+                "bt_audio.cpp", "handsfree.cpp", "call_pause.cpp", "redirect.cpp", "tel_audio.cpp", "tel_want.cpp",
+                "tel_focus.cpp", "tel_mode.cpp", "voice.cpp", "car_phone.cpp", "call_source.cpp", "favourites.cpp",
+                "source_restore.cpp", "trip.cpp", "volume.cpp", "playback.cpp", "hmi_keys.cpp", "knob_keys.cpp",
+                "knob_back.cpp", "trace.cpp", "cluster_state.cpp", "cluster_show.cpp", "cluster_menu.cpp",
+                "cluster_input.cpp", "cluster_step.cpp", "log_stamp.cpp"]
 
 
 def host_dir(sdp=None):

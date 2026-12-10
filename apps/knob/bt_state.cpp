@@ -47,7 +47,6 @@ uint8_t g_btReqAddr[6];
 unsigned g_btReqSel = 0;
 bool g_btReqOff = false;              // the request turns Audio off (not on)
 unsigned g_btOffSel = 0, g_btOnSel = 0;   // the phone's own selection, to go back to (0 = not known: g_btSelOn)
-std::vector<uint8_t> g_btList;        // under g_btMx: 204C's last device list (C10)
 int g_btFails = 0;
 long long g_btSentMs = 0, g_btNextMs = 0;
 // BTDConnectAs (C11) / BTDDisconnectAs (C12): one request at a time, three tries 3 s apart

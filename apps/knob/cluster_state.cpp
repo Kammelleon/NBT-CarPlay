@@ -42,13 +42,10 @@ void onKombi(const nbt::most::View& m, void*) {
     pthread_mutex_unlock(&g_mx);
 }
 
-List g_cur;
 uint8_t g_nextId = 0x80;
 int g_signal = 0;
 long long g_subscribeAt = 0;    // the next notification request (until the HMI answers)
-Call g_call;
 long long g_callPollMs = 0, g_titlePollMs = 0;
-std::string g_title;
 
 bool readText(const char* path, std::string& out) {
     out.clear();
