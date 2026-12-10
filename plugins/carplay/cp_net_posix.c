@@ -1,8 +1,7 @@
-/* nbt_carplay host tests: the cp_net interface on the host's own sockets (IPv4 loopback), so the AirPlay part can be
- * tested on a PC against a test client (tools/test/carplay_test.py). Not part of the car's program.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay host tests: the cp_net interface on the host's own sockets (IPv4 loopback). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
