@@ -373,20 +373,9 @@ static void car_close(void)
 
 static unsigned long g_turn;
 
-/* --hw: show a surface the car decoded (no copy) */
-static void car_present_surface(const struct picture* p, int repeat)
+/* a picture handed to the car (VideoRenderFrame's result r) counted for the statistics */
+static void present_count(int r, int repeat, long long dt)
 {
-    uint8_t params[64];
-    memset(params, 0, sizeof(params));
-    params[0] = PICTURE_FRAME;
-    memcpy(params + 0xc, &p->surface, sizeof(p->surface));   /* the surface to show (0 = the one VideoFrame filled) */
-    params[0x14] = 1;
-    const long long t0 = now_us();
-    const int r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream,
-                                                                params);
-    const long long dt = now_us() - t0;
-    if (r < 0)
-        say("video: VideoRenderFrame failed 0x%08x (picture %lu, surface %p)", r, p->number, p->surface);
     if (r < 0 && g_sub_live)
         g_sub_failed = 1;
     pthread_mutex_lock(&g_box.lock);
@@ -402,6 +391,23 @@ static void car_present_surface(const struct picture* p, int repeat)
     if (dt > g_stat.upload_max)
         g_stat.upload_max = dt;
     pthread_mutex_unlock(&g_box.lock);
+}
+
+/* --hw: show a surface the car decoded (no copy) */
+static void car_present_surface(const struct picture* p, int repeat)
+{
+    uint8_t params[64];
+    memset(params, 0, sizeof(params));
+    params[0] = PICTURE_FRAME;
+    memcpy(params + 0xc, &p->surface, sizeof(p->surface));   /* the surface to show (0 = the one VideoFrame filled) */
+    params[0x14] = 1;
+    const long long t0 = now_us();
+    const int r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream,
+                                                                params);
+    const long long dt = now_us() - t0;
+    if (r < 0)
+        say("video: VideoRenderFrame failed 0x%08x (picture %lu, surface %p)", r, p->number, p->surface);
+    present_count(r, repeat, dt);
 }
 
 /* upload and present one picture; the buffer turns over with every picture the car took */
@@ -433,21 +439,7 @@ static void car_present(const struct picture* p, int repeat)
     r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream, params);
     if (r < 0)
         say("video: VideoRenderFrame failed 0x%08x (picture %lu)", r, p->number);
-    if (r < 0 && g_sub_live)
-        g_sub_failed = 1;
-    pthread_mutex_lock(&g_box.lock);
-    if (r < 0)
-        ++g_stat.present_errors;
-    else if (repeat)
-        ++g_stat.repeated;
-    else {
-        ++g_stat.shown;
-        ++g_fps_shown;
-    }
-    g_stat.upload_us += dt;
-    if (dt > g_stat.upload_max)
-        g_stat.upload_max = dt;
-    pthread_mutex_unlock(&g_box.lock);
+    present_count(r, repeat, dt);
 }
 
 
