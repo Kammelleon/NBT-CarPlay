@@ -2633,7 +2633,8 @@ static int usage(void)
     return 2;
 }
 
-int main(int argc, char** argv)
+/* the options into g_opt; usage()'s result for a wrong one, else 0 */
+static int parse_options(int argc, char** argv)
 {
     for (int i = 1; i < argc; ++i) {
         const char* a = argv[i];
@@ -2663,25 +2664,40 @@ int main(int argc, char** argv)
         } else
             return usage();
     }
-    if (!g_opt.input)
-        return usage();
-    {   /* as nbt_carplay's cond_init_mono() (plugins/carplay/util/util.h), which runs on the same head unit */
-        pthread_condattr_t a;
-        int made = 0;
-        if (pthread_condattr_init(&a) == 0) {
-            if (pthread_condattr_setclock(&a, CLOCK_MONOTONIC) == 0)
-                made = pthread_cond_init(&g_box.posted, &a) == 0;
-            pthread_condattr_destroy(&a);
-        }
-        if (!made) {   /* the calendar clock, for the wait and for its end alike */
-            g_wait_clock = CLOCK_REALTIME;
-            say("nbt_decoder: no condition variable on CLOCK_MONOTONIC: the repeat timer counts on the calendar clock");
-            if (pthread_cond_init(&g_box.posted, 0) != 0) {
-                say("nbt_decoder: no condition variable");
-                return 2;
-            }
+    return 0;
+}
+
+/* g_box.posted on CLOCK_MONOTONIC, as nbt_carplay's cond_init_mono() (plugins/carplay/util/util.h), which runs on
+ * the same head unit; -1 when there is no condition variable at all */
+static int posted_cond_init(void)
+{
+    pthread_condattr_t a;
+    int made = 0;
+    if (pthread_condattr_init(&a) == 0) {
+        if (pthread_condattr_setclock(&a, CLOCK_MONOTONIC) == 0)
+            made = pthread_cond_init(&g_box.posted, &a) == 0;
+        pthread_condattr_destroy(&a);
+    }
+    if (!made) {   /* the calendar clock, for the wait and for its end alike */
+        g_wait_clock = CLOCK_REALTIME;
+        say("nbt_decoder: no condition variable on CLOCK_MONOTONIC: the repeat timer counts on the calendar clock");
+        if (pthread_cond_init(&g_box.posted, 0) != 0) {
+            say("nbt_decoder: no condition variable");
+            return -1;
         }
     }
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    const int bad = parse_options(argc, argv);
+    if (bad)
+        return bad;
+    if (!g_opt.input)
+        return usage();
+    if (posted_cond_init() != 0)
+        return 2;
     g_opt.stale_ms = read_number("decoder.stale", 5000);
     g_opt.repeat_ms = read_number(RT_DIR "/decoder.repeat", 50);
     signal(SIGTERM, on_signal);
