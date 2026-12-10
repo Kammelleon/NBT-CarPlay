@@ -24,12 +24,34 @@ static void not_reported(long long since)
     cp_fail(CP_R_USB_NOT_REPORTED);
 }
 
+/* the bridge board's configuration, when another one is in use: -1 = not reported again; *dev = 0 after a new
+ * connection to the USB stack */
+static int bridge_select_config(struct usb* u, struct usbd_device** dev, const usbd_device_instance_t* used)
+{
+    unsigned before;
+    int rc;
+    if (used->config != u->cfg) {
+        before = count();
+        rc = usbd_select_config(*dev, (unsigned char)u->cfg);
+        say("usb: select configuration %u: %s", u->cfg, rc == EOK ? "OK" : strerror(rc));
+        if (wait_for(before, 3)) {
+            const long long again = ms_now();
+            usbd_disconnect(u->conn);
+            *dev = 0;
+            if (connect_stack(u) || wait_for(0, 5)) {
+                not_reported(again);
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
 static int usb_open_bridge(struct usb* u, unsigned wait_s)
 {
     struct usbd_device* dev = 0;
     usbd_device_instance_t used;
-    unsigned before, tries;
-    int rc;
+    unsigned tries;
     say("usb: waiting up to %u s for the bridge board", wait_s);
     if (wait_for(0, wait_s)) {
         say("usb: no bridge board");
@@ -53,20 +75,8 @@ static int usb_open_bridge(struct usb* u, unsigned wait_s)
     say("usb: bridge board: configuration %u, NCM interfaces %u / %u", u->cfg, u->ncm_ctrl, u->ncm_data);
     cp_phase(PH_CARPLAY_CONFIG);
     read_mac(u, dev);
-    if (used.config != u->cfg) {
-        before = count();
-        rc = usbd_select_config(dev, (unsigned char)u->cfg);
-        say("usb: select configuration %u: %s", u->cfg, rc == EOK ? "OK" : strerror(rc));
-        if (wait_for(before, 3)) {
-            const long long again = ms_now();
-            usbd_disconnect(u->conn);
-            dev = 0;
-            if (connect_stack(u) || wait_for(0, 5)) {
-                not_reported(again);
-                return -1;
-            }
-        }
-    }
+    if (bridge_select_config(u, &dev, &used))
+        return -1;
     if (dev && used.config == u->cfg && used.iface == u->ncm_data)
         u->ncm_dev = dev;
     else if (dev && used.config == u->cfg && used.iface == u->ncm_ctrl)
