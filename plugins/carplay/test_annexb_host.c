@@ -1,8 +1,5 @@
-/* Host test for cp_annexb.h: the conversion gives what it gave before for every well-formed frame, and stays inside
- * both buffers for the two malformed ones it used to run past.
- * SPDX-License-Identifier: GPL-3.0-only
- *   gcc -Wall -Wextra -o test_annexb_host test_annexb_host.c && ./test_annexb_host
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Host test for cp_annexb.h: the conversion of well-formed and malformed frames. */
 #include <stdio.h>
 #include <stdlib.h>
 #include "cp_annexb.h"
@@ -15,8 +12,7 @@ static void check(int ok, const char* what)
     printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
 }
 
-/* the conversion as cp_screen.c had it until 2026-12-08, for well-formed input only (it is what the new one must
- * equal there) */
+/* the conversion as cp_screen.c had it until for well-formed input only (it is what the new one must equal there) */
 static unsigned old_annexb(const unsigned char* in, unsigned n, unsigned nal_len, unsigned char* out, int* key)
 {
     unsigned at = 0, o = 0;
