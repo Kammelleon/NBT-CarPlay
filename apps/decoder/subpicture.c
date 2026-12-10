@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Valentin Radu. GNU GPL version 3 with the additional permission in NOTICE.md (GPLv3 parts). */
+
 /* libnmsdk's subpicture: the frame, its palette entries and its upload */
 #include <stdint.h>
 #include "apps/decoder/base.h"

@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Valentin Radu. GNU GPL version 3 with the additional permission in NOTICE.md (GPLv3 parts). */
+
 /* the car's stream for hardware decoding: set up or reconfigured when FFmpeg knows the stream */
 #include <stdint.h>
 #include <string.h>

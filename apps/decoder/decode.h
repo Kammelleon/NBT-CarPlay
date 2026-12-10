@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Valentin Radu. GNU GPL version 3 with the additional permission in NOTICE.md (GPLv3 parts). */
+
 /* the stream from the FIFO through FFmpeg to the display thread */
 #ifndef DECODER_DECODE_H
 #define DECODER_DECODE_H

@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Valentin Radu. GNU GPL version 3 with the additional permission in NOTICE.md (GPLv3 parts). */
+
 /* the stream's video mixer replaced by one with a layer */
 #include <dlfcn.h>
 #include <stdint.h>

@@ -91,7 +91,7 @@ These files are licensed under the GNU General Public License version 3 (see
 permission below.
 They contain no code from NBT-AAD:
 
-- the decoder `nbt_decoder`: `apps/decoder/nbt_decoder.c`, `third_party/ffmpeg-config/objects.txt`
+- the decoder `nbt_decoder`: the folder `apps/decoder/`, `third_party/ffmpeg-config/objects.txt`
   and `third_party/ffmpeg-config/sources.txt`, and the FFmpeg build scripts `tools/build/ffmpeg_qnx.py` and
   `tools/build/build_qnx.py`
 - its hardware decoding path: `apps/decoder/nbt_hwdec.h`
