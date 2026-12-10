@@ -37,16 +37,12 @@
 #define GEAR_REVERSE 2
 #define PDC_ON 1
 
-void* nv_method(void* obj, int index) { return (*(void***)obj)[index]; }
-
 /* ICallback for VideoOpen: nothing to report with decoder type 0, every method returns 0 */
 static int callback_nothing(void) { return 0; }
 static void* g_callback_methods[32];
 static struct { void** methods; } g_callback = {g_callback_methods};
 
 volatile sig_atomic_t g_quit;
-
-struct car_video g_car;
 
 struct picture_box g_box = {.writing = 0, .newest = 1, .showing = 2, .lock = PTHREAD_MUTEX_INITIALIZER,
                                    .state = PTHREAD_COND_INITIALIZER};
@@ -71,39 +67,6 @@ static void on_signal(int sig)
 {
     (void)sig;
     g_quit = 1;
-}
-
-int car_open(void)
-{
-    void* lib = dlopen("libnmsdk.so", RTLD_NOW | RTLD_GLOBAL);
-    void* (*get)(void) = lib ? (void* (*)(void))dlsym(lib, "_ZN8INvVideo10GetNvVideoEv") : 0;
-    g_car.lib = lib;
-    g_car.nv = get ? get() : 0;
-    if (!g_car.nv) {
-        say("video: libnmsdk.so not usable (%s)", lib ? "no INvVideo" : dlerror());
-        return -1;
-    }
-    const int r = ((nv_init_fn)nv_method(g_car.nv, NV_INIT))(g_car.nv);
-    if (r < 0) {
-        say("video: Init failed 0x%08x", r);
-        return -1;
-    }
-
-    void* wal = dlopen("/opt/sys/lib/libwal_nvidia.so", RTLD_NOW | RTLD_GLOBAL);
-    if (!wal)
-        wal = dlopen("libwal_nvidia.so", RTLD_NOW | RTLD_GLOBAL);
-    wal_create_fn create = wal ? (wal_create_fn)dlsym(wal, "_ZN3wal15WalHmiInterface9createPtrEv") : 0;
-    if (create) {
-        g_car.place = (wal_place_fn)dlsym(wal, "_ZN3wal15WalHmiInterface24setWindowPositionAndSizeEmmmmm");
-        g_car.order = (wal_order_fn)dlsym(wal, "_ZN3wal15WalHmiInterface9setZOrderEPKNS0_12OrderTypeDefEm");
-        g_car.visible = (wal_visible_fn)dlsym(wal, "_ZN3wal15WalHmiInterface10setVisibleEmb");
-        if (g_car.place && g_car.order && g_car.visible)
-            g_car.wal = create();
-    }
-    if (!g_car.wal)
-        say("window: libwal_nvidia.so not usable, the picture cannot be shown");
-    g_car.window = (unsigned long)(LAYER_VIDEO + STREAM_ID);
-    return 0;
 }
 
 static void car_release(int streamed);
@@ -169,20 +132,6 @@ int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const str
 }
 
 int car_stream(int w, int h) { return car_stream_with(w, h, 0, SURFACES, 0, 0, h); }
-
-void window_set(int show)
-{
-    if (!g_car.wal)
-        return;
-    if (show) {
-        /* OrderTypeDef (libwal_nvidia setZOrder): window id, then the z value as 16 bits, sent to WalServer; z is
-         * 64, because z 0 has side effects in WalServer */
-        const struct { uint32_t id; uint16_t z, pad; } order = {(uint32_t)g_car.window, 64, 0};
-        g_car.place(g_car.wal, g_car.window, 0, 0, (unsigned long)g_opt.width, (unsigned long)g_opt.height);
-        g_car.order(g_car.wal, &order, 1);
-    }
-    g_car.visible(g_car.wal, g_car.window, show);
-}
 
 /* the stream, its buffers and the decoder handed back: the stream lives in the window server and does not end with
  * the process, so a second stream with the same id showed garbage (see README.md, Car video library) */
