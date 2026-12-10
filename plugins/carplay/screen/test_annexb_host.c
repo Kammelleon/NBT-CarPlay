@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "plugins/carplay/screen/annexb.h"
-
 static int g_bad;
 static void check(int ok, const char* what)
 {
@@ -68,7 +67,7 @@ static unsigned make_frame(unsigned char* b, unsigned cap, unsigned nal_len)
     return n;
 }
 
-/* 1. well-formed and slightly damaged frames, all four length sizes: byte for byte the old result */
+/* well-formed and slightly damaged frames, all four length sizes: byte for byte the old result */
 static void check_random_frames(unsigned char* in, unsigned in_size, unsigned char* a, unsigned char* b)
 {
     unsigned round, same = 0, total = 0;
@@ -88,7 +87,6 @@ static void check_random_frames(unsigned char* in, unsigned in_size, unsigned ch
     check(same == total, "well-formed, cut and zero-ended frames: the same bytes and the same key frame flag as before");
 }
 
-/* 2. one known frame by hand */
 static void check_known_frame(unsigned char* b)
 {
     int kb;
@@ -98,7 +96,7 @@ static void check_known_frame(unsigned char* b)
     check(o == sizeof(want) && !memcmp(b, want, o) && kb == 1, "two units with 4-byte lengths, the first a key frame slice");
 }
 
-/* 3. a length close to 2^32: position + length wrapped around and passed the old test */
+/* a length close to 2^32: position + length wrapped around and passed the old test */
 static void check_huge_length(unsigned char* b)
 {
     int kb;
@@ -109,7 +107,7 @@ static void check_huge_length(unsigned char* b)
     check(o == 5 && kb == 0, "a NAL length of 0xfffffff7 ends the conversion: the unit before it is kept, nothing is copied");
 }
 
-/* 4. 1-byte lengths, units of one byte: 2 bytes in, 5 out; the output buffer of twice the frame is not enough */
+/* 1-byte lengths, units of one byte: 2 bytes in, 5 out; the output buffer of twice the frame is not enough */
 static void check_one_byte_units(void)
 {
     int kb;
@@ -131,7 +129,6 @@ static void check_one_byte_units(void)
     free(out);
 }
 
-/* 5. odd arguments */
 static void check_odd_arguments(const unsigned char* in, unsigned char* b)
 {
     static const unsigned char f[] = {0, 0, 0, 2, 0x65, 0xaa};
