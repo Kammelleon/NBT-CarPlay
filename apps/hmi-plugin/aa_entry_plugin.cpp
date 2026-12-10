@@ -33,6 +33,7 @@
 #include "apps/hmi-plugin/entry.hpp"
 #include "apps/hmi-plugin/call_screen.hpp"
 #include "apps/hmi-plugin/sys_restart.hpp"
+#include "apps/hmi-plugin/oe.hpp"
 using namespace hmi_plugin;
 namespace hmi_plugin {
 void CdsSubscribe::run() {
@@ -230,14 +231,6 @@ void callScreenStep(Entry* e,long long now,bool running) {
     if(g_cs.endStep==2&&now-g_cs.actMs>=1500)g_cs.on=false;
 }
 
-}
-namespace {
-static void oeDeferredTick();
-static void oeSyncRowLabel(int kind);
-static void oeProcessLeaveBack(Entry* e);
-
-}
-namespace hmi_plugin {
 void TargetPoll::run() {
     if(!app||!e||e->stopping){active=false;return;}
     oeDeferredTick();   // deferred OE hold-state registration & text-id row label once integration finishes
@@ -473,13 +466,6 @@ namespace {
 Entry entry;
 bool created=false;
 
-// takes over BMW's Online Entertainment row in Multimedia (command id 4, audio source f3) as "CarPlay / Android Auto"
-// by swapping vtable pointers in heap objects (README.md, Online Entertainment takeover)
-static sigjmp_buf g_oeJump;
-static void oeSegvGuard(int) { siglongjmp(g_oeJump,1); }
-static pthread_mutex_t g_oeMu=PTHREAD_MUTEX_INITIALIZER;
-
-struct OeMap { unsigned long long start,end; int x,w; };
 static int oeMaps(procfs_mapinfo* info,int cap,OeMap* out,int omax){
     int as=open("/proc/self/as",O_RDONLY); if(as<0)return 0;
     int total=0; if(devctl(as,DCMD_PROC_MAPINFO,NULL,0,&total)!=EOK||total<=0){close(as);return 0;}
@@ -742,50 +728,6 @@ static int oeFindSlot(const unsigned long* vtSlots,int cnt,unsigned long target,
     }
     return (fallback>=0&&fallback<cnt)?fallback:-1;
 }
-
-// resolved build-independent symbols, RTTI offsets, live heap objects, and replacement vtables
-static unsigned long g_oeSelVt=0,g_oeSelTi=0;
-static unsigned long g_oeSvcVt=0,g_oeSvcTi=0;
-static unsigned long g_oeBtnVt=0,g_oeBtnTi=0;
-static unsigned long g_oeAppMgrVt=0;
-static unsigned long g_oeAdd=0,g_oeRowVis=0,g_oeRowVisCmd=0,g_oeSetVal=0;
-static long g_oeSelBase=-1,g_oeSelEnd=-1,g_oeSelProvOff=-1,g_oeSelConnOff=-1,g_oeSelCtxOff=-1;
-static long g_oeSvcBspOff=-1,g_oeSvcProvOff=-1,g_oeSvcCtxOff=-1;
-static int g_oeCmdId=-1;
-
-static unsigned long g_oeSelObj=0,g_oeSvcObj=0,g_oeModelQ=0,g_oeAppMgrObj=0;
-static unsigned long g_oeHoldHmiId=0;       // global HmiId for our hold state 13 (e.g., 70001)
-static unsigned long g_oeTitleHandles[3]={0,0,0}; // SHmiResourceHandle for Any(1), Android(58), Apple CarPlay(57)
-static bool g_oeHooked=false;
-static bool g_oeAppMgrHooked=false;
-static bool g_oeRegistered=false;
-static int g_oeAppliedTitleKind=-1;         // -1 = not yet applied; 0 = Any, 1 = Android Auto, 2 = Apple CarPlay
-static bool g_oeGiveUp=false;
-static int g_oeRetries=0;
-static long long g_oeNextTryMs=0;
-static volatile int g_oeLeaveBack=0;
-static long long g_oeLeaveBackAtMs=0;
-static long long g_oeSrcChangeMs=0;   // last audio source change on tHMI_Main (guards oeHookRequestBestState)
-static int g_oeMacroSavedHold=0;
-static int g_oeAudioCmdSlot=-1;
-static unsigned long g_oeGetAudioCmdFn=0;
-static unsigned long g_oeGetAudioDevFn=0,g_oeGetActiveSrcFn=0,g_oeIsMmSrcFn=0;
-
-// replacement vtables in writable .data (each starts with [0]=offset_to_top, [1]=type_info*, [2..]=slots)
-static unsigned long g_oeSvcVtNew[2+64];
-static unsigned long g_oeSvcBspVtNew[2+32];
-static unsigned long g_oeSvcProvVtNew[2+16];
-static unsigned long g_oeSelVtNew[2+128];
-static unsigned long g_oeSelProvVtNew[2+16];
-static unsigned long g_oeSelConnVtNew[2+8];
-static unsigned long g_oeAppMgrVtNew[2+16];
-static unsigned long g_oeSvcVtOrig=0,g_oeSvcBspVtOrig=0,g_oeSvcProvVtOrig=0;
-static unsigned long g_oeSelVtOrig=0,g_oeSelProvVtOrig=0,g_oeSelConnVtOrig=0,g_oeAppMgrVtOrig=0;
-static unsigned long g_oeOrigGetBestState=0;
-static unsigned long g_oeOrigGetBestStateImpl=0;
-static unsigned long g_oeOrigOnConn0=0,g_oeOrigOnConn1=0;
-static unsigned long g_oeOrigGetActiveApp=0;
-static unsigned long g_oeOrigActivateMacroApp=0;
 
 static int oeIsTableModel(const OeMap* m,int n,unsigned long x){
     if(!oeClassTi(m,n,x))return 0;
@@ -1070,7 +1012,9 @@ static void oeEnsureDeferredLocked(){
         oeApplyRowLabelLocked(useKind);
 }
 
-static void oeProcessLeaveBack(Entry* e){
+}
+namespace hmi_plugin {
+void oeProcessLeaveBack(Entry* e){
     if(!g_oeLeaveBack||!e||e->stopping||!e->app)return;
     g_oeLeaveBack=0;
     if(e->holdFocused()){
@@ -1084,6 +1028,8 @@ static void oeProcessLeaveBack(Entry* e){
     plog("oe hook: MEDIA while on hold page -> normal view + BACK to iDrive",0);
 }
 
+}
+namespace {
 // syncs the Multimedia row's checkmark on HmiMain3D's own thread when CDevConnectionMaster reports an audio source
 // change (README.md, Checkmark of the Multimedia row)
 static void oeHookOnConnSync(void* selfSel,const char* why){
@@ -1566,7 +1512,9 @@ static void oeRestoreVtables(){
     pthread_mutex_unlock(&g_oeMu);
 }
 
-static void oeSyncRowLabel(int kind){
+}
+namespace hmi_plugin {
+void oeSyncRowLabel(int kind){
     const int k=(kind==1||kind==2)?kind:0;
     const int want=g_oeTitleHandles[k]?k:0;
     if(!g_oeHooked||g_oeAppliedTitleKind<0||want==g_oeAppliedTitleKind||!g_oeTitleHandles[want])return;
@@ -1575,7 +1523,7 @@ static void oeSyncRowLabel(int kind){
     pthread_mutex_unlock(&g_oeMu);
 }
 
-static void oeDeferredTick(){
+void oeDeferredTick(){
     static const int kOeMaxRetries=20;
     static const long long kOeRetryMs=2000;
     if((g_oeHooked&&g_oeRegistered&&g_oeAppliedTitleKind>=0&&(!g_oeAppMgrVt||g_oeAppMgrHooked))||g_oeGiveUp)return;
@@ -1597,6 +1545,8 @@ static void oeDeferredTick(){
     pthread_mutex_unlock(&g_oeMu);
 }
 
+}
+namespace {
 // Run the first OE takeover attempt asynchronously on PluginApp's thread so create() returns immediately and never
 // stalls HmiMain3D startup or boot.sh launch.
 class OeStart : public bmw::Runnable {
