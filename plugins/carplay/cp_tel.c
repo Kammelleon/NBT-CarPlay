@@ -1,32 +1,7 @@
-/* nbt_carplay: the CarPlay-only call mode ("Maintain Bluetooth" unticked in iDrive's Advanced settings).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * boot.sh decides the mode once per boot (/fs/ram3/nbt-cp-bt-mode "on" / "off", from maintain-bt-on in the package).
- * "on": everything as before. "off": the iPhone is not the car's Bluetooth telephone during CarPlay (nbt_knob,
- * selection 00), and its calls are played the car's own way (the knowledge base shared with us, car-proven there, not
- * here): the ring through the ring connection 093, the call through natp's NAD links and the call connection 090.
- *
- * Telephony rate: the car's NAD links run at 8000 Hz mono, 16 bit; in the "off" mode the iPhone is offered telephony
- * (and its microphone) at that rate only, so the voice needs no resampling. CAR-INPUT(nad-16k): whether the NAD links
- * also take 16000 Hz is not known (NOT PROVEN in the knowledge base); NBT_NAD_16K=1 or the package file nad-16k runs
- * them at 16000 and offers 16 kHz instead, to try it.
- *
- * The runtime: the call plan (cp_callplan.c) gets the iPhone's call state (cp_iap2.c) and its telephony stream's
- * opening and end (cp_audio.c), and says where the ringtone ("alert") and the voice ("telephony") go: the ring / call
- * path, nowhere while a path comes up, or the media mix as before this mode. One worker thread carries out what the
- * plan returns, downs before ups, and is the only one that waits (on nbt_knob, on the audio manager).
- * With nbt_knob (it holds the audio manager's DSI client): TEL_WANT "<ring | scenario | call> <counter>" (rewritten
- * every second while wanted: nbt_knob drops it when the counter stops), TEL_HAVE "<what> <waiting | ok | failed>
- * <counter>" (the counter of the want it answers: an older answer is never taken) or "none <counter>" back.
- *
- * Ring path (connection 093; the knowledge base's section 3): /input_stereo_4 (44100 Hz, 2 channels) opened FIRST (the
- * focus wakes the car's ring player, which opens the same input, and the router serves its first writer only), then
- * nbt_knob takes the focus (0x80, 0x01). The ringtone (the "alert" stream) resampled to 44100 goes into channel 2;
- * channel 1 is the Bluetooth chip's uplink and stays silent. Down: the stream closed, then the focus released.
- * Call path (connection 090): see "call path" below.
- * Not car-tested.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the CarPlay-only call mode ("Maintain Bluetooth" unticked in iDrive). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
@@ -83,8 +58,6 @@ unsigned tel_nad_rate(void)
 {
     return g_nad_rate;
 }
-
-/* ---- the plan and the worker ---- */
 
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;   /* g_plan, g_pending */
 static struct callplan g_plan;
@@ -147,8 +120,6 @@ int tel_route(const char* audio_type)
     return r;
 }
 
-/* ---- the microphone (cp_mic.c) ---- */
-
 int tel_mic_held(void)   /* MIC_HOLD .. MIC_FREE: the plan is not idle */
 {
     int r;
@@ -165,8 +136,6 @@ static int tel_mic_down(void)
 {
     return !mic_capture_open() && access(RAM3_CP_SIRI_MIC_OK, F_OK) != 0;
 }
-
-/* ---- nbt_knob: what we want, what it has ---- */
 
 static char g_want[16];
 static unsigned long g_want_n;
@@ -233,8 +202,6 @@ static int wait_have(const char* what, unsigned ms, int abort_on)
     }
     return 0;
 }
-
-/* ---- ring path ---- */
 
 #define RING_RATE 44100u
 #define RING_Q (RING_RATE * 2u)            /* 2 s of the ringtone, mono */
@@ -455,33 +422,11 @@ static void ring_down(void)
         want("");
 }
 
-/* ---- call path (connection 090; the knowledge base's section 4) ----
- * nbt_knob adds natp's scenario AmxHandsfree_NAD (want "scenario"); then the NAD links, the telematics unit driver's
- * scheme, at the NAD rate (8000 Hz, mono, 16 bit; 4 packages of 128 bytes, one 64-sample frame per write; client
- * timeout 150 ms; the capture cookie 0x0ABABABA at both ends):
- *   /input_mono_3, playback: the far end (also natp's echo reference). The first GetBuffer answers "no buffer": Start.
- *     Primed with 4 + 10 frames as fast as they are taken, then one frame per 64 samples on an ABSOLUTE clock (t0 + k
- *     frames): the server never throttles a writer (unpaced it takes 30x real time and the voice is lost). Fed from a
- *     jitter buffer between the iPhone's bursts and that clock: CALL_JB_MS long, taken from once CALL_JB_START_MS are
- *     in, trimmed back to that above CALL_JB_TRIM_MS (clock drift), silence for gaps (then it fills up again).
- *     CAR-INPUT(jitter-values): the values are the knowledge base's, provisional here; NBT_CALL_JITTER="start,trim"
- *     (ms) overrides them. 50 failed writes in a row: dead.
- *   /output_mono_3, capture, after the priming and before the focus (car 2026-12-03: opened after 090, natp never
- *     started): natp's uplink, echo cancelled and noise reduced, for the iPhone's
- *     microphone (tel_uplink_read). A GetNotification that fails means the handle is dead: it is never called again on
- *     that handle (a stale buffer would be freed otherwise).
- * then nbt_knob takes the focus (0x15, 0x01) (want "call"): the car builds 090, mutes the radio, shows its phone call
- * volume. Either handle dead, or a step not done in time: the call path goes down and the voice plays in the media mix
- * until the call ends. Down: /output_mono_3 Stop + Close FIRST (an eCall / telematics call needs that bus, served to
- * its first reader), the writer stopped, /input_mono_3 Stop + Close; then nbt_knob releases the focus and removes the
- * scenario. */
 #define CALL_FRAME 64u        /* samples per write (128 bytes) */
 #define CALL_JB_MS 500u
 #define CALL_JB_START_MS 60u
 #define CALL_JB_TRIM_MS 200u
-/* wireless (Wi-Fi to the bridge board, then the iPhone): its packets come less evenly than over the cable. A guess, not
- * from the car: start at the iPhone's own audioLatencyMs (80 in its SETUP) plus margin, trim above 300 ms
- * (CAR-INPUT(jitter-values)) */
+/* wireless (Wi-Fi to the bridge board, then the iPhone): its packets come less evenly than over the cable */
 #define CALL_JB_START_W_MS 100u
 #define CALL_JB_TRIM_W_MS 300u
 #define UPLINK_N 16384u       /* natp's uplink for the iPhone's microphone: 2 s at 8 kHz */
@@ -501,10 +446,7 @@ static struct {
     int wt_on, ct_on, primed;
     volatile int stop, dead;
     unsigned long long written, fails, captured;
-    volatile long long focus_at; /* when the call focus came (090 built); 0 before. A link counts as dead only from
-                                 CALL_DEAD_AFTER_UP_MS after it (car 2026-12-03, an outgoing call: natp takes neither
-                                 /input_mono_3 nor /output_mono_3 until 090 is built and its scenario runs, and 50 failed
-                                 writes before that took the path down; whether that happened was a matter of 100 ms) */
+    volatile long long focus_at;
     short uplink[UPLINK_N];
     volatile uint32_t up_w;   /* uplink samples written so far */
     volatile long long up_at; /* when the last ones came */
@@ -521,10 +463,6 @@ static void jb_put(int v)   /* g_call.m held */
     ++g_call.n;
 }
 
-/* the voice (S16 interleaved, `channels`, `rate`) into the jitter buffer at the NAD rate. Wired it comes at the NAD
- * rate already. Wireless it is Opus decoded at 48000 Hz (car log 2026-12-03): taking every sixth sample would fold
- * its 4..8 kHz into the band (a harsh voice), so from twice the NAD rate up each sample out is the mean of the ones it
- * stands for (a simple low-pass); below that, linear interpolation as before. */
 void tel_call_pcm(const short* pcm, unsigned frames, unsigned channels, unsigned rate)
 {
     unsigned f;
@@ -585,9 +523,6 @@ static void jb_take(short* o, unsigned k)
 }
 
 static int g_call_err_step, g_call_err_rc;   /* the last failure: 1 GetNotification, 2 GetBuffer, 3 Out_Write */
-/* A2I codes seen in the car (2026-12-03, liba2i_client's own texts): 21 "timeout" (nothing there yet: the same handle
- * may be asked again, no buffer was handed over), 22 "another thread stopped the transfer" (the playback stopped,
- * right after our capture was started: started again, as after its first "no buffer") */
 #define A2I_ERR_TIMEOUT 21
 #define A2I_ERR_STOPPED 22
 static int call_write_one(void)   /* 0 written, -1 failed */
@@ -611,8 +546,7 @@ static int call_write_one(void)   /* 0 written, -1 failed */
     return 0;
 }
 
-/* diagnostics (car 2026-12-03: the caller heard 2-3 s after the answer; calls where natp never took the playback):
- * the first failure's step and code, and when the writes are taken again, in ms from 090 */
+/* diagnostics: the first failure's step and code, and when the writes are taken again, in ms from 090 */
 static void call_fail_log(unsigned fails)
 {
     static const char* const steps[] = {"?", "GetNotification", "GetBuffer", "Out_Write"};
@@ -702,12 +636,6 @@ static void* call_writer(void* arg)
 
 static int nad_open(void** h, const char* endpoint, int capture);
 
-/* natp's uplink. Car 2026-12-03: the first GetNotifications time out (A2I 21) until natp runs, which is after 090; a
- * timeout hands over no buffer, so the same handle is asked again: before the first sample until the call focus has
- * been up for CALL_DEAD_AFTER_UP_MS (call_may_die; at most CALL_UP_START_MS + 8 s from the start, the focus request's
- * 7 s included), after it within 1 s of the last samples. Any other code means the handle is dead (the knowledge
- * base): never called again on it, the call path goes down. (Closing it and opening a new one, tried before, stopped
- * natp's call chain for good.) The capture thread owns g_call.in until call_close joins it. Not car-tested. */
 #define CALL_UP_START_MS 3000
 #define CALL_DEAD_AFTER_UP_MS 2000
 static int call_may_die(void)   /* the focus has been up long enough for a failing link to mean a dead one */
@@ -731,9 +659,6 @@ static void* call_capture(void* arg)
             if (timeouts < 3 || nrc != A2I_ERR_TIMEOUT)
                 say("tel: call: /output_mono_3 GetNotification %d %s (%s, %llu samples)", nrc,
                     g_a2i.error ? g_a2i.error(nrc) : "", g_call.focus_at ? "after 090" : "before 090", g_call.captured);
-            /* a timeout: nothing there yet (natp not running before 090), the same handle asked again; before the
-             * first sample until the focus has been up CALL_DEAD_AFTER_UP_MS, after it for 1 s at most. Any other
-             * code: the handle is dead, never again on it */
             if (nrc == A2I_ERR_TIMEOUT && !call_may_die() && ms_now() - t0 < CALL_UP_START_MS + 8000) {
                 ++timeouts;
                 continue;
@@ -854,10 +779,6 @@ static int call_up(void)
     r = wait_have("scenario", 6000, CPA_CALL_DOWN);
     if (r <= 0)
         return r;
-    /* the capture first, then the playback: natp's own order (the shim's log of natp, car 2026-12-01: its capture
-     * opened, its playback 10 ms after it, the same cookie). Ours the other way round (the knowledge base's order):
-     * the playback's transfer stopped the moment our capture started (A2I 22 "another thread stopped the transfer",
-     * car 2026-12-03), natp never took it again, the call went back to the media mix */
     if (nad_open(&g_call.in, "/output_mono_3", 1) || g_a2i.start(g_call.in))
         return -1;
     g_call.ct_on = !pthread_create(&g_call.ct, 0, call_capture, 0);
@@ -895,11 +816,8 @@ static void call_down(void)
         want("");
 }
 
-/* ---- the worker ---- */
-
 /* the controller's TEL key, or the PHONE key without a call (nbt_knob writes TEL_UI): CarPlay's Phone app instead of
- * iDrive's Telephone menu, which has no phone in this mode (user 2026-12-03). The URL: the package file
- * carplay.tel-url (one line), else "mobilephone:" (CAR-INPUT(tel-key-url)) */
+ * iDrive's Telephone menu, which has no phone in this mode */
 #define TEL_UI RAM3_CP_UI
 #define TEL_URL_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.tel-url"
 static void ui_if_asked(void)
@@ -961,7 +879,7 @@ static void* worker(void* arg)
         if (a & CPA_SHOW) {   /* ringing: CarPlay on screen if it is hidden (the plugin's show request, no key to iDrive) */
             if (access(RAM3_HIDDEN, F_OK) == 0) {
                 /* "call": the plugin goes back to the screen it came from once the call is over, unless the driver
-                 * chose another one meanwhile (aa_entry_plugin, g_telBack; user 2026-12-03) */
+                 * chose another one meanwhile */
                 flag_set(RAM3_SHOW, "call\n");
                 say("tel: ringing: CarPlay to the front (back to the screen before when the call is over)");
             }
@@ -1003,8 +921,7 @@ static void* worker(void* arg)
 
 void tel_start(void)
 {
-    /* wired and wireless alike (car 2026-12-03: the user's CarPlay is wireless, through the bridge board, and was left
-     * out here, so its calls stayed in the media mix at the entertainment volume) */
+    /* wired and wireless alike */
     if (!g_mode || g_on)
         return;
     if (a2i_load(&g_a2i)) {
