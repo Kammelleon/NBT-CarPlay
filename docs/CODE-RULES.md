@@ -119,6 +119,8 @@ snprintf(text, sizeof text, "%.1f %s", outside, DEGREE "C");
 limits, comment length, dates, test records, the banned words, /fs/ram3 paths written outside `core/contract/` and
 a GPL-3.0-only program that includes `core/base/` (PolyForm, see `core/base/README.md`). Its cases are in
 `tools/check/test_check_rules.py`.
+It catches mistakes in code written in the project's style; it is not a C preprocessor and does not try to defeat
+deliberate evasion, so review still reads every include.
 Run it before every commit.
 
 `tools/build/build_all.py` runs `tools/check/ratchet.py` before it builds. The old code still breaks the rules, so
