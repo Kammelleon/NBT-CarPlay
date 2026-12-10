@@ -1,16 +1,7 @@
-/* nbt_carplay: the USB multiplexor, lockdown, pairing and the carkit service (as nbt_carplay_probe, car 2026-11-23).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * Multiplexor (usbmux version 2, as LIVI / xcertplay): frames {protocol, length, 0xfeedface, our sequence, the last
- * one received} (big-endian), first {0, 20, 2, 0, 0} raw (version 2, answered the same), then a setup frame (protocol
- * 2, one byte 7). Protocol 6 carries a small TCP {source port, destination port, seq, ack, 0x50, flags, window, 0, 0};
- * lockdown listens on 62078. Lockdown messages: a 4-byte big-endian length, then an XML plist.
- * Pairing (the iPhone asks "Trust This Computer?" once): a root key and certificate (CA), a host key and certificate
- * and a certificate for the iPhone's own key, all RSA-2048 (made once: 12-24 s on the car), kept in the state
- * directory (pair-*). StartSession turns on TLS (the root certificate and key as our identity); StartService
- * com.apple.carkit.service gives the port of the carkit service, TLS too, over which iAP2 runs (cp_iap2.c).
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the USB multiplexor, lockdown, pairing and the carkit service. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,9 +97,6 @@ static int mux_frame(unsigned char* f, unsigned* n, unsigned ms)
             return -1;
         rc = usb_xfer(&g_mux.u->mux_in, b, sizeof(b), left < 200 ? 200 : left > 1000 ? 1000 : (unsigned)left, &actual);
         if (!actual) {
-            /* diagnostic: usb_xfer gives a read that ended with an error status and no data back as "nothing came",
-             * so a failing pipe looked like a silent iPhone here. Said at the first such read and when the status
-             * changes; how many there were is in usb_close's line */
             if (g_mux.u->mux_in.errs && g_mux.u->mux_in.err_status != g_mux.err_said) {
                 g_mux.err_said = g_mux.u->mux_in.err_status;
                 say("mux: a read ended with status %08x and no data (%u such reads so far): taken as nothing received",
@@ -257,8 +245,6 @@ static int tcp_take(struct tcpc* c, unsigned char* out, unsigned n, unsigned ms)
     return 0;
 }
 
-/* ---- a byte stream: a TCP connection over the multiplexor, TLS on it when a session or service asks for it ---- */
-
 struct stream {
     struct tcpc* c;
     int tls;        /* the handshake is done: reads and writes go through TLS */
@@ -303,9 +289,8 @@ static void tls_error(const char* what, int r)
     say("tls: %s: -0x%04x %s", what, (unsigned)-r, e);
 }
 
-/* The TLS contexts of a stream are freed (2026-12-03; before, never: a failed handshake, a new session after the
- * iPhone forgot us and the end of the run left them allocated), as in the GPL fork of this code ("Modified by
- * OrpheeGT"). A stream that never had TLS (tls_made 0, also a zeroed one) is left alone. */
+/* frees the TLS contexts of a stream. A stream that
+ * never had TLS (tls_made 0, also a zeroed one) is left alone. */
 static void stream_free(struct stream* s)
 {
     if (!s->tls_made)
@@ -425,8 +410,6 @@ int stream_read_some(struct stream* s, unsigned char* b, unsigned n, unsigned ms
     return r;
 }
 
-/* ---- lockdown ---- */
-
 static char g_answer[65536];
 
 /* the value after <key>key</key>: a string, integer or data element's text, or "true" / "false" */
@@ -492,8 +475,6 @@ static int lockdown_error(char* e, unsigned size)
     say("lockdown: error %s", e);
     return 1;
 }
-
-/* ---- the pair record (state directory, pair-*) ---- */
 
 static struct {
     char host_id[40], buid[40];
@@ -598,11 +579,6 @@ static void put_text(const char* name, const char* text)
     state_write(name, text, (unsigned)strlen(text));
 }
 
-/* A key of the pair record: the stored one, else a new one that is stored at once. Making one takes 6 to 56 s on the
- * head unit, and until 2026.11.26 both were made again at every attempt and only stored after "Trust". An iPhone that
- * drops off USB during those seconds (logs of issue #21: after about 10 s, more than 70 attempts) then never got as
- * far as the trust question. The keys do not depend on the iPhone; pair_load() still asks for pair-done, so stored
- * keys alone are not taken as a finished pairing. */
 static int stored_key(mbedtls_pk_context* k, const char* name, char* pem, unsigned size)
 {
     if (!get_text(name, pem, size)) {
@@ -728,8 +704,7 @@ static int pair(void)
     until = ms_now() + 120000;
     while (ms_now() < until && !g_stop) {
         cp_stuck(ms_now());   /* a line after 30 and 90 s of this wait: iap2_run, which says it otherwise, runs later */
-        /* diagnostic (the lines of issue #75): one connection or request that fails ends the whole wait, long before
-         * the 2 minutes; until now only the port's own line said so */
+        /* one connection or request that fails ends the whole wait, long before the 2 minutes */
         ++tries;
         if (lockdown_connect(&s)) {
             say("pair: the wait for \"Trust\" ends %lld s after the question: port %u could not be opened "
@@ -797,8 +772,6 @@ static int pair_identity(mbedtls_x509_crt* cert, mbedtls_pk_context* key)
     }
     return r ? -1 : 0;
 }
-
-/* ---- the whole way to the carkit service ---- */
 
 static struct stream g_session, g_carkit;
 static mbedtls_x509_crt g_cert;
@@ -891,7 +864,6 @@ int carkit_connect(struct usb* u, struct stream** out)
     if (lockdown_request(&g_session, "<key>Request</key>\n<string>StartService</string>\n<key>Service</key>\n"
                                      "<string>com.apple.carkit.service</string>\n") ||
         lockdown_error(value, sizeof(value)) || !plist_value(g_answer, "Port", value, sizeof(value))) {
-        /* until now no line when the answer was neither an error nor carried a port */
         say("carkit: the service was not started (the reason above, or no Port in lockdown's answer)");
         cp_fail(CP_R_CARKIT_NO_SERVICE);
         return -1;
