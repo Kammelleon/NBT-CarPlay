@@ -38,7 +38,7 @@ struct start_numbers {
     mbedtls_mpi N, g, x, v, b, k, t, B;
 };
 
-/* h = H(salt | H(user ":" password)) */
+/* h: the hash of the salt and of the hash of user, ":" and password */
 static void password_hash(mbedtls_sha512_context* c, const struct srp* s, const char* user, const char* password,
                           unsigned char h[64])
 {
@@ -139,71 +139,89 @@ int srp_start(struct srp* s, const char* user, const char* password)
     return r ? -1 : 0;
 }
 
-int srp_verify(struct srp* s, const unsigned char* A, unsigned An, const unsigned char* M1, unsigned M1n,
-               unsigned char K[64], unsigned char M2[64])
-{
+struct verify_numbers {
     mbedtls_mpi N, a, v, u, b, S, t;
-    mbedtls_sha512_context c;
-    unsigned char h[64], hn[64], hg[64], hu[64], pa[SRP_BYTES], sb[SRP_BYTES], nb[SRP_BYTES], m[64];
-    unsigned i, sn;
-    const unsigned char five = 5;
-    int r;
-    if (An == 0 || An > SRP_BYTES || M1n != 64)
-        return -1;
-    memset(pa, 0, sizeof(pa));
-    memcpy(pa + SRP_BYTES - An, A, An);
-    mbedtls_mpi_init(&N);
-    mbedtls_mpi_init(&a);
-    mbedtls_mpi_init(&v);
-    mbedtls_mpi_init(&u);
-    mbedtls_mpi_init(&b);
-    mbedtls_mpi_init(&S);
-    mbedtls_mpi_init(&t);
-    r = mbedtls_mpi_read_string(&N, 16, N_HEX);
+};
+
+static void verify_numbers_init(struct verify_numbers* m)
+{
+    mbedtls_mpi_init(&m->N);
+    mbedtls_mpi_init(&m->a);
+    mbedtls_mpi_init(&m->v);
+    mbedtls_mpi_init(&m->u);
+    mbedtls_mpi_init(&m->b);
+    mbedtls_mpi_init(&m->S);
+    mbedtls_mpi_init(&m->t);
+}
+
+static void verify_numbers_free(struct verify_numbers* m)
+{
+    mbedtls_mpi_free(&m->N);
+    mbedtls_mpi_free(&m->a);
+    mbedtls_mpi_free(&m->v);
+    mbedtls_mpi_free(&m->u);
+    mbedtls_mpi_free(&m->b);
+    mbedtls_mpi_free(&m->S);
+    mbedtls_mpi_free(&m->t);
+}
+
+/* S = (A v^u)^b mod N into sb (*sn bytes), N into nb; pa: A padded to SRP_BYTES */
+static int premaster(struct verify_numbers* m, const struct srp* s, mbedtls_sha512_context* c,
+                     const unsigned char pa[SRP_BYTES], unsigned char sb[SRP_BYTES], unsigned* sn,
+                     unsigned char nb[SRP_BYTES])
+{
+    unsigned char h[64];
+    int r = mbedtls_mpi_read_string(&m->N, 16, N_HEX);
     if (!r)
-        r = mbedtls_mpi_read_binary(&a, pa, SRP_BYTES);
+        r = mbedtls_mpi_read_binary(&m->a, pa, SRP_BYTES);
     if (!r)
-        r = mbedtls_mpi_mod_mpi(&t, &a, &N);
-    if (!r && mbedtls_mpi_cmp_int(&t, 0) == 0)
+        r = mbedtls_mpi_mod_mpi(&m->t, &m->a, &m->N);
+    if (!r && mbedtls_mpi_cmp_int(&m->t, 0) == 0)
         r = -1;   /* A mod N = 0: refused */
     /* u = H(pad(A) | pad(B)) */
-    sha512_start(&c);
-    mbedtls_sha512_update(&c, pa, SRP_BYTES);
-    mbedtls_sha512_update(&c, s->B, SRP_BYTES);
-    sha512_end(&c, h);
+    sha512_start(c);
+    mbedtls_sha512_update(c, pa, SRP_BYTES);
+    mbedtls_sha512_update(c, s->B, SRP_BYTES);
+    sha512_end(c, h);
     if (!r)
-        r = mbedtls_mpi_read_binary(&u, h, 64);
+        r = mbedtls_mpi_read_binary(&m->u, h, 64);
     if (!r)
-        r = mbedtls_mpi_read_binary(&v, s->v, SRP_BYTES);
+        r = mbedtls_mpi_read_binary(&m->v, s->v, SRP_BYTES);
     if (!r)
-        r = mbedtls_mpi_read_binary(&b, s->b, sizeof(s->b));
-    /* S = (A v^u)^b mod N */
+        r = mbedtls_mpi_read_binary(&m->b, s->b, sizeof(s->b));
     if (!r)
-        r = mbedtls_mpi_exp_mod(&t, &v, &u, &N, 0);
+        r = mbedtls_mpi_exp_mod(&m->t, &m->v, &m->u, &m->N, 0);
     if (!r)
-        r = mbedtls_mpi_mul_mpi(&t, &t, &a);
+        r = mbedtls_mpi_mul_mpi(&m->t, &m->t, &m->a);
     if (!r)
-        r = mbedtls_mpi_mod_mpi(&t, &t, &N);
+        r = mbedtls_mpi_mod_mpi(&m->t, &m->t, &m->N);
     if (!r)
-        r = mbedtls_mpi_exp_mod(&S, &t, &b, &N, 0);
-    sn = (unsigned)mbedtls_mpi_size(&S);
+        r = mbedtls_mpi_exp_mod(&m->S, &m->t, &m->b, &m->N, 0);
+    *sn = (unsigned)mbedtls_mpi_size(&m->S);
     if (!r)
-        r = mbedtls_mpi_write_binary(&S, sb, sn);
+        r = mbedtls_mpi_write_binary(&m->S, sb, *sn);
     if (!r)
-        r = mbedtls_mpi_write_binary(&N, nb, SRP_BYTES);
-    mbedtls_mpi_free(&N);
-    mbedtls_mpi_free(&a);
-    mbedtls_mpi_free(&v);
-    mbedtls_mpi_free(&u);
-    mbedtls_mpi_free(&b);
-    mbedtls_mpi_free(&S);
-    mbedtls_mpi_free(&t);
-    if (r) {
-        mbedtls_platform_zeroize(sb, sizeof(sb));
-        return -1;
+        r = mbedtls_mpi_write_binary(&m->N, nb, SRP_BYTES);
+    return r;
+}
+
+static const unsigned char* skip_leading_zeros(const unsigned char* p, unsigned* n)
+{
+    while (*n > 1 && !*p) {
+        ++p;
+        --*n;
     }
-    sha512_of(K, sb, sn, 0, 0);
-    mbedtls_platform_zeroize(sb, sizeof(sb));   /* S, the premaster secret */
+    return p;
+}
+
+/* checks the client's proof M1 and writes ours to M2; K is cleared when M1 is wrong */
+static int proofs(const struct srp* s, mbedtls_sha512_context* c, const unsigned char pa[SRP_BYTES],
+                  const unsigned char nb[SRP_BYTES], const unsigned char* M1, unsigned char K[64], unsigned char M2[64])
+{
+    unsigned char hn[64], hg[64], hu[64], m[64];
+    const unsigned char five = 5;
+    const unsigned char *ua, *ub;
+    unsigned i, uan = SRP_BYTES, ubn = SRP_BYTES;
     sha512_of(hn, nb, SRP_BYTES, 0, 0);
     sha512_of(hg, &five, 1, 0, 0);
     for (i = 0; i < 64; ++i)
@@ -211,34 +229,48 @@ int srp_verify(struct srp* s, const unsigned char* A, unsigned An, const unsigne
     sha512_of(hu, (const unsigned char*)s->user, (unsigned)strlen(s->user), 0, 0);
     /* Apple HAP / AirPlay SRP-6a: u uses 384-byte padded A and B above, while M1, M2 and the wire T_KEY strip leading
      * zero bytes */
-    {
-        const unsigned char *ua = pa, *ub = s->B;
-        unsigned uan = SRP_BYTES, ubn = SRP_BYTES;
-        while (uan > 1 && !*ua) {
-            ++ua;
-            --uan;
-        }
-        while (ubn > 1 && !*ub) {
-            ++ub;
-            --ubn;
-        }
-        sha512_start(&c);
-        mbedtls_sha512_update(&c, hn, 64);
-        mbedtls_sha512_update(&c, hu, 64);
-        mbedtls_sha512_update(&c, s->salt, sizeof(s->salt));
-        mbedtls_sha512_update(&c, ua, uan);
-        mbedtls_sha512_update(&c, ub, ubn);
-        mbedtls_sha512_update(&c, K, 64);
-        sha512_end(&c, m);
-        if (mbedtls_ct_memcmp(m, M1, 64)) {   /* constant time: no timing hint about the right proof */
-            mbedtls_platform_zeroize(K, 64);
-            return -1;
-        }
-        sha512_start(&c);
-        mbedtls_sha512_update(&c, ua, uan);
-        mbedtls_sha512_update(&c, M1, 64);
-        mbedtls_sha512_update(&c, K, 64);
-        sha512_end(&c, M2);
+    ua = skip_leading_zeros(pa, &uan);
+    ub = skip_leading_zeros(s->B, &ubn);
+    sha512_start(c);
+    mbedtls_sha512_update(c, hn, 64);
+    mbedtls_sha512_update(c, hu, 64);
+    mbedtls_sha512_update(c, s->salt, sizeof(s->salt));
+    mbedtls_sha512_update(c, ua, uan);
+    mbedtls_sha512_update(c, ub, ubn);
+    mbedtls_sha512_update(c, K, 64);
+    sha512_end(c, m);
+    if (mbedtls_ct_memcmp(m, M1, 64)) {   /* constant time: no timing hint about the right proof */
+        mbedtls_platform_zeroize(K, 64);
+        return -1;
     }
+    sha512_start(c);
+    mbedtls_sha512_update(c, ua, uan);
+    mbedtls_sha512_update(c, M1, 64);
+    mbedtls_sha512_update(c, K, 64);
+    sha512_end(c, M2);
     return 0;
+}
+
+int srp_verify(struct srp* s, const unsigned char* A, unsigned An, const unsigned char* M1, unsigned M1n,
+               unsigned char K[64], unsigned char M2[64])
+{
+    struct verify_numbers m;
+    mbedtls_sha512_context c;
+    unsigned char pa[SRP_BYTES], sb[SRP_BYTES], nb[SRP_BYTES];
+    unsigned sn;
+    int r;
+    if (An == 0 || An > SRP_BYTES || M1n != 64)
+        return -1;
+    memset(pa, 0, sizeof(pa));
+    memcpy(pa + SRP_BYTES - An, A, An);
+    verify_numbers_init(&m);
+    r = premaster(&m, s, &c, pa, sb, &sn, nb);
+    verify_numbers_free(&m);
+    if (r) {
+        mbedtls_platform_zeroize(sb, sizeof(sb));
+        return -1;
+    }
+    sha512_of(K, sb, sn, 0, 0);
+    mbedtls_platform_zeroize(sb, sizeof(sb));   /* S, the premaster secret */
+    return proofs(s, &c, pa, nb, M1, K, M2);
 }
