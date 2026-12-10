@@ -24,6 +24,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "hsfz.h"
+#include "core/contract/ram3_package.h"
 
 int main(int argc, char **argv)
 {
@@ -40,7 +41,7 @@ int main(int argc, char **argv)
     printf("diagnostic server %s:%d: connected\n", HSFZ_HOST, HSFZ_PORT);
     fflush(stdout);
     if (test) { printf("no reset sent (-n)\n"); return 0; }
-    if (unlink("/fs/ram3/nbt-aa-slot/unproven") == 0) printf("the running slot's mark removed\n");
+    if (unlink(RAM3_SLOT "/unproven") == 0) printf("the running slot's mark removed\n");
 
     r = hsfz_request(s, req, sizeof(req), resp, sizeof(resp), 5000, stdout);
     if (r >= 2 && resp[0] == 0x51 && resp[1] == 0x01) { printf("reset accepted (51 01), rebooting\n"); return 0; }
