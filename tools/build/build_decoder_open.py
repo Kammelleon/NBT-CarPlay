@@ -191,6 +191,9 @@ def main():
     for item in sorted(source.iterdir()):
         if item.is_file() and item.suffix in (".c", ".h"):
             stage.add("apps/decoder/" + item.name, text(item))
+    contract = args.source.resolve() / "core" / "contract"
+    for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
+        stage.add("core/contract/" + item.name, text(item))
     print("decoder sources of %s" % source)
     (work / "out").mkdir(exist_ok=True)
     (work / "open-extra/lib").mkdir(parents=True, exist_ok=True)
@@ -222,7 +225,7 @@ def main():
             w = work
             ok = b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99",
                             "-I" + (w / "ffmpeg-lib/include").as_posix(), "-I" + (w / "ffmpeg").as_posix(),
-                            (w / "apps/decoder/nbt_decoder.c").as_posix(), (w / "open-extra/qnx_note.o").as_posix(),
+                            "-I" + w.as_posix(), (w / "apps/decoder/nbt_decoder.c").as_posix(), (w / "open-extra/qnx_note.o").as_posix(),
                             (w / "ffmpeg-lib/libavcodec.a").as_posix(),
                             (w / "ffmpeg-lib/libavutil.a").as_posix(), "-lm", "-o",
                             (b.out / "nbt_decoder").as_posix()), w)

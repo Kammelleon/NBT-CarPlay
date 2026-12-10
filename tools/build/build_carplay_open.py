@@ -199,6 +199,9 @@ def main():
         if item.is_file() and item.suffix in (".c", ".h"):
             stage.add("plugins/carplay/" + item.relative_to(source).as_posix(), text(item))
             count += 1
+    contract = args.source.resolve() / "core" / "contract"
+    for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
+        stage.add("core/contract/" + item.name, text(item))
     print("%d files of %s" % (count, source))
     (work / "out").mkdir(exist_ok=True)
     (work / "open-extra/lib").mkdir(parents=True, exist_ok=True)
