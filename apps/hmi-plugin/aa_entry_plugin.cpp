@@ -1,29 +1,4 @@
-// libNbtAndroidAutoMain.so - the "CarPlay / Android Auto" app (HMI plugin; its place in iDrive: the XML's
-// applicationType). Since 2026-12-06 (user) it is in a slot, NbtAndroidAutoRT/slot-a or slot-b, and loaded by the
-// loader libNbtAndroidAuto.so that iDrive loads (aa_loader.c: which slot, the "unproven" mark, the stick).
-//
-// The picture is not drawn by this page: nbt_decoder shows the car's video window in front of the HMI. This plugin
-//   - the main page is the hold state 13 (user 2026-12-04: the entry and start at boot open it directly; the menu page
-//     10 and the status page 14 are gone, see "the pages" below), iDrive's TerminalUI page type, always in full screen
-//     (user 2026-12-04: one look for every status), the picture flag cleared (/fs/ram3/nbt-aa-hidden removed): the
-//     picture while a session runs, else the connection status (from /fs/ram3/nbt-aa-state, written by native_service
-//     at least every 2 s) and "Press OPTION for ... Settings" under it. Its focus creates /fs/ram3/nbt-aa-request
-//     (native_service waits for it while "Connect automatically" is off: gate-on in the package).
-//   - OPTION there: iDrive's option panel with Settings (40), Advanced (42) and "Reset values" (44) behind it
-//   - brings Android Auto / CarPlay to the front: iDrive is moved to the inert hold state 13, where controller turns /
-//     pushes / tilts do nothing in iDrive (nbt_knob forwards them to the phone). Same idea as the NBT-AAD reference
-//     rhmiapp state 13 and iDrive's own ST_CarPlay state.
-//   - 13 in full screen (2026-11-28): iDrive gives it the controller, so tilts and BACK stay on it (no more re-holds
-//     after BACK / tilts, no more nbt_knob guards)
-//   - MENU / MEDIA / NAV / COM / MAP / OPTION leave the page the iDrive way: the picture hides, the session keeps running
-//     in the background; the entry brings it back at once.
-//   - "Reboot" (Advanced; page 33 asks, Yes leads to the inert page 34, No back to 42): reboots the head unit with nbt_reset
-//     (UDS 11 01 to the head unit's own diagnostic server).
-//   - "Logging" (Advanced, page 56, user 2026-12-07): persistent logging on / off and, in grey, what it has kept (below).
-// Hold states 13..20 are nested (see "hold states" below). Loop guard: at most 10 hold events per minute.
-// ABI as in the attic branch's experiments/png-pipeline/dynamic_image_plugin.cpp (vehicle-tested PluginApp ctor, addHandler(state,1,...) focus events, post()).
-// Checked in this car's libraries: PluginApp::triggerEvent(unsigned), updateModel(unsigned, TextID const&),
-// TextID(unsigned) = ID(id, 0x28) (libCoreFramework.A.so); focusEvent/parentId are known to this HmiMain3D.
+// libNbtAndroidAutoMain.so: the CarPlay / Android Auto app, an iDrive plugin; see README.md
 #include "nbt_image_abi.hpp"
 #include <fcntl.h>
 #include <errno.h>
@@ -50,11 +25,9 @@
 extern char** environ;
 namespace bmw {
 class IDispatcher; class Bundle; class IPluginApp;
-// Parcel (libCoreFramework): 0x14 bytes {data, size, capacity, allocator, position} (Parcel() @0xbd46). Parcel(bool)
-// is only used for setProperty below; those parcels are created once and kept (no exported destructor).
+// 0x14 bytes {data, size, capacity, allocator, position}; Parcel(bool) objects are created once and kept
 class Parcel { public: Parcel(bool); bool readBool(bool&) const;
-               // a gauge's action ("Audio gain"): its bytes (_ZNK3bmw6Parcel4sizeEv, _ZNK3bmw6Parcel10getRawDataEv;
-               // a Parcel holds its values big-endian, without tags: readInt32 @0xc02e)
+               // a gauge action's bytes; values are big-endian, without tags
                unsigned size() const; const unsigned char* getRawData() const;
                private: uint32_t storage_[5]; };
 template<class R,class A1,class A2,class A3,class A4> struct Delegate {
@@ -65,9 +38,9 @@ typedef Delegate<bool,const Parcel&,void,void,void> ActionDelegate;
 typedef Delegate<bool,const BasicString<unsigned short>&,void,void,void> CdsDelegate;
 class TextID {
 public:
-    explicit TextID(unsigned id);   // _ZN3bmw6TextIDC1Ej -> ID(id, 0x28): {u32 id, u32 type}, trivially destructible
+    explicit TextID(unsigned id);   // ID(id, 0x28), trivially destructible
 private:
-    uint32_t storage_[4];           // 8 bytes used, extra room is harmless
+    uint32_t storage_[4];           // 8 bytes used
 };
 class PluginApp {
 public:
@@ -76,25 +49,20 @@ public:
     void post(Runnable*,unsigned);
     void triggerEvent(unsigned);
     void updateModel(unsigned,const TextID&);
-    void updateModel(unsigned,int);   // _ZN3bmw9PluginApp11updateModelEji (in this car's libAppFramework.A.so)
+    void updateModel(unsigned,int);   
     void addHandler(unsigned,unsigned,const ActionDelegate&);
-    // _ZN3bmw9PluginApp10addHandlerEjRKNS_8DelegateIbRKNS_6ParcelEvvvEE: an raAction's handler (the command map that
-    // PluginApp::invokeCommand(action id, parcel) calls, libAppFramework.A.so 2026-11-27)
+    // an raAction's handler: the command map that PluginApp::invokeCommand(action id, parcel) calls
     void addHandler(unsigned,const ActionDelegate&);
     void updateModel(unsigned,bool);  // raBoolModel (checkbox)
-    // _ZN3bmw9PluginApp11updateModelEjPKc (this car's libAppFramework.A.so): an raDataModel's text, as BMW's own pages
-    // fill labels such as "BT Name:" (About, 2026-12-06)
+    // an raDataModel's text, as BMW's own pages fill labels such as "BT Name:"
     void updateModel(unsigned,const char*);
-    // this car's libAppFramework.A.so (2026-11-17): start() = state 0/4 -> 1 + PluginAppHandler::start() (the queue of
-    // post()ed runnables is served from then on); the HMI calls it only when the page is first opened.
+    // state 0/4 to 1 and starts PluginAppHandler (it serves the post()ed runnables); the HMI calls it on first open
     bool start();
-    // _ZN3bmw9PluginApp4stopEv: deactivates if active, finalizes, stops PluginAppHandler, waits for its semaphore, and
-    // unregisters from the dispatcher (~PluginApp only calls deactivate() in state 2 and skips stop()).
+    // deactivates if active, finalizes, stops PluginAppHandler, unregisters; ~PluginApp skips stop()
     void stop();
     void cdsAddPropertyChangedEventHandler(BasicString<char>&,unsigned,const CdsDelegate&);
     void cdsRemovePropertyChangedEventHandler(BasicString<char>&);
-    // _ZN3bmw9PluginApp11setPropertyEjjRKNS_6ParcelE: component, RHMI property id (1 enabled, 2 selectable, 3 visible,
-    // as in BimmerGestalt's RHMIProperty), value
+    // component, RHMI property id (1 enabled, 2 selectable, 3 visible), value
     void setProperty(unsigned,unsigned,const Parcel&);
 private:
     uint32_t opaque_[1024];
@@ -106,43 +74,18 @@ const char* const kHidden=RAM3_HIDDEN;
 const char* const kHmiDown=RAM3_HMI_DOWN;
 const char* const kState=RAM3_STATE;
 const char* const kLeave=RAM3_LEAVE;
-// BACK (car 2026-11-17): iDrive's BACK goes back in iDrive's history, also from the deepest hold level (log: "hold focus
-// 0, level 7" -> "page left", never level 6), so it left Android Auto while the phone went back as well. nbt_knob writes
-// this flag on the driver's BACK while the picture is on screen; when the page is left within 2 s of it, the Checker
-// brings Android Auto back with one hold event (hold(): 1 per s, 10 per minute).
-// TerminalUI (2026-11-28): the hold state 13 is a <terminalUI> state (iDrive's CTerminalUIState, the stock
-// TerminalUIApp's page type). Its property 13 is TERMINALUI_FULLSCREEN (HmiMain3D CTerminalUIState::setProperty,
-// 0x896338e in this build: property id - 11 indexes its jump table; 13 with a bool true -> changeToFullscreeenView,
-// false -> changeToNormalView). Set on every focus of state 13. Its raAction (726) is what the state sends for the
-// controller events it takes (onViewEvent / mapKeyCodeToA4AParam): only counted and logged for now.
+// nbt_knob writes kLeave on the driver's BACK; a page left within 2 s of it is brought back (see README.md, BACK)
+// property 13 of the TerminalUI hold state is its full screen switch; kTuiAction counts controller events (README.md)
 const unsigned kTuiFullscreenProperty=13, kTuiAction=726;
-// Bringing the page up (user 2026-12-06: action events only, as OrpheeGT does): hold() sends actionEvent 785, which
-// performs combinedAction 727 = raAction 728 (logged) + hmiAction 729 to the hold state 13, as if the driver had chosen
-// the entry. HmiMain3D's CActionEvent::perform refuses only a plain hmiAction, and has no use counter. Until 2026-12-06
-// this was only the first request after an HMI start (car 2026-11-28: with the TerminalUI hold state in the app, iDrive
-// ignored every focus event of ours until one of our pages had been opened); after that the plugin sent focus events
-// from a pool of 500 (200..699), because CFocusEvent::perform refuses each focus event from its 11th use on (car
-// 2026-11-18) and iDrive often ignored every second one.
+// hold() sends actionEvent 785 to open the page (see README.md, Opening the page)
 const unsigned kEvOpenApp=785, kOpenAppAction=728;
-// In full screen the state also keeps MENU and BACK from iDrive (car 2026-11-28; OPTION, COM, MEDIA, NAV, MAP still
-// reach it). On MENU and a long BACK (a short one goes to the phone), nbt_knob writes kTuiKey; KeyWatch (every 100 ms
-// while the hold state has the focus) then sets the property back to false (changeToNormalView: iDrive gets its keys
-// again) and answers with kRekey, on which nbt_knob sends that key to iDrive once more.
+// MENU and a long BACK: nbt_knob writes kTuiKey, KeyWatch leaves full screen and answers kRekey (README.md, TerminalUI)
 const char* const kTuiKey=RAM3_TUIKEY;
 const char* const kRekey=RAM3_REKEY;
 const unsigned kHoldState=13, kFocus=1, kVisible=11;
-// The status line of the hold state 13, model 761 (user 2026-12-04: iDrive covers the start of the line in full
-// screen): the status texts with leading spaces, ids kHoldPadFirst.. in the order of kHoldPadOf
-// (make_aa_entry_resources.py, HOLD_STATUS). Under it, on two lines, where the settings are (user 2026-12-04): model
-// 762 "Press OPTION for" (XML), model 763 "Settings." (XML, text 79); the same leading spaces.
+// status line of the hold state, models 761 to 763: texts with leading spaces (README.md, Status line)
 const unsigned kHoldStatusModel=761, kHoldPadFirst=70;
-// The session's stage (user 2026-12-07): while native_service's state is a session being set up (connecting, starting,
-// running) and /fs/ram3/nbt-aa-step names a stage (not "ready"), label 1084 shows it in place of label 41, on two lines
-// (1084, 1085; words wrapped at kStepWidth characters, English only), with the same leading spaces. Otherwise label 41
-// shows the status as before and 1085 stays empty. native_service, nbt_carplay and oneplus_native write the file
-// (docs/FORK-CHANGES.md); "ready" when the first picture arrived. kStepWidth: emulator 2026-12-07, a line of 34
-// characters lost its start (iDrive shows the end of a label too long for it), 31 did not; 30 leaves room for wide
-// letters.
+// session stage on labels 1084 and 1085 (README.md, Session stage); kStepWidth is the longest line in characters
 const unsigned kStatusLabel=41, kStepLabel=1084, kStepModel1=1086, kStepModel2=1087, kStepWidth=30, kHoldPad=30;
 const char* const kStepFile=RAM3_STEP;
 const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
@@ -150,62 +93,8 @@ unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
     return text;
 }
-// --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
-//   2026-12-06, applicationType CarSharing, application 16: ConnectedDrive left alone): a long BACK and "Open when connected" open the hold
-//   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40 (the texts are the user's, 2026-12-06):
-//     [x] Connect automatically when a device is plugged in (827 / model 790): no gate-on in the package; unticked = the
-//       phone waits until our page is opened (kRequest)
-//     [x] Listen to CarPlay / Listen to Android Auto (828 / 791, its text by the phone, the only one; user 2026-12-06): ticked while
-//       the main source is Android Auto's / CarPlay's (nbt_knob's nbt-aa-source vs nbt-aa-auxsource); a click asks
-//       nbt_knob (nbt-aa-listen) for that source and play; greyed out without a session
-//     [x] Resume playback when coming back (1110 / 1109, no resume-back-off, user 2026-12-08: nbt_knob resumes source &
-//       playback when returning to CarPlay / Android Auto if it was playing when we left it),
-//     [x] Hold BACK button to open CarPlay / Android Auto (no hold-back-off; also without a session since 2026-12-06),
-//     [ ] Display Trip / Vehicle overlay (panel-at-start; also on / off at once, user 2026-11-28),
-//     Advanced -> page 42 (user 2026-12-06: the rows that open a page first, then the checkboxes, Android Auto DPI and
-//       Reboot last (user 2026-12-08); the
-//       pages they open repeat the row's question in grey): a grey note (* = after a reboot, the last entry), then
-//       Open when connected: Never / At startup / Always (selection page 46, open-on-connect "never" / "always"; at
-//       startup = no file, nbt_knob), [x] Resume playback when connected (no resume-off, nbt_knob: our source and play at
-//       each session start), [x] Hold voice button
-//       for Siri / Android assistant (no voice-off, nbt_knob), Audio gain: -24 .. +24 dB (a gauge since 2026-12-08,
-//       see kGain; audio-gain in dB; 0 = no file; live preview on scroll via changeAction 1111), [x] Show volume changes in CarPlay / Android Auto (no decoder.novolume),
-//       Driver side: Automatic / Left / Right (page 48, drive-side "left" / "right", native_service), Color scheme:
-//       Automatic / Day / Night (page 49, color-scheme "day" / "night"), Trip / Vehicle overlay position: Right / Left (page 51,
-//       decoder.altoverlay "left": nbt_decoder's trip box on that side, clear of the phone's navigation bar; a checkbox
-//       until 2026-12-06), [ ] Always mute audio when announcing navigation (prompts-mute: prompts always go over b8,
-//       muting CarPlay / Android Auto music instead of mixing and ducking it), [x] Play CarPlay audio without resampling
-//       (no audio-resample: nbt_carplay's mix at the main output's 44.1 kHz, from the next session on),
-//       [ ] Use large Trip / Vehicle overlay (decoder.panelsize "full"),
-//       [x] Use entire display width * (no split800), [ ] Decode picture from device in software * (decoder.sw),
-//       [ ] Limit display rate to 30 FPS * (decoder.30fps: the phone is asked for 30 fps), [ ] Show frame rate overlay
-//       (decoder.showfps), [ ] Prefer rounded corners in CarPlay / Android Auto (carplay.rounded, from the next
-//       connection; it only changes CarPlay), [ ] Always keep telephone connected via Bluetooth * (maintain-bt-on; unticked by default since
-//       2026-12-03, user: the CarPlay-only call mode and no natp shim, from the next boot; boot.sh), Forward to
-//       CarPlay / Android Auto: MEDIA, TEL (its text by the ticks; page 50, 2026-12-06 / 2026-12-08: [ ] MEDIA opens
-//       current music app (media-to-phone), [ ] TEL opens Phone app when no telephone in iDrive (tel-to-carplay),
-//       [ ] NAV opens current navigation app (nav-to-phone): the key opens the phone's own app, nbt_knob; see redirectJump),
-//       Logging (page 56, user 2026-12-07: see "Logging" below; the last row before the checkboxes, user 2026-12-07),
-//       [ ] Steering wheel button shows Favourites first (favourites-first:
-//       in the CarPlay-only call mode the PHONE key shows the iPhone's favourites first in the cluster; greyed out while
-//       Bluetooth is kept, user 2026-12-06), [ ] BMW app in ... opens button 8 (bmw-to-fav8: the car's
-//       icon in CarPlay / Android Auto presses favourite 8 instead of MENU), [x] Restore audio source when disconnected
-//       (no restore-source-off), [ ] Hide CarPlay / Android Auto picture (debug) (decoder.debuginteraction:
-//       nbt_decoder keeps the picture hidden, so iDrive's behaviour on our pages can be watched; 2026-11-28),
-//       Android Auto DPI: 100 .. 200 (a gauge, see kDpi; interface-dpi; boot.sh's DPI = no file; a change reconnects a
-//       running Android Auto session), Reset -> page 44: Yes / No (removes every flag and selection file, then both go
-//       back to page 42), Reboot (pages 33 / 34)
-//     About -> page 52 (user 2026-12-06, shorter 2026-12-07): in grey the name, the copyright, the link and the
-//       licence, then each slot's version, the one in use marked (raDataModels, aboutModels), then one button, Reboot
-//       and use slot B (A when B is in use; page 53 asks, Yes leads to page 34 as Reboot does; the slot file is written
-//       and that slot's mark cleared only when the reboot starts, sysGoFocus). Greyed out while that slot is empty.
-// Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
-// raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
-// nbt_decoder every second); those marked * (in the text) only apply after a reboot.
 const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
-// The slot this plugin was loaded from (user 2026-12-06): the loader writes it to /fs/ram3/nbt-aa-slot-info
-// ("running=a", aa_loader.c). boot.sh, nbt_reset and the other programs of this version are in that slot's folder; the
-// settings stay in kPkgDir, shared by both slots. Not loaded from a slot (no such line): kPkgDir, as before.
+// the loader writes the running slot here ("running=a"); programs are in its folder, settings stay in kPkgDir
 const char* const kSlotInfo=RAM3_SLOT_INFO;
 const char* const kSlotMain="libNbtAndroidAutoMain.so";
 const char* const kSlotMark="unproven";
@@ -226,7 +115,7 @@ bool slotHas(char slot,const char* name) {
     char p[160];snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,name);
     return access(p,F_OK)==0;
 }
-// the slot file: the one the loader starts ("a" / "b", a when missing or unreadable, as aa_loader.c reads it)
+// the slot file: a or b as aa_loader.c reads it, a when missing or unreadable
 char slotSelected() {
     char p[160];snprintf(p,sizeof(p),"%sslot",kPkgDir);
     char b[16]={0};
