@@ -345,7 +345,7 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
         "api/netbuf.c", "api/sockets.c", "api/tcpip.c", "netif/ethernet.c"]
 # nbt_decoder: its sources in apps/decoder, without .c
 DECODER = (
-    "nbt_decoder", "base", "options", "car_open", "car_stream", "car_present",
+    "nbt_decoder", "base", "options", "car_open", "car_stream", "car_present", "display",
 )
 
 # (source without .c, object name); the object names fix the link order, which sorts them by name
