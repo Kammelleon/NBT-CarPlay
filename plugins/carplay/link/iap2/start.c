@@ -8,7 +8,8 @@
 static const unsigned short PHONE_SENT[] = {0x4170, 0x4172, 0x415a, 0x415c};
 #define PHONE_TAKEN 0x4171
 
-int send_identification(struct link* l)
+/* parameters 6 and 7: the message IDs we send and those we take */
+static unsigned message_lists(const struct link* l, unsigned char* b, unsigned at)
 {
     static const unsigned short sent[] = {0x5000, 0x5002, 0x5200, 0x5203, 0xae00, 0xae02, 0x4157, 0x4159,
                                           0x4154, 0x4156, 0xae03, 0x4301, 0x6800, 0x6802, 0x6803};
@@ -17,42 +18,30 @@ int send_identification(struct link* l)
     /* 5204 = lanes; Keep the 3 wireless-only messages (4e0d, 4e0e, 5702) at the end for the "!wl" slice below */
     static const unsigned short taken[] = {0xea00, 0xea01, 0x5001, 0x5201, 0x5202, 0x5204, 0xae01, 0x4158, 0x4155,
                                            0x4300, 0x6801, 0x4e0d, 0x4e0e, 0x5702};
-    const struct iap2_carplay* cp = l->cp;
-    const int wl = cp->wireless;
-    unsigned char b[2048], g[256];
-    unsigned at = 0, gn;
-    at = prm_str(b, at, 0, "BMW NBT");
-    at = prm_str(b, at, 1, "NBT");
-    at = prm_str(b, at, 2, "BMW");
-    at = prm_str(b, at, 3, "nbt-android-auto");
-    at = prm_str(b, at, 4, "1.0");
-    at = prm_str(b, at, 5, "1.0");
-    {
-        unsigned short s[40], t[40];
-        unsigned sn = 0, tn = 0, i;
-        const unsigned short* base = wl ? sent_wireless : sent;
-        const unsigned bn = wl ? sizeof(sent_wireless) / sizeof(sent_wireless[0]) : sizeof(sent) / sizeof(sent[0]);
-        for (i = 0; i < bn; ++i)
-            s[sn++] = base[i];
-        for (i = 0; i < sizeof(taken) / sizeof(taken[0]) - (wl ? 0 : 3); ++i)
-            t[tn++] = taken[i];
-        if (!l->basic) {
-            for (i = 0; i < sizeof(PHONE_SENT) / sizeof(PHONE_SENT[0]); ++i)
-                s[sn++] = PHONE_SENT[i];
-            t[tn++] = PHONE_TAKEN;
-        }
-        at = prm_u16s(b, at, 6, s, sn);
-        at = prm_u16s(b, at, 7, t, tn);
+    const int wl = l->cp->wireless;
+    unsigned short s[40], t[40];
+    unsigned sn = 0, tn = 0, i;
+    const unsigned short* base = wl ? sent_wireless : sent;
+    const unsigned bn = wl ? sizeof(sent_wireless) / sizeof(sent_wireless[0]) : sizeof(sent) / sizeof(sent[0]);
+    for (i = 0; i < bn; ++i)
+        s[sn++] = base[i];
+    for (i = 0; i < sizeof(taken) / sizeof(taken[0]) - (wl ? 0 : 3); ++i)
+        t[tn++] = taken[i];
+    if (!l->basic) {
+        for (i = 0; i < sizeof(PHONE_SENT) / sizeof(PHONE_SENT[0]); ++i)
+            s[sn++] = PHONE_SENT[i];
+        t[tn++] = PHONE_TAKEN;
     }
-    at = prm_u8(b, at, 8, wl ? 0 : 2);
-    at = prm_u16(b, at, 9, 20);
-    gn = prm_u8(g, 0, 0, 1);
-    gn = prm_str(g, gn, 1, "com.nbtaa.carplay");
-    gn = prm_u8(g, gn, 2, 0);
-    at = prm(b, at, 10, g, gn);
-    at = prm_str(b, at, 12, "en");
-    at = prm_str(b, at, 13, "en");
-    if (!wl) {
+    at = prm_u16s(b, at, 6, s, sn);
+    at = prm_u16s(b, at, 7, t, tn);
+    return at;
+}
+
+/* parameter 16 (USB host transport) or 17 (Bluetooth transport); g: the caller's group buffer */
+static unsigned transport_component(const struct iap2_carplay* cp, unsigned char* b, unsigned at, unsigned char* g)
+{
+    unsigned gn;
+    if (!cp->wireless) {
         gn = prm_u16(g, 0, 0, 0);
         gn = prm_str(g, gn, 1, "USBHostTransport");
         gn = prm(g, gn, 2, 0, 0);
@@ -68,10 +57,13 @@ int send_identification(struct link* l)
         gn = prm(g, gn, 5, 0, 0);
         at = prm(b, at, 17, g, gn);
     }
-    gn = prm_u16(g, 0, 0, 0);
-    gn = prm_str(g, gn, 1, "Media Playback Remote");
-    gn = prm_u8(g, gn, 2, 1);
-    at = prm(b, at, 18, g, gn);
+    return at;
+}
+
+/* parameter 30: the route guidance display component */
+static unsigned cluster_component(const struct iap2_carplay* cp, unsigned char* b, unsigned at, unsigned char* g)
+{
+    unsigned gn;
     gn = prm_u16(g, 0, 0, ROUTE_GUIDANCE_ID(cp));
     gn = prm_str(g, gn, 1, "Instrument Cluster");
     gn = prm_u16(g, gn, 2, 64);
@@ -81,18 +73,53 @@ int send_identification(struct link* l)
     gn = prm_u16(g, gn, 6, 8);
     gn = prm_u16(g, gn, 7, 64);   /* lane guidance: description length, storage */
     gn = prm_u16(g, gn, 8, 8);
-    at = prm(b, at, 30, g, gn);
+    return prm(b, at, 30, g, gn);
+}
+
+/* parameter 24: the wireless CarPlay transport (the board's Wi-Fi) */
+static unsigned wifi_component(const struct iap2_carplay* cp, unsigned char* b, unsigned at, unsigned char* g)
+{
+    unsigned gn;
+    gn = prm_u16(g, 0, 0, 1);
+    gn = prm_str(g, gn, 1, cp->ssid);
+    gn = prm(g, gn, 2, 0, 0);
+    gn = prm_u16(g, gn, 3, 1);
+    gn = prm(g, gn, 4, 0, 0);
+    gn = prm(g, gn, 5, 0, 0);
+    return prm(b, at, 24, g, gn);
+}
+
+int send_identification(struct link* l)
+{
+    const struct iap2_carplay* cp = l->cp;
+    const int wl = cp->wireless;
+    unsigned char b[2048], g[256];
+    unsigned at = 0, gn;
+    at = prm_str(b, at, 0, "BMW NBT");
+    at = prm_str(b, at, 1, "NBT");
+    at = prm_str(b, at, 2, "BMW");
+    at = prm_str(b, at, 3, "nbt-android-auto");
+    at = prm_str(b, at, 4, "1.0");
+    at = prm_str(b, at, 5, "1.0");
+    at = message_lists(l, b, at);
+    at = prm_u8(b, at, 8, wl ? 0 : 2);
+    at = prm_u16(b, at, 9, 20);
+    gn = prm_u8(g, 0, 0, 1);
+    gn = prm_str(g, gn, 1, "com.nbtaa.carplay");
+    gn = prm_u8(g, gn, 2, 0);
+    at = prm(b, at, 10, g, gn);
+    at = prm_str(b, at, 12, "en");
+    at = prm_str(b, at, 13, "en");
+    at = transport_component(cp, b, at, g);
+    gn = prm_u16(g, 0, 0, 0);
+    gn = prm_str(g, gn, 1, "Media Playback Remote");
+    gn = prm_u8(g, gn, 2, 1);
+    at = prm(b, at, 18, g, gn);
+    at = cluster_component(cp, b, at, g);
     /* the car's own Bluetooth is not named here: the iPhone keeps it as a device of its own, apart from the CarPlay
      * car */
-    if (wl) {
-        gn = prm_u16(g, 0, 0, 1);
-        gn = prm_str(g, gn, 1, cp->ssid);
-        gn = prm(g, gn, 2, 0, 0);
-        gn = prm_u16(g, gn, 3, 1);
-        gn = prm(g, gn, 4, 0, 0);
-        gn = prm(g, gn, 5, 0, 0);
-        at = prm(b, at, 24, g, gn);
-    }
+    if (wl)
+        at = wifi_component(cp, b, at, g);
     return csm_send(l, 0x1d01, b, at);
 }
 
