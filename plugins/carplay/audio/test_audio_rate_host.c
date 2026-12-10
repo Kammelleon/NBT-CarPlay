@@ -7,6 +7,8 @@
 #include "plugins/carplay/audio/media.c"
 #include "plugins/carplay/audio/call_ring.c"
 #include "plugins/carplay/audio/stream_in.c"
+#include "plugins/carplay/audio/stream_reorder.c"
+#include "plugins/carplay/audio/stream_thread.c"
 #include "plugins/carplay/audio/stream_session.c"
 #include "plugins/carplay/audio/output.c"
 #include "plugins/carplay/audio/gain.c"

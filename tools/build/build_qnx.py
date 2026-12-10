@@ -397,6 +397,8 @@ CARPLAY = [
     ("plugins/carplay/audio/media", "cp-cp_audio-2"),
     ("plugins/carplay/audio/call_ring", "cp-cp_audio-3"),
     ("plugins/carplay/audio/stream_in", "cp-cp_audio-4"),
+    ("plugins/carplay/audio/stream_reorder", "cp-cp_audio-10"),
+    ("plugins/carplay/audio/stream_thread", "cp-cp_audio-11"),
     ("plugins/carplay/audio/stream_session", "cp-cp_audio-5"),
     ("plugins/carplay/audio/output", "cp-cp_audio-6"),
     ("plugins/carplay/audio/gain", "cp-cp_audio-7"),
