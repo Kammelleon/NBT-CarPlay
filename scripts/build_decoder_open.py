@@ -185,10 +185,12 @@ def main():
         ffmpeg_qnx.yasm = lambda: args.yasm
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
-    source = args.source.resolve() / "src" / "android_auto" / "decoder"
+    source = args.source.resolve() / "apps" / "decoder"
+    if not source.is_dir():   # a tree from before the new layout
+        source = args.source.resolve() / "src" / "android_auto" / "decoder"
     for item in sorted(source.iterdir()):
         if item.is_file() and item.suffix in (".c", ".h"):
-            stage.add("src/android_auto/decoder/" + item.name, text(item))
+            stage.add("apps/decoder/" + item.name, text(item))
     print("decoder sources of %s" % source)
     (work / "out").mkdir(exist_ok=True)
     (work / "open-extra/lib").mkdir(parents=True, exist_ok=True)
@@ -217,10 +219,10 @@ def main():
             if code:
                 raise SystemExit("the QNX note did not compile: " + output)
             build_qnx.ffmpeg(b)
-            w, a = work, work / "src" / "android_auto"
+            w = work
             ok = b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99",
                             "-I" + (w / "ffmpeg-lib/include").as_posix(), "-I" + (w / "ffmpeg").as_posix(),
-                            (a / "decoder/nbt_decoder.c").as_posix(), (w / "open-extra/qnx_note.o").as_posix(),
+                            (w / "apps/decoder/nbt_decoder.c").as_posix(), (w / "open-extra/qnx_note.o").as_posix(),
                             (w / "ffmpeg-lib/libavcodec.a").as_posix(),
                             (w / "ffmpeg-lib/libavutil.a").as_posix(), "-lm", "-o",
                             (b.out / "nbt_decoder").as_posix()), w)

@@ -464,7 +464,7 @@ def compile_all(b, work, out, hmi_libs):
             ffmpeg(b)
             if not b.run(b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99",
                               "-I" + (w / "ffmpeg-lib/include").as_posix(), "-I" + (w / "ffmpeg").as_posix(),
-                              (a / "decoder/nbt_decoder.c").as_posix(), (w / "ffmpeg-lib/libavcodec.a").as_posix(),
+                              (w / "apps/decoder/nbt_decoder.c").as_posix(), (w / "ffmpeg-lib/libavcodec.a").as_posix(),
                               (w / "ffmpeg-lib/libavutil.a").as_posix(), "-lm", "-o", o("nbt_decoder")), w):
                 b.say("SKIPPED: nbt_decoder did not compile (see above)")
         except SystemExit as error:

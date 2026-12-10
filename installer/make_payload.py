@@ -110,7 +110,7 @@ def main():
                         help='folder with cert.pem, key.pem, ca.pem')
     parser.add_argument('--decoder', type=Path,
                         help='nbt_decoder to include (decoder mode). Default: the one --built has '
-                             '(src/android_auto/decoder/nbt_decoder.c)')
+                             '(apps/decoder/nbt_decoder.c)')
     args = parser.parse_args()
     version = args.version or build_version()
     if args.built:

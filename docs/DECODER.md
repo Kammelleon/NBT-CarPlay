@@ -2,7 +2,7 @@
 
 The default picture path: `nbt_decoder` decodes the phone's H.264 on the CPU with FFmpeg and hands every picture to
 the car's NVIDIA video library, which shows it in iDrive's EARLYVIDEO window. It replaces `fifo_http` + Cinemo
-(`decode_runner`) + `nbt_hwvideo` for the session. Source: `src/android_auto/decoder/nbt_decoder.c` (its header
+(`decode_runner`) + `nbt_hwvideo` for the session. Source: `apps/decoder/nbt_decoder.c` (its header
 has the details below in short form).
 
 Why: Cinemo's software decoder needs about 45 % CPU for about 28 pictures/s on this head unit. With the USB sound
@@ -193,7 +193,7 @@ FFmpeg 2.8.22 with only the H.264 decoder, LGPL 2.1 (no GPL or non-free parts). 
 so FFmpeg's `configure` and assembler cannot run with it (details in `scripts/ffmpeg_qnx.py`):
 
 - `configure` ran once on Linux for a 32-bit x86 QNX target; its `config.h` / `config.asm` were adjusted for QNX 6.5
-  and GCC 4.4.2 and are kept in `src/android_auto/decoder/ffmpeg/` with the list of needed files and their SHA-256.
+  and GCC 4.4.2 and are kept in `third_party/ffmpeg-config/` with the list of needed files and their SHA-256.
 - `build_all.py` clones FFmpeg `n2.8.22` once into `local/`, checks every file, assembles the 22 assembly files with
   yasm 1.3.0 (on Windows always the official `yasm-1.3.0-win64.exe`, downloaded once into `local/`, SHA-256 checked) and
   puts sources and objects into the work folder.
