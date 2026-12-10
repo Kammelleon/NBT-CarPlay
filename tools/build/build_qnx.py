@@ -405,6 +405,7 @@ CARPLAY = [
     ("plugins/carplay/audio/gain", "cp-cp_audio-7"),
     ("plugins/carplay/audio/mixer", "cp-cp_audio-8"),
     ("plugins/carplay/audio/output_threads", "cp-cp_audio-9"),
+    ("plugins/carplay/audio/output_prompt", "cp-cp_audio-13"),
     ("plugins/carplay/audio/codec", "cp-cp_codec"),
     ("plugins/carplay/audio/mic", "cp-cp_mic"),
     ("plugins/carplay/audio/mic_packet", "cp-cp_mic-1"),

@@ -15,6 +15,7 @@
 #include "plugins/carplay/audio/gain.c"
 #include "plugins/carplay/audio/mixer.c"
 #include "plugins/carplay/audio/output_threads.c"
+#include "plugins/carplay/audio/output_prompt.c"
 
 struct cp_options g_opt;
 volatile int g_stop;

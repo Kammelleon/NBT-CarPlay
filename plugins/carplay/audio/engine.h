@@ -146,6 +146,7 @@ extern struct rate_step g_rs, g_prompt_rs;
 void fill_multi(short* o, unsigned frames);
 void fill_prompt(short* o, unsigned frames);
 void* main_thread(void* arg);
+int car_source(void);   /* the car's main source from nbt_knob: -1 unknown, -2 none */
 void* prompt_thread(void* arg);
 
 #endif
