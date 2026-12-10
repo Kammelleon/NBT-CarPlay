@@ -49,3 +49,31 @@ Environment, set by native_service or by hand:
 | `NBT_MIC=0`                                      | microphone off; the request is still answered, without sound  |
 | `NBT_MIC_GAIN=n`                                 | amplification 1..16, default 4                                |
 | `NBT_MIC_ENDPOINT`, `NBT_MIC_RATE`, `NBT_MIC_CHANNELS` | another A2I endpoint and its format                     |
+
+## oneplus_native (oneplus_aoa.c)
+
+The program works with any Android phone. It is bounded: it handles one given bus and device and never scans all
+devices. native_service calls it as `--switch-aa <bus> <device>` and `--capture-video <bus> <device>`; the second is the
+live session and is built with `-DNBT_AA_CAPTURE` (see aa_video_capture.cpp).
+
+| option          | what it does                                                                                      |
+|-----------------|---------------------------------------------------------------------------------------------------|
+| `--query`       | sends GET_PROTOCOL only                                                                           |
+| `--switch-aa`   | also sends the identity strings and START, once                                                   |
+| `--version`     | sends one Android Auto version request and reads the response, without TLS                        |
+| `--tls-inspect` | adds one fresh ClientHello and records the public server flight, then closes                      |
+| `--reset`       | `usbd_reset_device()` on the given device: the software version of pulling the cable              |
+
+`--tls-inspect` never completes TLS and never sends AUTH_COMPLETE or application data. None of the options sends
+SET_AUDIO_MODE, changes the configuration, stops a driver or retries. `--reset` is the one exception to the
+"no reset" rule; native_service uses it after a failed attempt. The phone identity for it is `NBT_PHONE_ID`, or the
+accessory ids when `NBT_RESET_AOA=1`. `usbd_reset_device` is looked up at run time, so an io-usb without it only makes
+the reset fail.
+
+Other phones: `NBT_PHONE_ID=vvvv:pppp` is the normal USB identity of the phone (native_service sets it from
+phones.txt). `NBT_AOA_PRODUCT=2d01` is for a phone that enumerates as accessory plus ADB (USB debugging on).
+
+Bulk transfers: the completion is awaited 1 s longer than the usbd_io timeout, and 2000 ms is used everywhere except
+for the bulk IN reads of the session. A read that gave up after 2 s without data ended the reader and so the session,
+while the session itself allows silence for as long as native_service sets (15 s). An IN read therefore waits 20 s, and
+a failure is logged with its USB status, so a real USB drop can be told from a pause.

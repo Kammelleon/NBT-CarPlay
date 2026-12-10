@@ -1,19 +1,9 @@
-/* oneplus_aoa: the main() of the oneplus_native program (the name is historical: it started as a probe for the
- * developer's OnePlus 7 Pro; it works with any Android phone now). Bounded: one given bus/device, never a device-wide scan.
- * native_service calls it as --switch-aa <bus> <device> and --capture-video <bus> <device> (the live session, built
- * with -DNBT_AA_CAPTURE, see aa_video_capture.cpp).
- * Control-transfer implementation adapted from NBT-AAD usb_direct.cpp.
- * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
- * Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
- * --query sends GET_PROTOCOL only. --switch-aa also sends identity + START once.
- * --version sends one AA version request and reads its response, without TLS.
- * --tls-inspect adds one fresh ClientHello, records the public server flight,
- * then closes. It never completes TLS or sends AUTH_COMPLETE/application data.
- * No SET_AUDIO_MODE, reset, configuration change, driver stop or retry.
- * --reset (2026-11-12) is the one exception: usbd_reset_device() on the given device, the software version of pulling
- * the cable (native_service after a failed attempt). The phone's identity: NBT_PHONE_ID, or the accessory ids when
- * NBT_RESET_AOA=1. usbd_reset_device is looked up at run time, so an io-usb without it only fails the reset.
- */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+ * Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) */
+
+/* main() of the oneplus_native program: bounded USB accessory switch and capture, see README.md, "oneplus_native"
+ * Control-transfer implementation adapted from NBT-AAD usb_direct.cpp. */
+
 #include <sys/usbdi.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -40,7 +30,7 @@ static int window_active(void) {
     static const char* const paths[] = {
         "/opt/mm/bin/aoap-switch", "/fs/sda0/opt/mm/bin/aoap-switch",
         "/opt/mm/bin/devc-serusb-aoap", "/fs/sda0/opt/mm/bin/devc-serusb-aoap"
-    };   /* the paths accessory_window always covers (io-fs-media no longer: car 2026-11-12, Bluetooth audio) */
+    };   /* paths accessory_window always covers */
     unsigned i;
     if (geteuid() != 0) return 0;
     for (i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i) {
@@ -128,8 +118,7 @@ static int await_completion(struct completion* c, unsigned milliseconds) {
     pthread_mutex_unlock(&c->mutex);
     return done;
 }
-/* timeout_ms: usbd_io timeout of the transfer; the completion is awaited 1 s longer (2000 everywhere, except the session's
- * bulk IN reads, see capture_transfer) */
+// timeout_ms is the usbd_io timeout; the completion is awaited 1 s longer
 static int bulk_transfer_t(struct usbd_urb* urb, struct usbd_pipe* pipe, unsigned char* buffer,
                          unsigned size, int input, _Uint32t* status, _Uint32t* actual, unsigned timeout_ms) {
     struct completion c;
@@ -142,7 +131,7 @@ static int bulk_transfer_t(struct usbd_urb* urb, struct usbd_pipe* pipe, unsigne
         puts("AA_BULK_CALLBACK_TIMEOUT_ABORTING_NO_RETRY");
         usbd_abort_pipe(pipe);
         if (!await_completion(&c, 1000)) {
-            /* Do not free buffers/URBs still referenced by the USB callback. */
+            // buffers and URBs are still referenced by the USB callback, so they are not freed
             puts("AA_BULK_ABORT_UNCONFIRMED_EXITING_NO_RETRY");
             _exit(6);
         }
@@ -174,11 +163,7 @@ static int capture_transfer(void* context,int input,unsigned char* data,unsigned
     _Uint32t status,actual;int rc;
     if(input<0 || input>1 || !*size || *size>65536)return 0;
     if(!input)memcpy(c->dma[0],data,*size);
-    /* Session reads (car 2026-11-17: a session ended with "Phone closed socket or read error" after 94 s of normal
-     * streaming, no RX-timeout message): a bulk IN read gave up after 2 s without data, which ended the reader and the
-     * session, while the session itself allows 5 s of silence (NBT_RX_TIMEOUT_S). Now 8 s per IN read, and a failure is
-     * logged with its USB status, so a real USB drop can be told from a pause. 2026-11-19: the session allows 15 s
-     * (native_service), so an IN read waits 20 s. */
+    // an IN read waits longer than the 15 s of silence the session allows, see README.md, "oneplus_native"
     rc=bulk_transfer_t(c->urb[input],c->pipe[input],c->dma[input],*size,input,&status,&actual,input?20000:2000);
     if(rc!=EOK || (status&USBD_URB_STATUS_MASK)!=USBD_STATUS_CMP || actual>*size){
         printf("AA_USB_%s_FAILED rc=%d status=%08x bytes=%u\n",input?"IN":"OUT",rc,(unsigned)status,(unsigned)actual);
@@ -198,7 +183,7 @@ static int completion_selftest(void) {
     if (pthread_create(&thread, NULL, signal_test_completion, &c) != 0) return 0;
     ok = await_completion(&c, 1000) && ok;
     pthread_join(thread, NULL);
-    ok = await_completion(&c, 5) && ok; /* Completion arrived before waiting. */
+    ok = await_completion(&c, 5) && ok; /* completed before the wait */
     pthread_cond_destroy(&c.condition); pthread_mutex_destroy(&c.mutex);
     return ok;
 }
@@ -248,9 +233,8 @@ static int tls_inspect(struct usbd_urb* urb, struct usbd_pipe* input,
     rc = bulk_transfer(urb, output, buffer, hello_size + 6, 0, &status, &actual);
     printf("AA_TLS_HELLO_WRITE result=%d status=%08x bytes=%u\n", rc, (unsigned)status, (unsigned)actual);
     if (rc != EOK || (status & USBD_URB_STATUS_MASK) != USBD_STATUS_CMP || actual != hello_size + 6) return 3;
-    /* Collect at most 64 KiB / eight transfers, with the existing two-second
-       USB timeout and process alarm. A timeout after data ends capture only;
-       it is not a successful handshake. Never resend the ClientHello. */
+    // at most 64 KiB in eight transfers; a timeout after data ends the capture, it is not a handshake
+
     for (n = 0; n < 8 && total < 65536; ++n) {
         rc = bulk_transfer(urb, input, buffer, 65536 - total, 1, &status, &actual);
         printf("AA_TLS_FLIGHT_READ result=%d status=%08x bytes=%u\n", rc, (unsigned)status, (unsigned)actual);
@@ -380,8 +364,7 @@ int main(int argc, char** argv) {
     if ((inspecting == 2 || inspecting == 3) && !nbt_tls_probe_init()) return 2;
 #endif
     target_bus = bus; target_device = dev;
-    /* other phones: NBT_PHONE_ID=vvvv:pppp (the phone's normal USB identity, set by native_service from phones.txt),
-     * NBT_AOA_PRODUCT=2d01 when the phone enumerates as accessory+ADB (USB debugging on) */
+    // NBT_PHONE_ID and NBT_AOA_PRODUCT select another phone, see README.md, "oneplus_native"
     {
         const char *id = getenv("NBT_PHONE_ID"), *aoa = getenv("NBT_AOA_PRODUCT");
         unsigned v, p;
@@ -435,7 +418,7 @@ int main(int argc, char** argv) {
         memcpy(buffer, identity[i], size);
         if (!request(urb, pipe, buffer, 52, i, size, 0, &actual)) goto done;
     }
-    /* START can cause immediate re-enumeration. Never retry an ambiguous result. */
+    // START can re-enumerate the device at once, so an ambiguous result is never retried
     result = request(urb, pipe, buffer, 53, 0, 0, 0, &actual) ? 0 : 4;
     puts(result ? "AOA_START_OUTCOME_UNKNOWN_INSPECT_USB_NO_RETRY" : "AOA_START_SENT_INSPECT_USB");
 done:
