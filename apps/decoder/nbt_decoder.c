@@ -2055,6 +2055,24 @@ static VdpStatus hw_failed(VdpStatus status)
     return status;
 }
 
+/* the reference table for VideoDecode: row = handle, the car's surface first */
+static void hw_table_fill(void)
+{
+    for (int i = 0; i <= HW_HANDLES; ++i) {
+        g_hw.table[2 * i] = g_hw.surf[i];
+        g_hw.table[2 * i + 1] = 0;
+    }
+}
+
+/* the first picture the car decoded, at the start or after a reconfigure */
+static void hw_say_first(long long dt, void* surface, const VdpPictureInfoH264* pic)
+{
+    say("hw: first picture%s decoded by the car in %lld ms (surface %p, %d slices, frame_num %u, %s)",
+        g_hw.reconf_first ? " after reconfigure" : "", dt / 1000, surface, (int)pic->slice_count,
+        (unsigned)pic->frame_num, pic->is_reference ? "reference" : "not a reference");
+    g_hw.reconf_first = 0;
+}
+
 /* FFmpeg's VDPAU render call: one picture (its slices, each after 00 00 01) into the surface of handle target */
 static VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictureInfo const* info, uint32_t count,
                            VdpBitstreamBuffer const* buffers)
@@ -2080,10 +2098,7 @@ static VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictur
         list[i].data = buffers[i].bitstream;
         list[i].size = buffers[i].bitstream_bytes;
     }
-    for (int i = 0; i <= HW_HANDLES; ++i) {
-        g_hw.table[2 * i] = g_hw.surf[i];
-        g_hw.table[2 * i + 1] = 0;
-    }
+    hw_table_fill();
     void* surface = g_hw.surf[target] ? g_hw.surf[target] : (void*)-1;
     g_hw.pts += 1000000 / g_opt.fps;
     const long long t0 = now_us();
@@ -2096,12 +2111,8 @@ static VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictur
                 dt / 1000, g_hw.pictures, (unsigned)target, (unsigned)count, (int)pic->slice_count);
         return hw_failed(VDP_STATUS_ERROR);
     }
-    if (!g_hw.pictures || g_hw.reconf_first) {
-        say("hw: first picture%s decoded by the car in %lld ms (surface %p, %d slices, frame_num %u, %s)",
-            g_hw.reconf_first ? " after reconfigure" : "", dt / 1000, surface, (int)pic->slice_count,
-            (unsigned)pic->frame_num, pic->is_reference ? "reference" : "not a reference");
-        g_hw.reconf_first = 0;
-    }
+    if (!g_hw.pictures || g_hw.reconf_first)
+        hw_say_first(dt, surface, pic);
     if (!g_hw.surf[target])
         say("hw: handle %u = surface %p", (unsigned)target, surface);
     g_hw.surf[target] = surface;
