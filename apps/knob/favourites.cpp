@@ -50,34 +50,20 @@ int openMode() {
     return 1;
 }
 
-// main thread, every 200 ms: a session that starts (see kSessionDone)
-void favouritesIfNeeded(nbt::most::Client& most) {
-    const long long now = nowMs();
-    if (now < g_favNextCheck) return;
-    g_favNextCheck = now + 200;                     // native_service writes "running" as soon as a session starts
-    char buf[160];
-    FILE* f = fopen(RAM3_STATE, "r");
-    if (!f) return;
-    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    buf[n] = 0;
-    if (!strstr(buf, "state=running")) return;
-    const char* sp = strstr(buf, "session=");
-    const unsigned session = sp ? (unsigned)strtoul(sp + 8, 0, 10) : 0;
-    {
-        char d[16] = {0};
-        if (FILE* df = fopen(kSessionDone, "r")) {
-            if (!fgets(d, sizeof(d), df)) d[0] = 0;
-            fclose(df);
-        }
-        if (d[0] && (unsigned)strtoul(d, 0, 10) == session) return;   // this session was taken already
+// kSessionDone holds this session: it was taken already
+static bool sessionTaken(unsigned session) {
+    char d[16] = {0};
+    if (FILE* df = fopen(kSessionDone, "r")) {
+        if (!fgets(d, sizeof(d), df)) d[0] = 0;
+        fclose(df);
     }
-    pthread_mutex_lock(&g_backMx);
-    const uint16_t dst = g_hmiDev, src = g_hmiSrc;
-    pthread_mutex_unlock(&g_backMx);
-    if (g_auxButton && (!dst || !src)) return;                    // HMI address not known yet (favourite only)
-    // decoder mode: the show waits until the head unit has run for decoder.showdelay seconds (default 40), see
-    // README.md, Hold state: BACK, MENU and the hard keys
+    if (d[0] && (unsigned)strtoul(d, 0, 10) == session) return true;
+    return false;
+}
+
+// decoder mode: the show waits until the head unit has run for decoder.showdelay seconds (default 40), see
+// README.md, Hold state: BACK, MENU and the hard keys
+static bool decoderWaits() {
     if (access(RAM3_DECODER_MODE, F_OK) == 0) {
         static long long minUp = -1;
         if (minUp < 0) {
@@ -97,9 +83,14 @@ void favouritesIfNeeded(nbt::most::Client& most) {
                 printf("[Knob] session start: decoder mode, waiting until %lld s after boot (now %ld s)\n", minUp,
                        (long)up.tv_sec);
             }
-            return;   // checked again in 200 ms
+            return true;   // checked again in 200 ms
         }
     }
+    return false;
+}
+
+// the session starts: favourite, Resume playback, the show request
+static void sessionStarts(nbt::most::Client& most, unsigned session, uint16_t src, uint16_t dst) {
     if (FILE* df = fopen(kSessionDone, "w")) { fprintf(df, "%u\n", session); fclose(df); }
     const bool firstThisBoot = access(kFavDone, F_OK) != 0;
     if (FILE* m = fopen(kFavDone, "w")) fclose(m);
@@ -125,5 +116,28 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         if (FILE* s = fopen(RAM3_SHOW, "w")) fclose(s);   // the HMI plugin shows the picture (see the header)
         printf("[Knob] session start: Android Auto to the front (show request)\n");
     }
+}
+
+// main thread, every 200 ms: a session that starts (see kSessionDone)
+void favouritesIfNeeded(nbt::most::Client& most) {
+    const long long now = nowMs();
+    if (now < g_favNextCheck) return;
+    g_favNextCheck = now + 200;                     // native_service writes "running" as soon as a session starts
+    char buf[160];
+    FILE* f = fopen(RAM3_STATE, "r");
+    if (!f) return;
+    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    if (!strstr(buf, "state=running")) return;
+    const char* sp = strstr(buf, "session=");
+    const unsigned session = sp ? (unsigned)strtoul(sp + 8, 0, 10) : 0;
+    if (sessionTaken(session)) return;   // this session was taken already
+    pthread_mutex_lock(&g_backMx);
+    const uint16_t dst = g_hmiDev, src = g_hmiSrc;
+    pthread_mutex_unlock(&g_backMx);
+    if (g_auxButton && (!dst || !src)) return;                    // HMI address not known yet (favourite only)
+    if (decoderWaits()) return;
+    sessionStarts(most, session, src, dst);
 }
 }  // namespace knob
