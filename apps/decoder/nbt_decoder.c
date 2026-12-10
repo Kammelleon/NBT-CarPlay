@@ -891,31 +891,34 @@ static void panel_compose(void)
     panel_line_temperatures(cds, paged, pg, top, L, R);
 }
 
-/* coverage of the box with rounded corners (PANEL_RADIUS), and of the same shape 1 px inside it; the difference is
- * the 1 px outline; 4 x 4 samples per pixel */
-static uint8_t g_corner[PANEL_W * PANEL_H_MAX], g_inner[PANEL_W * PANEL_H_MAX];
-static int shape_samples(int col, int row, double inset)
+/* coverage (of 16, 4 x 4 samples) of a w x h rectangle with corners of radius r, inset px inside it */
+static int round_cover(int col, int row, int w, int h, double r0, double inset)
 {
     int in = 0;
-    const double r = PANEL_RADIUS - inset;
+    const double r = r0 - inset;
     for (int sy = 0; sy < 4; ++sy)
         for (int sx = 0; sx < 4; ++sx) {
             const double x = col + (sx + 0.5) / 4, y = row + (sy + 0.5) / 4;
-            const int W = g_panel.w, H = g_panel.h;
-            if (x < inset || y < inset || x > W - inset || y > H - inset)
+            if (x < inset || y < inset || x > w - inset || y > h - inset)
                 continue;
-            const double cx = x < PANEL_RADIUS ? PANEL_RADIUS : x > W - PANEL_RADIUS ? W - PANEL_RADIUS : x;
-            const double cy = y < PANEL_RADIUS ? PANEL_RADIUS : y > H - PANEL_RADIUS ? H - PANEL_RADIUS : y;
+            const double cx = x < r0 ? r0 : x > w - r0 ? w - r0 : x;
+            const double cy = y < r0 ? r0 : y > h - r0 ? h - r0 : y;
             in += (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
         }
     return in;
 }
+
+/* coverage of the box with rounded corners (PANEL_RADIUS), and of the same shape 1 px inside it; the difference is
+ * the 1 px outline; 4 x 4 samples per pixel */
+static uint8_t g_corner[PANEL_W * PANEL_H_MAX], g_inner[PANEL_W * PANEL_H_MAX];
 static void corner_mask(void)
 {
     for (int row = 0; row < g_panel.h; ++row)
         for (int col = 0; col < g_panel.w; ++col) {
-            g_corner[row * g_panel.w + col] = (uint8_t)(shape_samples(col, row, 0) * 255 / 16);
-            g_inner[row * g_panel.w + col] = (uint8_t)(shape_samples(col, row, 1) * 255 / 16);
+            g_corner[row * g_panel.w + col] =
+                (uint8_t)(round_cover(col, row, g_panel.w, g_panel.h, PANEL_RADIUS, 0) * 255 / 16);
+            g_inner[row * g_panel.w + col] =
+                (uint8_t)(round_cover(col, row, g_panel.w, g_panel.h, PANEL_RADIUS, 1) * 255 / 16);
         }
 }
 
@@ -1370,24 +1373,6 @@ static int vol_speaker(double x, double y, int muted)
     return muted && seg_dist2(x, y, -1, 26, 22, 0) <= 1.21;
 }
 
-/* rounded corners, as the box's (shape_samples): coverage of the pixel (of 16, 4 x 4 samples) by the shape, or by
- * the same shape inset px inside it */
-static int vol_cover(int col, int row, double inset)
-{
-    int in = 0;
-    const double r = VOL_RADIUS - inset;
-    for (int sy = 0; sy < 4; ++sy)
-        for (int sx = 0; sx < 4; ++sx) {
-            const double x = col + (sx + 0.5) / 4, y = row + (sy + 0.5) / 4;
-            if (x < inset || y < inset || x > VOL_W - inset || y > VOL_H - inset)
-                continue;
-            const double cx = x < VOL_RADIUS ? VOL_RADIUS : x > VOL_W - VOL_RADIUS ? VOL_W - VOL_RADIUS : x;
-            const double cy = y < VOL_RADIUS ? VOL_RADIUS : y > VOL_H - VOL_RADIUS ? VOL_H - VOL_RADIUS : y;
-            in += (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
-        }
-    return in;
-}
-
 /* the popup without its fill (alpha << 4 | index): only when the speaker or the name changes, because corners,
  * outline, speaker and name take some 20 ms on the car's processor */
 static uint8_t g_vol_base[VOL_W * VOL_H];
@@ -1398,7 +1383,8 @@ static void vol_base(int muted, int type)
     vol_text(type == 1 ? "Entertainment" : type == 2 ? "Telephone call" : "Volume", VOL_BAR_X, VOL_TEXT_TOP);
     for (int row = 0; row < VOL_H; ++row)
         for (int col = 0; col < VOL_W; ++col) {
-            const int cover = vol_cover(col, row, 0), inner = vol_cover(col, row, 1);
+            const int cover = round_cover(col, row, VOL_W, VOL_H, VOL_RADIUS, 0);
+            const int inner = round_cover(col, row, VOL_W, VOL_H, VOL_RADIUS, 1);
             int index, alpha;
             {   /* the panel and its 1 px outline over it, as the box's (sub_box): the outline at least as opaque as
                  * the panel, half way to opaque, a quarter of the way to white (VOL_LIGHT) */
@@ -1528,23 +1514,6 @@ static void vol_policy(long long now)
 /* the frame rate overlay (decoder.showfps): a small box in the top corner with the pictures shown in the last
  * second, updated every second (see README.md, Frame rate overlay) */
 static uint8_t g_fps_px[FPS_W * FPS_H];
-
-/* coverage (of 16, 4 x 4 samples) of a w x h rectangle with corners of radius r, inset px inside it */
-static int round_cover(int col, int row, int w, int h, double r0, double inset)
-{
-    int in = 0;
-    const double r = r0 - inset;
-    for (int sy = 0; sy < 4; ++sy)
-        for (int sx = 0; sx < 4; ++sx) {
-            const double x = col + (sx + 0.5) / 4, y = row + (sy + 0.5) / 4;
-            if (x < inset || y < inset || x > w - inset || y > h - inset)
-                continue;
-            const double cx = x < r0 ? r0 : x > w - r0 ? w - r0 : x;
-            const double cy = y < r0 ? r0 : y > h - r0 ? h - r0 : y;
-            in += (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
-        }
-    return in;
-}
 
 static void fps_draw(int value, int w, int h)
 {
