@@ -127,85 +127,38 @@ bool telModeOff() {   // /fs/ram3/nbt-cp-bt-mode "off" (boot.sh): the CarPlay-on
 }
 long long g_callStartMs=0,g_callEndMs=0,g_callShowMs=-100000,g_driverLeftMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
 bool g_callUp=false,g_callOverAa=false;
-// trip computer box: CDS values go to /fs/ram3/nbt-aa-trip, one line "name json" each (README.md, Trip computer box)
-const char* const kTripNames[]={"driving.averageConsumption","driving.averageSpeed","sensors.fuel",
-    "sensors.temperatureExterior","engine.temperature","engine.consumption","driving.speedActual",
-    "sensors.battery"};
-const int kTrips=sizeof(kTripNames)/sizeof(kTripNames[0]);
-char g_trip[kTrips][160];
-bool g_tripLogged[kTrips];
-template<int I> bool onTrip(void*,const bmw::BasicString<unsigned short>& v){
-    cdsText(v,g_trip[I],sizeof(g_trip[I]));
-    if(!g_tripLogged[I]){
-        g_tripLogged[I]=true;
-        char line[220];snprintf(line,sizeof(line),"CDS %s = '%s' (first value)",kTripNames[I],g_trip[I]);
-        plog(line,0);
-    }
-    char buf[kTrips*200];size_t n=0;
-    for(int i=0;i<kTrips;++i)
-        if(g_trip[i][0])n+=snprintf(buf+n,sizeof(buf)-n,"%s %s\n",kTripNames[i],g_trip[i]);
-    int fd=open(RAM3_TRIP ".new",O_WRONLY|O_CREAT|O_TRUNC,0644);
-    if(fd>=0){write(fd,buf,n);close(fd);rename(RAM3_TRIP ".new",RAM3_TRIP);}
-    return true;
 }
-bool (*const kTripFns[kTrips])(void*,const bmw::BasicString<unsigned short>&)={&onTrip<0>,&onTrip<1>,&onTrip<2>,
-    &onTrip<3>,&onTrip<4>,&onTrip<5>,&onTrip<6>,&onTrip<7>};
-class CdsSubscribe : public bmw::Runnable {
-public:
-    bmw::PluginApp* app;
-    bool registered;
-    bool ctxLog;   // the log-only handler for hmi.graphicalContext is registered
-    CdsSubscribe():app(0),registered(false),ctxLog(false) {}
-    void run() {
-        if(!app||g_stopping)return;
-        bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),c("communication.currentCallInfo");
-        bmw::BasicString<char> kp("driving.keyPosition"),hd("hmi.display");
-        bmw::CdsDelegate dg={app,&onGear},dp={app,&onPdc},dd={app,&onHeadlights},dc={app,&onCallInfo};
-        bmw::CdsDelegate dk={app,&onKeyPosition},dh={app,&onHmiDisplay};
-        app->cdsAddPropertyChangedEventHandler(g,0,dg);
-        app->cdsAddPropertyChangedEventHandler(p,0,dp);
-        app->cdsAddPropertyChangedEventHandler(d,0,dd);
-        app->cdsAddPropertyChangedEventHandler(c,0,dc);
-        app->cdsAddPropertyChangedEventHandler(kp,0,dk);
-        app->cdsAddPropertyChangedEventHandler(hd,0,dh);
-        for(int i=0;i<kTrips;++i){
-            bmw::BasicString<char> t(kTripNames[i]);
-            bmw::CdsDelegate dt={app,kTripFns[i]};
-            app->cdsAddPropertyChangedEventHandler(t,0,dt);
-        }
-        // diagnostic, log only (see onGraphicalContext); the file ctx-log.off in the package's folder leaves it out
-        if(access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/ctx-log.off",F_OK)!=0){
-            bmw::BasicString<char> gc("hmi.graphicalContext");
-            bmw::CdsDelegate dgc={app,&onGraphicalContext};
-            app->cdsAddPropertyChangedEventHandler(gc,0,dgc);
-            ctxLog=true;
-            plog("CDS handler for hmi.graphicalContext registered (log only)",0);
-        }
-        registered=true;
-        plog("CDS handlers for driving.gear, sensors.PDCStatus, controls.headlights, communication.currentCallInfo, driving.keyPosition, hmi.display and the trip computer registered",0);
+namespace hmi_plugin {
+void CdsSubscribe::run() {
+    if(!app||g_stopping)return;
+    bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),c("communication.currentCallInfo");
+    bmw::BasicString<char> kp("driving.keyPosition"),hd("hmi.display");
+    bmw::CdsDelegate dg={app,&onGear},dp={app,&onPdc},dd={app,&onHeadlights},dc={app,&onCallInfo};
+    bmw::CdsDelegate dk={app,&onKeyPosition},dh={app,&onHmiDisplay};
+    app->cdsAddPropertyChangedEventHandler(g,0,dg);
+    app->cdsAddPropertyChangedEventHandler(p,0,dp);
+    app->cdsAddPropertyChangedEventHandler(d,0,dd);
+    app->cdsAddPropertyChangedEventHandler(c,0,dc);
+    app->cdsAddPropertyChangedEventHandler(kp,0,dk);
+    app->cdsAddPropertyChangedEventHandler(hd,0,dh);
+    for(int i=0;i<kTrips;++i){
+        bmw::BasicString<char> t(kTripNames[i]);
+        bmw::CdsDelegate dt={app,kTripFns[i]};
+        app->cdsAddPropertyChangedEventHandler(t,0,dt);
     }
-    void unsubscribe() {
-        if(!app||!registered)return;
-        registered=false;
-        bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),c("communication.currentCallInfo");
-        bmw::BasicString<char> kp("driving.keyPosition"),hd("hmi.display");
-        app->cdsRemovePropertyChangedEventHandler(g);
-        app->cdsRemovePropertyChangedEventHandler(p);
-        app->cdsRemovePropertyChangedEventHandler(d);
-        app->cdsRemovePropertyChangedEventHandler(c);
-        app->cdsRemovePropertyChangedEventHandler(kp);
-        app->cdsRemovePropertyChangedEventHandler(hd);
-        for(int i=0;i<kTrips;++i){
-            bmw::BasicString<char> t(kTripNames[i]);
-            app->cdsRemovePropertyChangedEventHandler(t);
-        }
-        if(ctxLog){   // ours, as the others
-            ctxLog=false;
-            bmw::BasicString<char> gc("hmi.graphicalContext");
-            app->cdsRemovePropertyChangedEventHandler(gc);
-        }
+    // diagnostic, log only (see onGraphicalContext); the file ctx-log.off in the package's folder leaves it out
+    if(access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/ctx-log.off",F_OK)!=0){
+        bmw::BasicString<char> gc("hmi.graphicalContext");
+        bmw::CdsDelegate dgc={app,&onGraphicalContext};
+        app->cdsAddPropertyChangedEventHandler(gc,0,dgc);
+        ctxLog=true;
+        plog("CDS handler for hmi.graphicalContext registered (log only)",0);
     }
-};
+    registered=true;
+    plog("CDS handlers for driving.gear, sensors.PDCStatus, controls.headlights, communication.currentCallInfo, driving.keyPosition, hmi.display and the trip computer registered",0);
+}
+}
+namespace {
 CdsSubscribe g_cds;
 // HMI thread, every 250 ms once started: titles and texts by the phone, show requests
 class TargetPoll : public bmw::Runnable {

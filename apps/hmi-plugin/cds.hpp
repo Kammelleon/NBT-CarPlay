@@ -20,5 +20,20 @@ AA_HIDDEN bool onGraphicalContext(void*,const bmw::BasicString<unsigned short>& 
 extern AA_HIDDEN long long g_aaLeftMs;
 AA_HIDDEN bool onPdc(void*,const bmw::BasicString<unsigned short>& v);
 AA_HIDDEN bool onCallInfo(void*,const bmw::BasicString<unsigned short>& v);
+// trip computer box: CDS values go to /fs/ram3/nbt-aa-trip, one line "name json" each (README.md, Trip computer box)
+const char* const kTripNames[]={"driving.averageConsumption","driving.averageSpeed","sensors.fuel",
+    "sensors.temperatureExterior","engine.temperature","engine.consumption","driving.speedActual",
+    "sensors.battery"};
+const int kTrips=sizeof(kTripNames)/sizeof(kTripNames[0]);
+extern AA_HIDDEN bool (*const kTripFns[kTrips])(void*,const bmw::BasicString<unsigned short>&);
+class AA_HIDDEN CdsSubscribe : public bmw::Runnable {
+public:
+    bmw::PluginApp* app;
+    bool registered;
+    bool ctxLog;   // the log-only handler for hmi.graphicalContext is registered
+    CdsSubscribe():app(0),registered(false),ctxLog(false) {}
+    void run();
+    void unsubscribe();
+};
 }
 #endif

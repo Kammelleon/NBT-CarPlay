@@ -345,7 +345,7 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
         "api/netbuf.c", "api/sockets.c", "api/tcpip.c", "netif/ethernet.c"]
 # the iDrive plugin's sources (apps/hmi-plugin), compiled and linked in one qcc command
 PLUGIN = ["aa_entry_plugin.cpp", "log.cpp", "slot.cpp", "settings.cpp", "status.cpp",
-          "service.cpp", "cds_values.cpp"]
+          "service.cpp", "cds_values.cpp", "cds_trip.cpp"]
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
     ("plugins/carplay/main", "cp-nbt_carplay"),
