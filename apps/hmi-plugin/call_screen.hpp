@@ -20,7 +20,7 @@ extern AA_HIDDEN bool g_phoneJumpDone;
 extern AA_HIDDEN long long g_phoneCpPressMs;
 // one state per iPhone call in the CarPlay-only call mode (README.md, Call screen state)
 const char* const kPhoneCallFlag=RAM3_PHONECALL;
-struct CallScreen {
+struct AA_HIDDEN CallScreen {
     bool on, originCp, driver, cpShown;
     long long startMs, endMs, phoneMs, lostMs, actMs, noCallMs;
     int endStep;

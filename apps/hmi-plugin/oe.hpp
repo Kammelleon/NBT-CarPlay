@@ -14,7 +14,7 @@ AA_HIDDEN void oeProcessLeaveBack(Entry* e);
 extern AA_HIDDEN sigjmp_buf g_oeJump;
 AA_HIDDEN void oeSegvGuard(int);
 extern AA_HIDDEN pthread_mutex_t g_oeMu;
-struct OeMap { unsigned long long start,end; int x,w; };
+struct AA_HIDDEN OeMap { unsigned long long start,end; int x,w; };
 extern AA_HIDDEN unsigned long g_oeSelVt,g_oeSelTi;
 extern AA_HIDDEN unsigned long g_oeSvcVt,g_oeSvcTi;
 extern AA_HIDDEN unsigned long g_oeBtnVt,g_oeBtnTi;

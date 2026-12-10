@@ -12,10 +12,10 @@ const unsigned kListenButton=828, kPropEnabled=1, kPropVisible=3;
 const unsigned kFavFirstButton=845;   // greyed out while Bluetooth is kept
 // OPTION opens iDrive's own option panel (the hold state's optionComponents, XML) with Settings (829 to page 40);
 // a focus event to page 40 on OPTION is ignored, iDrive's OPTION takes the focus
-enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
-            kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
-            kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs,
-            kFlagResumeBackOff, kFlagPromptsMute, kFlagAudioResample, kFlags };
+enum AA_HIDDEN Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps,
+            kFlagNoVolume, kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp,
+            kFlagFavFirst, kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone,
+            kFlagSessionLogs, kFlagResumeBackOff, kFlagPromptsMute, kFlagAudioResample, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start",
                                      "decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
@@ -28,7 +28,7 @@ const char* const kOldFlags[]={"anamorph","center800","classic","decoder.hw","st
                                "maintain-bt-off",
                                "call-to-carplay","decoder.panelpage2","carplay.480"};
 // a checkbox: its action, raBoolModel, flag, and whether ticked means the flag is there (else: absent)
-struct Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
+struct AA_HIDDEN Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
 const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,793,kFlagBackOff,false},
                     {713,794,kFlagPanelAuto,true},{714,795,kFlagLarge,true},{721,796,kFlagSw,true},
                     {722,797,kFlag30,true},{723,798,kFlagFps,true},{724,799,kFlagNoVolume,false},
@@ -40,8 +40,8 @@ const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,79
                     {1115,1116,kFlagPromptsMute,true},{1118,1119,kFlagAudioResample,false}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // a selection row of Advanced and its page of radiobuttons (README.md, Selection pages)
-struct Choice { const char* file; const char* name; int n, def; unsigned firstAction, firstModel, rowModel, firstText;
-                const char* const* values; };
+struct AA_HIDDEN Choice { const char* file; const char* name; int n, def;
+                unsigned firstAction, firstModel, rowModel, firstText; const char* const* values; };
 const char* const kOpenValues[]={"never","startup","always"};   // nbt_knob (openMode)
 const char* const kGainValues[]={"-24","-21","-18","-15","-12","-9","-6","-3","0","3","6","9","12","15","18",
                                  "21","24"}; // dB
