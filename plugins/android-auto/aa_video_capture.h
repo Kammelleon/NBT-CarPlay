@@ -3,8 +3,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* One reader and one writer run concurrently. Transfer must bound its waits
- * and use separate buffers/URBs for each direction. Returns 1 on success. */
+/* a reader and a writer run concurrently: transfer bounds its waits and uses separate buffers and URBs per direction */
 typedef int (*nbt_capture_transfer)(void*, int input, unsigned char*, unsigned*);
 int nbt_video_capture_run(nbt_capture_transfer transfer, void* context, const char* prefix);
 #ifdef __cplusplus

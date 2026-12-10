@@ -1,6 +1,4 @@
-// Bounded Annex-B NAL splitter for a future original-NBT video backend.
-// Feed only video payload AFTER AA message/timestamp removal. Not a decoder,
-// SPS validator, access-unit assembler or hardware-readiness check.
+// bounded Annex-B NAL splitter; input is the video payload after the AA message and timestamp are removed
 #ifndef NBT_H264_ANNEXB_HPP
 #define NBT_H264_ANNEXB_HPP
 #include <stddef.h>
@@ -19,8 +17,7 @@ public:
         for (size_t i=0;i<size;++i) {
             uint8_t b=data[i];
             if (!b) {
-                // A full-size NAL may be followed by another start code.
-                // Keep delimiter zeros outside the payload limit until known.
+                // a full-size NAL may be followed by another start code, so delimiter zeros stay outside the limit
                 if (zeros_>=limit_+3) return fail();
                 ++zeros_; continue;
             }
@@ -37,7 +34,7 @@ public:
     }
     bool finish() {
         if (failed_ || finished_ || !started_) return fail();
-        // Annex-B trailing_zero_8bits are framing, not NAL payload.
+        // trailing_zero_8bits are framing, not payload
         zeros_=0; finished_=true; return emit();
     }
     bool failed() const { return failed_; }
@@ -45,8 +42,7 @@ private:
     bool fail() { failed_=true; nal_.clear(); zeros_=0; return false; }
     bool emit() {
         if (nal_.empty() || (nal_[0]&128) || !(nal_[0]&31) || (nal_[0]&31)>=24) return fail();
-        // The callback receives one NAL without its start code. The pointer is
-        // valid only during the call; callback failure ends this stream.
+        // the callback gets one NAL without its start code; the pointer is valid only during the call
         if (!callback_(context_,&nal_[0],nal_.size())) return fail();
         nal_.clear(); return true;
     }

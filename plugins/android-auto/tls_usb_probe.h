@@ -3,7 +3,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Input: capacity in *size, actual bytes out. Output: exact bytes in *size. */
+/* in: capacity in *size; out: the exact byte count in *size */
 typedef int (*nbt_tls_transfer)(void*, int input, unsigned char*, unsigned* size);
 int nbt_tls_probe_init(void);
 int nbt_tls_probe_run(nbt_tls_transfer transfer, void* context, int discovery);

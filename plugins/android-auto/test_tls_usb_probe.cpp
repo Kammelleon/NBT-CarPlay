@@ -1,4 +1,4 @@
-// Exercise the exact TLS USB adapter against an in-process TLS server.
+// the TLS USB adapter against an in-process TLS server
 #define main memory_test_main
 #include "test_tls_memory.c"
 #undef main
@@ -18,7 +18,7 @@ static int transfer(void* context,int input,unsigned char* data,unsigned* count)
             const unsigned char expected[]={0,3,0,4,0,4,8,0};
             if (!t->server_complete || memcmp(data,expected,8) || ++t->auth_count!=1) return 0;
             unsigned char request[]={0,5,10,3,'N','B','T'};
-            if (t->mode==5) request[3]=20; // Truncated protobuf length.
+            if (t->mode==5) request[3]=20; // truncated protobuf length
             if (t->mode==3) {
                 const unsigned char header[]={0,3,0,sizeof(request)};
                 t->queued.insert(t->queued.end(),header,header+4);
@@ -62,7 +62,7 @@ static int transfer(void* context,int input,unsigned char* data,unsigned* count)
         return 1;
     }
     if (t->queued.empty()) return 0;
-    // Split even the AA header, but keep total exchanges inside the probe bound.
+    // splits even the AA header but keeps the exchanges inside the probe bound
     unsigned n=t->queued.size();
     if (n>1024) n=1024;
     if (t->queued[0]==0 && n>1) n=1;

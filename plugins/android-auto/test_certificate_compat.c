@@ -1,4 +1,4 @@
-/* Explicit public-fixture audit; signature validity is not trust enrollment. */
+/* audit of public fixtures; a valid signature is not trust enrollment */
 #include <mbedtls/x509_crt.h>
 #include <mbedtls/md.h>
 #include <mbedtls/error.h>

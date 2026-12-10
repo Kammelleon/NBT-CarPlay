@@ -1,4 +1,4 @@
-/* Test the private Mbed TLS legacy-UTCTime overlay, never vehicle software. */
+/* tests the private Mbed TLS legacy-UTCTime overlay */
 #include <mbedtls/x509_crt.h>
 #include <stdio.h>
 #include <string.h>

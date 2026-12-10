@@ -1,4 +1,4 @@
-// Reuse the lab TLS phone and framing helpers, never a real USB endpoint.
+// uses the lab TLS phone and framing helpers instead of a real USB endpoint
 #define main existing_protocol_test_main
 #include "test_session_protocol.cpp"
 #undef main
@@ -11,7 +11,7 @@ static int fake_transfer(void* v,int input,unsigned char* p,unsigned* size) {
     if(input) {
         fd_set set;FD_ZERO(&set);FD_SET(f->fd,&set);struct timeval t={2,0};
         if(select(f->fd+1,&set,0,0,&t)<=0)return 0;
-        // Deliberately split TLS records and AA envelopes across USB transfers.
+        // TLS records and AA envelopes are split across USB transfers
         ssize_t n=recv(f->fd,p,*size>127 ? 127 : *size,0);
         if(n<=0)return 0;*size=n;return 1;
     }

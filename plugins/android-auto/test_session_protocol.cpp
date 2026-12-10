@@ -1,5 +1,4 @@
-// Offline phone simulator: real AASession, AA frames and TLS, lab identities only.
-// No USB/display access and no listening network socket.
+// offline phone simulator: real AASession, AA frames and TLS, lab identities only
 #define NBT_TLS_PEER_ONLY
 #include "test_tls_memory.c"
 #include "aa_session.hpp"
@@ -43,7 +42,7 @@ static unsigned message(const Bytes& bytes) {
 static void send_bytes(int fd, const Bytes& bytes) {
     for (size_t offset = 0; offset < bytes.size();) {
         size_t part = bytes.size() - offset;
-        if (part > 3) part = 3; // Force partial stream writes, including frame headers.
+        if (part > 3) part = 3; // forces partial writes, frame headers included
         ssize_t n = write(fd, &bytes[offset], part);
         if (n < 0 && errno == EINTR) continue;
         require(n > 0, "peer fragmented socket write");
@@ -106,7 +105,7 @@ static void negotiate(int fd, peer* server, peer* carrier) {
         complete = rc == 0;
         for (size_t offset = 0; offset < carrier->used;) {
             size_t n = carrier->used - offset;
-            if (n > 251) n = 251; // TLS record split across AA handshake messages.
+            if (n > 251) n = 251; // TLS record split across AA handshake messages
             Bytes b = msg(3);
             b.insert(b.end(), carrier->input + offset, carrier->input + offset + n);
             send_frame(fd, 0, 3, b); offset += n;
@@ -148,7 +147,7 @@ int main() {
     alarm(90); signal(SIGPIPE, SIG_IGN); setvbuf(stdout, NULL, _IOLBF, 0);
     check((int)psa_crypto_init(), "PSA init");
     configure_identity();
-    // Longer than our two-second negative-test deadline: EOF must come from rejection.
+    // longer than the two-second deadline of the negative tests, so EOF comes from the rejection
     setenv("NBT_RX_TIMEOUT_S", "10", 1);
     nbt::AASession session;
     unsigned audio_calls = 0;
@@ -180,13 +179,13 @@ int main() {
         send_frame(fd, 0, 3, version());
         require(message(receive_frame(fd).data) == 3, "ClientHello before bad handshake");
         Bytes bad = msg(3);
-        if (malformed) bad.resize(12, 0xff); // Impossible TLS record type/version.
+        if (malformed) bad.resize(12, 0xff); // impossible TLS record type and version
         send_frame(fd, 0, 3, bad);
         expect_closed(session, fd);
     }
     puts("AA_PROTOCOL_NEGATIVE_OK cases=12");
 
-    // Reuse the SAME session object after both failed and fully authenticated sessions.
+    // the same session object is reused after failed and after authenticated sessions
     for (unsigned scenario = 0; scenario < 4; ++scenario) {
         peer* server = (peer*)calloc(1, sizeof(peer));
         peer* carrier = (peer*)calloc(1, sizeof(peer));
@@ -210,9 +209,9 @@ int main() {
         } else if (scenario == 1) {
             send_encrypted(fd, server, carrier, 0, msg(5), true);
         } else if (scenario == 2) {
-            send_frame(fd, 0, 3, msg(3)); // No second authentication notification.
+            send_frame(fd, 0, 3, msg(3)); // no second authentication notification
         } else {
-            send_frame(fd, 0, 3, msg(5)); // Applications require authenticated encryption.
+            send_frame(fd, 0, 3, msg(5)); // applications need authenticated encryption
         }
         expect_closed(session, fd);
         release(server); free(carrier);
