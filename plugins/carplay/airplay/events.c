@@ -19,10 +19,10 @@ int event_send(struct bp* command)
     bp_free(command);
     if (!body)
         return -1;
-    pthread_mutex_lock(&g_m);   /* the session is not freed while this is held (session_end) */
+    pthread_mutex_lock(&airplay_mutex);   /* the session is not freed while this is held (session_end) */
     s = g_cur;
     if (!s || s->ev_s < 0) {
-        pthread_mutex_unlock(&g_m);
+        pthread_mutex_unlock(&airplay_mutex);
         free(body);
         return -1;
     }
@@ -40,7 +40,7 @@ int event_send(struct bp* command)
         }
         free(plain);
     }
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&airplay_mutex);
     free(body);
     return r;
 }
@@ -65,9 +65,9 @@ void* event_thread(void* arg)
     hkdf512(s->shared, 32, "Events-Salt", "Events-Write-Encryption-Key", s->ev.key_write, 32);
     hkdf512(s->shared, 32, "Events-Salt", "Events-Read-Encryption-Key", s->ev.key_read, 32);
     s->ev.n_read = s->ev.n_write = 0;
-    pthread_mutex_lock(&g_m);
+    pthread_mutex_lock(&airplay_mutex);
     s->ev_s = c;
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&airplay_mutex);
     say("airplay: event connection up");
     while (!s->closing && !g_stop) {
         struct request q;
@@ -98,13 +98,13 @@ void* event_thread(void* arg)
                 if (wire) {
                     unsigned sealed_n;
                     unsigned char* sealed;
-                    pthread_mutex_lock(&g_m);
+                    pthread_mutex_lock(&airplay_mutex);
                     sealed = seal_frames(&s->ev, wire, wn, &sealed_n);
                     if (sealed) {
                         net_send(c, sealed, (int)sealed_n);
                         free(sealed);
                     }
-                    pthread_mutex_unlock(&g_m);
+                    pthread_mutex_unlock(&airplay_mutex);
                     free(wire);
                 }
             }
@@ -117,9 +117,9 @@ void* event_thread(void* arg)
         }
     }
     say("airplay: event connection closed");
-    pthread_mutex_lock(&g_m);
+    pthread_mutex_lock(&airplay_mutex);
     s->ev_s = -1;
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&airplay_mutex);
     net_close(c);
     return 0;
 }

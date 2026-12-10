@@ -11,7 +11,7 @@
 #include "plugins/carplay/carplay.h"
 #include "plugins/carplay/screen/stream_state.h"
 
-pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t screen_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t g_thread;
 int g_on, g_listen = -1, g_conn = -1;
 volatile int g_closing;

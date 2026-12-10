@@ -81,7 +81,7 @@ struct response {
 extern unsigned char g_secret[64];
 extern unsigned char g_public[32];
 extern char g_pairing_id[40];
-extern pthread_mutex_t g_m;
+extern pthread_mutex_t airplay_mutex;
 extern struct session* g_cur;
 extern int g_sessions;
 extern int g_open;

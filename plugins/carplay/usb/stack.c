@@ -22,7 +22,7 @@ static unsigned g_devno = 0xffff, g_path = 0xffff;
 static unsigned g_gen;         /* the generation of the instance last attached to (diagnostic) */
 volatile int g_gone;
 volatile int g_armed;   /* the iPhone is set up: from now on its removal is an unplug */
-int g_quiet;            /* attach failures not logged (while trying again) */
+int usb_quiet;            /* attach failures not logged (while trying again) */
 unsigned g_att_busy, g_att_gone, g_att_other;   /* attach failures by kind (diagnostic) */
 int g_busy;             /* an attach was refused with EBUSY (another driver holds that interface) ... */
 usbd_device_instance_t g_busy_inst;   /* ... by this instance */
@@ -205,7 +205,7 @@ struct usbd_device* attach(struct usb* u, unsigned first, unsigned cfg, unsigned
             g_busy = 1;
             g_busy_inst = inst;
         }
-        if (!g_quiet)
+        if (!usb_quiet)
             say("usb: attach to device %u configuration %u interface %u: %s (%d)", (unsigned)inst.devno,
                 (unsigned)inst.config, (unsigned)inst.iface, strerror(rc), rc);
     }

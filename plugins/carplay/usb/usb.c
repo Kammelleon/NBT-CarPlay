@@ -115,13 +115,13 @@ int usb_open(struct usb* u, unsigned wait_s)
         const usbd_device_instance_t held = g_busy_inst;
         const unsigned busy = g_att_busy, gone = g_att_gone, other = g_att_other;   /* of the scans so far */
         int handlers;
-        g_quiet = 1;
+        usb_quiet = 1;
         tries = 0;
         handlers = end_ipod_handlers(held.path, held.devno);
         if (handlers)
             for (tries = 0; tries < 50 && !g_stop && !(dev = attach(u, 0, ~0u, ~0u, &used)); ++tries)
                 usleep(100000);
-        g_quiet = 0;
+        usb_quiet = 0;
         /* diagnostic: what this decision rested on (nothing above is changed by it) */
         say("usb: attach refused: %u busy, %u gone, %u other; device %u: %d handler(s) found, %u more scans, %s",
             busy, gone, other, (unsigned)held.devno, handlers, tries, dev ? "attached" : "not attached");

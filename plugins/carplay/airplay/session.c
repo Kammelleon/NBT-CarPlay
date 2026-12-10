@@ -12,13 +12,13 @@ static void session_end(struct session* s)
 {
     int current;
     s->closing = 1;
-    pthread_mutex_lock(&g_m);
+    pthread_mutex_lock(&airplay_mutex);
     if (g_open > 0)
         --g_open;
     current = g_cur == s;
     if (current)
         g_cur = 0;
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&airplay_mutex);
     if (current) {   /* only the session they belong to ends them (see g_cur) */
         mic_stop();
         screen_close();
@@ -49,10 +49,10 @@ static void* session_thread(void* arg)
     char peer[80];
     say("airplay: connection from %s", net_text(&s->peer, peer, sizeof(peer)));
     cp_phase(PH_AIRPLAY);
-    pthread_mutex_lock(&g_m);
+    pthread_mutex_lock(&airplay_mutex);
     ++g_sessions;   /* g_cur: at pair-verify */
     ++g_open;
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&airplay_mutex);
     while (!g_stop) {
         struct request q;
         int used;

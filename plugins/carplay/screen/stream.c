@@ -55,9 +55,9 @@ void* screen_thread(void* arg)
     }
     if (c < 0)
         return 0;
-    pthread_mutex_lock(&g_m);
+    pthread_mutex_lock(&screen_mutex);
     g_conn = c;
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&screen_mutex);
     say("screen: the iPhone connected");
     g_last_message = ms_now();
     while (!g_closing && !g_stop) {
@@ -162,9 +162,9 @@ void* screen_thread(void* arg)
     free(body);
     free(plain);
     free(out);
-    pthread_mutex_lock(&g_m);
+    pthread_mutex_lock(&screen_mutex);
     g_conn = -1;
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&screen_mutex);
     net_close(c);
     return 0;
 }

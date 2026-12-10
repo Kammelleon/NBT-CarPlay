@@ -9,9 +9,9 @@
 static int is_current(const struct session* s)
 {
     int r;
-    pthread_mutex_lock(&g_m);
+    pthread_mutex_lock(&airplay_mutex);
     r = g_cur == s;
-    pthread_mutex_unlock(&g_m);
+    pthread_mutex_unlock(&airplay_mutex);
     return r;
 }
 

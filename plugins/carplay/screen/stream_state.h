@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include "plugins/carplay/carplay.h"
 
-extern pthread_mutex_t g_m;
+extern pthread_mutex_t screen_mutex;
 extern int g_on, g_listen, g_conn;
 extern volatile int g_closing;
 extern volatile long long g_last_message;

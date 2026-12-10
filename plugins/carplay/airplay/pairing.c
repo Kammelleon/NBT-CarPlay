@@ -194,9 +194,9 @@ void pair_verify(struct session* s, const struct request* q, struct response* a)
         s->c.n_read = s->c.n_write = 0;
         s->have_shared = 1;
         s->encrypt_next = 1;   /* after this answer */
-        pthread_mutex_lock(&g_m);
+        pthread_mutex_lock(&airplay_mutex);
         g_cur = s;             /* the current session from now on (see g_cur) */
-        pthread_mutex_unlock(&g_m);
+        pthread_mutex_unlock(&airplay_mutex);
         tlv_byte(out, &at, T_STATE, 4);
         say("airplay: pair-verify done: iPhone %s, control connection encrypted from now on", id);
         cp_phase(PH_AIRPLAY_VERIFIED);

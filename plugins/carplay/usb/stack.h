@@ -11,7 +11,7 @@
 
 extern volatile int g_gone;
 extern volatile int g_armed;
-extern int g_quiet;
+extern int usb_quiet;
 extern unsigned g_att_busy, g_att_gone, g_att_other;
 extern int g_busy;
 extern usbd_device_instance_t g_busy_inst;
