@@ -23,6 +23,7 @@
 #include "apps/supervisor/words.c"
 #include "apps/supervisor/android_chain.c"
 #include "apps/supervisor/android_capture.c"
+#include "apps/supervisor/android_session.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 

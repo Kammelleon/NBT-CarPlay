@@ -29,6 +29,7 @@
 #include "apps/supervisor/clock.h"
 #include "apps/supervisor/words.h"
 #include "apps/supervisor/runtime.h"
+#include "apps/supervisor/android_session.h"
 #include "apps/supervisor/android_capture.h"
 #include "apps/supervisor/android_chain.h"
 #include "core/contract/ram3_audio.h"
@@ -591,90 +592,6 @@ static int switch_to_accessory(Service* s)
         return LOOP_NEXT;
     }
     return LOOP_ON;
-}
-
-static void android_teardown(Service* s)
-{
-    /* tear the chain down, video window first, so iDrive is visible again */
-    report("draining", s->session);
-    end(&s->hwv);
-    if (s->center)
-        hmi_visible();
-    end(&s->capture);
-    if (!s->live)
-        end(&s->http);
-    {
-        long long limit = ms() + 3000;
-        while (alive(&s->decoder) && ms() < limit)
-            usleep(20000);
-    }
-    end(&s->decoder);
-    {
-        long long limit = ms() + 2000;
-        while (alive(&s->frames) && ms() < limit)
-            usleep(20000);
-    }
-    end(&s->frames);
-    drain(s->guard);
-    if (!s->live && !s->dmode)
-        unlink("http.ready");
-    /* Clear only the FIFO bytes left by this completed session (live mode: nbt_live_file owns the FIFO reader;
-     * decoder mode: nbt_decoder keeps reading it). */
-    if (!s->live && !s->dmode) {
-        int fd = open("annexb.fifo", O_RDONLY | O_NONBLOCK);
-        if (fd >= 0) {
-            drain(fd);
-            close(fd);
-        }
-    }
-}
-
-static void android_noted(Service* s)
-{
-    /* journal, once the chain is down: the session's program, then every other program that ended with it */
-    session_end_noted(s->session, "android", ms() - s->capture_began, &s->capture, 0);
-    noted(&s->hwv, "nbt_hwvideo");
-    noted(&s->http, s->live ? "nbt_live_file" : "fifo_http");
-    noted(&s->decoder, "decode_runner");
-    noted(&s->frames, s->wal ? "nbt_wal_present" : "native_frames");
-    noted(&s->ndec, "nbt_decoder");
-}
-
-static void android_after(Service* s)
-{
-    /* a new DPI (reconnect) is no failed attempt: the phone, still in accessory mode, gets a USB reset, returns
-     * in normal mode and the next session uses the new DPI; a device that left by itself returns alone */
-    if (s->reconnect) {
-        int b2 = -1, d2 = -1;
-        s->reconnect = 0;
-        s->attempts = s->resets = 0;
-        if (find_phone(&b2, &d2) == PHONE_ACCESSORY && b2 == s->sess_bus && d2 == s->sess_device)
-            reset_phone(s->sess_bus, s->sess_device, PHONE_ACCESSORY, 0);
-        else
-            printf("[native] reconnect: the device left the bus by itself, no USB reset\n");
-    }
-    /* a device that left the bus by itself (a wireless adapter drops off and comes back while it connects the
-     * phone) is not a stuck phone: no USB reset and no "Reconnect the phone" */
-    if (s->attempts > 0) {
-        int b2 = -1, d2 = -1;
-        if (find_phone(&b2, &d2) != PHONE_ACCESSORY || b2 != s->sess_bus || d2 != s->sess_device) {
-            printf("[native] the device reconnected by itself after session %u: no USB reset\n", s->session);
-            s->attempts = 0;
-        }
-    }
-}
-
-/* an Android phone in accessory mode: the video chain, the session, then the chain torn down */
-static void android_session(Service* s)
-{
-    android_start(s);
-    android_video_chain(s);
-    android_capture(s);
-    android_teardown(s);
-    android_noted(s);
-    android_after(s);
-    if (!stopping)
-        sleep(2);
 }
 
 /* every program ended except a kept nbt_decoder, the FIFOs and the lock gone, the last state and journal lines */
