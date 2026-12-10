@@ -1075,7 +1075,7 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
  * CAR-INPUT(drive-side-source): where the car keeps its driving side is not known yet (vehicle order, coding, a MOST
  * or DSI property: docs/CAR_INPUTS.md), so nothing writes DRIVE_SIDE_CAR yet. The result goes to the children:
  * NBT_DRIVE_SIDE for nbt_carplay (/info rightHandDrive), NBT_DRIVER_POSITION 0 / 1 for the Android Auto core (service
- * discovery field 6, patches/nbt-aad-sdr_builder-driver-position.patch); and to DRIVE_SIDE_FILE ("left" or "right",
+ * discovery field 6, plugins/android-auto/patches/nbt-aad-sdr_builder-driver-position.patch); and to DRIVE_SIDE_FILE ("left" or "right",
  * then "from=..."), where nbt_decoder places its overlays clear of the bar. */
 #define DRIVE_SIDE_FILE "/fs/ram3/nbt-aa-drive-side"
 #define DRIVE_SIDE_CAR "/fs/ram3/nbt-aa-drive-side-car"
@@ -1145,7 +1145,7 @@ static void drive_side(void)
 /* ---- "Android Auto DPI" (Advanced, user 2026-12-08) ------------------------------------------------------------------ */
 
 /* The size of the phone's interface: the density in the service discovery (NBT_VID_DPI for the core, its fields 5 and
- * 9: patches/nbt-aad-sdr_builder-pixel-aspect.patch). Decided before every Android Auto session: the package file
+ * 9: plugins/android-auto/patches/nbt-aad-sdr_builder-pixel-aspect.patch). Decided before every Android Auto session: the package file
  * interface-dpi (the plugin's gauge, 100 .. 200), else the DPI boot.sh started native_service with (150, 140 in the
  * classic picture mode, or mode.dpi / vid.dpi). The phone takes it only when it connects, so a change during an Android
  * Auto session comes with RECONNECT_FILE (the plugin): the session ends and the phone connects again (see main). CarPlay
@@ -1779,7 +1779,7 @@ int main(int argc, char** argv)
                 char capname[40];
                 snprintf(capname, sizeof(capname), "capture-%u.log", session);
                 unlink("/fs/ram3/nbt-aa-media"); /* the phone's media state, written anew by this session */
-                unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (patches/nbt-aad-aa_session-media-title) */
+                unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (plugins/android-auto/patches/nbt-aad-aa_session-media-title) */
                 unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
                 interface_dpi();
                 drive_side();

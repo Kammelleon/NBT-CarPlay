@@ -242,7 +242,7 @@ vehicle graphics/decoder executions were performed during this investigation.
 
 ### Offline H.264 input stage
 
-`src/android_auto/h264_annexb.hpp` implements a bounded incremental Annex-B NAL
+`plugins/android-auto/h264_annexb.hpp` implements a bounded incremental Annex-B NAL
 splitter. It accepts mixed three-/four-byte start codes across arbitrary chunk
 boundaries, passes one NAL at a time to a callback, and has sticky failure/reset
 semantics. It rejects non-Annex-B prefixes, invalid NAL headers, empty NALs,
@@ -590,7 +590,7 @@ Its license is PolyForm Noncommercial 1.0.0; any reused source must retain the
 license and required notice, Copyright (c) 2026 nanaisu. Selected protocol
 sources/tests are built in ignored build directories. The adapted AACryptor
 interface and new backend retain this license and notice; the full license is
-in src/android_auto/LICENSE.NBT-AAD.md. No proprietary libraries were added to
+in plugins/android-auto/LICENSE.NBT-AAD.md. No proprietary libraries were added to
 tracked sources. The upstream daemon and its USB takeover logic were not run.
 
 The reference requirements specify NBT Evo and CarPlay. Its milestone-7 Makefile
@@ -626,7 +626,7 @@ changing the compiler target will not provide the original NBT's runtime paths.
    of 1, 255, 4096 and 16000 bytes pass in both directions over fragmented
    in-memory transport. Modified ciphertext and a wrong peer hostname are
    rejected. Entropy comes from the VM OS; no deterministic RNG fallback.
-5. `src/android_auto/aa_cryptor_mbedtls.cpp` supplies the reference interface
+5. `plugins/android-auto/aa_cryptor_mbedtls.cpp` supplies the reference interface
    with bounded input/output queues. Its test checks missing credentials,
    fragmented mutual TLS, encryption/decryption, terminal failure after
    tampering, reinitialization and oversized input rejection.
@@ -645,7 +645,7 @@ changing the compiler target will not provide the original NBT's runtime paths.
    the session; incomplete TLS input remains buffered. AuthComplete is sent once.
    Session exit/restart clears TLS state. Channels outside the implementation's
    32-slot table and empty frames are rejected. Plain control pings remain supported.
-8. `src/android_auto/test_session_protocol.cpp` runs a simulated phone against
+8. `plugins/android-auto/test_session_protocol.cpp` runs a simulated phone against
    the actual session over a local socketpair, using generated lab certificates.
    Four TLS handshakes and encrypted service discovery exchanges pass, including
    reconnect on the same session object. Socket writes and TLS handshake input
@@ -748,7 +748,7 @@ process was stopped. Accessory endpoint ownership remains unknown;
 do not add a competing reader based only on the existence of `/dev/oap02`.
 
 A kernel-only replacement is now implemented as
-`src/android_auto/connection_inventory.c`. It uses ConnectServerInfo to list
+`plugins/android-auto/connection_inventory.c`. It uses ConnectServerInfo to list
 connections from an explicit client PID to an explicit server PID without
 opening devices or sending io_fdinfo requests. The five-second bounded tool
 checks numeric arguments, enumeration limits and query errors. No arguments

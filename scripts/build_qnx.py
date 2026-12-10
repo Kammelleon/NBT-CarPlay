@@ -400,6 +400,7 @@ def compile_all(b, work, out, hmi_libs):
 
     w = work
     a = w / "src" / "android_auto"
+    aa = w / "plugins" / "android-auto"
     tlsinc = ["-I" + (w / "mbedtls-3.6.7/include").as_posix()]
     tlslibs = [(w / "mbedtls-3.6.7/library" / n).as_posix() for n in ("libmbedtls.a", "libmbedx509.a",
                                                                      "libmbedcrypto.a")]
@@ -419,11 +420,11 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("oneplus_native (USB/AOA + TLS + Android Auto session)")
     b.must(b.cc("-Wall", "-Wextra", "-DNBT_AA_TLS_HANDSHAKE", "-DNBT_AA_CAPTURE", "-c", "oneplus_aoa.c",
-                "-o", (w / "oneplus_aoa.o").as_posix()), a)
+                "-o", (w / "oneplus_aoa.o").as_posix()), aa)
     b.must(b.cxx(*aainc, "aa_video_capture.cpp", "aa_media_out.cpp", "aa_mic.cpp", "tls_usb_probe.cpp",
                  (w / "oneplus_aoa.o").as_posix(), (w / "core/aa_cryptor.o").as_posix(),
                  (w / "libnbt_aa_core.a").as_posix(), *tlslibs, "-lsocket", "-lm", "-lusbdi",
-                 "-o", o("oneplus_native")), a)
+                 "-o", o("oneplus_native")), aa)
 
     b.section("native_service, decode_runner, fifo_http, accessory_window")
     b.must_all([(b.cc("-O2", "-Wall", "-Wextra", "nbt_native_service.c", "-o", o("native_service")), a),

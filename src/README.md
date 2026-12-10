@@ -72,13 +72,13 @@ The protocol itself (version exchange, TLS, service discovery, channels) is **NB
 
 - `android_auto/aa_cryptor_mbedtls.cpp` replaces upstream `aa_cryptor.cpp` (Mbed TLS 3.6.7 instead of OpenSSL).
 - `scripts/aa_session_overlay.py` applies checked edits to upstream `aa_session.cpp` (stricter phase checks, TLS errors).
-- [patches/nbt-aad-aa_session-byebye.patch](../patches/) adds the clean session end (`postByeBye`, ByeByeRequest /
+- [plugins/android-auto/patches/nbt-aad-aa_session-byebye.patch](../plugins/android-auto/patches/) adds the clean session end (`postByeBye`, ByeByeRequest /
   ByeByeResponse) that `aa_video_capture.cpp` uses.
-- [patches/nbt-aad-sdr_builder-pixel-aspect.patch](../patches/) adds the pixel aspect ratio for the wide picture mode.
-- [patches/nbt-aad-sdr_builder-video-fps.patch](../patches/) lets the service ask the phone for 60 fps (`NBT_VID_FPS`).
-- [patches/nbt-aad-sdr_builder-driver-position.patch](../patches/) sends the driver's position (left / right) from
+- [plugins/android-auto/patches/nbt-aad-sdr_builder-pixel-aspect.patch](../plugins/android-auto/patches/) adds the pixel aspect ratio for the wide picture mode.
+- [plugins/android-auto/patches/nbt-aad-sdr_builder-video-fps.patch](../plugins/android-auto/patches/) lets the service ask the phone for 60 fps (`NBT_VID_FPS`).
+- [plugins/android-auto/patches/nbt-aad-sdr_builder-driver-position.patch](../plugins/android-auto/patches/) sends the driver's position (left / right) from
   `NBT_DRIVER_POSITION` (native_service: the car's driving side).
-- [patches/nbt-aad-aa_session-video-acks.patch](../patches/) acknowledges video frames once the decoder took them (flow control).
+- [plugins/android-auto/patches/nbt-aad-aa_session-video-acks.patch](../plugins/android-auto/patches/) acknowledges video frames once the decoder took them (flow control).
 
 `scripts/build_all.py` applies all of this automatically and builds every program (see DEVELOPMENT.md).
 - `scripts/mbedtls_legacy_time.py` patches Mbed TLS to accept the old UTCTime format of some phone certificates.

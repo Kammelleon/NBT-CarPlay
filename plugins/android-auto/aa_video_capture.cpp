@@ -35,7 +35,7 @@
 // The session's stage for the CarPlay / Android Auto page (2026-12-07): one line in /fs/ram3/nbt-aa-step, replaced at
 // each stage ("ready" once the first picture has arrived; the plugin then shows "Device connected"). The NBT-AAD core
 // calls it at the version exchange, the TLS handshake, the service discovery and the channel opening
-// (patches/nbt-aad-session-steps.patch); this file at the video configuration and the first frame.
+// (plugins/android-auto/patches/nbt-aad-session-steps.patch); this file at the video configuration and the first frame.
 extern "C" void nbt_session_step(const char* what)
 {
     FILE* f = fopen("/fs/ram3/nbt-aa-step.tmp", "w");

@@ -28,7 +28,7 @@ accessory mode works and it comes back as `18d1:2d00`, like a phone. Points foun
   phone behind it. Our TLS check refused the expired one ("Certificate verification failed", flags 0x1), the session
   ended and the adapter dropped back. Now the car accepts any phone certificate: the certificate is still logged
   (`[TLS] depth ...` in `capture-N.log`), a failed check only adds "not verified (flags ...), accepted"
-  (`src/android_auto/aa_cryptor_mbedtls.cpp`).
+  (`plugins/android-auto/aa_cryptor_mbedtls.cpp`).
 - **Its own screen.** Without a phone connected the adapter runs an Android Auto session of its own: a pink screen
   with instructions on how to connect. When the phone connects (or the wireless link to it drops), the adapter leaves
   USB and comes back, then shows the phone (or its own screen again).

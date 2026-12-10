@@ -52,7 +52,7 @@ running; otherwise label 41 shows the status as before and the second line stays
 | native_service | iPhone found / Wireless / Android Auto: starting the picture decoder; CarPlay: starting / Wireless: starting CarPlay; Android phone found: switching to Android Auto; Android Auto: connecting |
 | nbt_carplay, wired | starting (the authentication chip), waiting for the iPhone on USB, switching the iPhone to CarPlay mode, connecting to the iPhone ("Tap Trust on the iPhone" while the iPhone asks), the iPhone is checking the car (identification and authentication), waiting for the iPhone to connect (over the USB network), securing the connection (AirPlay pairing), waiting for the picture, ready (first frame) |
 | nbt_carplay, wireless | connecting to the bridge board, waiting for the bridge board, bridge board ready (Wi-Fi "..."), waiting for the iPhone over Bluetooth, iPhone on Bluetooth, iAP2 link, identification and authentication, iPhone joining the Wi-Fi, iPhone connected, AirPlay pairing, setting up the screen, waiting for the picture, ready |
-| oneplus_native (Android Auto) | version exchange, TLS handshake, service discovery, opening the channels (the NBT-AAD core: `patches/nbt-aad-session-steps.patch`), waiting for the picture (video configuration), ready (first frame) |
+| oneplus_native (Android Auto) | version exchange, TLS handshake, service discovery, opening the channels (the NBT-AAD core: `plugins/android-auto/patches/nbt-aad-session-steps.patch`), waiting for the picture (video configuration), ready (first frame) |
 
 nbt_carplay's stages only go forward (`cp_step` in `plugins/carplay/cp_util.c`: iAP2 runs again inside the AirPlay tunnel
 after the screen is up). Each stage is also in the program's log (`step:` / `AA_STEP` / `[native] step:`). Emulator
@@ -146,7 +146,7 @@ page losing the focus for 1 s is one of iDrive's call screens; iDrive ignores ou
 `NBT_AUX_SOURCE` is Android Auto's source: `f3` by default (`f6` until 2026-12-06), `bb` (AUX) with `media-jack`.
 
 The phone's playing / paused state comes from the session: a small NBT-AAD core patch
-(`patches/nbt-aad-aa_session-media-state.patch`) writes it to `/fs/ram3/nbt-aa-media` (2 = playing, 3 = paused).
+(`plugins/android-auto/patches/nbt-aad-aa_session-media-state.patch`) writes it to `/fs/ram3/nbt-aa-media` (2 = playing, 3 = paused).
 
 ## Connection, USB, service and decoder
 
@@ -185,7 +185,7 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
 
 - **Video flow control:** the phone's video frames are acknowledged only once they are written to the decoder FIFO or
   dropped, so the phone stays at most its window of 10 frames ahead of the decoder instead of filling the queue
-  (`patches/nbt-aad-aa_session-video-acks.patch`; a frame not taken within `NBT_AA_VIDEO_ACK_FORCE_MS`, default 1500, is
+  (`plugins/android-auto/patches/nbt-aad-aa_session-video-acks.patch`; a frame not taken within `NBT_AA_VIDEO_ACK_FORCE_MS`, default 1500, is
   acked anyway; `NBT_AA_VIDEO_ACKS=0` = ack on arrival as before).
 - **Decoder mode (default):** `nbt_decoder` decodes the picture with FFmpeg 2.8 (H.264 only, with its SIMD assembly)
   and shows it through the car's own video library in iDrive's EARLYVIDEO window, instead of fifo_http + Cinemo +

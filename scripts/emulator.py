@@ -82,7 +82,7 @@ GUEST = {"nbt_hmi_start": ("scripts/emulator/hmi_start.c", "/boot/aa/nbt_hmi_sta
 KNOB = "/boot/aa/nbt_knob"
 EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: carplay, android or none
 # the session's stages as the programs write them (src/android_auto/nbt_native_service.c, plugins/carplay/*.c,
-# src/android_auto/aa_video_capture.cpp, patches/nbt-aad-session-steps.patch), in their order; "ready" last
+# plugins/android-auto/aa_video_capture.cpp, plugins/android-auto/patches/nbt-aad-session-steps.patch), in their order; "ready" last
 EMULATED_STEPS = {
     "carplay": ["iPhone found: starting the picture decoder", "CarPlay: starting",
                 "CarPlay: waiting for the iPhone on USB", "CarPlay: switching the iPhone to CarPlay mode",
