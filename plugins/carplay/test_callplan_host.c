@@ -1,13 +1,7 @@
-/* nbt_carplay host test: the call plan of the CarPlay-only call mode (cp_callplan.c).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- *   gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/test_callplan_host.c plugins/carplay/cp_callplan.c -o test_callplan
- *   ./test_callplan        (exit 0 = every check passed)
- *
- * The iPhone's sequences as the knowledge base shared with us describes them (bench and car): incoming answered and
- * not, outgoing, the end in either order, a second call, the timeouts, a foreign connection, failed paths.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay host test: the call plan of the CarPlay-only call mode (cp_callplan.c). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
 #include "cp_callplan.h"
 
