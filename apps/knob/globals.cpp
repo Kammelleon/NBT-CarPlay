@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// nbt_knob: every object with a constructor or destructor, in one file so their order stays fixed
+// nbt_knob: every namespace-scope object with a constructor or destructor, in one file so their order stays fixed
 
 #include "apps/knob/knob.hpp"
 #include "apps/knob/bluetooth.hpp"
