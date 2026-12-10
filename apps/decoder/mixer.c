@@ -23,16 +23,17 @@ void sub_mixer(int w, int h, int buf_w, int out_h)
     void** const slot = (void**)((uint8_t*)g_car.stream + CVIDEO_MIXER_AT);
     void* const old = *slot;
     if (!create || !destroy || !device || !old) {
-        say("panel: no mixer with a layer (%s), no box", !create || !destroy ? "symbols" : "no device or mixer");
+        decoder_say("panel: no mixer with a layer (%s), no box",
+                    !create || !destroy ? "symbols" : "no device or mixer");
         return;
     }
     void* const mixer = create(device, 0, (uint32_t)w, (uint32_t)h, 0, 1);
     if (!mixer) {
-        say("panel: NVVAVideoMixerCreate with 1 layer failed, no box");
+        decoder_say("panel: NVVAVideoMixerCreate with 1 layer failed, no box");
         return;
     }
     *slot = mixer;
     destroy(old);
     g_sub_mixer = 1;
-    say("panel: the stream's mixer %p replaced by %p (1 layer, %dx%d)", old, mixer, w, h);
+    decoder_say("panel: the stream's mixer %p replaced by %p (1 layer, %dx%d)", old, mixer, w, h);
 }

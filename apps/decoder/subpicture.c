@@ -11,7 +11,7 @@ void panel_reset_for_reconfigure(void)
 {
     if (g_sub.live) {
         const int r = ((nv_sub_abort_fn)nv_method(g_car.nv, NV_SUB_ABORT))(g_car.nv, g_car.stream);
-        say("panel: aborting subpicture for reconfigure (0x%08x)", r);
+        decoder_say("panel: aborting subpicture for reconfigure (0x%08x)", r);
     }
     g_sub.stream = 0;
     g_sub.live = 0;
@@ -47,7 +47,7 @@ void sub_commit(void)
         if (g_sub.live) {
             g_sub.live = g_sub_live = 0;
             const int r = ((nv_sub_abort_fn)nv_method(g_car.nv, NV_SUB_ABORT))(g_car.nv, g_car.stream);
-            say("panel: nothing to show, out of the picture (SubPictureAbort 0x%08x)", r);
+            decoder_say("panel: nothing to show, out of the picture (SubPictureAbort 0x%08x)", r);
         }
         return;
     }
@@ -57,10 +57,10 @@ void sub_commit(void)
                                                                        UINT64_MAX, 0);
     const long long dt = now_ms() - t0;
     if (r < 0 || dt > 200)
-        say("panel: SubPictureFrame 0x%08x after %lld ms", r, dt);
+        decoder_say("panel: SubPictureFrame 0x%08x after %lld ms", r, dt);
     if (r < 0)
         return;
     if (!g_sub.live)
-        say("panel: in the picture (subpicture flag %d)", *((const uint8_t*)g_car.stream + SUB_FLAG_AT));
+        decoder_say("panel: in the picture (subpicture flag %d)", *((const uint8_t*)g_car.stream + SUB_FLAG_AT));
     g_sub.live = g_sub_live = 1;
 }

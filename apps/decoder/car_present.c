@@ -46,7 +46,7 @@ static void car_present_surface(const struct picture* p, int repeat)
                                                                 g_car.stream, params);
     const long long dt = now_us() - t0;
     if (r < 0)
-        say("video: VideoRenderFrame failed 0x%08x (picture %lu, surface %p)", r, p->number, p->surface);
+        decoder_say("video: VideoRenderFrame failed 0x%08x (picture %lu, surface %p)", r, p->number, p->surface);
     present_count(r, repeat, dt);
 }
 
@@ -66,7 +66,7 @@ void car_present(const struct picture* p, int repeat)
                                                          PICTURE_FRAME, 0);
     const long long dt = now_us() - t0;
     if (r < 0) {
-        say("video: VideoFrame failed 0x%08x after %lld ms (picture %lu)", r, dt / 1000, p->number);
+        decoder_say("video: VideoFrame failed 0x%08x after %lld ms (picture %lu)", r, dt / 1000, p->number);
         pthread_mutex_lock(&g_box.lock);
         ++g_stat.present_errors;
         pthread_mutex_unlock(&g_box.lock);
@@ -79,6 +79,6 @@ void car_present(const struct picture* p, int repeat)
     r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS], g_car.stream,
                                                       params);
     if (r < 0)
-        say("video: VideoRenderFrame failed 0x%08x (picture %lu)", r, p->number);
+        decoder_say("video: VideoRenderFrame failed 0x%08x (picture %lu)", r, p->number);
     present_count(r, repeat, dt);
 }

@@ -9,7 +9,7 @@
 enum { INPUT_SIZE = 1 << 20, AU_SIZE = 1 << 20 };
 
 void decoder_reset(void);
-void decode(uint8_t* data, size_t size);
+void decode_access_unit(uint8_t* data, size_t size);
 void picture_out(const AVFrame* f);
 extern uint8_t g_input[INPUT_SIZE];
 extern size_t g_au_len;

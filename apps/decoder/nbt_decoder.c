@@ -502,11 +502,12 @@ void panel_open(void)
     g_fps.w = g_fps.h = 0;
     g_vol.seq = -1;
     if (g_opt.width < PANEL_X + PANEL_W) {
-        say("panel: window only %d wide (split screen), no box", g_opt.width);
+        decoder_say("panel: window only %d wide (split screen), no box", g_opt.width);
         return;
     }
     if (!panel_possible(g_car.buf_w, g_car.out_h)) {   /* the box would be scaled with the picture */
-        say("panel: stream buffers %dx%d, window %dx%d: no box", g_car.buf_w, g_car.out_h, g_opt.width, g_opt.height);
+        decoder_say("panel: stream buffers %dx%d, window %dx%d: no box", g_car.buf_w, g_car.out_h, g_opt.width,
+                    g_opt.height);
         return;
     }
     if (!g_sub_mixer)
@@ -531,7 +532,7 @@ void panel_open(void)
     g_sub.fh = g_car.out_h;
     g_sub.frame = (uint8_t*)calloc((size_t)g_sub.fw * g_sub.fh, 1);
     if (!g_sub.frame) {
-        say("panel: out of memory");
+        decoder_say("panel: out of memory");
         return;
     }
     /* palette: see g_vol_rgb */
@@ -553,7 +554,7 @@ void panel_open(void)
                              : g_panel.pages == 2 ? " (small)"
                              : g_panel.page == 2  ? " (car only)"
                                                   : " (trip only)";
-    say("panel: subpicture %dx%d (configure 0x%08x, palette 0x%08x, surface %p), box %dx%d%s at %d,%d, background "
+    decoder_say("panel: subpicture %dx%d (configure 0x%08x, palette 0x%08x, surface %p), box %dx%d%s at %d,%d, background "
         "%02x%02x%02x%02x", g_sub.fw, g_sub.fh, r1, r2, surface, g_panel.w, g_panel.h, kind, g_sub.x, g_sub.y, g_bg_r,
         g_bg_g, g_bg_b, g_bg_a);
     if (r1 < 0 || r2 < 0 || !surface)
@@ -575,7 +576,7 @@ static void box_put(void)
     memcpy(g_sub.last, g_sub.box, n);
     sub_put(g_sub.x, g_sub.y, g_panel.w, g_panel.h, g_sub.box);
     if (!g_sub.box_in)
-        say("panel: box shown");
+        decoder_say("panel: box shown");
     g_sub.box_in = 1;
     g_panel.shown = 1;
 }
@@ -587,7 +588,7 @@ static void box_take(void)
     sub_put(g_sub.x, g_sub.y, g_panel.w, g_panel.h, 0);
     g_sub.box_in = 0;
     g_panel.shown = 0;
-    say("panel: box hidden");
+    decoder_say("panel: box hidden");
 }
 
 /* the volume popup: iDrive's own is behind the phone's picture, so ours is drawn into it, 540 x 84, centred (see
@@ -775,7 +776,7 @@ static void vol_policy(long long now)
             g_vol.seq = seq;
             if (!first && g_win.shown == 1) {
                 if (g_vol.shown++ < 20)
-                    say("volume: %d of %d%s", level, max, muted ? ", muted" : "");
+                    decoder_say("volume: %d of %d%s", level, max, muted ? ", muted" : "");
                 if (!g_sub.vol_in || g_vol.fade || level != g_vol.level || max != g_vol.max ||
                     muted != g_vol.muted || type != g_vol.type) {
                     vol_draw(level, max, muted, type);
@@ -972,7 +973,7 @@ static void layout_poll(void)
     }
     if (fps_in)
         sub_put(fps_x(), fps_y(), FPS_W, FPS_H, g_fps_px);
-    say("overlays: %s's navigation bar on the %s, %d px; trip box on the %s%s (box at %d,%d, volume at %d,%d, frame "
+    decoder_say("overlays: %s's navigation bar on the %s, %d px; trip box on the %s%s (box at %d,%d, volume at %d,%d, frame "
         "rate at %d,%d)", carplay ? "CarPlay" : "Android Auto", right ? "right" : "left", g_lay.bar,
         left ? "left" : "right", left != right ? ", next to the bar" : "", g_sub.x, g_sub.y, vol_x(), vol_y(), fps_x(),
         fps_y());
@@ -989,12 +990,12 @@ static void settings_poll(long long now)
         box_take();
         panel_geometry();
         g_panel.text_at = 0;
-        say("panel: size now %s", g_panel.paged ? "small" : "full");
+        decoder_say("panel: size now %s", g_panel.paged ? "small" : "full");
     }
     const int vol_off = access(RT_DIR "/decoder.novolume", F_OK) == 0;
     if (vol_off != g_vol.off) {
         g_vol.off = vol_off;
-        say("volume popup %s", vol_off ? "off" : "on");
+        decoder_say("volume popup %s", vol_off ? "off" : "on");
         if (vol_off && g_sub.vol_in) {
             sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
             g_sub.vol_in = 0;
@@ -1008,7 +1009,7 @@ static void settings_poll(long long now)
     const int fps_on = access(RT_DIR "/decoder.showfps", F_OK) == 0;
     if (fps_on != g_fps.on) {
         g_fps.on = fps_on;
-        say("frame rate overlay %s", fps_on ? "on" : "off");
+        decoder_say("frame rate overlay %s", fps_on ? "on" : "off");
     }
     if (g_fps.on || g_sub.fps_in)
         fps_policy(now);
@@ -1023,7 +1024,7 @@ void panel_policy(void)
     if (!g_panel.ok)
         return;
     if (g_sub_failed) {   /* the picture first: nothing more in it for the rest of this program */
-        say("panel: VideoRenderFrame failed with the subpicture in the picture, box and volume off");
+        decoder_say("panel: VideoRenderFrame failed with the subpicture in the picture, box and volume off");
         g_sub.box_in = g_sub.vol_in = g_sub.fps_in = 0;
         g_sub.upload = 1;
         sub_commit();
@@ -1037,7 +1038,7 @@ void panel_policy(void)
         if (page != g_panel.page) {
             g_panel.page = page;
             g_panel.text_at = 0;
-            say("panel: page %d", page);
+            decoder_say("panel: page %d", page);
         }
     }
     if (now >= g_panel.text_at) {
@@ -1067,14 +1068,14 @@ static void stats_maybe(void)
     const double secs = (now - g_stat.since) / 1000.0;
     const unsigned long presents = g_stat.shown + g_stat.repeated + g_stat.present_errors;
     if (g_stat.received || g_stat.errors)
-        say("stats %.1f s: received %lu (%.1f/s), decoded %lu (%.1f/s), shown %lu (%.1f/s) + %lu repeats, %lu replaced, "
+        decoder_say("stats %.1f s: received %lu (%.1f/s), decoded %lu (%.1f/s), shown %lu (%.1f/s) + %lu repeats, %lu replaced, "
             "%lu while hidden, %lu decode / %lu show errors; decode %.1f ms per call (max %.1f), show %.1f ms (max %.1f)",
             secs, g_stat.received, g_stat.received / secs, g_stat.decoded, g_stat.decoded / secs, g_stat.shown,
             g_stat.shown / secs, g_stat.repeated, g_stat.replaced, g_stat.hidden, g_stat.errors, g_stat.present_errors,
             g_stat.received ? g_stat.decode_us / 1000.0 / g_stat.received : 0.0, g_stat.decode_max / 1000.0,
             presents ? g_stat.upload_us / 1000.0 / presents : 0.0, g_stat.upload_max / 1000.0);
     if (g_hw.active)
-        say("hw: %lu pictures decoded by the car, %lu errors so far", g_hw.pictures, g_hw.errors);
+        decoder_say("hw: %lu pictures decoded by the car, %lu errors so far", g_hw.pictures, g_hw.errors);
     const unsigned long total = g_stat.total;
     memset(&g_stat, 0, sizeof(g_stat));
     g_stat.total = total;
@@ -1102,7 +1103,7 @@ static int read_session(int fd)
         }
         stats_maybe();
         if (fill == INPUT_SIZE) {
-            say("input: no start code in %d bytes, starting over", INPUT_SIZE);
+            decoder_say("input: no start code in %d bytes, starting over", INPUT_SIZE);
             fill = scan = 0;
             start = -1;
         }
@@ -1114,7 +1115,7 @@ static int read_session(int fd)
         if (n < 0) {
             if (errno == EINTR)
                 continue;
-            say("input: %s", strerror(errno));
+            decoder_say("input: %s", strerror(errno));
             return 0;
         }
         fill += (size_t)n;
@@ -1137,14 +1138,14 @@ static int run(void)
     for (;;) {
         if (g_opt.ready)
             touch_file(g_opt.ready);
-        say("input: waiting for a writer on %s", g_opt.input);
+        decoder_say("input: waiting for a writer on %s", g_opt.input);
         int fd;
         do
             fd = open(g_opt.input, O_RDONLY);
         while (fd < 0 && errno == EINTR && !g_quit);
         if (fd < 0) {
             if (!g_quit)
-                say("input: %s: %s", g_opt.input, strerror(errno));
+                decoder_say("input: %s: %s", g_opt.input, strerror(errno));
             break;
         }
         /* the info box at the start of a session: shown only with "Show info overlay" in iDrive's Settings
@@ -1156,13 +1157,13 @@ static int run(void)
         close(fd);
         if (g_opt.bench) {
             const double secs = (now_ms() - t0) / 1000.0;
-            say("bench: %lu pictures in %.2f s, %.1f pictures/s, %lu errors", g_stat.total, secs,
+            decoder_say("bench: %lu pictures in %.2f s, %.1f pictures/s, %lu errors", g_stat.total, secs,
                 secs > 0 ? g_stat.total / secs : 0.0, g_stat.errors);
             return 0;
         }
         if (end < 0)
             break;
-        say("input: writer closed, %lu pictures so far; window hidden until the next session", g_stat.total);
+        decoder_say("input: writer closed, %lu pictures so far; window hidden until the next session", g_stat.total);
         if (g_car.ready)
             window_set(0);
         g_win.shown = 0;
@@ -1170,7 +1171,7 @@ static int run(void)
         g_win.stale_said = 0;
         decoder_reset();
     }
-    say("stopping: window hidden, stream closed");
+    decoder_say("stopping: window hidden, stream closed");
     car_close();
     usleep(200000);
     return 0;
@@ -1196,9 +1197,10 @@ static int posted_cond_init(void)
     }
     if (!made) {   /* the calendar clock, for the wait and for its end alike */
         g_wait_clock = CLOCK_REALTIME;
-        say("nbt_decoder: no condition variable on CLOCK_MONOTONIC: the repeat timer counts on the calendar clock");
+        decoder_say(
+            "nbt_decoder: no condition variable on CLOCK_MONOTONIC: the repeat timer counts on the calendar clock");
         if (pthread_cond_init(&g_box.posted, 0) != 0) {
-            say("nbt_decoder: no condition variable");
+            decoder_say("nbt_decoder: no condition variable");
             return -1;
         }
     }
@@ -1211,7 +1213,7 @@ int main(int argc, char** argv)
     if (bad)
         return bad;
     if (!g_opt.input)
-        return usage();
+        return options_usage();
     if (posted_cond_init() != 0)
         return 2;
     g_opt.stale_ms = read_number("decoder.stale", 5000);
@@ -1222,7 +1224,7 @@ int main(int argc, char** argv)
     char timeout[16];
     snprintf(timeout, sizeof(timeout), "%ld", read_number(RT_DIR "/decoder.timeout", 3000));
     setenv("NV_NMSDK_TASK_TIMEOUT_MS", timeout, 0);
-    say("nbt_decoder: %s %s, window %dx%d, %d fps, stale %ld ms, repeat after %ld ms%s%s",
+    decoder_say("nbt_decoder: %s %s, window %dx%d, %d fps, stale %ld ms, repeat after %ld ms%s%s",
         g_opt.bench ? "bench" : "input", g_opt.input, g_opt.width, g_opt.height, g_opt.fps, g_opt.stale_ms,
         g_opt.repeat_ms, g_opt.rows ? ", top rows only" : "", g_opt.hw ? ", hardware decoding (test)" : "");
     if (g_opt.bench)
@@ -1232,7 +1234,7 @@ int main(int argc, char** argv)
     int (*launch)(int (*)(int, const char* const*), int, char**) =
         kd ? (int (*)(int (*)(int, const char* const*), int, char**))dlsym(kd, "NvKdLaunch") : 0;
     if (!launch) {
-        say("libKD.so: NvKdLaunch not found");
+        decoder_say("libKD.so: NvKdLaunch not found");
         _exit(2);
     }
     launch(kd_main, argc, argv);

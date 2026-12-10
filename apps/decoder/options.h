@@ -14,7 +14,7 @@ struct decoder_options {
 
 extern struct decoder_options g_opt;
 int shown_rows(int height);
-int usage(void);
+int options_usage(void);
 int parse_options(int argc, char** argv);
 
 #endif

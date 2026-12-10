@@ -30,7 +30,7 @@ static void hw_forget_surfaces(void)
         for (int i = 1; i <= HW_HANDLES; ++i)
             busy += g_hw.in_use[i] != 0;
         if (busy)
-            say("hw: note: %d handle(s) still marked in_use before reconfigure", busy);
+            decoder_say("hw: note: %d handle(s) still marked in_use before reconfigure", busy);
     }
 }
 
@@ -50,13 +50,13 @@ static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
     panel_reset_for_reconfigure();
 
     const uint32_t saved_seq = *seq_slot;
-    say("hw: reconfiguring stream %dx%d -> %dx%d (picture %dx%d, %d rows shown, buffers %dx%d, seq %u)", g_car.w,
-        g_car.h, w, h, pic_w, pic_h, rows, g_car.buf_w, g_car.out_h, (unsigned)saved_seq);
+    decoder_say("hw: reconfiguring stream %dx%d -> %dx%d (picture %dx%d, %d rows shown, buffers %dx%d, seq %u)",
+                g_car.w, g_car.h, w, h, pic_w, pic_h, rows, g_car.buf_w, g_car.out_h, (unsigned)saved_seq);
 
     const int r = ((nv_configure_fn)nv_method(nv, NV_CONFIGURE))(nv, g_car.stream, &conf);
     *seq_slot = saved_seq;
     if (r < 0) {
-        say("hw: VideoConfigure reconfigure %dx%d -> %dx%d failed 0x%08x", g_car.w, g_car.h, w, h, r);
+        decoder_say("hw: VideoConfigure reconfigure %dx%d -> %dx%d failed 0x%08x", g_car.w, g_car.h, w, h, r);
         g_car.ready = 0;
         g_hw.active = 0;
         display_resume();
@@ -70,8 +70,8 @@ static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
     panel_open();
     g_hw.reconf_first = 1;
     display_resume();
-    say("hw: stream reconfigured to %dx%d (buffers %dx%d, src 0x%08x, dst 0x%08x, seq %u restored)", w, h, g_car.buf_w,
-        g_car.out_h, rs, rd, (unsigned)*seq_slot);
+    decoder_say("hw: stream reconfigured to %dx%d (buffers %dx%d, src 0x%08x, dst 0x%08x, seq %u restored)", w, h,
+                g_car.buf_w, g_car.out_h, rs, rd, (unsigned)*seq_slot);
     return 0;
 }
 
@@ -95,15 +95,16 @@ enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixelFormat
             const int direct = rows < h && !g_opt.hwscale;
             const struct rect destination = {0, 0, (uint32_t)w, (uint32_t)(direct ? rows : h)};
             const struct rect whole = {0, 0, (uint32_t)w, (uint32_t)h};
-            say("hw: stream %dx%d (picture %dx%d, %d rows shown), profile %d level %d: asking the car to decode it",
+            decoder_say(
+                "hw: stream %dx%d (picture %dx%d, %d rows shown), profile %d level %d: asking the car to decode it",
                 w, h, avctx->width, avctx->height, rows, avctx->profile, avctx->level);
             int r = car_stream_with(w, h, DECODER_H264, HW_HANDLES, &source, &destination, direct ? rows : h);
             if (r != 0 && direct) {
-                say("hw: the car refused %dx%d buffers, trying %dx%d (the rows scaled twice)", w, rows, w, h);
+                decoder_say("hw: the car refused %dx%d buffers, trying %dx%d (the rows scaled twice)", w, rows, w, h);
                 r = car_stream_with(w, h, DECODER_H264, HW_HANDLES, &source, &whole, h);
             }
             if (r != 0) {
-                say("hw: the car did not take the decoder, decoding on the CPU");
+                decoder_say("hw: the car did not take the decoder, decoding on the CPU");
                 g_hw.failed = 1;
                 g_car.ready = 0;
             } else

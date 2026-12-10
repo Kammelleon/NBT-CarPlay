@@ -37,13 +37,13 @@ static int session_running(long long now)
         if (running) {
             g_win.stopped_since = 0;
             if (!g_win.running)
-                say("session: running");
+                decoder_say("session: running");
             g_win.running = 1;
         } else {
             if (!g_win.stopped_since)
                 g_win.stopped_since = now;
             if (g_win.running && now - g_win.stopped_since >= 1500) {
-                say("session: not running, window hidden");
+                decoder_say("session: not running, window hidden");
                 g_win.running = 0;
             }
         }
@@ -61,7 +61,7 @@ static int debug_interaction(long long now)
         at = now + 1000;
         const int v = access(RT_DIR "/decoder.debuginteraction", F_OK) == 0;
         if (v != on)
-            say("debug interaction %s: picture %s", v ? "on" : "off", v ? "kept hidden" : "as usual");
+            decoder_say("debug interaction %s: picture %s", v ? "on" : "off", v ? "kept hidden" : "as usual");
         on = v;
     }
     return on;
@@ -113,7 +113,7 @@ void window_policy(void)
                !debug_interaction(now) && camera != 2;
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
         if (!g_win.stale_said)
-            say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
+            decoder_say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
         g_win.stale_said = 1;
         show = 0;
     }
@@ -130,7 +130,7 @@ void window_policy(void)
         return;
     }
     if (show != g_win.shown)
-        say("window: %s%s", show ? "shown" : "hidden",
+        decoder_say("window: %s%s", show ? "shown" : "hidden",
             show || !camera ? "" : camera == 2 ? " at once (reverse)" : " at once (parking assistant)");
     window_set(show);
     g_win.shown = show;

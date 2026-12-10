@@ -125,7 +125,7 @@ void post_picture(int w, int h)
     if (!started) {
         started = 1;
         if (pthread_create(&g_display, 0, display_thread, 0) != 0) {
-            say("display thread could not start");
+            decoder_say("display thread could not start");
             g_quit = 1;
         } else
             g_display_started = 1;

@@ -34,7 +34,7 @@ static void picture_arrived(void)
 {
     const long long now = now_ms();
     if (g_win.last_picture && now - g_win.last_picture >= 1000)
-        say("decoder: %lld ms without a picture%s", now - g_win.last_picture,
+        decoder_say("decoder: %lld ms without a picture%s", now - g_win.last_picture,
             g_win.stale_said ? ", shown again" : "");
     g_win.last_picture = now;
     g_win.stale_said = 0;
@@ -63,7 +63,7 @@ static void picture_out_hw(const AVFrame* f)
 /* the CPU path's first picture: the car's stream and the three pictures sized like it; -1 when the program ends */
 static int picture_first_stream(const AVFrame* f)
 {
-    say("decoder: first picture %dx%d%s", f->width, f->height,
+    decoder_say("decoder: first picture %dx%d%s", f->width, f->height,
         shown_rows(f->height) < f->height ? ", top rows only" : "");
     if (car_stream(f->width & ~1, shown_rows(f->height) & ~1) != 0) {
         g_quit = 1;
@@ -73,7 +73,7 @@ static int picture_first_stream(const AVFrame* f)
         g_box.pic[i].y = (uint8_t*)malloc((size_t)g_car.w * g_car.h);
         g_box.pic[i].uv = (uint8_t*)malloc((size_t)g_car.w * g_car.h / 2);
         if (!g_box.pic[i].y || !g_box.pic[i].uv) {
-            say("out of memory");
+            decoder_say("out of memory");
             g_quit = 1;
             return -1;
         }

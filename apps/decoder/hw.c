@@ -15,7 +15,7 @@ struct hw_decoder g_hw;
  * CPU in the middle of a stream would need a new car stream */
 static void hw_give_up(const char* why)
 {
-    say("hw: %s, giving up: decoder.hwfail written, the next session decodes on the CPU", why);
+    decoder_say("hw: %s, giving up: decoder.hwfail written, the next session decodes on the CPU", why);
     const int fd = open("decoder.hwfail", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) {
         if (write(fd, why, strlen(why)) < 0) {
@@ -56,7 +56,7 @@ static void hw_table_fill(void)
 /* the first picture the car decoded, at the start or after a reconfigure */
 static void hw_say_first(long long dt, void* surface, const VdpPictureInfoH264* pic)
 {
-    say("hw: first picture%s decoded by the car in %lld ms (surface %p, %d slices, frame_num %u, %s)",
+    decoder_say("hw: first picture%s decoded by the car in %lld ms (surface %p, %d slices, frame_num %u, %s)",
         g_hw.reconf_first ? " after reconfigure" : "", dt / 1000, surface, (int)pic->slice_count,
         (unsigned)pic->frame_num, pic->is_reference ? "reference" : "not a reference");
     g_hw.reconf_first = 0;
@@ -74,13 +74,13 @@ VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictureInfo c
         return VDP_STATUS_INVALID_HANDLE;
     if (!hw_flat_scaling(pic)) {
         if (!said_scaling)
-            say("hw: the stream uses its own scaling matrices, which this hand-over does not carry");
+            decoder_say("hw: the stream uses its own scaling matrices, which this hand-over does not carry");
         said_scaling = 1;
         hw_give_up("own scaling matrices");
     }
     if (hw_bsp_fill(g_hw.bsp, pic, hw_row) < 0) {
         if (g_hw.in_a_row < 3 || g_hw.in_a_row % 50 == 0)
-            say("hw: a reference picture without a surface (picture %lu)", g_hw.pictures);
+            decoder_say("hw: a reference picture without a surface (picture %lu)", g_hw.pictures);
         return hw_failed(VDP_STATUS_INVALID_HANDLE);
     }
     for (uint32_t i = 0; i < count; ++i) {
@@ -96,14 +96,14 @@ VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictureInfo c
     const long long dt = now_us() - t0;
     if (r < 0 || !surface || surface == (void*)-1) {
         if (g_hw.in_a_row < 3 || g_hw.in_a_row % 50 == 0)
-            say("hw: VideoDecode failed 0x%08x after %lld ms (picture %lu, handle %u, %u buffers, %d slices)", r,
-                dt / 1000, g_hw.pictures, (unsigned)target, (unsigned)count, (int)pic->slice_count);
+            decoder_say("hw: VideoDecode failed 0x%08x after %lld ms (picture %lu, handle %u, %u buffers, %d slices)",
+                        r, dt / 1000, g_hw.pictures, (unsigned)target, (unsigned)count, (int)pic->slice_count);
         return hw_failed(VDP_STATUS_ERROR);
     }
     if (!g_hw.pictures || g_hw.reconf_first)
         hw_say_first(dt, surface, pic);
     if (!g_hw.surf[target])
-        say("hw: handle %u = surface %p", (unsigned)target, surface);
+        decoder_say("hw: handle %u = surface %p", (unsigned)target, surface);
     g_hw.surf[target] = surface;
     g_hw.in_a_row = 0;
     ++g_hw.pictures;

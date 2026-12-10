@@ -16,12 +16,12 @@ int car_open(void)
     g_car.lib = lib;
     g_car.nv = get ? get() : 0;
     if (!g_car.nv) {
-        say("video: libnmsdk.so not usable (%s)", lib ? "no INvVideo" : dlerror());
+        decoder_say("video: libnmsdk.so not usable (%s)", lib ? "no INvVideo" : dlerror());
         return -1;
     }
     const int r = ((nv_init_fn)nv_method(g_car.nv, NV_INIT))(g_car.nv);
     if (r < 0) {
-        say("video: Init failed 0x%08x", r);
+        decoder_say("video: Init failed 0x%08x", r);
         return -1;
     }
 
@@ -37,7 +37,7 @@ int car_open(void)
             g_car.wal = create();
     }
     if (!g_car.wal)
-        say("window: libwal_nvidia.so not usable, the picture cannot be shown");
+        decoder_say("window: libwal_nvidia.so not usable, the picture cannot be shown");
     g_car.window = (unsigned long)(LAYER_VIDEO + STREAM_ID);
     return 0;
 }

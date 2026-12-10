@@ -23,12 +23,12 @@ static void nal_unit(const uint8_t* nal, size_t len)
     const int slice = type == 1 || type == 5;
     if (g_au_slices && ((type >= 6 && type <= 9) || (type >= 14 && type <= 18) ||
                         (slice && len > head + 1 && (nal[head + 1] & 0x80)))) {
-        decode(g_au, g_au_len);
+        decode_access_unit(g_au, g_au_len);
         g_au_len = 0;
         g_au_slices = 0;
     }
     if (g_au_len + len > AU_SIZE) {
-        say("input: access unit larger than %d bytes, dropped", AU_SIZE);
+        decoder_say("input: access unit larger than %d bytes, dropped", AU_SIZE);
         g_au_len = 0;
         g_au_slices = 0;
         return;
@@ -56,7 +56,7 @@ long feed_scan(size_t fill, size_t scan, long start)
          * writer puts one after each frame) */
         const size_t h = g_input[at + 2] == 1 ? at + 3 : at + 4;
         if (h < fill && (g_input[h] & 0x1f) == 9 && g_au_slices) {
-            decode(g_au, g_au_len);
+            decode_access_unit(g_au, g_au_len);
             g_au_len = 0;
             g_au_slices = 0;
         }
@@ -71,5 +71,5 @@ void feed_end(size_t fill, long start)
     if (start >= 0)
         nal_unit(g_input + start, fill - (size_t)start);
     if (g_au_slices)
-        decode(g_au, g_au_len);
+        decode_access_unit(g_au, g_au_len);
 }

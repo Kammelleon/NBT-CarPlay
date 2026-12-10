@@ -14,7 +14,7 @@ long long now_us(void)
 }
 long long now_ms(void) { return now_us() / 1000; }
 
-void say(const char* fmt, ...)
+void decoder_say(const char* fmt, ...)
 {
     char line[400];
     va_list a;

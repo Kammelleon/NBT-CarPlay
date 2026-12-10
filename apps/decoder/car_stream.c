@@ -24,9 +24,9 @@ static void car_stream_ready(int w, int h, uint32_t decoder, int out_h)
     g_car.ready = 1;
     /* for native_service: a car stream was set up in this boot (another nbt_decoder would need a reboot) */
     touch_file("decoder.streamed");
-    say("video: stream %dx%d (buffers %dx%d) at %d fps, id %d, %s (window %lu, %dx%d on the display)", w, h, w, out_h,
-        g_opt.fps, STREAM_ID, decoder ? "decoded by the car" : "pictures from the CPU", g_car.window, g_opt.width,
-        g_opt.height);
+    decoder_say("video: stream %dx%d (buffers %dx%d) at %d fps, id %d, %s (window %lu, %dx%d on the display)", w, h, w,
+                out_h, g_opt.fps, STREAM_ID, decoder ? "decoded by the car" : "pictures from the CPU", g_car.window,
+                g_opt.width, g_opt.height);
 }
 
 /* the stream, sized like the first picture: decoder 0 = pictures from VideoFrame, DECODER_H264 = from VideoDecode;
@@ -40,14 +40,14 @@ int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const str
     void* nv = g_car.nv;
     int r = ((nv_open_fn)nv_method(nv, NV_OPEN))(nv, &g_car.stream, &g_callback, 0, decoder_conf);
     if (r < 0 || !g_car.stream) {
-        say("video: VideoOpen failed 0x%08x", r);
+        decoder_say("video: VideoOpen failed 0x%08x", r);
         return -1;
     }
     const struct conf_video conf = {(uint32_t)w, (uint32_t)h, 1.0f, (float)g_opt.fps, 0, decoder, 0, 0, 0, 50000000u, 0,
                                     surfaces, STREAM_ID};
     r = ((nv_configure_fn)nv_method(nv, NV_CONFIGURE))(nv, g_car.stream, &conf);
     if (r < 0) {
-        say("video: VideoConfigure failed 0x%08x", r);
+        decoder_say("video: VideoConfigure failed 0x%08x", r);
         car_release(0);
         return -1;
     }
@@ -55,14 +55,14 @@ int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const str
     for (int i = 0; i < BUFFERS; ++i) {
         r = ((nv_buffer_fn)nv_method(nv, NV_BUFFER))(nv, &g_car.buffers[i], (uint32_t)w, (uint32_t)out_h, 0.0f, 0);
         if (r < 0) {
-            say("video: VideoBufferCreate failed 0x%08x", r);
+            decoder_say("video: VideoBufferCreate failed 0x%08x", r);
             car_release(0);
             return -1;
         }
     }
     r = ((nv_stream_fn)nv_method(nv, NV_STREAM))(nv, g_car.stream, g_car.buffers, BUFFERS);
     if (r < 0) {
-        say("video: VideoStreamCreate failed 0x%08x", r);
+        decoder_say("video: VideoStreamCreate failed 0x%08x", r);
         car_release(0);
         return -1;
     }
@@ -95,7 +95,7 @@ static void car_release(int streamed)
         r3 = ((nv_handle_fn)nv_method(nv, NV_CLOSE))(nv, g_car.stream);
     g_car.stream = 0;
     g_car.ready = 0;
-    say("video: stream closed (stream 0x%08x, buffers 0x%08x, close 0x%08x)", r1, r2, r3);
+    decoder_say("video: stream closed (stream 0x%08x, buffers 0x%08x, close 0x%08x)", r1, r2, r3);
 }
 
 pthread_t g_display;

@@ -9,7 +9,7 @@ struct decoder_options g_opt = {0, 0, 1280, 480, 30, 0, 5000, 50, 0, 0, 0};
 /* rows of a decoded picture that are shown */
 int shown_rows(int height) { return g_opt.rows && height > g_opt.rows ? g_opt.rows : height; }
 
-int usage(void)
+int options_usage(void)
 {
     fprintf(stderr,
             "usage: nbt_decoder --input FIFO [--ready FILE] [--size WxH] [--fps 30|60] [--rows N] [--hw] [--hw-scale]\n"
@@ -17,7 +17,7 @@ int usage(void)
     return 2;
 }
 
-/* the options into g_opt; usage()'s result for a wrong one, else 0 */
+/* the options into g_opt; options_usage()'s result for a wrong one, else 0 */
 int parse_options(int argc, char** argv)
 {
     for (int i = 1; i < argc; ++i) {
@@ -32,7 +32,7 @@ int parse_options(int argc, char** argv)
             g_opt.bench = 1;
         } else if (!strcmp(a, "--size") && value) {
             if (sscanf(argv[++i], "%dx%d", &g_opt.width, &g_opt.height) != 2 || g_opt.width <= 0 || g_opt.height <= 0)
-                return usage();
+                return options_usage();
         } else if (!strcmp(a, "--hw")) {
             g_opt.hw = 1;
         } else if (!strcmp(a, "--hw-scale")) {
@@ -40,13 +40,13 @@ int parse_options(int argc, char** argv)
         } else if (!strcmp(a, "--rows") && value) {
             g_opt.rows = atoi(argv[++i]);
             if (g_opt.rows < 2)
-                return usage();
+                return options_usage();
         } else if (!strcmp(a, "--fps") && value) {
             g_opt.fps = atoi(argv[++i]);
             if (g_opt.fps != 30 && g_opt.fps != 60)
-                return usage();
+                return options_usage();
         } else
-            return usage();
+            return options_usage();
     }
     return 0;
 }

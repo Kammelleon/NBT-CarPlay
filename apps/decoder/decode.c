@@ -37,7 +37,7 @@ static int hw_get_buffer(AVCodecContext* avctx, AVFrame* frame, int flags)
         frame->data[3] = (uint8_t*)(intptr_t)h;
         return 0;
     }
-    say("hw: all %d surfaces in use", HW_HANDLES);
+    decoder_say("hw: all %d surfaces in use", HW_HANDLES);
     return AVERROR(ENOMEM);
 }
 
@@ -60,7 +60,7 @@ static int decoder_open(void)
         g_dec->hwaccel_context = g_hw.ctx;
         g_dec->get_format = hw_get_format;
         g_dec->get_buffer2 = hw_get_buffer;
-        g_dec->refcounted_frames = 1;   /* the frames we hold keep their surface (decode() unrefs g_frame) */
+        g_dec->refcounted_frames = 1;   /* the frames we hold keep their surface (decode_access_unit unrefs g_frame) */
         for (int i = 0; i < 3; ++i)
             if (!g_box.pic[i].hw && !(g_box.pic[i].hw = av_frame_alloc()))
                 return -1;
@@ -68,7 +68,7 @@ static int decoder_open(void)
     if (avcodec_open2(g_dec, codec, 0) < 0)
         return -1;
     const int cpu = av_get_cpu_flags();
-    say("decoder: FFmpeg %s H.264, SIMD%s%s%s", av_version_info(), cpu & AV_CPU_FLAG_SSE2 ? " SSE2" : "",
+    decoder_say("decoder: FFmpeg %s H.264, SIMD%s%s%s", av_version_info(), cpu & AV_CPU_FLAG_SSE2 ? " SSE2" : "",
         cpu & AV_CPU_FLAG_SSSE3 ? " SSSE3" : "", cpu & AV_CPU_FLAG_SSE4 ? " SSE4.1" : "");
     return 0;
 }
@@ -89,10 +89,10 @@ void decoder_reset(void)
     pthread_mutex_unlock(&g_box.lock);
 }
 
-void decode(uint8_t* data, size_t size)
+void decode_access_unit(uint8_t* data, size_t size)
 {
     if (!g_dec && decoder_open() < 0) {
-        say("decoder: FFmpeg H.264 not available");
+        decoder_say("decoder: FFmpeg H.264 not available");
         g_quit = 1;
         return;
     }
