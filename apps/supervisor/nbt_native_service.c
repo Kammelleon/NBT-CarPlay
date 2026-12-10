@@ -379,6 +379,74 @@ static void decoder_mode(Service* s)
         decoder_setup(s);
 }
 
+/* old live mode: nbt_live_file, kept in 'http', runs all the time; -1 = it did not get ready */
+static int start_live_file(Service* s)
+{
+    char* args[] = {"./nbt_live_file", "--path", s->shadow, "--fifo", "annexb.fifo", "--ready", "http.ready",
+                    "--seconds", "0", 0};
+    unlink("http.ready");
+    s->http = child_spawn(args, 0, "live_file.log");
+    {
+        long long limit = ms() + 5000;
+        while (!stopping && access("http.ready", F_OK) && alive(&s->http) && ms() < limit)
+            usleep(100000);
+    }
+    if (access("http.ready", F_OK) || !alive(&s->http))
+        return -1;
+    return 0;
+}
+
+/* accessory_window keeps the stock USB stack away from the phone; -1 = it ended at once */
+static int start_window(Service* s)
+{
+    {
+        char* args[] = {"./accessory_window", "--owned-window", 0};
+        s->lease = child_spawn(args, 0, "window.log");
+    }
+    usleep(500000);
+    if (!alive(&s->lease))
+        return -1;
+    return 0;
+}
+
+static void start_knob(Service* s)
+{
+    /* nbt_knob (optional): observe-only MOST client that writes key lines into input.fifo for the session; it needs
+     * /opt/sys/lib (libsys_dsi_colibry.so.3), so it gets its own library path for the fork */
+    unlink(RAM3_BT_OFF);   /* no CarPlay session yet (see nbt_knob's Bluetooth audio) */
+    unlink(RAM3_PHONECALL);   /* no call on the iPhone yet (plugins/carplay/link/iap2/call.c, nbt_knob) */
+    if (!access("nbt_knob", X_OK) && (!mkfifo("input.fifo", 0600) || errno == EEXIST)) {
+        char* args[] = {"./nbt_knob", 0};
+        /* steering-wheel voice button: a long press starts the Google Assistant while Android Auto is on screen, a
+         * short press stays with BMW's voice control; NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too */
+        setenv("NBT_PTT_ASSISTANT", "1", 0);
+        setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
+        s->knob = child_spawn(args, 0, "knob.log");
+        setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
+    }
+}
+
+static void wait_for_hmi_ready(Service* s)
+{
+    long grace = 2;
+    FILE* f = fopen("decoder.delay", "r");
+    if (f) {
+        long v;
+        if (fscanf(f, "%ld", &v) == 1 && v >= 0 && v <= 60)
+            grace = v;
+        fclose(f);
+    }
+    while (!stopping && ms() < 60000 && system("sloginfo 2>/dev/null | grep -q 'MARKER HMIReady'") != 0) {
+        report("waiting_for_hmi", s->session);
+        usleep(500000);
+    }
+    {
+        long long until = ms() + grace * 1000;
+        while (!stopping && ms() < until)
+            usleep(100000);
+    }
+}
+
 int main(int argc, char** argv)
 {
     Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
@@ -413,61 +481,16 @@ int main(int argc, char** argv)
     journal("mode decoder=%d carplay=%d", s->dmode, g_carplay);
 
     /* processes that run for the whole service life */
-    if (s->live) {
-        char* args[] = {"./nbt_live_file", "--path", s->shadow, "--fifo", "annexb.fifo", "--ready", "http.ready",
-                        "--seconds", "0", 0};
-        unlink("http.ready");
-        s->http = child_spawn(args, 0, "live_file.log");
-        {
-            long long limit = ms() + 5000;
-            while (!stopping && access("http.ready", F_OK) && alive(&s->http) && ms() < limit)
-                usleep(100000);
-        }
-        if (access("http.ready", F_OK) || !alive(&s->http))
-            goto done;
-    }
-    {
-        char* args[] = {"./accessory_window", "--owned-window", 0};
-        s->lease = child_spawn(args, 0, "window.log");
-    }
-    usleep(500000);
-    if (!alive(&s->lease))
+    if (s->live && start_live_file(s))
         goto done;
-    /* nbt_knob (optional): observe-only MOST client that writes key lines into input.fifo for the session; it needs
-     * /opt/sys/lib (libsys_dsi_colibry.so.3), so it gets its own library path for the fork */
-    unlink(RAM3_BT_OFF);   /* no CarPlay session yet (see nbt_knob's Bluetooth audio) */
-    unlink(RAM3_PHONECALL);   /* no call on the iPhone yet (plugins/carplay/link/iap2/call.c, nbt_knob) */
-    if (!access("nbt_knob", X_OK) && (!mkfifo("input.fifo", 0600) || errno == EEXIST)) {
-        char* args[] = {"./nbt_knob", 0};
-        /* steering-wheel voice button: a long press starts the Google Assistant while Android Auto is on screen, a
-         * short press stays with BMW's voice control; NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too */
-        setenv("NBT_PTT_ASSISTANT", "1", 0);
-        setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-        s->knob = child_spawn(args, 0, "knob.log");
-        setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
-    }
+    if (start_window(s))
+        goto done;
+    start_knob(s);
 
     /* right after boot the phone is not touched until "MARKER HMIReady" is in the system log, plus decoder.delay
      * seconds, because a decoder started earlier never gets stable uploads (see README.md, Decoder mode at boot) */
-    if (s->dmode && ms() < 90000) {
-        long grace = 2;
-        FILE* f = fopen("decoder.delay", "r");
-        if (f) {
-            long v;
-            if (fscanf(f, "%ld", &v) == 1 && v >= 0 && v <= 60)
-                grace = v;
-            fclose(f);
-        }
-        while (!stopping && ms() < 60000 && system("sloginfo 2>/dev/null | grep -q 'MARKER HMIReady'") != 0) {
-            report("waiting_for_hmi", s->session);
-            usleep(500000);
-        }
-        {
-            long long until = ms() + grace * 1000;
-            while (!stopping && ms() < until)
-                usleep(100000);
-        }
-    }
+    if (s->dmode && ms() < 90000)
+        wait_for_hmi_ready(s);
 
     while (!stopping && alive(&s->lease)) {
         /* optional HMI gate (gate.mode): the phone is only touched after the Android Auto page was opened, which
