@@ -127,5 +127,6 @@ public:
     static bool holdVisibility(void* self,const bmw::Parcel& p);
 };
 extern AA_HIDDEN Entry entry;
+AA_HIDDEN bool showTooEarly();
 }
 #endif
