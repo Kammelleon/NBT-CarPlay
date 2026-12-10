@@ -24,17 +24,17 @@ bool isBmwMicConnection(unsigned id) {   // a telephone, eCall, telematics or vo
         return false;
     }
 }
-pthread_mutex_t g_hfMx = PTHREAD_MUTEX_INITIALIZER;
-volatile int g_hfAdd = -2;            // the add's answer: -2 none asked, -1 waiting, else handsfreed's result
-bool g_hfActive = false;              // main thread: we added the scenario (or asked to)
-long long g_hfSentMs = 0, g_hfNextMs = 0;
+static pthread_mutex_t g_hfMx = PTHREAD_MUTEX_INITIALIZER;
+static volatile int g_hfAdd = -2;            // the add's answer: -2 none asked, -1 waiting, else handsfreed's result
+static bool g_hfActive = false;              // main thread: we added the scenario (or asked to)
+static long long g_hfSentMs = 0, g_hfNextMs = 0;
 // the same client asks for the call mode's scenario AmxHandsfree_NAD; the answers name no scenario, so each goes to
 // the oldest unanswered request of its kind
 const char* const kNadScenario = "AmxHandsfree_NAD";
 volatile int g_nadAdd = -2;           // the NAD scenario's add answer: -2 none asked, -1 waiting, else the result
 struct HfAsked { uint32_t req; bool nad; };
-HfAsked g_hfAsked[8];
-int g_hfAskedN = 0;                   // under g_hfMx
+static HfAsked g_hfAsked[8];
+static int g_hfAskedN = 0;                   // under g_hfMx
 
 void onHfAttached(nbt::DsiClient*, void*) { printf("[Siri] handsfreed (DSCPSpeechHandsfreeAudio) attached\n"); }
 void onHfData(nbt::DsiClient*, uint32_t, uint32_t id, uint32_t, const uint8_t* p, uint32_t len, void*) {
@@ -78,9 +78,9 @@ bool hfSendScenario(uint32_t req, const char* scenario, bool nad, const char* wh
            scenario, why, ok ? "sent" : "FAILED");
     return ok;
 }
-bool hfSend(uint32_t req, const char* why) { return hfSendScenario(req, kSiriScenario, false, why); }
+static bool hfSend(uint32_t req, const char* why) { return hfSendScenario(req, kSiriScenario, false, why); }
 
-void hfRemove(const char* why) {
+static void hfRemove(const char* why) {
     unlink(kSiriMicOk);
     if (g_hfActive) hfSend(4, why);
     g_hfActive = false;

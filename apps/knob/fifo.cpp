@@ -10,7 +10,7 @@ namespace knob {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
 const char* g_fifo = RAM3_INPUT_FIFO;
-int g_fd = -1;
+static int g_fd = -1;
 pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 unsigned g_sent = 0, g_dropped = 0;
 

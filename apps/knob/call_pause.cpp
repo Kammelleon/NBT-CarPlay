@@ -28,19 +28,19 @@ const char* const kTelToCp = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/tel-to-carpl
 // a short voice button press pauses the phone while the car's voice dialog mutes the music, a call does the same:
 // see README.md, Voice dialog and calls over Android Auto music
 bool g_callPause = true;
-bool g_callActive = false, g_callPaused = false;   // under g_voiceMx
+static bool g_callActive = false, g_callPaused = false;   // under g_voiceMx
 bool isCallConnection(unsigned id) { return id == 0x090 || id == 0x093; }
 
 // the call ends once the table has had no call and no other interrupting connection (not a main source, not our
 // b8) for 2 s
-long long g_callGoneMs = 0;                    // under g_voiceMx: the call connection left the table (0 = still there)
+static long long g_callGoneMs = 0;              // under g_voiceMx: the call connection left the table (0 = still there)
 // CarPlay: only another phone's call pauses its music (Pause 127, Play 126 after); the iPhone's call state decides,
 // 1.5 s after the call connection came
-long long g_callCpCheckMs = 0;                 // under g_voiceMx: when to decide (0 = nothing to decide)
-bool g_callCpPaused = false;                   // under g_voiceMx: that pause was CarPlay's (Play 126 after, not 85)
+static long long g_callCpCheckMs = 0;                 // under g_voiceMx: when to decide (0 = nothing to decide)
+static bool g_callCpPaused = false;                // under g_voiceMx: that pause was CarPlay's (Play 126 after, not 85)
 
 // under g_voiceMx: the call is over
-void callOver() {
+static void callOver() {
     g_callActive = false;
     g_callGoneMs = 0;
     g_callCpCheckMs = 0;

@@ -16,12 +16,12 @@ const char* const kPromptReq = RAM3_PROMPT;
 const char* const kPromptReady = RAM3_PROMPT_READY;
 unsigned g_promptConn = 0xB8;      // NBT_PROMPT_CONN (0 = off)
 bool g_promptBuilt = false;        // our b8 is up or requested
-unsigned g_promptHandle = 0;       // handle of our b8 build
-long long g_promptNext = 0;
+static unsigned g_promptHandle = 0;       // handle of our b8 build
+static long long g_promptNext = 0;
 
 const char* const kVoice = RAM3_VOICE;
 const char* const kMicOpen = RAM3_MIC;
-bool g_voiceMute = false;
+static bool g_voiceMute = false;
 
 void promptRouteIfNeeded(nbt::most::Client& most) {
     if (!g_promptConn) return;

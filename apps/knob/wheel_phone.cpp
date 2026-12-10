@@ -14,11 +14,11 @@ namespace knob {
 long long g_listUntil = 0;      // roller for iDrive's phone list until then
 unsigned g_listHoldMs = 4000;
 
-bool g_phoneDown = false;
+static bool g_phoneDown = false;
 // the iPhone's call is only over CarPlay: no phone connected to the car's telephone (callSourceIfNeeded keeps it)
 volatile bool g_cpOnly = false;
 // the cluster's phone list opens on the PHONE release: opened on the press it lost to the HMI's own list
-bool g_phoneListPressed = false;
+static bool g_phoneListPressed = false;
 // the PHONE key's press / release edge; true: the release opened the cluster's phone list
 static bool phoneEdge(const nbt::most::View& m, bool listPhone) {
     if (m.fkt == 0x400 && m.len >= 1 && (m.data[0] == 1) != g_phoneDown && m.data[0] <= 1) {

@@ -66,7 +66,6 @@ void mediaKey(unsigned key, const char* what);
 int overlayMode();
 void overlaySet(int mode);
 void menuList(unsigned focus);
-void act(nbt::most::Client& most, const std::string& a);
 void onTurn(nbt::most::Client& most, int dir);
 void onPush(nbt::most::Client& most);
 void onSkip(int dir);

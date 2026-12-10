@@ -30,12 +30,12 @@ const uint16_t kMainSources[] = {
     0x0df, 0x100, 0x109, 0x110, 0x119, 0x124, 0x127, 0x12a, 0x12d, 0x200, 0x209, 0x20f, 0x212, 0x10c, 0x11c,
     0x20c, 0x2a0, 0x2a3, 0x166, 0x169, 0x16c, 0x16f, 0x071, 0x220, 0x221
 };
-bool isMainSource(unsigned id) {
+static bool isMainSource(unsigned id) {
     for (size_t i = 0; i < sizeof(kMainSources) / sizeof(kMainSources[0]); ++i)
         if (kMainSources[i] == id) return true;
     return false;
 }
-int g_prevMain = -1;            // the last real main source (for "AUX chosen", which must look past an empty table)
+static int g_prevMain = -1;         // the last real main source (for "AUX chosen", which must look past an empty table)
 
 // what one connection table holds: the main source, our AUX source's state, the first other and call connection
 struct TableScan {

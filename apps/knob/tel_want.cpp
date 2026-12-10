@@ -10,8 +10,8 @@
 
 namespace knob {
 // at the start: what a nbt_knob before us left held (kTelHeld), released once the DSI clients are attached
-int g_telCleanup = 0;                   // 1 focus 0x80, 2 focus 0x15, 4 scenario
-long long g_telCleanupSince = 0;
+static int g_telCleanup = 0;                   // 1 focus 0x80, 2 focus 0x15, 4 scenario
+static long long g_telCleanupSince = 0;
 void telCleanupLoad() {
     char line[64];
     FILE* f = fopen(kTelHeld, "r");
@@ -48,7 +48,7 @@ bool telCleanupStep() {
 
 // the answer carries the counter of the want it answers (g_telWantN), so nbt_carplay never takes an answer left over
 // from an earlier request (a "call ok" of the last call) for one to its new request
-unsigned long g_telWantN = 0;
+static unsigned long g_telWantN = 0;
 void telHave(const char* line) {
     static char last[32] = "";
     static unsigned long lastN = ~0ul;

@@ -10,12 +10,13 @@
 
 namespace knob {
 // is a phone connected to the car's telephone (FBlock 50 fkt 700)? see README.md, The car's telephone
-volatile int g_telConn[3] = { -1, -1, -1 };   // per instance 1, 2: -1 no answer yet, -2 error (no such instance), else
+// g_telConn per instance 1, 2: -1 no answer yet, -2 error (no such instance), else
+static volatile int g_telConn[3] = { -1, -1, -1 };
 volatile int g_telLive[3] = { -1, -1, -1 };   // latest PhoneConnectionStatus (not cleared by telAsk)
-long long g_telAskMs = 0;
-bool g_telNotifyAsk = true;
-unsigned g_telNotifyUnit = 0;
-long long g_telPollNext = 0;
+static long long g_telAskMs = 0;
+static bool g_telNotifyAsk = true;
+static unsigned g_telNotifyUnit = 0;
+static long long g_telPollNext = 0;
 // a phone is the car's telephone: any instance non-zero; *known once both instances have answered (or erred)
 bool carPhoneConnected(bool* known) {
     *known = g_telConn[1] != -1 && g_telConn[2] != -1;
@@ -26,7 +27,7 @@ bool idriveTelephoneConnected() {
     return g_telLive[1] > 0 || g_telLive[2] > 0;
 }
 // the telephone unit's address, learned as the Bluetooth unit's (g_btUnit): 204E until a server message on 50/xx
-volatile unsigned g_telUnit = 0x204E;
+static volatile unsigned g_telUnit = 0x204E;
 void onTelephone(const nbt::most::View& m, void*) {
     if ((m.op == 0xC || m.op == 0xD) && m.src >= 0x2000 && m.src <= 0x2FFF && m.src != g_telUnit) {
         printf("[Tel] the telephone unit is at %04X (50/%02X fkt %03X op %X)\n", m.src, m.inst, (unsigned)m.fkt, m.op);

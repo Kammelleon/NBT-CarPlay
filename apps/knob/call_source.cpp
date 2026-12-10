@@ -15,11 +15,11 @@
 namespace knob {
 // a call only over CarPlay: the source goes to CarPlay's for it and back afterwards, see README.md, A call only over
 // CarPlay
-bool g_callSwitched = false;            // we switched to CarPlay's source for the call
-int g_sourceBeforeCall = -1;            // the source then (-2 none)
-bool g_phoneSeen = false;               // kPhoneCall seen at the last check
-long long g_callSourceNext = 0;
-long long g_phoneSinceMs = 0;           // when kPhoneCall came
+static bool g_callSwitched = false;            // we switched to CarPlay's source for the call
+static int g_sourceBeforeCall = -1;            // the source then (-2 none)
+static bool g_phoneSeen = false;               // kPhoneCall seen at the last check
+static long long g_callSourceNext = 0;
+static long long g_phoneSinceMs = 0;           // when kPhoneCall came
 // in the CarPlay-only call mode the switch waits: not while a ring / call path is asked for or held, nor in the first
 // 4 s of a call; only a call without the paths switches
 

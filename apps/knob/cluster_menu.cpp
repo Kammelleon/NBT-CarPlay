@@ -12,8 +12,8 @@ namespace knob {
 namespace kl {
 // the track playing: nbt_carplay's file with CarPlay, the Android Auto session's media metadata otherwise (title,
 // artist, queue position)
-const char* nowFile() { return carPlaySession() ? RAM3_CP_NOWPLAYING : RAM3_NOWPLAYING; }
-std::string nowTitle() {
+static const char* nowFile() { return carPlaySession() ? RAM3_CP_NOWPLAYING : RAM3_NOWPLAYING; }
+static std::string nowTitle() {
     std::string s;
     readText(nowFile(), s);
     return split(s, '\n')[0];

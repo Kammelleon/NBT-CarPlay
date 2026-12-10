@@ -11,14 +11,14 @@
 namespace knob {
 // trip computer from the cluster (FBlock E0/00 at 0101), see README.md, Trip computer from the cluster
 const char* const kTripKombi = RAM3_TRIPKOMBI;
-pthread_mutex_t g_tripMx = PTHREAD_MUTEX_INITIALIZER;
-int g_tripStartH = -1, g_tripStartM = -1, g_tripHours = -1, g_tripMin = -1, g_tripKm = -1, g_tripCons = -1,
+static pthread_mutex_t g_tripMx = PTHREAD_MUTEX_INITIALIZER;
+static int g_tripStartH = -1, g_tripStartM = -1, g_tripHours = -1, g_tripMin = -1, g_tripKm = -1, g_tripCons = -1,
         g_tripSpeed = -1;
-bool g_tripDirty = false;
+static bool g_tripDirty = false;
 bool g_trip = true;
-long long g_tripNextGet = 0;
+static long long g_tripNextGet = 0;
 unsigned be16(const uint8_t* p) { return (unsigned)p[0] << 8 | p[1]; }
-void setTrip(int& v, int x) { if (v != x) { v = x; g_tripDirty = true; } }
+static void setTrip(int& v, int x) { if (v != x) { v = x; g_tripDirty = true; } }
 
 void onTripStatus(const nbt::most::View& m, void*) {
     if (m.src != 0x0101 || m.op != 0xC) return;

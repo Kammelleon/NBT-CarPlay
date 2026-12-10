@@ -16,7 +16,7 @@ uint32_t g_amRegNext = 0x4e42;          // registration ids, each up a fresh one
 TelFocus g_telRing = { "ring", 0x80, 0x01, 0, 0, 0, false, false, 0, 0, 0, 0 };
 TelFocus g_telCall = { "call", 0x15, 0x01, 0, 0, 0, false, false, 0, 0, 0, 0 };
 
-uint32_t le32(const uint8_t* p) {
+static uint32_t le32(const uint8_t* p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 

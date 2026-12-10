@@ -33,10 +33,10 @@ void playSwitchIfNeeded(nbt::most::Client& most) {
 
 // "Restore audio source": when a session ends, the source it started on comes back, see README.md, Restore audio source
 const char* const kRestoreSourceOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/restore-source-off";
-bool g_sessionUp = false;               // the last state seen (sessionRunning)
-long long g_sessionDownMs = -100000;    // when it went down (0 while up)
-int g_sourceAtStart = -1;               // the main source when the session started (-1 unknown / nothing to restore)
-long long g_restoreNextCheck = 0;
+static bool g_sessionUp = false;               // the last state seen (sessionRunning)
+static long long g_sessionDownMs = -100000;    // when it went down (0 while up)
+static int g_sourceAtStart = -1;           // the main source when the session started (-1 unknown / nothing to restore)
+static long long g_restoreNextCheck = 0;
 
 void restoreSourceIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();

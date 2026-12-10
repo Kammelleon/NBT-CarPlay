@@ -12,7 +12,7 @@
 namespace knob {
 namespace kl {
 // the iPhone's call (nbt_carplay's /fs/ram3/nbt-cp-call: "status direction", number, name), CarPlay-only call mode
-void callPoll(nbt::most::Client& most) {
+static void callPoll(nbt::most::Client& most) {
     std::string s;
     Call c;
     c.st = c.dir = 0;
@@ -43,7 +43,7 @@ void callPoll(nbt::most::Client& most) {
     }
 }
 
-void subscribe(nbt::most::Client& most, bool set) {
+static void subscribe(nbt::most::Client& most, bool set) {
     const uint16_t me = (uint16_t)most.deviceId();
     for (unsigned dev = 0x2020; dev <= 0x202F; ++dev) {
         if (!set && g_hmiDev && dev != g_hmiDev) continue;

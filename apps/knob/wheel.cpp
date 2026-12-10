@@ -16,13 +16,13 @@
 
 namespace knob {
 unsigned g_wheelUp = 87, g_wheelDown = 88, g_wheelPush = 85;
-bool g_wheelPushDown = false;     // under g_backMx (callback thread and main loop)
-bool g_wheelPushLong = false;     // this press was long (handled), its release does nothing
-long long g_wheelPushDownMs = 0;
+static bool g_wheelPushDown = false;     // under g_backMx (callback thread and main loop)
+static bool g_wheelPushLong = false;     // this press was long (handled), its release does nothing
+static long long g_wheelPushDownMs = 0;
 int g_pushLongMs = 700;
-uint16_t g_wheelLastFkt = 0;
-uint8_t g_wheelLastVal = 0;
-long long g_wheelLastMs = 0;
+static uint16_t g_wheelLastFkt = 0;
+static uint8_t g_wheelLastVal = 0;
+static long long g_wheelLastMs = 0;
 bool g_wheelAuxOnly = true;
 
 bool wheelAllowed(const char* what) {

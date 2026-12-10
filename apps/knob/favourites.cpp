@@ -11,7 +11,7 @@
 #define printf stamped
 
 namespace knob {
-nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
+static nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
     nbt::most::Msg m;
     m.txType = 0; m.varTag = 1; m.varVal = 0;      // as nbt_hwvideo sends
     m.dst = dst; m.src = src; m.fblock = 0x15; m.inst = 0x0C; m.fkt = 0xC02; m.opType = 0xC; m.hdrTag = 0xFFFFu;
@@ -21,7 +21,7 @@ nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
 }
 
 unsigned g_auxButton = 7, g_aaButton = 8;
-long long g_favNextCheck = 0;
+static long long g_favNextCheck = 0;
 const char* const kFavDone = RAM3_FAV_DONE;                          // the first session of this boot
 // "Connect automatically" unticked: the session starts only after the driver opened our page
 const char* const kFavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on";
@@ -39,7 +39,7 @@ void pressFavourite(nbt::most::Client& most, uint16_t src, uint16_t dst, unsigne
 }
 
 // "Open when connected": 0 never, 1 at startup (the default), 2 always
-int openMode() {
+static int openMode() {
     char b[16] = {0};
     if (FILE* f = fopen(kOpenOnConnect, "r")) {
         if (!fgets(b, sizeof(b), f)) b[0] = 0;

@@ -7,14 +7,14 @@
 #define printf stamped
 
 namespace knob {
-bool parseBtAddr(const char* t, uint8_t a[6]) {
+static bool parseBtAddr(const char* t, uint8_t a[6]) {
     unsigned v[6];
     if (sscanf(t, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
     for (int i = 0; i < 6; ++i) { if (v[i] > 0xFF) return false; a[i] = (uint8_t)v[i]; }
     return true;
 }
 // a selection that makes sense for a phone: something ticked, only the known bits, not both telephones
-unsigned btSaneSel(unsigned sel) {
+static unsigned btSaneSel(unsigned sel) {
     sel &= 0xFF;
     if (!sel || (sel & ~0x17u) || ((sel & 0x01) && (sel & 0x10))) return 0;
     return sel;

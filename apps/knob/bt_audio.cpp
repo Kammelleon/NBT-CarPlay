@@ -10,7 +10,7 @@
 
 namespace knob {
 // the request is over (done, or taken as already so)
-void btDone() {
+static void btDone() {
     if (g_telMode) {   // Maintain Bluetooth unticked: disconnected during the session (connected after it: below)
         if (g_btReqOff) {
             if (!g_btDiscDone && !(g_btCdWant && g_btCdFkt == 0xC12)) btCdQueue(g_btReqAddr, false, 0x03);

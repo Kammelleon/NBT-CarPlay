@@ -49,14 +49,14 @@ void begin(Kind k, const kombi::Info& info, int timeoutMs) {
     g_cur.againAt = g_cur.lateAt = 0;
 }
 void add(const kombi::Row& r, const std::string& act) { g_cur.rows.push_back(r); g_cur.act.push_back(act); }
-void addText(const std::string& t, const std::string& act) { add(kombi::textRow(t, !act.empty()), act); }
+static void addText(const std::string& t, const std::string& act) { add(kombi::textRow(t, !act.empty()), act); }
 void extend() {
     if (g_cur.until)
         g_cur.until = nowMs() + (g_cur.kind == kEnded ? kEndedMs : g_cur.kind == kMedia ? kMediaMs : kTimeoutMs);
 }
 
 // the phone's signal bars: the iPhone's signal strength (nbt_carplay, 0..5)
-kombi::Info phone(kombi::Info i) {
+static kombi::Info phone(kombi::Info i) {
     std::string s;
     if (readText(RAM3_CP_SIGNAL, s) && !s.empty()) g_signal = atoi(s.c_str());
     i.phone = 1;
@@ -85,7 +85,7 @@ void phoneList(bool favs) {
     }
     g_cur.focus = 1;
 }
-std::string callName() {
+static std::string callName() {
     if (!g_call.name.empty()) return g_call.name;
     return g_call.number.empty() ? "Unknown number" : g_call.number;
 }

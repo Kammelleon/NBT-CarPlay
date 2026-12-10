@@ -23,7 +23,6 @@ extern const char* const kOutWant;
 void clearOutWant();
 bool requestSource(nbt::most::Client& most, unsigned source);
 void auxPendingIfNeeded(nbt::most::Client& most);
-bool requestSourceNow(nbt::most::Client& most, unsigned source);
 void onSource(const nbt::most::View& m, void*);
 extern bool g_playAux;
 extern int g_prevMedia;

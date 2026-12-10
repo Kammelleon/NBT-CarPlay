@@ -23,7 +23,7 @@ E5Msg g_e5 = {false, 0, 0, 0, 0, 0, 0, {0}};
 uint16_t g_ctrlSrc = 0;   // the controller's source address, from its knob turns
 int g_ctrlProto = 0;      // 1: C10 turns, C20 keys; 2: C46 turns, C47 / C4F keys
 
-void onC20(const nbt::most::View& m, void*) {
+static void onC20(const nbt::most::View& m, void*) {
     if (m.len < 7) return;
     pthread_mutex_lock(&g_backMx);
     if (g_selfDev && m.dst == g_selfDev) {   // the answer to our Get: only its counter

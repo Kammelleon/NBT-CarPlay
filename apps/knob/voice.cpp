@@ -11,14 +11,15 @@
 #define printf stamped
 
 namespace knob {
-bool g_voiceHeld = false;
-long long g_voiceDownMs = 0;
-bool g_voicePaused = false, g_voiceMuted = false;
-long long g_voicePausedMs = 0;
-int g_auxState = -1;            // Android Auto's source in the 100E table: 0 playing, 4 muted, -1 not in it
+static bool g_voiceHeld = false;
+static long long g_voiceDownMs = 0;
+bool g_voicePaused = false;
+static bool g_voiceMuted = false;
+static long long g_voicePausedMs = 0;
+static int g_auxState = -1;            // Android Auto's source in the 100E table: 0 playing, 4 muted, -1 not in it
 pthread_mutex_t g_voiceMx = PTHREAD_MUTEX_INITIALIZER;   // button and table: MOST thread; timer: main
 
-void voiceResume(const char* why) {
+static void voiceResume(const char* why) {
     g_voicePaused = false;
     const int st = mediaState();
     const bool play = sessionRunning() && g_lastSource == (int)g_auxSource && st != 2;

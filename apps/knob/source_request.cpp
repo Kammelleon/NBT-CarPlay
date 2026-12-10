@@ -8,6 +8,7 @@
 #define printf stamped
 
 namespace knob {
+static bool requestSourceNow(nbt::most::Client& most, unsigned source);
 // registers (set) / clears our notification for the source status with the source master 100E
 bool sourceNotification(nbt::most::Client& most, bool set) {
     const uint16_t me = (uint16_t)most.deviceId();
@@ -45,9 +46,9 @@ unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
 // source master 100E
 const char* const kOutOpen = RAM3_OUT_OPEN;
 const char* const kOutWant = RAM3_OUT_WANT;
-pthread_mutex_t g_outWantMx = PTHREAD_MUTEX_INITIALIZER;
-long long g_auxPendingSince = 0;
-long long g_outWantSince = 0;
+static pthread_mutex_t g_outWantMx = PTHREAD_MUTEX_INITIALIZER;
+static long long g_auxPendingSince = 0;
+static long long g_outWantSince = 0;
 void clearOutWant() {
     pthread_mutex_lock(&g_outWantMx);
     const bool had = g_auxPendingSince != 0 || g_outWantSince != 0;
@@ -97,7 +98,7 @@ void auxPendingIfNeeded(nbt::most::Client& most) {
     }
     if (expireWant) unlink(kOutWant);
 }
-bool requestSourceNow(nbt::most::Client& most, unsigned source) {
+static bool requestSourceNow(nbt::most::Client& most, unsigned source) {
     g_ourSourceRequestMs = nowMs();
     if (source == g_auxSource && g_lastSource != (int)g_auxSource) g_sourceBeforeOurSwitch = g_lastSource;
     const unsigned handle = connectionCmd(most, 0x053, source);

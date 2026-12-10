@@ -12,14 +12,14 @@
 namespace knob {
 // volume popup from the audio master's C08 status, see README.md, Volume popup
 const char* const kVolumeFile = RAM3_VOLUME;
-long long g_muteKeyAt = -100000;
-long long g_volKeyAt = -100000;
-long long g_volKnobHeldAt = -100000;
-long long g_volWheelHeldAt = -100000;
-long long g_telVolAt = -100000;
-bool g_volKnobHeld = false;
-bool g_volWheelHeld = false;
-bool g_muted = false;
+static long long g_muteKeyAt = -100000;
+static long long g_volKeyAt = -100000;
+static long long g_volKnobHeldAt = -100000;
+static long long g_volWheelHeldAt = -100000;
+static long long g_telVolAt = -100000;
+static bool g_volKnobHeld = false;
+static bool g_volWheelHeld = false;
+static bool g_muted = false;
 // steering wheel volume + / -
 void onWheelVolume(const nbt::most::View& m) {
     if (m.len < 2) return;

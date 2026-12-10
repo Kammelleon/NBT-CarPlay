@@ -14,10 +14,10 @@ namespace knob {
 // state: BACK, MENU and the hard keys
 
 // a long BACK on the TerminalUI hold state, see README.md, Hold state: BACK, MENU and the hard keys
-uint8_t g_rekeyBit = 0;          // under g_backMx: the hard key's sensor bit (MENU 01, BACK 02)
-const char* g_rekeyName = "";
-long long g_rekeyAt = 0;
-bool g_rekeyReady = false;       // under g_backMx: the plugin answered (normal view), the key can go
+static uint8_t g_rekeyBit = 0;          // under g_backMx: the hard key's sensor bit (MENU 01, BACK 02)
+static const char* g_rekeyName = "";
+static long long g_rekeyAt = 0;
+static bool g_rekeyReady = false;       // under g_backMx: the plugin answered (normal view), the key can go
 // MENU for iDrive goes out after the driver's MENU is released, or 3 s after the press (see README.md, Hold state:
 // BACK, MENU and the hard keys)
 bool g_menuHeld = false;         // under g_backMx

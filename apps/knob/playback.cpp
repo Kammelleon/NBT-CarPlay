@@ -37,8 +37,8 @@ void listenIfNeeded(nbt::most::Client& most) {
 // "Resume playback when coming back": when the phone played on our source as we left and does not on return, the source
 // goes back to ours and it plays; not during a call, never a manual pause on our own source
 const char* const kResumeBackOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/resume-back-off";
-bool g_wasVisible = false;
-bool g_playingWhenLeft = false;
+static bool g_wasVisible = false;
+static bool g_playingWhenLeft = false;
 void resumeBackIfNeeded(nbt::most::Client& most) {
     const bool running = sessionRunning();
     if (!running) { g_wasVisible = false; g_playingWhenLeft = false; return; }

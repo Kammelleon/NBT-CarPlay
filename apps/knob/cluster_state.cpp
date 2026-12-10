@@ -42,7 +42,7 @@ void onKombi(const nbt::most::View& m, void*) {
     pthread_mutex_unlock(&g_mx);
 }
 
-uint8_t g_nextId = 0x80;
+static uint8_t g_nextId = 0x80;
 int g_signal = 0;
 long long g_subscribeAt = 0;    // the next notification request (until the HMI answers)
 long long g_callPollMs = 0, g_titlePollMs = 0;

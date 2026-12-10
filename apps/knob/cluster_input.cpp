@@ -13,13 +13,13 @@
 
 namespace knob {
 namespace kl {
-bool callNow() { return g_call.st >= 1 && g_call.st <= 5; }
-bool moveFocus(int dir) {
+static bool callNow() { return g_call.st >= 1 && g_call.st <= 5; }
+static bool moveFocus(int dir) {
     for (int i = (int)g_cur.focus - 1 + dir; i >= 0 && i < (int)g_cur.rows.size(); i += dir)
         if (!g_cur.act[i].empty()) { g_cur.focus = (unsigned)i + 1; return true; }
     return false;
 }
-void act(nbt::most::Client& most, const std::string& a) {
+static void act(nbt::most::Client& most, const std::string& a) {
     printf("[Cluster] push on \"%s\" (%s)\n", a.c_str(), kKindName[g_cur.kind]);
     if (a == "accept" || a == "hangup") mediaKey(79, a == "accept" ? "CLUSTER_ACCEPT" : "CLUSTER_HANG_UP");
     else if (a == "reject") command("end");
@@ -55,7 +55,7 @@ void act(nbt::most::Client& most, const std::string& a) {
     }
 }
 // in a call with its list closed (5 s after it opened): the list again, for the roller's push and its turns
-bool callAgain(nbt::most::Client& most, const char* why) {
+static bool callAgain(nbt::most::Client& most, const char* why) {
     if (g_call.st != 4 && g_call.st != 5) return false;
     if (telModeOn() && carPlaySession()) { callList(); show(most, why); }
     return true;

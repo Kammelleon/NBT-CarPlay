@@ -15,11 +15,11 @@ namespace knob {
 // "Redirect these buttons": MEDIA / TEL / NAV open the phone's own app, see README.md, Redirect buttons to the phone
 const char* const kRedirect = RAM3_REDIRECT;   // "<key> front|hidden": for the plugin
 struct RedirectState { bool active; const char* key; long long t0, backAt; unsigned changes0, s0; bool backSent; };
-RedirectState g_rd = {false, "", 0, 0, 0, 0, false};   // under g_scrMx
-pthread_mutex_t g_scrMx = PTHREAD_MUTEX_INITIALIZER;
+static RedirectState g_rd = {false, "", 0, 0, 0, 0, false};   // under g_scrMx
+static pthread_mutex_t g_scrMx = PTHREAD_MUTEX_INITIALIZER;
 // iDrive's current screen (HMIControl GraphicalContext), see README.md, iDrive's current screen; under g_scrMx
-unsigned g_scrAddr = 0, g_scrInst = 0, g_scr = 0, g_scrChanges = 0;
-bool g_scrAsk = true, g_scrKnown = false;
+static unsigned g_scrAddr = 0, g_scrInst = 0, g_scr = 0, g_scrChanges = 0;
+static bool g_scrAsk = true, g_scrKnown = false;
 void onScrInfo(uint32_t id, const uint8_t* p, uint32_t len, void*) {
     if (id != 0xC0000001u || len < 4) return;
     const uint32_t n = nbt::most::rdLe32(p);
