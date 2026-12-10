@@ -42,6 +42,11 @@
 #include <setjmp.h>
 #include <pthread.h>
 #include <new>
+#include "core/contract/ram3_audio.h"
+#include "core/contract/ram3_car.h"
+#include "core/contract/ram3_package.h"
+#include "core/contract/ram3_phone.h"
+#include "core/contract/ram3_screen.h"
 extern char** environ;
 namespace bmw {
 class IDispatcher; class Bundle; class IPluginApp;
@@ -96,11 +101,11 @@ private:
 };
 }
 namespace {
-const char* const kRequest="/fs/ram3/nbt-aa-request";
-const char* const kHidden="/fs/ram3/nbt-aa-hidden";
-const char* const kHmiDown="/fs/ram3/nbt-aa-hmi-down";
-const char* const kState="/fs/ram3/nbt-aa-state";
-const char* const kLeave="/fs/ram3/nbt-aa-leave";
+const char* const kRequest=RAM3_REQUEST;
+const char* const kHidden=RAM3_HIDDEN;
+const char* const kHmiDown=RAM3_HMI_DOWN;
+const char* const kState=RAM3_STATE;
+const char* const kLeave=RAM3_LEAVE;
 // BACK (car 2026-11-17): iDrive's BACK goes back in iDrive's history, also from the deepest hold level (log: "hold focus
 // 0, level 7" -> "page left", never level 6), so it left Android Auto while the phone went back as well. nbt_knob writes
 // this flag on the driver's BACK while the picture is on screen; when the page is left within 2 s of it, the Checker
@@ -123,8 +128,8 @@ const unsigned kEvOpenApp=785, kOpenAppAction=728;
 // reach it). On MENU and a long BACK (a short one goes to the phone), nbt_knob writes kTuiKey; KeyWatch (every 100 ms
 // while the hold state has the focus) then sets the property back to false (changeToNormalView: iDrive gets its keys
 // again) and answers with kRekey, on which nbt_knob sends that key to iDrive once more.
-const char* const kTuiKey="/fs/ram3/nbt-aa-tuikey";
-const char* const kRekey="/fs/ram3/nbt-aa-rekey";
+const char* const kTuiKey=RAM3_TUIKEY;
+const char* const kRekey=RAM3_REKEY;
 const unsigned kHoldState=13, kFocus=1, kVisible=11;
 // The status line of the hold state 13, model 761 (user 2026-12-04: iDrive covers the start of the line in full
 // screen): the status texts with leading spaces, ids kHoldPadFirst.. in the order of kHoldPadOf
@@ -139,7 +144,7 @@ const unsigned kHoldStatusModel=761, kHoldPadFirst=70;
 // characters lost its start (iDrive shows the end of a label too long for it), 31 did not; 30 leaves room for wide
 // letters.
 const unsigned kStatusLabel=41, kStepLabel=1084, kStepModel1=1086, kStepModel2=1087, kStepWidth=30, kHoldPad=30;
-const char* const kStepFile="/fs/ram3/nbt-aa-step";
+const char* const kStepFile=RAM3_STEP;
 const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
 unsigned holdText(unsigned text) {
     for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
@@ -201,7 +206,7 @@ const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
 // The slot this plugin was loaded from (user 2026-12-06): the loader writes it to /fs/ram3/nbt-aa-slot-info
 // ("running=a", aa_loader.c). boot.sh, nbt_reset and the other programs of this version are in that slot's folder; the
 // settings stay in kPkgDir, shared by both slots. Not loaded from a slot (no such line): kPkgDir, as before.
-const char* const kSlotInfo="/fs/ram3/nbt-aa-slot-info";
+const char* const kSlotInfo=RAM3_SLOT_INFO;
 const char* const kSlotMain="libNbtAndroidAutoMain.so";
 const char* const kSlotMark="unproven";
 char g_slot=0;
@@ -333,7 +338,7 @@ const int kChoiceSlots=3+3+3+2;
 const Choice kGain={"audio-gain","Audio gain",17,8,0,0,932,175,kGainValues};
 const unsigned kGainAction=931, kGainChangeAction=1111, kGainModel=933;
 const int kGainMin=-24, kGainStep=3;
-const char* const kGainLive="/fs/ram3/nbt-aa-gain";
+const char* const kGainLive=RAM3_GAIN;
 // "Android Auto DPI" (Advanced, user 2026-12-08; named so it is clear what it does): a gauge (component 1104) as
 // Audio gain's, for Android Auto's DPI (the size of the phone's interface). Android Auto only (user 2026-12-08):
 // CarPlay takes no DPI, only the screen's physical size, and ChairPlay found on iOS 18.6 that 100 or 400 mm wide draw
@@ -347,8 +352,8 @@ const char* const kDpiValues[]={"100","110","120","130","140","150","160","170",
 const Choice kDpi={"interface-dpi","Android Auto DPI",11,5,0,0,1106,164,kDpiValues};   // def: dpiChoice()
 const unsigned kDpiAction=1105, kDpiModel=1107;
 const int kDpiMin=100, kDpiStep=10;
-const char* const kDpiBoot="/fs/ram3/nbt-aa-dpi-boot";
-const char* const kReconnectFile="/fs/ram3/nbt-aa-reconnect";   // native_service: end the session, connect again
+const char* const kDpiBoot=RAM3_DPI_BOOT;
+const char* const kReconnectFile=RAM3_RECONNECT;   // native_service: end the session, connect again
 // a gauge's value to its step: clamped to the gauge, then the nearest step
 int gaugeStep(int v,int min,int step,int n) {
     const int max=min+(n-1)*step;
@@ -409,7 +414,7 @@ const unsigned kSlotNo=1055;
 // logs.prev), the space the two folders take of the 20 MB, and the free and whole size of the storage they are on.
 // Free text, English only. Read at each focus of the page and after each tick, nothing in the background.
 const unsigned kLogState=56, kLogLine[4]={1094,1095,1096,1097}, kLogModel[4]={1098,1099,1100,1101};
-const char* const kLogActive="/fs/ram3/nbt-aa-logging";
+const char* const kLogActive=RAM3_LOGGING;
 const long long kLogLimit=20LL*1024*1024;   // native_service's LOG_LIMIT
 // the session logs and the bytes of one logs folder (missing: nothing)
 void logCount(const char* dir,int* sessions,long long* bytes) {
@@ -493,7 +498,7 @@ long now_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (lon
 long long now_ms() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long long)t.tv_sec*1000+t.tv_nsec/1000000; }
 // small diagnostic log (car 2026-11-07: after a while MENU no longer left Android Auto); bounded to 64 KB
 void plog(const char* what,int a=0) {
-    const char* const path="/fs/ram3/nbt-aa-plugin.log";
+    const char* const path=RAM3_PLUGIN_LOG;
     struct stat st;
     int flags=O_WRONLY|O_CREAT|O_APPEND;
     if(stat(path,&st)==0&&st.st_size>65536)flags=O_WRONLY|O_CREAT|O_TRUNC;
@@ -597,8 +602,8 @@ public:
 // The file may name why: "call" (nbt_carplay's ring), "back" (nbt_knob: a long BACK, "Hold BACK button to open ...",
 // user 2026-12-06). "back" opens the page also without a session: it then shows its status (connect a phone); every
 // other request (start at boot, calls, NAV, the parking return) is still ignored without a session.
-const char* const kShowRequest="/fs/ram3/nbt-aa-show";
-const char* const kRedirect="/fs/ram3/nbt-aa-redirect";   // nbt_knob: a redirected key, "<key> front|hidden" (redirectJump)
+const char* const kShowRequest=RAM3_SHOW;
+const char* const kRedirect=RAM3_REDIRECT;   // nbt_knob: a redirected key, "<key> front|hidden" (redirectJump)
 // Early start (2026-11-17): car log of 2026-11-17 - nothing post()ed ran before the page was first opened (the HMI calls
 // PluginApp::start() only then), so the show request did nothing at boot. create() now calls start() itself (a later
 // start() from the HMI finds state 1 and just returns true; init()/onInit still come from the HMI as before).
@@ -621,12 +626,12 @@ void cdsLog(const char* name,const char* file,const bmw::BasicString<unsigned sh
     int fd=open(file,O_WRONLY|O_CREAT|O_TRUNC,0644);
     if(fd>=0){size_t l=strlen(text);text[l]='\n';write(fd,text,l+1);close(fd);}
 }
-bool onGear(void*,const bmw::BasicString<unsigned short>& v){cdsLog("driving.gear","/fs/ram3/nbt-aa-gear",v);return true;}
+bool onGear(void*,const bmw::BasicString<unsigned short>& v){cdsLog("driving.gear",RAM3_GEAR,v);return true;}
 // Night mode (user 2026-11-17: Waze stayed white at night): the core advertises the NIGHT_MODE sensor but nothing fed it,
 // so the phone always got day. NBT-AAD's vehicle.dayNightChangeOver answers '{"error":400}' on this NBT: HmiMain3D's CDS
 // table has no day/night property (car 2026-11-17). controls.headlights ('{"headlights":%d}') is used instead and goes
 // to /fs/ram3/nbt-aa-headlights, read by the session: headlights on = night.
-bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("controls.headlights","/fs/ram3/nbt-aa-headlights",v);return true;}
+bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v){cdsLog("controls.headlights",RAM3_HEADLIGHTS,v);return true;}
 // Parking assistant over Android Auto (car 2026-11-19, decoder mode):
 // - on: the Checker sometimes saw the hold page still visible under it and took the focus back, so the picture covered
 //   the parking assistant. Now the picture is hidden at once and nothing is held while it is on.
@@ -664,9 +669,9 @@ void powerValue(const char* name,const char* file,const bmw::BasicString<unsigne
     if(changed){g_powerChangeMs=now_ms();g_powerShows=0;plog("display / key state changed: the picture is kept in front for 12 s",0);}
 }
 bool onKeyPosition(void*,const bmw::BasicString<unsigned short>& v){
-    static char last[160]="";powerValue("driving.keyPosition","/fs/ram3/nbt-aa-keyposition",v,last,sizeof(last));return true;}
+    static char last[160]="";powerValue("driving.keyPosition",RAM3_KEYPOSITION,v,last,sizeof(last));return true;}
 bool onHmiDisplay(void*,const bmw::BasicString<unsigned short>& v){
-    static char last[160]="";powerValue("hmi.display","/fs/ram3/nbt-aa-hmidisplay",v,last,sizeof(last));return true;}
+    static char last[160]="";powerValue("hmi.display",RAM3_HMIDISPLAY,v,last,sizeof(last));return true;}
 // Diagnostic, log only: sensors.PDCStatus can stay 1 long after reverse, also in P and while driving on, and the picture
 // stays hidden for as long; what is missing is a sign that iDrive's parking screen itself is gone.
 // What iDrive reports as its current screen goes into the plugin's log, on the same clock as the PDC entries: at most
@@ -687,7 +692,7 @@ bool onGraphicalContext(void*,const bmw::BasicString<unsigned short>& v){
 long long g_pdcOffMs=-100000; // when it last went off over Android Auto
 long long g_aaLeftMs=-100000; // our page last lost the focus with the picture shown
 bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
-    cdsLog("sensors.PDCStatus","/fs/ram3/nbt-aa-pdc",v);
+    cdsLog("sensors.PDCStatus",RAM3_PDC,v);
     char text[160];cdsText(v,text,sizeof(text));
     const char* d=text;while(*d&&(*d<'0'||*d>'9'))++d;
     const int st=*d?atoi(d):-1;
@@ -728,7 +733,7 @@ bool onPdc(void*,const bmw::BasicString<unsigned short>& v){
 // 3 s. An iDrive key (the driver chose iDrive) ends it until the driver comes back to CarPlay / Android Auto (menu entry,
 // long BACK: then it holds again, also for a call that began in iDrive); our own MENU does not count (nbt_knob).
 // communication.currentCallInfo (CDS) is only logged (/fs/ram3/nbt-aa-callinfo): it did not change during a call.
-const char* const kCall="/fs/ram3/nbt-aa-call";
+const char* const kCall=RAM3_CALL;
 // how long our page must have been off screen before the MENU (car 2026-12-01: after 1 s the first MENU came while
 // iDrive was still bringing its call screen up, ~0.8 s after the call connection; iDrive put the call screen back over
 // its menu and only the retry 3 s later worked; 2.5 s car-tested)
@@ -736,7 +741,7 @@ const long long kCallMenuAfterMs=2500;
 // The phone button during a call only over CarPlay (2026-12-01; nbt_knob: /fs/ram3/nbt-aa-phone-back): iDrive, without a
 // phone of its own, opens its Bluetooth connections page (user 2026-11-30). 1.2 s later, if our page has lost the
 // focus: MENU, then the show request, as for the call screens.
-const char* const kPhoneBack="/fs/ram3/nbt-aa-phone-back";
+const char* const kPhoneBack=RAM3_PHONE_BACK;
 long long g_phoneBackAtMs=0;
 // TEL on the controller ("TEL to CarPlay when BT off") in the CarPlay-only call mode: nbt_carplay asks the iPhone for
 // its Phone app, and iDrive jumps to its Telephone menu (the key cannot be blocked). PHONE without a call there (the
@@ -765,7 +770,7 @@ long long g_phoneCpPressMs=-100000;
 // the normal view first, the key 300 ms later. No 4 s focus grab of the show request during a call (its Checker would
 // take the focus back on its own and put the jump page into iDrive's history). CAR-INPUT(phone-key-jump). Not
 // car-tested.
-const char* const kPhoneCallFlag="/fs/ram3/nbt-aa-phonecall";
+const char* const kPhoneCallFlag=RAM3_PHONECALL;
 struct CallScreen {
     bool on, originCp, driver, cpShown;
     long long startMs, endMs, phoneMs, lostMs, actMs, noCallMs;
@@ -775,7 +780,7 @@ CallScreen g_cs={false,false,false,false,0,0,0,0,0,0,0};
 long long g_backKeyAtMs=0,g_ownBackMs=-100000;
 bool telModeOff() {   // /fs/ram3/nbt-cp-bt-mode "off" (boot.sh): the CarPlay-only call mode this boot
     char b[8]={0};
-    const int fd=open("/fs/ram3/nbt-cp-bt-mode",O_RDONLY);
+    const int fd=open(RAM3_CP_BT_MODE,O_RDONLY);
     if(fd<0)return false;
     const int n=read(fd,b,sizeof(b)-1);
     close(fd);
@@ -784,7 +789,7 @@ bool telModeOff() {   // /fs/ram3/nbt-cp-bt-mode "off" (boot.sh): the CarPlay-on
 long long g_callStartMs=0,g_callEndMs=0,g_callShowMs=-100000,g_driverLeftMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
 bool g_callUp=false,g_callOverAa=false;
 bool onCallInfo(void*,const bmw::BasicString<unsigned short>& v){
-    cdsLog("communication.currentCallInfo","/fs/ram3/nbt-aa-callinfo",v);
+    cdsLog("communication.currentCallInfo",RAM3_CALLINFO,v);
     return true;
 }
 // Trip computer box (user 2026-11-23: a box over Android Auto instead of iDrive's split screen; nbt_decoder draws it).
@@ -814,8 +819,8 @@ template<int I> bool onTrip(void*,const bmw::BasicString<unsigned short>& v){
     char buf[kTrips*200];size_t n=0;
     for(int i=0;i<kTrips;++i)
         if(g_trip[i][0])n+=snprintf(buf+n,sizeof(buf)-n,"%s %s\n",kTripNames[i],g_trip[i]);
-    int fd=open("/fs/ram3/nbt-aa-trip.new",O_WRONLY|O_CREAT|O_TRUNC,0644);
-    if(fd>=0){write(fd,buf,n);close(fd);rename("/fs/ram3/nbt-aa-trip.new","/fs/ram3/nbt-aa-trip");}
+    int fd=open(RAM3_TRIP ".new",O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd>=0){write(fd,buf,n);close(fd);rename(RAM3_TRIP ".new",RAM3_TRIP);}
     return true;
 }
 bool (*const kTripFns[kTrips])(void*,const bmw::BasicString<unsigned short>&)={&onTrip<0>,&onTrip<1>,&onTrip<2>,
@@ -947,9 +952,9 @@ public:
     // "Listen to audio": the main source is Android Auto's / CarPlay's (nbt_knob's files)
     static bool onAaSource() {
         char a[16]={0},b[16]={0};
-        int fd=open("/fs/ram3/nbt-aa-source",O_RDONLY);if(fd<0)return false;
+        int fd=open(RAM3_SOURCE,O_RDONLY);if(fd<0)return false;
         read(fd,a,sizeof(a)-1);close(fd);
-        fd=open("/fs/ram3/nbt-aa-auxsource",O_RDONLY);
+        fd=open(RAM3_AUXSOURCE,O_RDONLY);
         if(fd>=0){read(fd,b,sizeof(b)-1);close(fd);}else strcpy(b,"00bb");
         return strtoul(a,0,16)==strtoul(b,0,16)&&strncmp(a,"none",4)!=0;
     }
@@ -1172,8 +1177,8 @@ public:
         e->lastBoxMs=tm;
         flagWrite(b.flag,!flagSet(b.flag));
         if(b.flag==kFlagPanelAuto){   // "Show info overlay": the start of every session and the one running now
-            if(flagSet(b.flag)){unlink("/fs/ram3/nbt-aa-panel-page2");unlink("/fs/ram3/nbt-aa-panel-off");}
-            else touch("/fs/ram3/nbt-aa-panel-off");
+            if(flagSet(b.flag)){unlink(RAM3_PANEL_PAGE2);unlink(RAM3_PANEL_OFF);}
+            else touch(RAM3_PANEL_OFF);
         }
         plog("checkbox, action",(int)b.action);
         plog("  ticked now",flagSet(b.flag)==b.tickedWhenSet?1:0);
@@ -1259,7 +1264,7 @@ public:
         Entry* e=static_cast<Entry*>(self);
         readStatus(&e->running);
         plog("listen to audio, session running",e->running?1:0);
-        if(e->running)touch("/fs/ram3/nbt-aa-listen");
+        if(e->running)touch(RAM3_LISTEN);
         e->showModels(true);
         if(e->running&&!e->shownListen)e->app->updateModel(kListenModel,true);   // ticked at once, nbt_knob follows
         return true;
@@ -1366,7 +1371,7 @@ public:
         const long age=(long)time(0)-(long)st.st_mtime;
         if(age<0||age>3){unlink(kRedirect);return false;}
         unlink(kRedirect);
-        const int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+        const int fd=open(RAM3_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
         if(fd>=0){if(write(fd,"02\n",3)!=3){}close(fd);}
         g_ownBackMs=now_ms();
         e->showUntilMs=0;
@@ -1386,7 +1391,7 @@ public:
 // iDrive's own screen stayed. Every show request now waits until decoder.showdelay (default 40) s of uptime: the request
 // file stays and is taken by the first poll after that.
 bool showTooEarly() {
-    if(access("/fs/ram3/nbt-aa-native/decoder.mode",F_OK)!=0)return false;
+    if(access(RAM3_DECODER_MODE,F_OK)!=0)return false;
     static long minUp=-1;
     if(minUp<0){
         minUp=40;
@@ -1599,7 +1604,7 @@ void TargetPoll::run() {
         callScreenStep(e,now,running);
         if(g_backKeyAtMs&&now>=g_backKeyAtMs){
             g_backKeyAtMs=0;
-            int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+            int fd=open(RAM3_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
             if(fd>=0){write(fd,"02\n",3);close(fd);}
             g_ownBackMs=now;
             plog("BACK to iDrive (nbt_knob sends it)",0);
@@ -1612,7 +1617,7 @@ void TargetPoll::run() {
                 g_callShowMs=now;
                 touch(kHidden);   // the call screen is on screen
                 unlink(kLeave);
-                int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+                int fd=open(RAM3_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
                 if(fd>=0){write(fd,"01\n",3);close(fd);}
                 g_callShowAtMs=now+900;
                 plog("call screen over Android Auto -> MENU to iDrive",0);
@@ -1722,7 +1727,7 @@ void BackTo::run() {
         plog(name,e&&(e->menuMask&bit)?1:0);
         return;
     }
-    int fd=open("/fs/ram3/nbt-aa-hmi-key",O_WRONLY|O_CREAT|O_TRUNC,0644);
+    int fd=open(RAM3_HMI_KEY,O_WRONLY|O_CREAT|O_TRUNC,0644);
     if(fd>=0){if(write(fd,"02\n",3)!=3){}close(fd);}
     checking=true;
     app->post(this,1200);
@@ -1743,8 +1748,8 @@ void BackTo::run() {
 const unsigned kSysAskState=33, kSysGoState=34, kSysModel=85;
 enum { kTxtSysRestarting=24, kTxtSysTooEarly=25, kTxtSysRunning=26, kTxtSysOpenAgain=27, kTxtSysNoGateway=28,
        kTxtSysRefused=29, kTxtSysNoAnswer=30 };
-const char* const kSysRc="/fs/ram3/nbt-reboot.rc";
-const char* const kSysLog="/fs/ram3/nbt-reboot.log";
+const char* const kSysRc=RAM3_REBOOT_RC;
+const char* const kSysLog=RAM3_REBOOT_LOG;
 const long kSysBootGuard=30, kSysAskWindow=120, kSysRepeatGuard=30;
 long g_sysAsk=-100000, g_sysLastRun=-100000;
 bmw::PluginApp* g_sysApp=0;
