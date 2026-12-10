@@ -28,16 +28,12 @@
 #include "apps/supervisor/journal.h"
 #include "apps/supervisor/clock.h"
 #include "apps/supervisor/words.h"
+#include "apps/supervisor/runtime.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
 #include "core/contract/ram3_package.h"
 #include "core/contract/ram3_phone.h"
 #include "core/contract/ram3_screen.h"
-
-#define RUNTIME_DIR RAM3_RUNTIME
-#define HMI_REQUEST_FILE RAM3_REQUEST
-/* the "Connect automatically" switch of iDrive's menu (aa_entry_plugin), read before every connection */
-#define GATE_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on"
 
 volatile sig_atomic_t stopping;
 
