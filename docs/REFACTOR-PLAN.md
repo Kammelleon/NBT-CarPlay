@@ -45,7 +45,7 @@ From the programs that can be checked best on a PC to those only the car can che
 
 | Order | Program | Checked before the car with |
 |---|---|---|
-| 1 | `nbt_carplay` | 9 host tests; the `cp_*` files are already split by topic |
+| 1 | `nbt_carplay` | split into thin files; host tests and the AirPlay end-to-end test pass; car run pending |
 | 2 | `nbt_decoder` | `--bench` on QNX in QEMU and stand-ins for the car's libraries |
 | 3 | `native_service` | host tests of the journal and the restart guard, the `boot.sh` tests |
 | 4 | HMI plugin | the NBT emulator |
@@ -101,23 +101,24 @@ The tables give the target of stage 5. Stage 2 moved whole files, names unchange
 
 ### 3.2. CarPlay
 
-| Today (`src/carplay/`) | After (`plugins/carplay/`) |
+Done: the files are in module folders under `plugins/carplay/` and the big files are split into thin ones. Function
+bodies moved unchanged; long functions are still whole.
+
+| Folder | What is there |
 |---|---|
-| `plugins/carplay/main.c` | `apps/carplay/main.c` |
-| `plugins/carplay/carplay.h` (345 lines, shared) | split into the modules' headers |
-| `plugins/carplay/util/util.c`, `plugins/carplay/util/util.h` | `core/base/` (the shared part) and `util/` |
-| `cp_usb.*` | `usb/` |
-| `plugins/carplay/net/ncm.c`, `plugins/carplay/net/lwip.c`, `plugins/carplay/net/posix.c`, `lwip_port/` | `net/` |
-| `cp_lockdown.*`, `plugins/carplay/link/acp/acp.c` | `link/lockdown/`, `link/acp/` |
-| `plugins/carplay/link/iap2/iap2.c` (1320) | `link/iap2/`: session, messages, media, calls, route guidance |
-| `plugins/carplay/airplay/airplay.c` (2212) | `airplay/`: pairing, session, streams |
-| `cp_bplist.*`, `cp_crypto.*` | `airplay/bplist/`, `airplay/crypto/` |
-| `plugins/carplay/screen/screen.c`, `plugins/carplay/screen/annexb.h` | `screen/` |
-| `plugins/carplay/audio/audio.c` (1526), `plugins/carplay/audio/codec.c`, `plugins/carplay/audio/mic.c` | `audio/`: mix, codecs, microphone |
-| `cp_tel.*`, `cp_callplan.*`, `plugins/carplay/calls/callshm/callshm.h`, `plugins/carplay/calls/a2i/a2i.h`, `plugins/carplay/calls/a2i/shim.c` | `calls/` |
-| `plugins/carplay/input/input.c` | `input/` |
-| `tools/car/carplay_probe/carplay_probe.c` (1966) | `tools/car/carplay_probe/` |
-| `test_*_host.c` | next to the module they test |
+| `main.c`, `ncm_link.c`, `relay.c`, `program.h` | the program: start, the USB NCM link, the wireless relay |
+| `carplay.h` | declarations shared by the modules |
+| `util/` | log, names, phases, random numbers, files, clock |
+| `usb/` | the USB stack, configuration, NCM interfaces, transfers |
+| `net/`, `net/lwip_port/` | NCM framing, the lwIP and POSIX network stacks |
+| `link/lockdown/`, `link/acp/`, `link/iap2/` | lockdown and pairing, the Apple chip, iAP2 by message group |
+| `airplay/`, `airplay/bplist/`, `airplay/crypto/` | the AirPlay receiver by request, property lists, crypto |
+| `screen/` | the screen stream, its thread and the video output |
+| `audio/` | queues, stream input, outputs, gain, mixer, microphone |
+| `calls/`, `calls/callplan/`, `calls/callshm/`, `calls/a2i/` | call state and audio, the call plan, the A2I shim library |
+| `input/` | knob and touch input |
+| `tools/car/carplay_probe/` | the first-steps probe |
+| `*/test_*_host.c` | PC tests next to the module they test |
 
 ### 3.3. Android Auto
 
