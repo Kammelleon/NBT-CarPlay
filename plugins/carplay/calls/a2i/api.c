@@ -90,14 +90,10 @@ static void feed_stop(struct out* o, void* h)
     o->we_started = 0;
 }
 
-/* one buffer with natp's handle: taken, filled, written, Start after the second; called without g_m, returns with it */
-static int feed_buffer(struct out* o, void* h)
+/* the buffer r_buffer gave (r its result): filled, written, Start after the second; g_m held on entry and on return */
+static int feed_buffer(struct out* o, void* h, int r, void* b, size_t n)
 {
-    void* b = 0;
-    size_t n = 0;
-    int r, wrote = 0;
-    r = r_buffer(h, &b, &n);
-    pthread_mutex_lock(&g_m);
+    int wrote = 0;
     if (!r && b && n) {
         inject(o, b, n, 0);
         pthread_mutex_unlock(&g_m);
@@ -140,10 +136,15 @@ static int feed(struct out* o)
     }
     o->busy = 1;
     pthread_mutex_unlock(&g_m);
-    if (o->primed >= 2 && r_notification(h) != 0)
+    if (o->primed >= 2 && r_notification(h) != 0) {
         pthread_mutex_lock(&g_m);
-    else
-        wrote = feed_buffer(o, h);
+    } else {
+        void* b = 0;
+        size_t n = 0;
+        const int r = r_buffer(h, &b, &n);
+        pthread_mutex_lock(&g_m);
+        wrote = feed_buffer(o, h, r, b, n);
+    }
     o->busy = 0;
     pthread_cond_broadcast(&g_c);
     return wrote;
