@@ -3,7 +3,7 @@
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
-#include "cp_callplan.h"
+#include "plugins/carplay/cp_callplan.h"
 
 static int g_failed, g_checks;
 

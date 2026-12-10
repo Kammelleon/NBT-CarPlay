@@ -11,10 +11,10 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include "cp.h"
-#include "cp_a2i.h"
-#include "cp_callplan.h"
-#include "cp_tel.h"
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_a2i.h"
+#include "plugins/carplay/cp_callplan.h"
+#include "plugins/carplay/cp_tel.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_phone.h"
 #include "core/contract/ram3_screen.h"

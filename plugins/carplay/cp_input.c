@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "cp.h"
+#include "plugins/carplay/cp.h"
 #include "core/contract/ram3_phone.h"
 
 static int g_select, g_back, g_home;

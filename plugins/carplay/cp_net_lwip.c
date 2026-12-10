@@ -3,10 +3,10 @@
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <string.h>
-#include "lwip/inet.h"
-#include "lwip/sockets.h"
-#include "lwip/tcpip.h"
-#include "cp.h"
+#include <lwip/inet.h>
+#include <lwip/sockets.h>
+#include <lwip/tcpip.h>
+#include "plugins/carplay/cp.h"
 
 #define MAX_SOCKETS 64
 

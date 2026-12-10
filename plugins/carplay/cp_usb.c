@@ -10,9 +10,9 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include "cp.h"
-#include "cp_clock.h"
-#include "cp_usb.h"
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_clock.h"
+#include "plugins/carplay/cp_usb.h"
 
 #define APPLE 0x05ac
 #define BRIDGE_VENDOR 0x1d6b   /* the board's gadget (Linux Foundation, multifunction composite gadget) */

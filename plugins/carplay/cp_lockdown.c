@@ -7,18 +7,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "mbedtls/base64.h"
-#include "mbedtls/error.h"
-#include "mbedtls/net_sockets.h"
-#include "mbedtls/oid.h"
-#include "mbedtls/pk.h"
-#include "mbedtls/rsa.h"
-#include "mbedtls/sha1.h"
-#include "mbedtls/ssl.h"
-#include "mbedtls/x509_crt.h"
-#include "cp.h"
-#include "cp_lockdown.h"
-#include "cp_usb.h"
+#include <mbedtls/base64.h>
+#include <mbedtls/error.h>
+#include <mbedtls/net_sockets.h>
+#include <mbedtls/oid.h>
+#include <mbedtls/pk.h>
+#include <mbedtls/rsa.h>
+#include <mbedtls/sha1.h>
+#include <mbedtls/ssl.h>
+#include <mbedtls/x509_crt.h>
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_lockdown.h"
+#include "plugins/carplay/cp_usb.h"
 #include "core/contract/ram3_phone.h"
 
 enum { MUX_TCP = 6, TCP_FIN = 0x01, TCP_SYN = 0x02, TCP_RST = 0x04, TCP_ACK = 0x10, LOCKDOWN_PORT = 62078 };

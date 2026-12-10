@@ -2,7 +2,7 @@
  * nbt_carplay host test: the key lines of input.fifo as knob HID reports (cp_input.c's line()). */
 
 /* Copyright (C) 2026 Kammelleon */
-#include "cp_input.c"
+#include "plugins/carplay/cp_input.c"
 
 struct cp_options g_opt;
 volatile int g_stop;

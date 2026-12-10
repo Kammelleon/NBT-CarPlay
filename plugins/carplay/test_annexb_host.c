@@ -2,7 +2,7 @@
  * Host test for cp_annexb.h: the conversion of well-formed and malformed frames. */
 #include <stdio.h>
 #include <stdlib.h>
-#include "cp_annexb.h"
+#include "plugins/carplay/cp_annexb.h"
 
 static int g_bad;
 static void check(int ok, const char* what)

@@ -11,11 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "psa/crypto.h"
-#include "cp.h"
-#include "cp_lockdown.h"
-#include "cp_tel.h"
-#include "cp_usb.h"
+#include <psa/crypto.h>
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_lockdown.h"
+#include "plugins/carplay/cp_tel.h"
+#include "plugins/carplay/cp_usb.h"
 #include "core/contract/ram3_package.h"
 
 struct cp_options g_opt;

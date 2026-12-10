@@ -5,16 +5,16 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
-#include "cp_clock.h"
-#include "lwip/etharp.h"
-#include "lwip/ethip6.h"
-#include "lwip/ip6_addr.h"
-#include "lwip/mld6.h"
-#include "lwip/netif.h"
-#include "lwip/pbuf.h"
-#include "lwip/tcpip.h"
-#include "netif/ethernet.h"
-#include "cp.h"
+#include "plugins/carplay/cp_clock.h"
+#include <lwip/etharp.h>
+#include <lwip/ethip6.h>
+#include <lwip/ip6_addr.h>
+#include <lwip/mld6.h>
+#include <lwip/netif.h>
+#include <lwip/pbuf.h>
+#include <lwip/tcpip.h>
+#include <netif/ethernet.h>
+#include "plugins/carplay/cp.h"
 
 #define NTH16 0x484d434eu   /* "NCMH" */
 #define NDP16 0x304d434eu   /* "NCM0" */

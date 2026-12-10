@@ -2,7 +2,7 @@
  * nbt_carplay host test: the mix rate of cp_audio.c (g_rate) and its effect on the sound. */
 
 /* Copyright (C) 2026 Kammelleon */
-#include "cp_audio.c"
+#include "plugins/carplay/cp_audio.c"
 
 struct cp_options g_opt;
 volatile int g_stop;

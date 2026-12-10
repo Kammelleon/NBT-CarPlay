@@ -9,8 +9,8 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "cp.h"
-#include "cp_tel.h"
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_tel.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_package.h"
 #include "core/contract/ram3_phone.h"

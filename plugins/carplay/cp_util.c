@@ -12,10 +12,10 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include "mbedtls/ctr_drbg.h"
-#include "mbedtls/entropy.h"
-#include "cp.h"
-#include "cp_clock.h"
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/entropy.h>
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_clock.h"
 #include "core/contract/ram3_screen.h"
 
 static pthread_mutex_t g_log = PTHREAD_MUTEX_INITIALIZER;

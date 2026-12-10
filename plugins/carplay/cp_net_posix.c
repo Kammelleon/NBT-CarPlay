@@ -11,7 +11,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
-#include "cp.h"
+#include "plugins/carplay/cp.h"
 
 static void timeout(int s, int ms)
 {

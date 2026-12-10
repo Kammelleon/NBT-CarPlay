@@ -3,7 +3,7 @@
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <string.h>
-#include "cp_callplan.h"
+#include "plugins/carplay/cp_callplan.h"
 
 void callplan_init(struct callplan* p)
 {

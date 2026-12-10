@@ -4,20 +4,20 @@
 /* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
 #include <string.h>
-#include "mbedtls/aes.h"
-#include "mbedtls/bignum.h"
-#include "mbedtls/chachapoly.h"
-#include "mbedtls/constant_time.h"
-#include "mbedtls/platform_util.h"
-#include "mbedtls/hkdf.h"
-#include "mbedtls/md.h"
-#include "mbedtls/sha1.h"
-#include "mbedtls/sha256.h"
-#include "mbedtls/sha512.h"
-#include "monocypher.h"
-#include "monocypher-ed25519.h"
-#include "cp.h"
-#include "cp_crypto.h"
+#include <mbedtls/aes.h>
+#include <mbedtls/bignum.h>
+#include <mbedtls/chachapoly.h>
+#include <mbedtls/constant_time.h>
+#include <mbedtls/platform_util.h>
+#include <mbedtls/hkdf.h>
+#include <mbedtls/md.h>
+#include <mbedtls/sha1.h>
+#include <mbedtls/sha256.h>
+#include <mbedtls/sha512.h>
+#include <monocypher.h>
+#include <monocypher-ed25519.h>
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_crypto.h"
 
 void hkdf512(const unsigned char* ikm, unsigned ikmn, const char* salt, const char* info, unsigned char* out,
              unsigned outn)

@@ -13,8 +13,8 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include "cp_a2i.h"
-#include "cp_callshm.h"
+#include "plugins/carplay/cp_a2i.h"
+#include "plugins/carplay/cp_callshm.h"
 #include "core/contract/ram3_audio.h"
 
 #ifndef REAL_LIB

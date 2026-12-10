@@ -9,8 +9,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <pthread.h>
-#include "lwip/sockets.h"
-#include "cp.h"
+#include <lwip/sockets.h>
+#include "plugins/carplay/cp.h"
 
 struct cp_options g_opt;
 volatile int g_stop;

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#include "cp.h"
+#include "plugins/carplay/cp.h"
 
 #ifndef ACP_NODE
 #define ACP_NODE "/dev/i2c/i2c_0/acp"

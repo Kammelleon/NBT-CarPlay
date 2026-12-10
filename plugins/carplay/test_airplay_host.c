@@ -9,7 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "cp.h"
+#include "plugins/carplay/cp.h"
 
 struct cp_options g_opt;
 volatile int g_stop;

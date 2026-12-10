@@ -9,11 +9,11 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#include "cp.h"
-#include "cp_a2i.h"
-#include "cp_callshm.h"
-#include "cp_crypto.h"
-#include "cp_tel.h"
+#include "plugins/carplay/cp.h"
+#include "plugins/carplay/cp_a2i.h"
+#include "plugins/carplay/cp_callshm.h"
+#include "plugins/carplay/cp_crypto.h"
+#include "plugins/carplay/cp_tel.h"
 #include "core/contract/ram3_audio.h"
 
 #define MIC_FLAG RAM3_MIC

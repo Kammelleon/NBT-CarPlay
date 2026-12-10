@@ -4,9 +4,9 @@
 /* Copyright (C) 2026 Valentin Radu */
 #include <stdlib.h>
 #include <string.h>
-#include "cp.h"
-#include "neaacdec.h"
-#include "opus.h"
+#include "plugins/carplay/cp.h"
+#include <neaacdec.h>
+#include <opus.h>
 
 int audio_format(unsigned long long format, int* codec, int* rate, int* channels)
 {

@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "cp_bplist.h"
+#include "plugins/carplay/cp_bplist.h"
 
 static int g_failed;
 

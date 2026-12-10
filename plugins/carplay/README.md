@@ -909,7 +909,7 @@ test_airplay_host STATE_DIR FIFO_OR_FILE INPUT_FIFO AUDIO_DIR [wireless] wireles
 
 Host test for cp_annexb.h: the conversion gives what it gave before for every well-formed frame, and stays inside both buffers for the two malformed ones it used to run past.
 
-gcc -Wall -Wextra -o test_annexb_host test_annexb_host.c && ./test_annexb_host
+gcc -Wall -Wextra -I../.. -o test_annexb_host test_annexb_host.c && ./test_annexb_host
 
 
 ## test_audio_rate_host.c
