@@ -7,7 +7,19 @@
 #include <unistd.h>
 #define mkdir(path, mode) _mkdir(path)
 #endif
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "plugins/carplay/util/util.c"
+#include "plugins/carplay/util/log.c"
+#include "plugins/carplay/util/names.c"
+#include "plugins/carplay/util/phase.c"
+#include "plugins/carplay/util/random.c"
+#include "plugins/carplay/util/files.c"
 
 struct cp_options g_opt;
 volatile int g_stop;
