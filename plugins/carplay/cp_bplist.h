@@ -1,7 +1,7 @@
-/* nbt_carplay: Apple binary property lists (bplist00), the bodies of AirPlay's requests and answers.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: Apple binary property lists (bplist00), the bodies of AirPlay's requests and answers. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_BPLIST_H
 #define NBT_CARPLAY_BPLIST_H
 
