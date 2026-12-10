@@ -1,0 +1,12 @@
+/* the start of an Android Auto session and its video chain */
+#ifndef NBT_SUPERVISOR_ANDROID_CHAIN_H
+#define NBT_SUPERVISOR_ANDROID_CHAIN_H
+
+#include "apps/supervisor/service.h"
+
+void drain(int fd);
+void hmi_visible(void);
+void android_start(Service* s);
+void android_video_chain(Service* s);
+
+#endif

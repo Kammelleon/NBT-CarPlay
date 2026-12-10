@@ -21,6 +21,7 @@
 #include "apps/supervisor/phone_ignored.c"
 #include "apps/supervisor/phone_usb.c"
 #include "apps/supervisor/words.c"
+#include "apps/supervisor/android_chain.c"
 #include "apps/supervisor/nbt_native_service.c"
 #undef main
 
