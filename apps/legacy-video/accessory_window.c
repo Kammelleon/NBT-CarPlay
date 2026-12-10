@@ -1,9 +1,8 @@
-/* Temporary QNX path-space lease for a controlled phone reconnect.
- * Resource-manager technique adapted from NBT-AAD usb_direct.cpp.
- * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
- * Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
- * No file modification, USB requests, endpoint reads or service termination.
- */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+ * Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) */
+
+/* temporary QNX path-space lease for a controlled phone reconnect, see README.md, "accessory_window"
+ * resource-manager technique adapted from NBT-AAD usb_direct.cpp */
 #include <sys/dispatch.h>
 #include <sys/iofunc.h>
 #include <sys/wait.h>
@@ -44,7 +43,7 @@ static int serve(const char* const* paths, unsigned count, unsigned duration, in
     if (!count || count > 6 || duration > 120) return 2;
     stopping = 0;
     signal(SIGTERM, stop_window); signal(SIGINT, stop_window);
-    /* Hard fallback uses default SIGALRM: process exit removes registrations. */
+    /* the default SIGALRM is the hard fallback: process exit removes the registrations */
     signal(SIGALRM, SIG_DFL); if(duration)alarm(duration + 5);
     dp = dispatch_create();
     if (!dp) goto done;
@@ -125,9 +124,7 @@ int main(int argc, char** argv) {
         "/opt/mm/bin/devc-serusb-aoap", "/fs/sda0/opt/mm/bin/devc-serusb-aoap",
         "/opt/mm/lib/iofs-pfs.so", "/fs/sda0/opt/mm/lib/iofs-pfs.so"
     };
-    /* Not io-fs-media itself: /opt/conn/bin/io-fs-media_BT links to it (Bluetooth audio, car 2026-11-12). Instead its
-     * MTP module iofs-pfs.so, which only the phone's copy (io-fs-media -dpfs) loads (car 2026-11-12: pidin mem of that
-     * copy; the Bluetooth copy uses /fs/sda0/opt/conn/lib/iofs-mediabt.so). Paths that do not exist are skipped. */
+    /* the MTP module iofs-pfs.so rather than io-fs-media itself, see README.md, "accessory_window" */
     const char* use[6];
     unsigned nuse = 0;
     setvbuf(stdout, NULL, _IOLBF, 0);

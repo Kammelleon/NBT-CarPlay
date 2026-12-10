@@ -1,17 +1,4 @@
-// h264_sps_timing: gives the phone's H.264 sequence parameter set (SPS) a frame rate.
-//
-// Why (car journal 2026-11-12): the phone's SPS (Baseline, level 3.1) has a VUI without timing info and the stream has
-// no timestamps, so the stock player (Cinemo, raw H.264 over HTTP) plays it at a frame rate it assumes itself: never
-// more than ~23-25 pictures/s were seen. While the navigation map moves the phone sends 30/s. The surplus piles up in the
-// player's input buffer (the picture runs further and further behind) and once that buffer is full the player stops
-// reading, fifo_http gives up after 2 s and the whole video chain is restarted: on the drive with navigation that
-// happened every 64-66 s (17:07:40, 17:08:46, 17:09:52, 17:10:56, 17:12:01), and after five of them in a row the
-// service ended the session (phone had to be replugged).
-//
-// The fix writes timing_info into the VUI (num_units_in_tick 1, time_scale 2 x fps, fixed_frame_rate_flag 1), so the
-// player paces at fps pictures/s - faster than the phone ever sends - and plays every picture as soon as it is there.
-// Everything else in the SPS stays bit for bit the same. An SPS that already has timing info, or one we cannot parse
-// (scaling matrices), is left alone.
+// gives the H.264 sequence parameter set (SPS) of the phone a frame rate; see README.md, "h264_sps_timing"
 #ifndef NBT_H264_SPS_TIMING_HPP
 #define NBT_H264_SPS_TIMING_HPP
 
@@ -83,7 +70,7 @@ struct BitWriter {
 
 inline unsigned bit_at(const std::vector<uint8_t>& v, size_t i) { return (v[i >> 3] >> (7 - (i & 7))) & 1; }
 
-// One SPS NAL unit (header byte first, no start code). Returns false (out untouched) if nothing was changed.
+// one SPS NAL unit (header byte first, no start code); false and out untouched if nothing was changed
 inline bool sps_with_timing(const uint8_t* nal, size_t n, unsigned fps, std::vector<uint8_t>& out)
 {
     if (!nal || n < 4 || (nal[0] & 0x1f) != 7 || fps < 1 || fps > 240)
@@ -212,7 +199,7 @@ inline bool sps_with_timing(const uint8_t* nal, size_t n, unsigned fps, std::vec
 }
 
 // Annex-B buffer (codec config: SPS + PPS with start codes): every SPS gets timing info, the rest is copied.
-// changed = true if an SPS was rewritten.
+// changed is true if an SPS was rewritten
 inline std::vector<uint8_t> annexb_with_timing(const uint8_t* p, size_t n, unsigned fps, bool& changed)
 {
     changed = false;

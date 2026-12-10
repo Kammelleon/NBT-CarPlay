@@ -1,6 +1,4 @@
-/* VM-only supervisor for the copied Cinemo null-renderer experiment.
- * Never invoke on the car. Signals target only our own unreaped child group.
- */
+/* VM-only supervisor for the copied Cinemo null-renderer experiment, never run on the car */
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
@@ -44,7 +42,7 @@ static int supervise(int test) {
         execl("./NmeCmdLine","NmeCmdLine","-n","-a0","-wd","0","-wi","0","-wm","0","-i","pattern-800x480.mp4",(char*)0);
         _exit(127);
     }
-    /* Child establishes its own group before exec; race-safe parent assist. */
+    /* the child sets up its own group before exec; the parent does it too to avoid a race */
     if (setpgid(child,child) && errno!=EACCES && errno!=ESRCH) {
         kill(child,SIGKILL); waitpid(child,&status,0); return 125;
     }
@@ -82,15 +80,12 @@ int main(int argc,char**argv) {
         result=supervise(2);
         printf("CINEMO_SERVICE_CHILD_EXIT=%d\n",result); return result;
     }
-    /* NmeOpen in the original libNme is a client of this resource manager.
-     * Copied decoder libraries alone cannot run NmeCmdLine in a clean VM.
-     * Do not open the node here: this is only a prerequisite check.
-     */
+    /* a prerequisite check only: the node is not opened, see README.md, "Tests" */
     if (access(getenv("NBT_VM_CINEMO_NODE") ? getenv("NBT_VM_CINEMO_NODE") : "/dev/io-nme",F_OK)) {
         puts("DECODER_PREREQUISITE_MISSING /dev/io-nme; isolated VM Cinemo service required");
         return 3;
     }
-    /* Refuse to overwrite previous pixel evidence. */
+    /* refuses to overwrite earlier output */
     if ((!strcmp(argv[1],"--vm-annexb-dump") && access("annexb-frames.raw",F_OK)==0) ||
         (!strcmp(argv[1],"--vm-mp4-dump") && access("mp4-frames.raw",F_OK)==0) ||
         (!strcmp(argv[1],"--vm-http-dump") && access("http-frames.raw",F_OK)==0)) return 2;
