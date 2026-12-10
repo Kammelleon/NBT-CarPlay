@@ -17,14 +17,14 @@ installed into it the usual way. Instead this builds a copy of its native-profil
     serial_com1.log as the plugin writes it (emulator 2026-12-07; the plugin opens the file for each line);
   - 45 s after the HMI start it copies /fs/ram3's listing, the slot info and the HMI's trace file into
     serial_com1.log (NBT_AA_PLUGIN_LOG_BEGIN / NBT_OTF_DUMP_BEGIN);
-  - nbt_hmi_start (scripts/emulator/hmi_start.c) gives iDrive's start the CPU the emulator takes from it: a thread
+  - nbt_hmi_start (tools/emulator/hmi_start.c) gives iDrive's start the CPU the emulator takes from it: a thread
     of HmiMain3D spins there (a data item it waits with is missing) and kept the start from running, so the plugin
     was created about 94 s after HmiMain3D started; with it about 10 s (emulator 2026-12-07);
-  - fake_diag (scripts/emulator/fake_diag.c) plays the head unit's own diagnostic server (port 6801), which the
+  - fake_diag (tools/emulator/fake_diag.c) plays the head unit's own diagnostic server (port 6801), which the
     emulator does not run, for nbt_reset (Advanced > Reboot), which goes into slot a. A step can be made to fail once:
     /fs/ram3/fake-diag-fail (in fake_diag.c), e.g. from NBT_EMULATOR_SETUP;
   - /bin/sh: the plugin starts nbt_reset through /bin/sh with iDrive's environment, as on the car; there it is
-    sh_wrapper (scripts/emulator/sh_wrapper.c), which drops the emulator's LD_PRELOAD for HmiMain3D (the car's
+    sh_wrapper (tools/emulator/sh_wrapper.c), which drops the emulator's LD_PRELOAD for HmiMain3D (the car's
     HmiMain3D has none) and runs the image's shell.
 
 No service programs (no phone): the emulator plays the parts below in their place; if nbt_knob does not build, only
@@ -35,7 +35,7 @@ viewer is started with that image in place of its native one.
 The emulator plays the car's parts our programs talk to (user 2026-12-06: emulate what our programs expect):
   - nbt_knob runs there too (from the package's folder, as native_service starts it), with its MOST client on the
     emulator's MOST server;
-  - the iDrive controller sends its keys on MOST as the car's does (scripts/emulator/ccs_controller.py), so iDrive
+  - the iDrive controller sends its keys on MOST as the car's does (tools/emulator/ccs_controller.py), so iDrive
     and nbt_knob both get them; the viewer's actions also take "press:back" / "release:back" (a held key);
   - a CarPlay session: /fs/ram3/nbt-aa-state as native_service writes it when a phone is connected (EMULATED_PHONE),
     every 2 s as native_service does (the plugin takes the file only while it is fresh);
@@ -49,7 +49,7 @@ Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after
 get to the main menu.
 
 Standalone, with the plugin files already in installer/payload (plugin/ and slot/):
-  python scripts/emulator.py <emulator folder> [--phone carplay|android|none]
+  python tools/emulator/emulator.py <emulator folder> [--phone carplay|android|none]
 (--phone: the session it plays, CarPlay by default; none = native_service running without a phone)
 """
 import json
@@ -72,13 +72,13 @@ IMAGE_DIR = "/boot/aa/NbtAndroidAuto"
 PLUGIN_DIR = "/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto"
 RT_DIR = "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 ANCHOR = b"echo HMI_ORIGINAL_RUN_TEST;"   # in the startup-script record that starts HmiMain3D
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 # the emulator's own guest programs and ours it runs (QNX toolchain, scripts/build_qnx.py's flags): name -> source,
 # path in the image. nbt_reset (apps/reset) is copied into slot a as the installer puts it.
-GUEST = {"nbt_hmi_start": ("scripts/emulator/hmi_start.c", "/boot/aa/nbt_hmi_start", []),
-         "fake_diag": ("scripts/emulator/fake_diag.c", "/boot/aa/fake_diag", ["-lsocket"]),
+GUEST = {"nbt_hmi_start": ("tools/emulator/hmi_start.c", "/boot/aa/nbt_hmi_start", []),
+         "fake_diag": ("tools/emulator/fake_diag.c", "/boot/aa/fake_diag", ["-lsocket"]),
          "nbt_reset": ("apps/reset/nbt_reset.c", "/boot/aa/nbt_reset", ["-lsocket"]),
-         "sh_wrapper": ("scripts/emulator/sh_wrapper.c", "/boot/aa/sh_wrapper", ["-static"])}
+         "sh_wrapper": ("tools/emulator/sh_wrapper.c", "/boot/aa/sh_wrapper", ["-static"])}
 KNOB = "/boot/aa/nbt_knob"
 EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: carplay, android or none
 # the session's stages as the programs write them (apps/supervisor/nbt_native_service.c, plugins/carplay/*.c,
@@ -296,7 +296,7 @@ def build_image(emulator, payload, folder, knob=None, extra=None, guest=None):
 
 
 # the emulator's viewer with our image as its native one (its module constant), as its launcher starts it
-# and the iDrive controller on MOST as the car's (scripts/emulator/ccs_controller.py)
+# and the iDrive controller on MOST as the car's (tools/emulator/ccs_controller.py)
 VIEWER = """
 import sys
 from pathlib import Path
@@ -326,7 +326,7 @@ def start(emulator, image):
     pythonw = python.with_name("pythonw.exe")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     subprocess.Popen([str(pythonw if pythonw.is_file() else python), "-c", VIEWER, str(runner), str(image),
-                      str(ROOT / "scripts/emulator")],
+                      str(ROOT / "tools/emulator")],
                      cwd=str(emulator), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, creationflags=flags)
     print("emulator started with", image)
@@ -379,5 +379,5 @@ if __name__ == "__main__":
         phone = arguments[2]   # the session the emulator plays (none: no phone connected)
         del arguments[1:]
     if len(arguments) != 1:
-        raise SystemExit("usage: python scripts/emulator.py <emulator folder> [--phone carplay|android|none]")
+        raise SystemExit("usage: python tools/emulator/emulator.py <emulator folder> [--phone carplay|android|none]")
     deploy(arguments[0], ROOT / "installer/payload", ROOT / "local/emulator", phone)

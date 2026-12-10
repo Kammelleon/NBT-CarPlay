@@ -17,7 +17,7 @@ What it does:
   8. with --install: installs the payload on the car and reboots the head unit (installer/nbt_aa_installer.py; the
      root password comes from local/password.txt, checked at the start, so the rest runs unattended)
   9. with --emulator <folder>: starts the BMW NBT Emulator (github.com/DAviS0d/BMW-NBT-Emulator) with the plugin in
-     its image, to test the menus without a car (scripts/emulator.py)
+     its image, to test the menus without a car (tools/emulator/emulator.py)
 
 Requirements: Python 3.8+; --install also paramiko 3.x. On Linux / macOS git on PATH (on Windows the build fetches
 its own git, MinGit).
@@ -40,7 +40,8 @@ import urllib.request
 from pathlib import Path
 
 import build_qnx
-import emulator
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/emulator"))
+import emulator  # noqa: E402
 import local_setup
 from aa_session_overlay import harden_session
 from carplay_deps import add_carplay_deps
@@ -191,7 +192,7 @@ def main():
                         help="--install: send only the commands that read and print the others; no reboot")
     parser.add_argument("--emulator", type=Path, nargs="?", const=os.environ.get("NBT_EMULATOR"),
                         help="then start the BMW NBT Emulator in this folder (default: NBT_EMULATOR) with the plugin, "
-                             "to test the menus (scripts/emulator.py)")
+                             "to test the menus (tools/emulator/emulator.py)")
     parser.add_argument("--phone", choices=emulator.PHONES,
                         help="--emulator: the phone session it plays (default carplay; none = no phone connected)")
     args = parser.parse_args()

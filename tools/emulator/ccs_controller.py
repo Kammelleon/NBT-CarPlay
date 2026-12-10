@@ -9,7 +9,7 @@ C20 keys {01, 1D, counter, status 1 pressed / 0 released, tilt 1 up 2 right 4 do
 (nbt_knob's decoder, platform/most-dsi/car/ccs_decoder.hpp). iDrive and nbt_knob both receive them. The
 emulator's viewer instead posts its keys into HmiMain3D's own input queue ("keyboard HAL"), which nothing else sees.
 Its sources already have a controller on MOST (native_controls.NativeCcsPeripheral, sent through mtp2most), with the
-knob, push, BACK, OPTION and MENU. Imported by scripts/emulator.py's viewer start, this:
+knob, push, BACK, OPTION and MENU. Imported by tools/emulator/emulator.py's viewer start, this:
   - starts the run without the keyboard HAL, so the viewer's keys go through that controller (iDrive sends its knob
     configuration, C30, first; until then keys are refused, "controller_configured" in controller-events.jsonl);
   - adds the tilts and the other hard keys of the car's controller (MEDIA, NAV, TEL, COM);

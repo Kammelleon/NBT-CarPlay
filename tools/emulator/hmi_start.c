@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Valentin Radu
  *
  * hmi_start.c - emulator only (nbt_hmi_start in the image): gives iDrive's start the CPU the emulator takes from it.
- * scripts/emulator.py builds it with the QNX toolchain and starts it at priority 30 right before HmiMain3D.
+ * tools/emulator/emulator.py builds it with the QNX toolchain and starts it at priority 30 right before HmiMain3D.
  *
  * In the emulator HmiMain3D's thread tHMI_Platform (priority 11) waits on its queue with a timeout read from data
  * item 0x1000006 (field +0x1c; the base constructor at 0x8afe930 of the emulator's HmiMain3D stores it, the wait is

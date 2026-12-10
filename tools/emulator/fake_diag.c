@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Valentin Radu
  *
  * fake_diag.c - emulator only (fake_diag in the image): plays the head unit's own diagnostic server (NbtDiagHuHighApp,
- * HSFZ on port 6801, all interfaces) for nbt_reset, which the emulator does not run. scripts/emulator.py builds it with
+ * HSFZ on port 6801, all interfaces) for nbt_reset, which the emulator does not run. tools/emulator/emulator.py builds it with
  * the QNX toolchain and starts it before HmiMain3D.
  *
  * It answers what nbt_reset sends, with the reply layout it reads: 10 xx; 11 01 (no reset here). Each request

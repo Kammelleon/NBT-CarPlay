@@ -186,8 +186,8 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
 - Without help the HMI creates the plugin about 2 minutes after the start (about 94 s after HmiMain3D starts). The
   cause is in the emulator (2026-12-07): HmiMain3D's thread `tHMI_Platform` (priority 11) waits on its queue with a
   timeout taken from a data item (0x1000006) that nothing provides there, so the timeout is 0 and the thread spins;
-  the start thread (priority 10) got 4 ms of CPU in the first 90 s. `nbt_hmi_start` (`scripts/emulator/hmi_start.c`,
-  built and started by `scripts/emulator.py` at priority 30) lowers that thread to 9 until the loader has run
+  the start thread (priority 10) got 4 ms of CPU in the first 90 s. `nbt_hmi_start` (`tools/emulator/hmi_start.c`,
+  built and started by `tools/emulator/emulator.py` at priority 30) lowers that thread to 9 until the loader has run
   (`/fs/ram3/nbt-aa-slot-info`), then puts its priority back (left at 9 it starved later: grey main-menu entries, no
   controller). Emulator 2026-12-07: the plugin created about 10 s after HmiMain3D started (about 27 s after the
   deploy began), our page up by itself at 51 s; the main menu all white, the controller worked. Other HmiMain3D
@@ -203,7 +203,7 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
 - The emulator plays the car's parts our programs talk to (`scripts\emulator.py`): nbt_knob runs there as
   native_service starts it; the iDrive controller sends its keys on MOST as the car's does
-  (`scripts/emulator/ccs_controller.py`, which replaces the emulator's keyboard path), so iDrive and nbt_knob both
+  (`tools/emulator/ccs_controller.py`, which replaces the emulator's keyboard path), so iDrive and nbt_knob both
   get them; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
   the plugin takes an older file as "service down" and ignores show requests). HmiMain3D's trace goes unfiltered, and
   is copied again at 260 s. nbt_knob is built with the QNX
@@ -228,17 +228,17 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
 set NBT_EMULATOR_SETUP=/boot/bin/cp -r /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b; echo x > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-b/unproven; echo b > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot;
 ```
 - The head unit's own diagnostic server (`NbtDiagHuHighApp`, port 6801), which nbt_reset (Advanced > Reboot) talks
-  to, does not run in the emulator. `scripts/emulator/fake_diag.c` plays it: a reset that is answered but not done.
+  to, does not run in the emulator. `tools/emulator/fake_diag.c` plays it: a reset that is answered but not done.
   nbt_reset goes into slot A. A request can be made to fail once, e.g.
   `set NBT_EMULATOR_SETUP=echo silent11 > /fs/ram3/fake-diag-fail;` (the keys: `fake_diag.c`). Its lines and
   nbt_reset's output are in `serial_com1.log`. The plugin starts nbt_reset through `/bin/sh` with iDrive's
   environment; in the emulator that has `LD_PRELOAD` with the emulator's libraries for HmiMain3D, which stop any other
-  program ("ldd:FATAL: Could not resolve all symbols"), so the emulator's `/bin/sh` is `scripts/emulator/sh_wrapper.c`
+  program ("ldd:FATAL: Could not resolve all symbols"), so the emulator's `/bin/sh` is `tools/emulator/sh_wrapper.c`
   (static), which drops it (the car's HmiMain3D has none) and logs each command (`SH_WRAPPER`). Emulator 2026-12-07:
   Reboot's 11 01 was accepted.
 - The session's stages on the main page (`/fs/ram3/nbt-aa-step`, written by native_service, nbt_carplay and
   oneplus_native) are played by the emulator too, as those programs write them (`EMULATED_STEPS` in
-  `scripts/emulator.py`, one every 2 s from 36 s after the HMI start, then `ready`): the emulated phone's list by default,
+  `tools/emulator/emulator.py`, one every 2 s from 36 s after the HMI start, then `ready`): the emulated phone's list by default,
   `set NBT_EMULATOR_STEPS=all` for wired CarPlay, wireless CarPlay and Android Auto one after the other (`none`: no
   stages, "Device connected" at once). Emulator 2026-12-07 with `all`: every stage on one or two lines in place of the
   status line, then "Device connected"; a line of 34 characters lost its start (iDrive shows the end of a label too

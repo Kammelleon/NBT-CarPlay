@@ -6,7 +6,7 @@
  * LD_PRELOAD with the emulator's libraries for HmiMain3D, which need HmiMain3D's symbols: any program started with it
  * stops at once ("ldd:FATAL: Could not resolve all symbols", emulator 2026-12-07). The car's HmiMain3D has no
  * LD_PRELOAD. So this, linked statically (LD_PRELOAD does not touch it), removes LD_PRELOAD and runs the image's shell
- * with the same arguments; each command goes to the serial log first (SH_WRAPPER lines). scripts/emulator.py builds it
+ * with the same arguments; each command goes to the serial log first (SH_WRAPPER lines). tools/emulator/emulator.py builds it
  * and links /bin/sh to it.
  */
 #include <fcntl.h>
