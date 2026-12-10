@@ -1,14 +1,7 @@
-/* nbt_carplay host test: the binary property list encoder and decoder (cp_bplist.c).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- *   gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/test_bplist_host.c plugins/carplay/cp_bplist.c -o test_bplist
- *   ./test_bplist        (exit 0 = every check passed)
- *
- * Strings outside ASCII round trip as UTF-16BE, also 4-byte UTF-8 (an emoji in an iPhone's name: a surrogate pair);
- * a hand-made UTF-16 surrogate pair decodes to 4-byte UTF-8; a count larger than the data and a plist whose shared
- * references expand without end are refused instead of read.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay host test: the binary property list encoder and decoder (cp_bplist.c). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +16,6 @@ static void check(const char* what, int ok)
         g_failed = 1;
 }
 
-/* name -> plist -> decoded name */
 static void round_trip(const char* what, const char* name)
 {
     struct bp* d = bp_dict();
@@ -72,7 +64,7 @@ int main(void)
     round_trip("3-byte UTF-8 (\xe2\x82\xac)", "\xe2\x82\xac iPhone");
     round_trip("4-byte UTF-8 (an emoji)", "Valentin\xf0\x9f\x9a\x97 iPhone");
     round_trip("two emoji in a row", "\xf0\x9f\x98\x80\xf0\x9f\x9a\x97");
-    {   /* UTF-16BE "a" + U+1F697 (d83d de97) -> "a" + f0 9f 9a 97 */
+    {
         static const unsigned char objs[] = {0x63, 0x00, 0x61, 0xd8, 0x3d, 0xde, 0x97};
         static const unsigned char offs[] = {0};
         struct bp* v = decode_objects(objs, sizeof(objs), offs, 1);
