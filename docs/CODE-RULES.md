@@ -113,7 +113,7 @@ snprintf(text, sizeof text, "%.1f %s", outside, DEGREE "C");
 ## Checks
 
 `python tools/check/check_rules.py` checks what a script can see: include direction, private headers, the size
-limits, comment length, dates, test records and the banned words. Its cases are in `tools/check/test_check_rules.py`.
+limits, comment length, dates, test records, the banned words and /fs/ram3 paths written outside `core/contract/`. Its cases are in `tools/check/test_check_rules.py`.
 Run it before every commit.
 
 `tools/build/build_all.py` runs `tools/check/ratchet.py` before it builds. The old code still breaks the rules, so

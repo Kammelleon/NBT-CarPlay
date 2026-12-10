@@ -95,6 +95,30 @@ def check_comments(lines, report):
                 report(what, n)
 
 
+def check_ram3(rel, lines, report):
+    """/fs/ram3 paths are named only in core/contract; code elsewhere uses those names."""
+    if rel.startswith("core/contract/"):
+        return
+    in_block = False
+    for n, raw in enumerate(lines, 1):
+        masked = STRINGS.sub(lambda m: '"' + " " * (len(m.group()) - 2) + '"', raw)
+        code_end, at = len(raw), 0
+        if in_block:
+            end = masked.find("*/")
+            if end < 0:
+                continue
+            in_block, at = False, end + 2
+        for marker in ("//", "/*"):
+            found = masked.find(marker, at)
+            if 0 <= found < code_end:
+                code_end = found
+        if masked.find("/*", at) == code_end and "*/" not in masked[code_end + 2:]:
+            in_block = True
+        for literal in STRINGS.finditer(raw[:code_end]):
+            if literal.start() >= at and "/fs/ram3" in literal.group():
+                report("/fs/ram3 path outside core/contract", n)
+
+
 def check_functions(lines, report):
     stack, start = [], None
     for n, raw in enumerate(lines, 1):
@@ -131,6 +155,7 @@ def check_file(path):
         if match and layer_of(rel):
             check_include(rel, match.group(1), lambda what: report(what, n))
     check_comments(lines, report)
+    check_ram3(rel, lines, report)
     check_functions(lines, report)
     return problems
 

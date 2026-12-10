@@ -20,6 +20,9 @@ CLEAN = {
                                   "static int paused;  // under lock\nint f(void)\n{\n    return paused;\n}\n",
     "plugins/carplay/usb/usb.c": '#include "core/video/window/window.h"\n#include "core/contract/ram3_screen.h"\n'
                                  "struct s {\n    int a;\n};\n",
+    "core/contract/ram3_x.h": '// SPDX-License-Identifier: GPL-3.0-only\n// state files\n#define RAM3_X "/fs/ram3/x"\n',
+    "core/video/window/flag.c": '#include "core/contract/ram3_x.h"\nint y = sizeof(RAM3_X);  // "/fs/ram3/y"\n'
+                                '/* and "/fs/ram3/z"\n   over two lines */\nint z;\n',
     "platform/most-dsi/most/client.cpp": "// --- foreign code keeps its shape (2026-11-06) ---\n" * 3,
 }
 
@@ -42,6 +45,7 @@ BROKEN = {
     "core/a/arrow.c": ("// turn -> rotary\nint x;\n", "decoration in a comment"),
     "core/a/filler.c": ("// simply ensure it is closed\nint x;\n", "filler word"),
     "core/a/todo.c": ("// TODO split\nint x;\n", "TODO without an issue number"),
+    "core/a/ram3.c": ('int x = open("/fs/ram3/nbt-aa-hidden", 0);\n', "/fs/ram3 path outside core/contract"),
     "core/a/retell.c": ("/* this function opens the pipe */\nint x;\n", "comment retells the code"),
 }
 
