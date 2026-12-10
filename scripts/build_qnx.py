@@ -428,7 +428,8 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("native_service, decode_runner, fifo_http, accessory_window")
     video = w / "apps" / "legacy-video"
-    b.must_all([(b.cc("-O2", "-Wall", "-Wextra", "nbt_native_service.c", "-o", o("native_service")), a),
+    b.must_all([(b.cc("-O2", "-Wall", "-Wextra", "nbt_native_service.c", "-o", o("native_service")),
+                 w / "apps" / "supervisor"),
                 (b.cc("-O2", "-Wall", "-Wextra", "nbt_decode_runner.c", "-o", o("decode_runner")), video),
                 (b.cc("-Wall", "-Wextra", "nbt_fifo_http.c", "-lsocket", "-o", o("fifo_http")), video),  # no -O
                 (b.cc("-Wall", "-Wextra", "accessory_window.c", "-o", o("accessory_window")), video)])

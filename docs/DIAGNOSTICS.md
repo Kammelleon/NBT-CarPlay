@@ -176,8 +176,8 @@ label is not found, and a 17 character build name may be replaced. Look through 
   no name from outside that the same files of release 2026.12.04.13 do not need.
 - The loop of `boot.sh`: `sh scripts/test-boot-log-loop.sh` (dash, bash, mksh, ksh93; the 2026-12-08 additions:
   dash and bash).
-- The journal and the log limits: `src/android_auto/test_native_journal_host.c`, and with real files and the
-  service's own code `src/android_auto/test_native_guard_host.c` (needs `fork()`: Linux, not Windows); the summary
+- The journal and the log limits: `apps/supervisor/test_native_journal_host.c`, and with real files and the
+  service's own code `apps/supervisor/test_native_guard_host.c` (needs `fork()`: Linux, not Windows); the summary
   line and the repeat limit: `plugins/carplay/test_util_host.c`; the time in `knob.log`: `apps/knob/test_log_stamp_host.cpp`; the
   installer's summary and filter: `installer/test_installer_safety.py`.
 
