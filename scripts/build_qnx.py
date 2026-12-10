@@ -434,11 +434,13 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("nbt_knob, nbt_hwvideo, nbt_cluster (MOST/DSI)")
     knob = a / "knob"
-    ref = ["ref/dsi_client.cpp", "ref/most/client.cpp"]
-    b.must_all([(b.cxx("-Iref", "nbt_knob.cpp", *ref, "ref/car/ccs_input.cpp", "-o", o("nbt_knob")), knob),
-                (b.cxx("-Iref", "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), knob),
-                (b.cxx("-Iref", "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), knob),
-                (b.cxx("-Iref", "nbt_key.cpp", *ref, "-o", o("nbt_key")), knob)])
+    md = w / "platform" / "most-dsi"
+    ref = [(md / "dsi_client.cpp").as_posix(), (md / "most/client.cpp").as_posix()]
+    mdinc = "-I" + md.as_posix()
+    b.must_all([(b.cxx(mdinc, "nbt_knob.cpp", *ref, (md / "car/ccs_input.cpp").as_posix(), "-o", o("nbt_knob")), knob),
+                (b.cxx(mdinc, "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), knob),
+                (b.cxx(mdinc, "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), knob),
+                (b.cxx(mdinc, "nbt_key.cpp", *ref, "-o", o("nbt_key")), knob)])
 
     b.section("nbt_hmi_peek (test: reads values of the running HMI, docs/PARKING-RETURN.md)")
     b.must(b.cc("-O2", "-Wall", "-Wextra", (w / "src/idrive/nbt_hmi_peek.c").as_posix(), "-o", o("nbt_hmi_peek")), w)

@@ -70,7 +70,7 @@ Required Notice: Copyright (c) 2026 JayJay3071 and the NBT Android Auto contribu
 Parts of this project are taken from or based on NBT-AAD by nanaisu,
 <https://github.com/Sq00ky/Supra-iDrive6-Android-Auto>, licensed under the PolyForm Noncommercial License 1.0.0:
 
-- `src/android_auto/knob/ref/` (MOST/DSI client, CCS controller decoding)
+- `platform/most-dsi/` (MOST/DSI client, CCS controller decoding)
 - `plugins/android-auto/aa_cryptor.hpp`, `plugins/android-auto/aa_cryptor_mbedtls.cpp`
 - `src/android_auto/accessory_window.c`, `plugins/android-auto/oneplus_aoa.c`, `plugins/android-auto/tls_usb_probe.cpp`
 - the Android Auto protocol core (`aa_session`, `sdr_builder`, `audio_acks`, `crash_handler`), which is built from the

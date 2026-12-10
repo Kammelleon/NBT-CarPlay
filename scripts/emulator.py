@@ -227,9 +227,10 @@ def build_knob(folder):
     build_qnx.use_toolchain()
     folder.mkdir(parents=True, exist_ok=True)
     knob_dir = ROOT / "src/android_auto/knob"
-    ref = [str(knob_dir / "ref/dsi_client.cpp"), str(knob_dir / "ref/most/client.cpp")]
+    md = ROOT / "platform/most-dsi"
+    ref = [str(md / "dsi_client.cpp"), str(md / "most/client.cpp")]
     knob = folder / "nbt_knob"
-    subprocess.run([build_qnx.tool("qcc"), *build_qnx.CXX, "-Iref", "nbt_knob.cpp", *ref, "ref/car/ccs_input.cpp",
+    subprocess.run([build_qnx.tool("qcc"), *build_qnx.CXX, "-I" + str(md), "nbt_knob.cpp", *ref, str(md / "car/ccs_input.cpp"),
                     "-o", str(knob)], check=True, cwd=str(knob_dir))
     return knob
 
