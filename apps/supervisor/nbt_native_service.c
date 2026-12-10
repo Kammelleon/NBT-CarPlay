@@ -209,26 +209,8 @@ static void audio_environment(void)
     setenv("NBT_RX_TIMEOUT_S", "15", 1);
 }
 
-int main(int argc, char** argv)
+static void read_shadow(Service* s)
 {
-    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
-    Service* s = &service;
-    (void)argv;
-
-    if (claim(argc))
-        return 2;
-    own_log_appends();
-    journal("service start pid=%d", (int)getpid());
-    if (open_fifos(s))
-        goto done;
-
-    /* environment for oneplus_native and the NBT-AAD core */
-    tls_environment();
-    phone_environment();
-    audio_environment();
-
-    /* mode switches are files in the runtime directory (see README.md, Mode files) */
-
     /* old experimental mode: shadow.path names a file under /fs/usb0/ that nbt_live_file shadows with the live H.264
      * for the stock USB player; fifo_http, native_frames and decode_runner are not started (attic branch) */
     s->shadow[0] = 0;
@@ -246,6 +228,10 @@ int main(int argc, char** argv)
         }
     }
     s->live = s->shadow[0] != 0;
+}
+
+static void read_wal(Service* s)
+{
     /* old experimental mode: wal.args present means nbt_wal_present (decoded picture as a WAL sprite, arguments from
      * that file) replaces native_frames (attic branch) */
     s->walargs[0] = 0;
@@ -265,6 +251,11 @@ int main(int argc, char** argv)
         s->wargv[0] = "./nbt_wal_present";
         split(s->walargs, s->wargv + 1, 15);
     }
+}
+
+/* gate.mode and the picture modes of the hardware video path (see README.md, Picture modes) */
+static void picture_modes(Service* s)
+{
     s->gate = access("gate.mode", F_OK) == 0;
     /* hardware video mode (hw.mode): the decoder renders into the stock video window, nbt_hwvideo asks VideoApp to
      * show it in front of iDrive; takes precedence over wal.args */
@@ -298,6 +289,83 @@ int main(int argc, char** argv)
         setenv("NBT_VID_INSETS", "0,0,0,0", 1);
         setenv("NBT_VID_PAR", "16000", 0);
     }
+}
+
+/* decoder.args: one line of extra arguments for nbt_decoder, after n of the service's own */
+static void decoder_extra_args(Service* s, int n)
+{
+    FILE* f = fopen("decoder.args", "r");
+    if (f) {
+        if (fgets(s->ndecargs, sizeof(s->ndecargs), f)) {
+            size_t k = strlen(s->ndecargs);
+            while (k && (s->ndecargs[k - 1] == '\n' || s->ndecargs[k - 1] == '\r'))
+                s->ndecargs[--k] = 0;
+            split(s->ndecargs, s->ndargv + n, 24 - n);
+        }
+        fclose(f);
+    }
+}
+
+/* nbt_decoder's command line for the decoder mode's shape and frame rate; returns its length */
+static int decoder_argv(Service* s, int gsplit, int sharp, int want60)
+{
+    int n = 0;
+    s->ndargv[n++] = "./nbt_decoder";
+    s->ndargv[n++] = "--input";
+    s->ndargv[n++] = "annexb.fifo";
+    s->ndargv[n++] = "--ready";
+    s->ndargv[n++] = "http.ready";
+    if (gsplit) {
+        s->ndargv[n++] = "--size";
+        s->ndargv[n++] = "800x480";
+    }
+    if (sharp) {
+        s->ndargv[n++] = "--rows";
+        s->ndargv[n++] = "480";
+    }
+    /* decoder.hw: the car's own hardware H.264 decoder; decoder.hwfail (written by nbt_decoder when it gave up)
+     * turns it off until the next boot */
+    if (access("decoder.hw", F_OK) == 0) {
+        if (access("decoder.hwfail", F_OK) == 0)
+            printf("[native] decoder.hw: off until the next boot (decoder.hwfail)\n");
+        else
+            s->ndargv[n++] = "--hw";
+    }
+    if (want60) {
+        s->ndargv[n++] = "--fps";
+        s->ndargv[n++] = "60";
+    }
+    s->ndargv[n] = 0;
+    return n;
+}
+
+/* the decoder mode's shape and frame rate for the phones, and nbt_decoder's command line */
+static void decoder_setup(Service* s)
+{
+    int n;
+    const int gsplit = s->right;
+    const int want60 = access("decoder.60fps", F_OK) == 0;
+    /* decoder.720 (full screen, the default unless decoder.800 exists): the phone draws a 1280x720 canvas with
+     * its interface in the top 480 rows (inset 0,240,0,0) and nbt_decoder shows those rows 1:1 */
+    const int sharp = !gsplit && access("decoder.720", F_OK) == 0;
+    s->dmode_sharp = sharp;
+    s->dmode_want60 = want60;
+    s->center = s->right = s->res720 = 0;
+    s->ana = !gsplit && !sharp;
+    setenv("NBT_VID_RES", sharp ? "2" : "1", 1);
+    setenv("NBT_VID_INSETS", sharp ? "0,240,0,0" : "0,0,0,0", 1);
+    if (gsplit || sharp)
+        unsetenv("NBT_VID_PAR");
+    else
+        setenv("NBT_VID_PAR", "16000", 0);
+    if (want60)
+        setenv("NBT_VID_FPS", "60", 1);
+    n = decoder_argv(s, gsplit, sharp, want60);
+    decoder_extra_args(s, n);
+}
+
+static void decoder_mode(Service* s)
+{
     /* decoder mode (optional): nbt_decoder decodes and shows the picture in iDrive's EARLYVIDEO window instead of
      * fifo_http, decode_runner and nbt_hwvideo (see README.md, Decoder mode) */
     s->dmode = s->hw && access("decoder.mode", F_OK) == 0 && access("nbt_decoder", X_OK) == 0;
@@ -307,64 +375,34 @@ int main(int argc, char** argv)
         setenv("NBT_AA_BG_FOCUS", "1", 1);
     else
         unsetenv("NBT_AA_BG_FOCUS");
-    if (s->dmode) {
-        int n = 0;
-        const int gsplit = s->right;
-        const int want60 = access("decoder.60fps", F_OK) == 0;
-        /* decoder.720 (full screen, the default unless decoder.800 exists): the phone draws a 1280x720 canvas with
-         * its interface in the top 480 rows (inset 0,240,0,0) and nbt_decoder shows those rows 1:1 */
-        const int sharp = !gsplit && access("decoder.720", F_OK) == 0;
-        s->dmode_sharp = sharp;
-        s->dmode_want60 = want60;
-        s->center = s->right = s->res720 = 0;
-        s->ana = !gsplit && !sharp;
-        setenv("NBT_VID_RES", sharp ? "2" : "1", 1);
-        setenv("NBT_VID_INSETS", sharp ? "0,240,0,0" : "0,0,0,0", 1);
-        if (gsplit || sharp)
-            unsetenv("NBT_VID_PAR");
-        else
-            setenv("NBT_VID_PAR", "16000", 0);
-        if (want60)
-            setenv("NBT_VID_FPS", "60", 1);
-        s->ndargv[n++] = "./nbt_decoder";
-        s->ndargv[n++] = "--input";
-        s->ndargv[n++] = "annexb.fifo";
-        s->ndargv[n++] = "--ready";
-        s->ndargv[n++] = "http.ready";
-        if (gsplit) {
-            s->ndargv[n++] = "--size";
-            s->ndargv[n++] = "800x480";
-        }
-        if (sharp) {
-            s->ndargv[n++] = "--rows";
-            s->ndargv[n++] = "480";
-        }
-        /* decoder.hw: the car's own hardware H.264 decoder; decoder.hwfail (written by nbt_decoder when it gave up)
-         * turns it off until the next boot */
-        if (access("decoder.hw", F_OK) == 0) {
-            if (access("decoder.hwfail", F_OK) == 0)
-                printf("[native] decoder.hw: off until the next boot (decoder.hwfail)\n");
-            else
-                s->ndargv[n++] = "--hw";
-        }
-        if (want60) {
-            s->ndargv[n++] = "--fps";
-            s->ndargv[n++] = "60";
-        }
-        s->ndargv[n] = 0;
-        {
-            FILE* f = fopen("decoder.args", "r");
-            if (f) {
-                if (fgets(s->ndecargs, sizeof(s->ndecargs), f)) {
-                    size_t k = strlen(s->ndecargs);
-                    while (k && (s->ndecargs[k - 1] == '\n' || s->ndecargs[k - 1] == '\r'))
-                        s->ndecargs[--k] = 0;
-                    split(s->ndecargs, s->ndargv + n, 24 - n);
-                }
-                fclose(f);
-            }
-        }
-    }
+    if (s->dmode)
+        decoder_setup(s);
+}
+
+int main(int argc, char** argv)
+{
+    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
+    Service* s = &service;
+    (void)argv;
+
+    if (claim(argc))
+        return 2;
+    own_log_appends();
+    journal("service start pid=%d", (int)getpid());
+    if (open_fifos(s))
+        goto done;
+
+    /* environment for oneplus_native and the NBT-AAD core */
+    tls_environment();
+    phone_environment();
+    audio_environment();
+
+    /* mode switches are files in the runtime directory (see README.md, Mode files) */
+
+    read_shadow(s);
+    read_wal(s);
+    picture_modes(s);
+    decoder_mode(s);
 
     keep_decoder(&s->ndec, s->ndargv, s->dmode);
     g_reboot = access("reboot.required", F_OK) == 0;   /* RAM: until the next boot */
