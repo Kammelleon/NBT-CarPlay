@@ -143,7 +143,7 @@ below:
 
 - the installer `installer/nbt_aa_installer.py` (this project's version: restart through the gateway, versions in
   the log, restart guard)
-- `apps/cluster/nbt_cluster.cpp` (the navigation in the instrument cluster, with roundabouts and lanes)
+- `apps/cluster/` (the navigation in the instrument cluster, with roundabouts and lanes)
 - `apps/legacy-video/h264_sps_timing.hpp`, `test_fifo_http.c`, the car test scripts `tools/car/car-*.sh` and
   `tools/car/Install-NbtDecoderBeta.ps1`
 - the sound path of the versions 2026.11.24.2 to 2026.11.28 (the phone as a Bluetooth music device with title and
