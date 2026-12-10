@@ -22,7 +22,7 @@ build in the car, addresses of that build), and how it was resolved.
      `lib/hmientertainment/CHmiBestStateService.cpp`), the entertainment selection (state 0xe6a / 0xe6b) is meant to
      come instead;
    - any other application: that application is activated again, on its last page.
-4. **Our plugin was `applicationType="Multimedia"`** (`src/idrive/NbtAndroidAuto.xml`), so while our page was up,
+4. **Our plugin was `applicationType="Multimedia"`** (`apps/hmi-plugin/NbtAndroidAuto.xml`), so while our page was up,
    iDrive counted the multimedia application as active, and the return after the parking screen was the screen of
    the **current audio source**. Ours was **f6** (Android Auto / CarPlay sound into io-amp `input_stereo_1`, from
    2026-11-18 to 12-06; since then `f3`, Online Entertainment 1), a source without a screen of its own in the front HMI

@@ -1541,7 +1541,7 @@ int main(int argc, char** argv)
     /* ---- one Android Auto session per loop pass ---- */
     while (!stopping && alive(&lease)) {
         /* Optional HMI gate (file gate.mode in the runtime directory): the phone is only touched after the Android Auto
-         * page in the HMI was opened, which creates /fs/ram3/nbt-aa-request (see src/idrive/aa_entry_plugin.cpp). */
+         * page in the HMI was opened, which creates /fs/ram3/nbt-aa-request (see apps/hmi-plugin/aa_entry_plugin.cpp). */
         if ((gate || access(GATE_FILE, F_OK) == 0) && access(HMI_REQUEST_FILE, F_OK)) {
             find_phone(&bus, &device);
             report("waiting_for_hmi", session);

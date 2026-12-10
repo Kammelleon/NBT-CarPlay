@@ -471,7 +471,7 @@ def compile_all(b, work, out, hmi_libs):
     b.section("HMI plugin: the real plugin libNbtAndroidAutoMain.so (in a slot) and its loader libNbtAndroidAuto.so")
     b.must([b.qcc, "-V4.4.2,gcc_ntox86_cpp-ne", "-O2", "-Wall", "-Wextra", "-shared", "-fPIC", "-fno-exceptions",
             "-fno-rtti", "-Wl,-z,defs", "aa_entry_plugin.cpp", "-o", o("libNbtAndroidAutoMain.so"),
-            "-L" + hmi_libs.as_posix(), "-lAppFramework.A", "-lCoreFramework.A"], w / "src/idrive")
+            "-L" + hmi_libs.as_posix(), "-lAppFramework.A", "-lCoreFramework.A"], w / "apps/hmi-plugin")
     # the loader (src/idrive/aa_loader.c): no library at all, no start files; its few functions come from the libc
     # iDrive runs on
     b.must(loader_command(b.qcc, o("libNbtAndroidAuto.so")), w / "src/idrive")

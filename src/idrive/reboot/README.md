@@ -10,8 +10,8 @@ changed now and then.
 
 ## nbt_reset - Advanced > Reboot
 
-Advanced > **Reboot** -> "Reboot head unit now?" -> **Yes** (pages 33 / 34 of `src/idrive/NbtAndroidAuto.xml`, code in
-`src/idrive/aa_entry_plugin.cpp`), also About's "Reboot and use slot B" and the installer after an install. It sends
+Advanced > **Reboot** -> "Reboot head unit now?" -> **Yes** (pages 33 / 34 of `apps/hmi-plugin/NbtAndroidAuto.xml`, code in
+`apps/hmi-plugin/aa_entry_plugin.cpp`), also About's "Reboot and use slot B" and the installer after an install. It sends
 UDS `11 01` (hardReset), the same request as Tool32's `STEUERGERAETE_RESET`. No HMI process is stopped.
 
 Right before the reset, nbt_reset removes the running slot's "unproven" mark (`/fs/ram3/nbt-aa-slot/unproven`,

@@ -6,7 +6,7 @@ The payload contains binaries and the head-unit TLS identity; it is not committe
 release builds. Slots (user 2026-12-06): the files of one version (the real plugin libNbtAndroidAutoMain.so, its XML and
 texts, boot.sh and the programs) are in slot/ and have the target {slot}/<name>, which the installer puts into
 NbtAndroidAutoRT/slot-a or slot-b; plugin/ holds only the loader libNbtAndroidAuto.so and the manifest, the files of
-Plugins/NbtAndroidAuto; rt/ the files shared by both slots (CarPlay's car icon). Rebuild libNbtAndroidAuto.so in the QNX VM after any change to src/idrive/aa_entry_plugin.cpp first.
+Plugins/NbtAndroidAuto; rt/ the files shared by both slots (CarPlay's car icon). Rebuild libNbtAndroidAuto.so in the QNX VM after any change to apps/hmi-plugin/aa_entry_plugin.cpp first.
 --built takes the programs and plugin files from a scripts/build_all.py run instead of the developer's build folders,
 plus nbt_reset (Advanced > Reboot);
 the PEM files (public NBT-AAD head-unit identity) then come from --pem-dir (default: slot/ of an existing payload, rt/
@@ -121,7 +121,7 @@ def main():
                 pems[name] = source.read_bytes()
     else:
         files, pems = FILES, {}
-        plugin_src = REPO / 'src' / 'idrive' / 'aa_entry_plugin.cpp'
+        plugin_src = REPO / 'apps' / 'hmi-plugin' / 'aa_entry_plugin.cpp'
         plugin_bin = ENTRY / 'NbtAndroidAuto' / 'libNbtAndroidAutoMain.so'
         if plugin_bin.stat().st_mtime < plugin_src.stat().st_mtime:
             sys.exit('libNbtAndroidAutoMain.so is older than aa_entry_plugin.cpp: rebuild it in the QNX VM first.')

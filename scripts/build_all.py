@@ -297,7 +297,7 @@ def build(compare, jobs=None):
         if name not in built:
             print("not built:", name)
     resources = out / "plugin-resources"
-    subprocess.run([sys.executable, str(ROOT / "src/idrive/make_aa_entry_resources.py"), str(resources)], check=True)
+    subprocess.run([sys.executable, str(ROOT / "apps/hmi-plugin/make_aa_entry_resources.py"), str(resources)], check=True)
     shutil.copy(ROOT / "scripts/nbt-aa-boot.sh", programs / "boot.sh")
     shutil.copy(ROOT / "scripts/nbt-aa-restart.sh", programs / "restart.sh")
     print("programs:", programs)
