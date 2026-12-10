@@ -1,141 +1,141 @@
-# Umzug auf den Windows-11-Laptop
+# Migration to the Windows 11 laptop
 
-Dieses Paket enthaelt den Arbeitsstand vom 2026-11-05. Die QNX-VM wurde
-im ausgeschalteten Zustand kopiert. Ihre Festplatte ist bytegleich zur Quelle.
-Der Laptop selbst wurde noch nicht eingerichtet oder getestet.
+This package contains the working state of 2026-11-05. The QNX VM was copied
+while switched off. Its hard disk is byte-identical to the source.
+The laptop itself has not yet been set up or tested.
 
-## 1. Paket pruefen und lokal kopieren
+## 1. Check the package and copy it locally
 
-- Auf dem USB-Stick `verify-package.cmd` starten. Erwartet: Package integrity OK.
-- Den Ordner `NBT-Project` einschliesslich der versteckten `.git`- und `.local`-
-  Ordner nach `C:\NBT-Project` auf dem Laptop kopieren. Kein vorhandenes Projekt
-  ueberschreiben; im Zweifelsfall einen neuen Zielordner verwenden.
-- Den kompletten Ordner `QNX-VM` auf die interne Laptop-SSD kopieren, z.B. nach
-  `C:\Users\<Laptop-Benutzer>\VirtualBox VMs\QNX`.
-- Originalmaterial und Installation ebenfalls aufbewahren. Die VM nicht direkt
-  vom USB-Stick betreiben. Als Reserve das unveraenderte USB-Paket behalten.
-- Die Paketpruefung vor dem Einrichten ausfuehren: spaetere Builds, neue
-  Schluessel und VirtualBox aendern absichtlich die Arbeitskopie.
+- Start `verify-package.cmd` on the USB stick. Expected: Package integrity OK.
+- Copy the folder `NBT-Project`, including the hidden `.git` and `.local`
+  folders, to `C:\NBT-Project` on the laptop. Do not overwrite an existing project;
+  when in doubt use a new target folder.
+- Copy the complete folder `QNX-VM` to the internal laptop SSD, e.g. to
+  `C:\Users\<laptop-user>\VirtualBox VMs\QNX`.
+- Also keep the original material and installation. Do not run the VM directly
+  from the USB stick. Keep the unchanged USB package as a reserve.
+- Run the package check before setting up: later builds, new
+  keys and VirtualBox deliberately change the working copy.
 
-## 2. VirtualBox und VM
+## 2. VirtualBox and VM
 
-Dieser Weg setzt einen Intel-/AMD-x64-Laptop voraus. Bei einem Snapdragon-/ARM-
-Laptop zuerst die Architektur klaeren; diese x86-VM kann dort nicht einfach
-mit VirtualBox uebernommen werden.
+This route assumes an Intel/AMD x64 laptop. With a Snapdragon/ARM
+laptop, first clarify the architecture; this x86 VM cannot simply be taken over there
+with VirtualBox.
 
-Im Ordner Installation liegt der bereits vorhandene, Oracle-signierte Installer
-VirtualBox-7.2.22-175245-Win.exe. Die Authenticode-Signatur wurde auf dem Quell-PC
-als gueltig geprueft. Installation bei Bedarf auf dem Laptop selbst starten.
-Die alte 5.2.44-Datei liegt nur zur Reproduzierbarkeit bei; sie ist keine pauschale
-Empfehlung fuer eine neue Windows-11-Installation. Der bisherige VM-Build wurde
-unter 5.2.44 getestet, der Gaststart unter 7.2 auf dem Laptop steht noch aus.
-Das Extension Pack und Guest Additions sind fuer diesen SSH-Workflow nicht noetig.
+The folder Installation contains the already present, Oracle-signed installer
+VirtualBox-7.2.22-175245-Win.exe. The Authenticode signature was checked on the source PC
+as valid. Start the installation on the laptop itself if needed.
+The old 5.2.44 file is included only for reproducibility; it is not a blanket
+recommendation for a new Windows 11 installation. The previous VM build was tested
+under 5.2.44, the guest start under 7.2 on the laptop is still pending.
+The Extension Pack and Guest Additions are not needed for this SSH workflow.
 
-In VirtualBox die kopierte Datei `QNX.vbox` ueber Hinzufuegen/Oeffnen registrieren.
-Nicht die Datei QNX-original.vbox.reference.txt verwenden.
+In VirtualBox, register the copied file `QNX.vbox` via Add/Open.
+Do not use the file QNX-original.vbox.reference.txt.
 
-Die Kopie bewahrt die bisherige virtuelle Hardware:
-- 1 CPU, 1024 MB RAM, BIOS, 32-Bit-Gast, IDE-Festplatte.
-- Netzwerkkarte PCnet-FAST III / Am79C973, MAC 08:00:27:a6:31:e7.
-- Bestehende weitere Hardwareeinstellungen beibehalten.
-- Der bisherige VM-Uhrenoffset ist in der Kopie erhalten; nicht beilaufig aendern.
+The copy preserves the previous virtual hardware:
+- 1 CPU, 1024 MB RAM, BIOS, 32-bit guest, IDE hard disk.
+- Network card PCnet-FAST III / Am79C973, MAC 08:00:27:a6:31:e7.
+- Keep the other existing hardware settings.
+- The previous VM clock offset is preserved in the copy; do not change it casually.
 
-Nur ein veralteter, nicht eingelegter ISO-Verweis auf den alten Windows-
-Benutzernamen wurde aus der kopierten .vbox entfernt. Die Originalkonfiguration
-liegt daneben als Referenz; die Original-VM auf dem Desktop blieb unveraendert.
+Only an outdated, not inserted ISO reference to the old Windows
+user name was removed from the copied .vbox. The original configuration
+is next to it as a reference; the original VM on the desktop remained unchanged.
 
-## 3. Host-only-Netz vor dem VM-Start
+## 3. Host-only network before the VM start
 
-Auf dem Laptop in VirtualBox einen Host-only-Adapter anlegen/auswaehlen:
-- Windows-Adapter: 192.168.56.1, Netzmaske 255.255.255.0.
-- QNX-Netzwerkkarte 1 an diesen Adapter binden, Kabel verbunden.
-- Keine NAT- oder Bridged-Karte hinzufuegen. Weitere VM-Karten bleiben aus.
-- Kein Internet-Sharing und keine Netzwerkbruecke zum Fahrzeugadapter einrichten.
-- Ein vorhandener DHCP-Pool darf 192.168.56.10 nicht vergeben.
+On the laptop, create/select a host-only adapter in VirtualBox:
+- Windows adapter: 192.168.56.1, netmask 255.255.255.0.
+- Bind QNX network card 1 to this adapter, cable connected.
+- Do not add a NAT or bridged card. Further VM cards stay off.
+- Do not set up Internet sharing or a network bridge to the vehicle adapter.
+- An existing DHCP pool must not hand out 192.168.56.10.
 
-Der Adaptername auf dem Laptop kann anders lauten; deshalb die Zuordnung in
-der VM vor dem ersten Start pruefen. Ein kopierter Name erzeugt keinen Adapter.
+The adapter name on the laptop may be different; therefore check the assignment in
+the VM before the first start. A copied name does not create an adapter.
 
-## 4. QNX starten
+## 4. Start QNX
 
-Die bestehenden Benutzer `root` und `nbtbuild` und ihre Passwoerter bleiben in
-der VM erhalten. Es werden keine Passwoerter in dieses Dokument geschrieben.
+The existing users `root` and `nbtbuild` and their passwords are kept in
+the VM. No passwords are written into this document.
 
-An der QNX-Konsole als root anmelden und eingeben:
+Log in at the QNX console as root and enter:
 
     ifconfig en0 192.168.56.10
     /usr/sbin/sshd
 
-Die Meldung zum fehlenden DSA-Hostschluessel trat bereits am Desktop auf; der
-RSA-Server funktionierte trotzdem. Keinen neuen RSA-Hostschluessel erzeugen.
-Wenn SSH bereits lauscht, muss kein zweiter Server gestartet werden.
-IP und sshd wurden bisher nicht in Bootdateien eingetragen.
+The message about the missing DSA host key already occurred on the desktop; the
+RSA server worked anyway. Do not generate a new RSA host key.
+If SSH is already listening, no second server needs to be started.
+IP and sshd have so far not been entered in boot files.
 
-Windows-Test:
+Windows test:
 
     ping 192.168.56.10
 
-## 5. Neuer SSH-Clientschluessel auf dem Laptop
+## 5. New SSH client key on the laptop
 
-In `C:\NBT-Project` die Datei `setup-laptop.cmd` starten.
-Das Skript prueft den mitgenommenen oeffentlichen VM-Hostschluessel, erzeugt einen
-neuen RSA-3072-Clientschluessel unter `%LOCALAPPDATA%\NBT-Project\ssh`, begrenzt
-den Ordnerzugriff auf den angemeldeten Windows-Benutzer und erstellt die lokale
-SSH-Konfiguration mit dem richtigen Laptop-Benutzerpfad.
-Der dedizierte Automationsschluessel hat keine Passphrase; deshalb sind die
-Dateirechte wichtig. Private Clientschluessel werden nicht per USB uebertragen.
+Start the file `setup-laptop.cmd` in `C:\NBT-Project`.
+The script checks the carried-over public VM host key, generates a
+new RSA-3072 client key under `%LOCALAPPDATA%\NBT-Project\ssh`, restricts
+folder access to the logged-in Windows user and creates the local
+SSH configuration with the correct laptop user path.
+The dedicated automation key has no passphrase; therefore the
+file permissions are important. Private client keys are not transferred via USB.
 
-Einmal das Passwort von `nbtbuild` in der lokalen Windows-Abfrage eingeben.
-Das Skript speichert kein Passwort. Es ergaenzt nur den neuen oeffentlichen
-Schluessel in der VM und testet die Anmeldung. Root-SSH ist dafuer nicht noetig.
-Ein bereits vorhandener Clientschluessel wird nicht ueberschrieben.
+Enter the password of `nbtbuild` once in the local Windows prompt.
+The script does not store a password. It only adds the new public
+key in the VM and tests the login. Root SSH is not needed for this.
+An already existing client key is not overwritten.
 
-Die .local-Datei im Paket enthaelt ausschliesslich den geprueften oeffentlichen
-Hostschluessel. Erwarteter Fingerprint:
+The .local file in the package contains exclusively the checked public
+host key. Expected fingerprint:
 SHA256:LrZmBXlAHJWOqKwQmPCQTLIVaEY3wbUAEjnMEDUsOew
 
-Falls der erste Verbindungsversuch nach der Schluesselerzeugung scheitert, die
-Ursache beheben und dann die Einrichtung wiederaufnehmen mit:
+If the first connection attempt fails after the key generation, fix the
+cause and then resume the setup with:
 
     powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\NBT-Project\scripts\Connect-QnxBootstrap.ps1
 
-OpenSSH Client muss als Windows-Feature vorhanden sein. Node.js ist fuer diesen
-Umzug mit bereits verifiziertem Hostschluessel nicht erforderlich. Git ist nur
-fuer die weitere Versionsverwaltung noetig; die komplette Historie liegt bereits
-im .git-Ordner. Es wird kein altes Benutzerprofil kopiert.
+OpenSSH Client must be present as a Windows feature. Node.js is not required for this
+migration with the already verified host key. Git is only needed
+for further version control; the complete history is already
+in the .git folder. No old user profile is copied.
 
-## 6. Echten Build erneut testen
+## 6. Test the real build again
 
     C:\NBT-Project\build.cmd
 
-Erwartet: Hello World from QNX x86!, NBT_VM_TEST_OK, Exitcode 0 und ein neues
-Verzeichnis unter build mit hello_nbt und manifest.json. Erst dieser Test
-bestaetigt den kompletten Workflow auf dem Laptop.
+Expected: Hello World from QNX x86!, NBT_VM_TEST_OK, exit code 0 and a new
+directory under build with hello_nbt and manifest.json. Only this test
+confirms the complete workflow on the laptop.
 
-## 7. Stand am Fahrzeug
+## 7. Status at the vehicle
 
-Noch kein Test, keine Uebertragung und keine Aenderung auf dem BMW NBT.
-Das Ziel ist das originale HU_NBT (F07, 2014), NICHT NBT EVO.
-QNX Neutrino 6.5.0, Intel x86 32 Bit.
-Keine Firmware- oder Bootaenderungen und keine Fahrzeugdienste beenden.
-Eine rein lesende NBT-Pruefung wurde als naechster Schritt besprochen; aktuelle
-NBT-IP und Benutzer sind noch offen. Uebertragung/Ausfuehrung brauchen weiterhin
-eine ausdrueckliche Freigabe. Die VM-IP ist nicht die NBT-IP.
+No test, no transfer and no change on the BMW NBT yet.
+The target is the original HU_NBT (F07, 2014), NOT NBT EVO.
+QNX Neutrino 6.5.0, Intel x86 32 bit.
+No firmware or boot changes and do not end any vehicle services.
+A read-only NBT check was discussed as the next step; the current
+NBT IP and user are still open. Transfer/execution still need
+explicit approval. The VM IP is not the NBT IP.
 
-## Inhalt und Umgang
+## Contents and handling
 
-NBT-Project: Git-Historie, Quelltext, Build-Skripte und erfolgreiche Build-Artefakte.
-QNX-VM: installierte Entwicklungs-VM mit qcc, Benutzerkonten und SSH-Serveridentitaet.
-Originalmaterial: unveraendertes BMW-NBT-Gesamtpaket.zip einschliesslich Referenzdateien.
-Installation: vorhandene QNX-ISO und signierte VirtualBox-Installer.
+NBT-Project: Git history, source code, build scripts and successful build artifacts.
+QNX-VM: installed development VM with qcc, user accounts and SSH server identity.
+Originalmaterial: unchanged BMW-NBT-Gesamtpaket.zip including reference files.
+Installation: existing QNX ISO and signed VirtualBox installers.
 
-Das Paket ist privat: die VM enthaelt installierte Software, Passwort-Hashes
-und ihren privaten SSH-Server-Hostschluessel. Das Original-ZIP enthaelt auch
-proprietaere Fahrzeugbibliotheken und Diagnoseprotokolle. Nicht oeffentlich
-hochladen. Plaintext-Passwoerter und der Windows-Clientprivatschluessel wurden
-nicht hinzugefuegt. Die alten Client-Public-Keys bleiben in der VM erhalten.
+The package is private: the VM contains installed software, password hashes
+and its private SSH server host key. The original ZIP also contains
+proprietary vehicle libraries and diagnostic logs. Do not upload
+publicly. Plaintext passwords and the Windows client private key were
+not added. The old client public keys remain in the VM.
 
-Quellen:
+Sources:
 - https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/installation.html
 - https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/Introduction.html
 - https://www.oracle.com/virtualization/technologies/vm/downloads/virtualbox-downloads.html
