@@ -91,11 +91,13 @@ static void other_message(unsigned op, const unsigned char* body, unsigned size,
 }
 
 /* -1: the stream ends */
-static int read_message(int c, unsigned char* head, unsigned head_n, struct frame_buffers* fb, unsigned* size)
+static int read_message(int c, unsigned char* head, unsigned head_n, struct frame_buffers* fb, unsigned* size,
+                        unsigned* op)
 {
     if (read_all(c, head, head_n))
         return -1;
     *size = get32le(head);
+    *op = head[4];
     g_last_message = ms_now();
     if (*size > 8 * 1024 * 1024) {
         say("screen: message of %u bytes: stopping", *size);
@@ -114,9 +116,8 @@ static void stream_frames(int c, struct frame_buffers* fb, struct stream_stats* 
     while (!g_closing && !g_stop) {
         unsigned size, op;
         enum frame_step step;
-        if (read_message(c, head, sizeof(head), fb, &size))
+        if (read_message(c, head, sizeof(head), fb, &size, &op))
             break;
-        op = head[4];
         screen_paused();
         ask_key_frames(st, op);
         if (op != 0) {
