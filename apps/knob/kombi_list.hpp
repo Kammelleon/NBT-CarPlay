@@ -17,7 +17,10 @@ struct Row {
     std::string text;   // UTF-8
     uint8_t ct, tf1, tf2, sym;
 };
-inline Row textRow(const std::string& t, bool selectable) { Row r = { t, 0x02, (uint8_t)(selectable ? 0 : 1), 0x01, 0 }; return r; }
+inline Row textRow(const std::string& t, bool selectable) {
+    Row r = { t, 0x02, (uint8_t)(selectable ? 0 : 1), 0x01, 0 };
+    return r;
+}
 inline Row stationRow(const std::string& t) { Row r = { t, 0x01, 0x00, 0x01, 0 }; return r; }
 inline Row symbolRow(uint8_t sym, uint8_t tf2) { Row r = { "", 0x03, 0x00, tf2, sym }; return r; }
 
