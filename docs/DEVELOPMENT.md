@@ -312,7 +312,7 @@ Pin the NBT host key in `local/nbt_known_hosts` first. The NBT shell lacks many 
 - Test new things in RAM (`/fs/ram3/...`) first; it is gone after a restart.
 - **NEVER run `/sbin/shutdown` on the head unit**, including through scripts or automation. It causes a boot lock that
   can only be cleared by disconnecting the vehicle battery. A diagnostic reset must go through the vehicle's ZGW
-  (central gateway); see the [NBT reset guide](../src/idrive/reboot/README.md).
+  (central gateway); see the [NBT reset guide](../apps/reset/README.md).
 - For an ordinary hang (not the `/sbin/shutdown` boot lock), hold the power button for about 30 s to restart iDrive.
 
 ## Open topics

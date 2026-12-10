@@ -450,7 +450,7 @@ stick in. Step 3 with a slot after `running=`: the stick was not mounted yet whe
 **Unknown:** whether the head unit's own diagnostic server (`NbtDiagHuHighApp`, port 6801) accepts a connection from
 the head unit itself (`127.0.0.1`) and answers it. It binds to every interface (user's analysis of the car's binary,
 2026-12-07), so it should; until 2026-12-07 nbt_reset went through the car's gateway instead. nbt_reset (Advanced >
-Reboot) now only uses `127.0.0.1:6801` (`src/idrive/reboot/hsfz.h`).
+Reboot) now only uses `127.0.0.1:6801` (`apps/reset/hsfz.h`).
 
 **In the car,** with this version installed:
 

@@ -659,7 +659,7 @@ def install(nbt, log, root='', force=False, slot=None):
         log(tr('guard_was') % ' '.join(guard))
     nbt.run("rm -f '%s/boot.guard'" % (root + RT_DIR))
     # the car's gateway address, stored until 2026-12-07 for nbt_reset: it now talks to the head unit's own diagnostic
-    # server (src/idrive/reboot/hsfz.h)
+    # server (apps/reset/hsfz.h)
     nbt.run("rm -f '%s/gateway'" % (root + RT_DIR), check=False)
     _, out, _ = nbt.run("ls -l '%s' '%s' '%s'" % (root + RT_DIR, slot_dir, root + PLUGIN_DIR), check=False)
     log(out.decode('utf-8', 'replace').rstrip())

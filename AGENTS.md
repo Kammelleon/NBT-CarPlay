@@ -5,7 +5,7 @@ SSH, on the serial console, or through scripts or automation. The command causes
 by disconnecting the vehicle battery.
 
 To reset the head unit, **use the vehicle's ZGW (central gateway)** to send the diagnostic reset to the NBT.
-Follow the [documented NBT reset procedure](src/idrive/reboot/README.md).
+Follow the [documented NBT reset procedure](apps/reset/README.md).
 
 # Code rules
 

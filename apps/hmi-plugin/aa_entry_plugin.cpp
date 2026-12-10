@@ -1731,7 +1731,7 @@ void BackTo::run() {
 // --- "Restart system" (moved from the NbtReboot plugin, 2026-11-12) ---------------------------------------------------
 // Page 33 asks ("Reboot head unit now?", grey as page 44's question), Yes leads to the inert page 34, No back to page 42. When page 34 gets the focus,
 // nbt_reset from the package sends UDS 11 01 (hardReset) to the head unit's own diagnostic server (127.0.0.1:6801,
-// src/idrive/reboot/hsfz.h; through the car's gateway until 2026-12-07), the same request as Tool32's
+// apps/reset/hsfz.h; through the car's gateway until 2026-12-07), the same request as Tool32's
 // STEUERGERAETE_RESET (car 2026-11-12, through the gateway: accepted, the head unit rebooted). No HMI process is touched.
 // Guards (the HMI may restore the last page after a reboot, which must never restart the head unit again):
 //   - nothing within the first 30 s after boot (kept here: a mistake would be a reboot loop)

@@ -98,7 +98,7 @@ They contain no code from NBT-AAD:
 - its trip computer box: the icons in `apps/decoder/nbt_panel_font.h` (the glyph bitmaps rendered from
   DejaVu Sans stay under the DejaVu / Bitstream Vera font license, see [DejaVu fonts](#dejavu-fonts)) and their
   generator `scripts/gen_panel_font.py`
-- `src/idrive/reboot/nbt_reset.c`, `src/idrive/reboot/hsfz.h`
+- `apps/reset/nbt_reset.c`, `apps/reset/hsfz.h`
 - `scripts/nbt-gpu-watch.sh` (records iDrive's graphics hang)
 - the CarPlay work: everything in `plugins/carplay/` (`nbt_carplay`, its parts and host tests, `lwip_port/`, the probe),
   `docs/CARPLAY.md`, `scripts/mbedtls_empty_name.py`, `scripts/carplay_deps.py`, `scripts/carplay_test.py`,
