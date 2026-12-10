@@ -1117,12 +1117,9 @@ static void panel_reset_for_reconfigure(void)
     g_panel.shown = 0;
 }
 
-/* after a stream is set up: the subpicture as large as its buffers, the palette, the box's settings */
-static void panel_open(void)
+/* a new stream: nothing of ours in its picture yet, the volume's next line only the starting point */
+static void panel_forget_overlays(void)
 {
-    if (g_sub.stream == g_car.stream)
-        return;
-    g_sub.stream = g_car.stream;
     g_panel.ok = 0;
     g_panel.shown = 0;
     g_sub_live = g_sub_failed = 0;
@@ -1132,6 +1129,44 @@ static void panel_open(void)
     g_fps.value = -1;
     g_fps.w = g_fps.h = 0;
     g_vol.seq = -1;
+}
+
+/* decoder.panelbg, hex RRGGBBAA */
+static void panel_read_background(void)
+{
+    FILE* f = fopen(RT_DIR "/decoder.panelbg", "r");
+    unsigned v;
+    if (f) {
+        if (fscanf(f, "%x", &v) == 1) {
+            g_bg_r = v >> 24 & 255;
+            g_bg_g = v >> 16 & 255;
+            g_bg_b = v >> 8 & 255;
+            g_bg_a = v & 255;
+        }
+        fclose(f);
+    }
+}
+
+/* the subpicture's 16 entries; see g_vol_rgb */
+static void panel_palette(uint8_t* palette)
+{
+    const unsigned luma = (299 * g_bg_r + 587 * g_bg_g + 114 * g_bg_b) / 1000;
+    const double fg = luma > 128 ? 0 : 255, n = SUB_BOX_STEPS - 1;
+    sub_ycrcb(0, 0, 0, palette);
+    for (int k = 0; k < SUB_BOX_STEPS; ++k)
+        sub_ycrcb(g_bg_r + (fg - g_bg_r) * k / n, g_bg_g + (fg - g_bg_g) * k / n, g_bg_b + (fg - g_bg_b) * k / n,
+                  palette + 3 * (SUB_BOX_FIRST + k));
+    for (int k = 0; k < 6; ++k)
+        sub_ycrcb(g_vol_rgb[k][0], g_vol_rgb[k][1], g_vol_rgb[k][2], palette + 3 * (VOL_DARK + k));
+}
+
+/* after a stream is set up: the subpicture as large as its buffers, the palette, the box's settings */
+static void panel_open(void)
+{
+    if (g_sub.stream == g_car.stream)
+        return;
+    g_sub.stream = g_car.stream;
+    panel_forget_overlays();
     if (g_opt.width < PANEL_X + PANEL_W) {
         say("panel: window only %d wide (split screen), no box", g_opt.width);
         return;
@@ -1144,19 +1179,7 @@ static void panel_open(void)
         return;
     panel_geometry();
     g_sub.flip = (int)read_number(RT_DIR "/decoder.panelflip", 0);
-    {
-        FILE* f = fopen(RT_DIR "/decoder.panelbg", "r");
-        unsigned v;
-        if (f) {
-            if (fscanf(f, "%x", &v) == 1) {
-                g_bg_r = v >> 24 & 255;
-                g_bg_g = v >> 16 & 255;
-                g_bg_b = v >> 8 & 255;
-                g_bg_a = v & 255;
-            }
-            fclose(f);
-        }
-    }
+    panel_read_background();
     free(g_sub.frame);
     g_sub.fw = g_car.buf_w;
     g_sub.fh = g_car.out_h;
@@ -1165,16 +1188,8 @@ static void panel_open(void)
         say("panel: out of memory");
         return;
     }
-    /* palette: see g_vol_rgb */
-    const unsigned luma = (299 * g_bg_r + 587 * g_bg_g + 114 * g_bg_b) / 1000;
-    const double fg = luma > 128 ? 0 : 255, n = SUB_BOX_STEPS - 1;
     uint8_t palette[48];
-    sub_ycrcb(0, 0, 0, palette);
-    for (int k = 0; k < SUB_BOX_STEPS; ++k)
-        sub_ycrcb(g_bg_r + (fg - g_bg_r) * k / n, g_bg_g + (fg - g_bg_g) * k / n, g_bg_b + (fg - g_bg_b) * k / n,
-                  palette + 3 * (SUB_BOX_FIRST + k));
-    for (int k = 0; k < 6; ++k)
-        sub_ycrcb(g_vol_rgb[k][0], g_vol_rgb[k][1], g_vol_rgb[k][2], palette + 3 * (VOL_DARK + k));
+    panel_palette(palette);
     void* nv = g_car.nv;
     const uint32_t conf[2] = {(uint32_t)g_sub.fw, (uint32_t)g_sub.fh};
     const int r1 = ((nv_sub_configure_fn)nv_method(nv, NV_SUB_CONFIGURE))(nv, g_car.stream, conf);
