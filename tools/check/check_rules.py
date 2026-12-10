@@ -204,7 +204,7 @@ def check_file(path):
 
     if any(rel.startswith(f) for f in FOREIGN):
         return problems
-    lines = path.read_text(errors="replace").splitlines()
+    lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     if len(lines) > LIMITS["file"]:
         report("file of %d lines" % len(lines))
     includes = dict(include_lines(lines))

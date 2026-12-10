@@ -18,7 +18,7 @@
     5 apps/supervisor/nbt_native_service.c
     8 apps/supervisor/test_native_guard_host.c
    15 apps/supervisor/test_native_journal_host.c
-    6 plugins/android-auto/aa_cryptor_mbedtls.cpp
+    7 plugins/android-auto/aa_cryptor_mbedtls.cpp
     8 plugins/android-auto/aa_media_out.cpp
     5 plugins/android-auto/aa_mic.cpp
    11 plugins/android-auto/aa_video_capture.cpp

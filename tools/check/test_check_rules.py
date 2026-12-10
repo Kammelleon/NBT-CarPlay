@@ -64,6 +64,7 @@ BROKEN = {
     "apps/reset/cont.c": ('#include \\\n"core/base/clock.h"\n', "write includes as"),
     "apps/reset/dot.c": ("#include <./Core/base/clock.h>\n", "layer paths are written in lower case"),
     "apps/reset/junk.c": ("#include <time.h> /* ok */ junk\n", "write includes as"),
+    "apps/reset/bom.c": ('\ufeff#include "core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
     "apps/reset/macro.c": ("#define HEADER <core/base/clock.h>\n#include HEADER\n", "write includes as"),
 }
 
@@ -74,7 +75,7 @@ def run(files):
         for name, text in files.items():
             path = check_rules.ROOT / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+            path.write_text(text, encoding="utf-8")
         return {name: check_rules.check_file(check_rules.ROOT / name) for name in files}
 
 
