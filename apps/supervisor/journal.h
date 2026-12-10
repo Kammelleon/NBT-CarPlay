@@ -1,0 +1,7 @@
+/* the session journal: sessions.log on flash */
+#ifndef NBT_SUPERVISOR_JOURNAL_H
+#define NBT_SUPERVISOR_JOURNAL_H
+
+void journal(const char* format, ...) __attribute__((format(printf, 1, 2)));
+
+#endif
