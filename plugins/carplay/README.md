@@ -527,7 +527,7 @@ nbt_knob writes one line per event into input.fifo, as for Android Auto: "R 6553
 
 ### `enum`
 
-A tilt is the knob at the end of its travel for a moment. X and Y are absolute axes of -127..127 (KNOB_DESCRIPTOR), and iOS takes the middle tenth of such an axis as rest (IOHIDFamily, IOHIDEventDriver.cpp: kDefaultPreferredAxisRemovalPercentage, -12..12 here), so a value of 1 never leaves the middle. TILT_MS: the end of the axis for 80 ms, then rest, is the pattern reported as working in a car (the public st1ng/nbtevo-carplay-advanced, src/pinch.c, an NBT Evo with the same X / Y descriptor: +-1 "moved nothing" there); why 80 ms and not less is not said there. Car, (F11, iPhone 15, iOS 27.2): the focus moves in all four directions. The wait is in the thread that reads input.fifo, so a key right after a tilt is sent up to 80 ms later; tilts come from a hand, a few a second.
+A tilt is the knob at the end of its travel for a moment. X and Y are absolute axes of -127..127 (KNOB_DESCRIPTOR), and iOS takes the middle tenth of such an axis as rest (IOHIDFamily, IOHIDEventDriver.cpp: kDefaultPreferredAxisRemovalPercentage, -12..12 here), so a value of 1 never leaves the middle. TILT_MS: the end of the axis for 80 ms, then rest, is the pattern reported as working in a car (the public st1ng/nbtevo-carplay-advanced, src/pinch.c, an NBT Evo with the same X / Y descriptor: +-1 "moved nothing" there); why 80 ms and not less is not said there. The focus moves in all four directions. The wait is in the thread that reads input.fifo, so a key right after a tilt is sent up to 80 ms later; tilts come from a hand, a few a second.
 
 
 ### `input_thread`
