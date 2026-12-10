@@ -1,7 +1,7 @@
-/* nbt_carplay: log, time, byte order, random numbers, small files.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: log, time, byte order, random numbers, small files. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -21,14 +21,6 @@
 static pthread_mutex_t g_log = PTHREAD_MUTEX_INITIALIZER;
 static int g_log_over;   /* the summary line is out: nothing is printed after it */
 
-/* The repeat limit (2026-12-08). Three lines on the NCM receive path (cp_ncm.c: overflow, bytes outside a block, block
- * length) and the failed audio write (cp_audio.c) are printed once per transfer or per 20 ms for as long as their
- * fault lasts, and the log is a file on the RAM disk. A call site is its format string (the pointer): it may print
- * SAY_BURST lines at once and then one a second; a line over that is counted, and the site's next printed line ends
- * with " (+N more)". The burst is there because many sites print several different lines within the same second (one
- * per USB interface, one per iAP2 message). A fixed table, no memory taken; a site that finds the table full is not
- * limited. Kept under g_log, which every line takes anyway: no further lock, and a counted line leaves it sooner than
- * a printed one. */
 #ifndef SAY_SITES
 #define SAY_SITES 1024   /* the program has about 350 say() lines */
 #endif
@@ -160,8 +152,6 @@ void hexdump(const char* what, const void* p, unsigned n)
     pthread_mutex_unlock(&g_log);
 }
 
-/* ---- the session's phase and result, the summary line (cp.h) ---- */
-
 static const char* const PHASE_NAME[PH_N] = {
     [PH_START] = "START",
     [PH_ACP] = "ACP",
@@ -280,9 +270,6 @@ int cp_phase_now(void)
 
 void cp_fail(int result)
 {
-    /* A look and a store, no lock (the signal handler calls this): when two threads, or one and the signal handler,
-     * note a reason at the very same moment, either of the two may stay. Both are then true reasons of the same end.
-     * (A compare-and-swap in one step is not there for the processor this is built for: i386, GCC 4.4.) */
     if (result > 0 && !g_cp_result)
         g_cp_result = result;
 }
@@ -486,8 +473,6 @@ void tohex(char* out, const unsigned char* b, unsigned n)
     out[2 * n] = 0;
 }
 
-/* ---- random numbers: Mbed TLS CTR-DRBG, shared by every thread ---- */
-
 static mbedtls_entropy_context g_entropy;
 static mbedtls_ctr_drbg_context g_drbg;
 static pthread_mutex_t g_rng = PTHREAD_MUTEX_INITIALIZER;
@@ -532,8 +517,6 @@ unsigned cp_rand32(void)
     cp_random(&v, sizeof(v));
     return v;
 }
-
-/* ---- files ---- */
 
 int file_read(const char* path, void* buf, unsigned size)
 {
