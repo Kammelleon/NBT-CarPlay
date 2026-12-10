@@ -90,5 +90,4 @@ The protocol itself (version exchange, TLS, service discovery, channels) is **NB
   certificate formats, H.264 splitting, decoder supervision).
 - `android_auto/usb_inventory.c`, `connection_inventory.c`, `tls_capabilities.c`: read-only diagnostics used while
   exploring the head unit.
-- `idrive/check_plugin.c`: loads a plugin library in the VM to check its symbols, without starting it.
 - `hello_nbt.c`: toolchain smoke test (`build.cmd`).
