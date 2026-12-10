@@ -468,7 +468,7 @@ Texts: tabs and line breaks become spaces.
 
 ### `g_call_status`
 
-CallStateUpdate (4155): Status 2 = 0 disconnected, 1 sending, 2 ringing, 3 connecting, 4 active, 5 held, 6 disconnecting; Direction 3 = 1 incoming, 2 outgoing. The steering wheel's phone button answers or ends over the telephony HID (cp_input.c). Each parameter's length is checked: an update with an empty Status read the byte after it, which can look like 0 = disconnected and ended a ringing call here; Status and Direction also shared one length. An update whose Status is empty, missing or not one of the seven is ignored: the state stays as it was. An empty Direction is "not known". The GPL fork of this code ("Modified by OrpheeGT") fixed the same.
+CallStateUpdate (4155): Status 2 = 0 disconnected, 1 sending, 2 ringing, 3 connecting, 4 active, 5 held, 6 disconnecting; Direction 3 = 1 incoming, 2 outgoing. The steering wheel's phone button answers or ends over the telephony HID (input/input.c). Each parameter's length is checked: an update with an empty Status read the byte after it, which can look like 0 = disconnected and ended a ringing call here; Status and Direction also shared one length. An update whose Status is empty, missing or not one of the seven is ignored: the state stays as it was. An empty Direction is "not known". The GPL fork of this code ("Modified by OrpheeGT") fixed the same.
 
 
 ### `enum`
@@ -517,7 +517,7 @@ our SYN: version 1, 4 outstanding, 65535 bytes, retransmission and acknowledgeme
 nbt_cluster shows the guidance only while nav.state is younger than 15 s; the iPhone sends nothing while nothing changes (standing at a light), so the file is written again every 5 s
 
 
-## cp_input.c
+## input/input.c
 
 
 ### Overview
@@ -802,7 +802,7 @@ network (net/ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
   AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (airplay/airplay.c)
   screen (step c)       H.264 into nbt_decoder's FIFO (screen/screen.c)
   audio, microphone     the car's audio manager (audio/audio.c, audio/mic.c)
-keys                  nbt_knob's key lines -> knob / media HID, Siri (cp_input.c)
+keys                  nbt_knob's key lines -> knob / media HID, Siri (input/input.c)
 
 Wireless (--wireless, docs/WIRELESS-BRIDGE.md): the bridge board (USB gadget 1d6b:0104) instead of the iPhone.
 Its NCM function carries our lwIP link, bridged on the board to its Wi-Fi access point; the board's relay connects
@@ -969,13 +969,13 @@ not, outgoing, the end in either order, a second call, the timeouts, a foreign c
 ```
 
 
-## test_input_host.c
+## input/test_input_host.c
 
 
 ### Overview
 
 ```
-  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/test_input_host.c -lpthread -o test_input
+  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/input/test_input_host.c -lpthread -o test_input
   ./test_input        (exit 0 = every check passed)
 
 Checks what a tilt sends (the end of the axis in its direction, the rest report TILT_MS later, nothing on the

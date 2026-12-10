@@ -328,7 +328,7 @@ the controller's TEL key, with "Maintain Bluetooth" unticked and "TEL to CarPlay
 ## nav-key-url
 
 **Unknown:** whether `requestUI` with `maps:` opens the navigation app the driver uses (Waze, Google Maps) or always
-Apple Maps. "NAV to CarPlay / Android Auto" (Advanced) sends it on the controller's NAV with CarPlay (`cp_input.c`);
+Apple Maps. "NAV to CarPlay / Android Auto" (Advanced) sends it on the controller's NAV with CarPlay (`plugins/carplay/input/input.c`);
 Android Auto gets its NAVIGATION key, which opens its current navigation app. The package file `carplay.nav-url` (one
 line) replaces the URL without a new build, e.g. `waze://`.
 

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay host test: the key lines of input.fifo as knob HID reports (cp_input.c's line()). */
+ * nbt_carplay host test: the key lines of input.fifo as knob HID reports (input/input.c's line()). */
 
 /* Copyright (C) 2026 Kammelleon */
-#include "plugins/carplay/cp_input.c"
+#include "plugins/carplay/input/input.c"
 
 struct cp_options g_opt;
 volatile int g_stop;

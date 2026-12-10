@@ -203,7 +203,7 @@ the hold, as after iDrive's call screens). The file holds a code for the plugin:
 | 6 | during the iPhone's call | the plugin's call screen state takes iDrive's jump off |
 | empty | call only over CarPlay, Bluetooth page opened | go back to CarPlay |
 
-During the iPhone's call the button answers or ends the call over CarPlay (`cp_input.c`) and the roller is not kept for
+During the iPhone's call the button answers or ends the call over CarPlay (`plugins/carplay/input/input.c`) and the roller is not kept for
 iDrive's phone list. With no call, the PHONE key opens the cluster's phone list (recent calls, favourites) on the
 release, and the hook key does not go to the iPhone. The list opens on the release because on the press it appeared
 about 100 ms before the HMI's "Connect telephone", which is sent on the release, and the cluster then showed the HMI's.
@@ -353,7 +353,7 @@ call comes back after it through `nbt_carplay` (`plugins/carplay/audio/audio.c`)
 - Android Auto: its keys MEDIA 65537, TEL 65540, NAV 65538 (declared in the DHU template's `keycodes_supported`;
   `aa_video_capture` lets them through) open its media app, dialer and navigation.
 - CarPlay: TEL opens the Phone app (`/fs/ram3/nbt-cp-ui`, `plugins/carplay/calls/calls.c`). NAV and MEDIA use the same keys, which
-  `nbt_carplay` turns into requestUI `maps:` and `music:` (`cp_input.c`; `carplay.nav-url` and `carplay.media-url`
+  `nbt_carplay` turns into requestUI `maps:` and `music:` (`plugins/carplay/input/input.c`; `carplay.nav-url` and `carplay.media-url`
   replace them).
 
 iDrive gets its own copy of the key and jumps to its own screen (0.06 to 0.21 s for all three on the emulator, about

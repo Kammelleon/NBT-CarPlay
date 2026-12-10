@@ -43,8 +43,8 @@
     5 plugins/carplay/calls/calls.c
     1 plugins/carplay/calls/calls.h
     1 plugins/carplay/calls/callshm/callshm.h
-    1 plugins/carplay/cp.h
-    2 plugins/carplay/cp_input.c
+    2 plugins/carplay/cp.h
+    2 plugins/carplay/input/input.c
     1 plugins/carplay/link/acp/acp.c
     9 plugins/carplay/link/iap2/iap2.c
     5 plugins/carplay/link/lockdown/lockdown.c

@@ -267,7 +267,7 @@ the keys come from nbt_knob's `input.fifo`, as for Android Auto. One run = one i
 | `plugins/carplay/airplay/airplay.c`, `plugins/carplay/airplay/bplist/bplist.c`, `plugins/carplay/airplay/crypto/crypto.c` | AirPlay: /info (1280x480, knob, no touch), pair-setup (SRP, PIN 3939, Ed25519 with Monocypher; the iPhone's proof compared in constant time, the SRP secrets and the session's keys wiped after use), pair-verify (X25519), encrypted control connection, auth-setup (the chip), SETUP, event connection, timing, feedback. The screen, sound and microphone belong to the last connection that finished pair-verify: an older one's SETUP of streams is refused (403), its TEARDOWN and its end leave them alone (2026-12-03, not car-tested) |
 | `plugins/carplay/screen/screen.c` | Screen stream (type 110) decrypted, AVCC -> Annex B with an access unit delimiter after each frame. On a still screen the iPhone sends no frames, so after 3 s without one it is asked for a key frame (nbt_decoder hides its window after 5 s without a picture) |
 | `plugins/carplay/audio/audio.c`, `plugins/carplay/audio/mic.c` | LPCM streams -> 48 kHz stereo -> media `input_multich_0` as source `f3` (8 channels, 44.1 kHz, since 2026-12-06; `input_stereo_1` / `f6` before); prompts on it too or, while another source plays, `input_stereo_3` over b8 (as for Android Auto); microphone `/output_multich_0` -> the iPhone |
-| `cp_input.c` | Knob turns -> knob wheel, tilts -> knob x / y, push -> select, BACK -> back, media keys -> media HID, voice -> Siri, the steering wheel phone button (79) -> the telephony HID: hook switch while a call rings or is held, drop while one is dialled or active (`call ringing` / `call active` lines from the iPhone's CallStateUpdate in the log). `NBT_KNOB_INVERT=1` turns the wheel around |
+| `plugins/carplay/input/input.c` | Knob turns -> knob wheel, tilts -> knob x / y, push -> select, BACK -> back, media keys -> media HID, voice -> Siri, the steering wheel phone button (79) -> the telephony HID: hook switch while a call rings or is held, drop while one is dialled or active (`call ringing` / `call active` lines from the iPhone's CallStateUpdate in the log). `NBT_KNOB_INVERT=1` turns the wheel around |
 
 ## Debugging
 
@@ -292,7 +292,7 @@ encrypted control, auth-setup, SETUP, screen frames, audio packets, event connec
 `plugins/carplay/calls/callplan/test_callplan_host.c` runs the call plan through the iPhone's call sequences (72 checks).
 `plugins/carplay/airplay/bplist/test_bplist_host.c` checks the binary property lists alone (strings with emoji both ways, a count larger
 than the data, references that expand without end); the build line is in its header.
-`plugins/carplay/test_input_host.c` checks the knob reports made from the key lines (a tilt: the end of the axis, rest
+`plugins/carplay/input/test_input_host.c` checks the knob reports made from the key lines (a tilt: the end of the axis, rest
 80 ms later, nothing on the release; turns, push and BACK as before); the build line is in its header.
 
 ## Notes

@@ -351,7 +351,7 @@ CARPLAY = [
     ("plugins/carplay/audio/audio", "cp-cp_audio"),
     ("plugins/carplay/audio/codec", "cp-cp_codec"),
     ("plugins/carplay/audio/mic", "cp-cp_mic"),
-    ("plugins/carplay/cp_input", "cp-cp_input"),
+    ("plugins/carplay/input/input", "cp-cp_input"),
     ("plugins/carplay/calls/calls", "cp-cp_tel"),
     ("plugins/carplay/calls/callplan/callplan", "cp-cp_callplan"),
     ("plugins/carplay/net/lwip_port/sys_arch", "cp-sys_arch"),
