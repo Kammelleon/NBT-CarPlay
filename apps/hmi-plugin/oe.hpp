@@ -68,5 +68,9 @@ AA_HIDDEN int oeCmdIdByTrace(const OeMap* m,int n,const char* fmt,int* sites);
 AA_HIDDEN unsigned long oeThunkTarget(const OeMap* m,int n,unsigned long thk);
 AA_HIDDEN int oeCopyVtable(const OeMap* m,int n,unsigned long origVt,unsigned long* dst,int maxSlots);
 AA_HIDDEN int oeFindSlot(const unsigned long* vtSlots,int cnt,unsigned long target,int fallback);
+AA_HIDDEN unsigned long oeClassTi(const OeMap* m,int n,unsigned long x);
+AA_HIDDEN unsigned long oeModelIn(const OeMap* m,int n,unsigned long x,int words,long* at);
+AA_HIDDEN unsigned long oeBstLookup(const OeMap* m,int n,unsigned long root,unsigned long key);
+AA_HIDDEN int oeReadHmiString(const OeMap* m,int n,unsigned long sObj,char* out,size_t cap);
 }
 #endif
