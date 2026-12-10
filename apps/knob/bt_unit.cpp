@@ -28,6 +28,34 @@ void btSend(nbt::most::Client& most, const uint8_t a[6], unsigned sel, bool off)
            a[4], a[5], off ? "off" : "on", off && !sel ? ", telephone off" : "", sel, handle, ok ? "sent" : "FAILED");
 }
 
+// iDrive's own device menu request (op 6 from another device): the driver's choice
+static bool idriveDeviceMenu(const nbt::most::View& m) {
+    if (m.op == 0x6 && m.fkt == 0xC13 && m.len >= 9 && g_selfDev && m.src != g_selfDev) {
+        pthread_mutex_lock(&g_btMx);
+        memcpy(g_btUserAddr, m.data + 2, 6);
+        g_btUserSel = m.data[8];
+        g_btUserNew = true;
+        pthread_mutex_unlock(&g_btMx);
+        printf("[BT] iDrive's device menu (from %04X): %02x:%02x:%02x:%02x:%02x:%02x selection %02X\n", m.src,
+               m.data[2], m.data[3], m.data[4], m.data[5], m.data[6], m.data[7], m.data[8]);
+        return true;
+    }
+    return false;
+}
+
+// BD_Address: the car's own address, once (under g_btMx)
+static void btOwnAddress(const nbt::most::View& m) {
+    char a[24];
+    snprintf(a, sizeof(a), "%02X:%02X:%02X:%02X:%02X:%02X\n", m.data[0], m.data[1], m.data[2], m.data[3], m.data[4],
+             m.data[5]);
+    if (FILE* f = fopen(kBtOwn, "w")) { fputs(a, f); fclose(f); }
+    char kept[24] = "";
+    if (FILE* f = fopen(kBtOwnKept, "r")) { if (!fgets(kept, sizeof(kept), f)) kept[0] = 0; fclose(f); }
+    if (strcmp(kept, a)) if (FILE* f = fopen(kBtOwnKept, "w")) { fputs(a, f); fclose(f); }
+    printf("[BT] the car's own Bluetooth address %02X:%02X:%02X:%02X:%02X:%02X (for CarPlay's bluetoothIDs)\n",
+           m.data[0], m.data[1], m.data[2], m.data[3], m.data[4], m.data[5]);
+}
+
 // everything from FBlock 54 inst 00: 204C's answer to our request (ResultAck D {handle}, or an error 9 / F), any
 // other message from 204C marks it up; our own request comes back too (op 6): ignored
 void onBtUnit(const nbt::most::View& m, void*) {
@@ -37,16 +65,7 @@ void onBtUnit(const nbt::most::View& m, void*) {
         g_btUnit = m.src;
         g_btUnitKnown = true;
     }
-    if (m.op == 0x6 && m.fkt == 0xC13 && m.len >= 9 && g_selfDev && m.src != g_selfDev) {   // iDrive's own
-        pthread_mutex_lock(&g_btMx);
-        memcpy(g_btUserAddr, m.data + 2, 6);
-        g_btUserSel = m.data[8];
-        g_btUserNew = true;
-        pthread_mutex_unlock(&g_btMx);
-        printf("[BT] iDrive's device menu (from %04X): %02x:%02x:%02x:%02x:%02x:%02x selection %02X\n", m.src,
-               m.data[2], m.data[3], m.data[4], m.data[5], m.data[6], m.data[7], m.data[8]);
-        return;
-    }
+    if (idriveDeviceMenu(m)) return;   // iDrive's own
     if (m.src != g_btUnit) return;
     unsigned handle = 0;
     bool ours = false;
@@ -67,15 +86,7 @@ void onBtUnit(const nbt::most::View& m, void*) {
     }
     if (m.fkt == 0x201 && m.op == 0xC && m.len >= 6 && !g_btOwnSeen) {   // BD_Address: the car's own address
         g_btOwnSeen = true;
-        char a[24];
-        snprintf(a, sizeof(a), "%02X:%02X:%02X:%02X:%02X:%02X\n", m.data[0], m.data[1], m.data[2], m.data[3], m.data[4],
-                 m.data[5]);
-        if (FILE* f = fopen(kBtOwn, "w")) { fputs(a, f); fclose(f); }
-        char kept[24] = "";
-        if (FILE* f = fopen(kBtOwnKept, "r")) { if (!fgets(kept, sizeof(kept), f)) kept[0] = 0; fclose(f); }
-        if (strcmp(kept, a)) if (FILE* f = fopen(kBtOwnKept, "w")) { fputs(a, f); fclose(f); }
-        printf("[BT] the car's own Bluetooth address %02X:%02X:%02X:%02X:%02X:%02X (for CarPlay's bluetoothIDs)\n",
-               m.data[0], m.data[1], m.data[2], m.data[3], m.data[4], m.data[5]);
+        btOwnAddress(m);
     }
     if ((m.fkt == 0xC11 || m.fkt == 0xC12) && m.len >= 2 && (m.op == 0xD || m.op == 0x9 || m.op == 0xF)) {
         handle = (unsigned)m.data[0] << 8 | m.data[1];
