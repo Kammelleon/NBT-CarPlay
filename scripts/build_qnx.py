@@ -399,7 +399,6 @@ def compile_all(b, work, out, hmi_libs):
         return (out / name).as_posix()
 
     w = work
-    a = w / "src" / "android_auto"
     aa = w / "plugins" / "android-auto"
     tlsinc = ["-I" + (w / "mbedtls-3.6.7/include").as_posix()]
     tlslibs = [(w / "mbedtls-3.6.7/library" / n).as_posix() for n in ("libmbedtls.a", "libmbedx509.a",
@@ -435,7 +434,6 @@ def compile_all(b, work, out, hmi_libs):
                 (b.cc("-Wall", "-Wextra", "accessory_window.c", "-o", o("accessory_window")), video)])
 
     b.section("nbt_knob, nbt_hwvideo, nbt_cluster (MOST/DSI)")
-    knob = a / "knob"
     md = w / "platform" / "most-dsi"
     ref = [(md / "dsi_client.cpp").as_posix(), (md / "most/client.cpp").as_posix()]
     mdinc = "-I" + md.as_posix()
@@ -443,13 +441,13 @@ def compile_all(b, work, out, hmi_libs):
                  w / "apps" / "knob"),
                 (b.cxx(mdinc, "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), video),
                 (b.cxx(mdinc, "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), w / "apps" / "cluster"),
-                (b.cxx(mdinc, "nbt_key.cpp", *ref, "-o", o("nbt_key")), knob)])
+                (b.cxx(mdinc, "nbt_key.cpp", *ref, "-o", o("nbt_key")), w / "tools" / "car")])
 
     b.section("nbt_hmi_peek (test: reads values of the running HMI, docs/PARKING-RETURN.md)")
-    b.must(b.cc("-O2", "-Wall", "-Wextra", (w / "src/idrive/nbt_hmi_peek.c").as_posix(), "-o", o("nbt_hmi_peek")), w)
+    b.must(b.cc("-O2", "-Wall", "-Wextra", (w / "tools/car/nbt_hmi_peek.c").as_posix(), "-o", o("nbt_hmi_peek")), w)
 
     b.section("nbt_a2i_beep (test: beeps into an io-amp input)")
-    b.must(b.cc("-Wall", (a / "audio/nbt_a2i_beep.c").as_posix(), "-o", o("nbt_a2i_beep"), "-lm"), w)
+    b.must(b.cc("-Wall", (w / "tools/car/nbt_a2i_beep.c").as_posix(), "-o", o("nbt_a2i_beep"), "-lm"), w)
 
     b.section("libnbt_a2i_shim.so (CarPlay calls in the car's call audio, loaded into natp by a2i-shim.sh)")
     if not b.run(b.cc("-O2", "-Wall", "-shared", "-fPIC", "nbt_a2i_shim.c", "-o", o("libnbt_a2i_shim.so")),
