@@ -660,7 +660,7 @@ public:
     unsigned shownRedirectText; int shownFavEnabled;
     bmw::PluginApp* app;
     bool stopping, polling, running;
-    unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (1 menu, 2 settings, 4 advanced, 8 reset, 16 about, 64 logging)
+    unsigned focusMask, visibleMask, menuMask;   // menuMask bits: 1 menu, 2 settings, 4 advanced, 8 reset, 16 about, 64 logging
     unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
     char shownStep[160]; int shownStepping;   // page 13's session stage (showStep): -1 not shown yet
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
@@ -685,15 +685,13 @@ public:
     bool holdFocused() const { return focusMask!=0; }
     bool holdVisible() const { return visibleMask!=0; }
     void check(unsigned delay) { if(!checker.pending&&!stopping&&app){checker.pending=true;app->post(&checker,delay);} }
-    // 5 s (car 2026-11-08: with the focus in the split screen iDrive gave it back only after ~4.4 s; 2.5 s hid the picture
-    // in between)
+    // 5 s: iDrive gives the focus back from the split screen only after about 4.4 s; 2.5 s hid the picture in between
     void verify() { if(!verifier.pending&&!stopping&&app){verifier.pending=true;app->post(&verifier,5000);} }
-    // counted=false: a show request and its one follow-up (NAV key, parking assistant, AUX): one per driver action, so
-    // they do not use up the loop guard (car 2026-11-18: a few NAV presses -> "refused by loop guard" for a minute)
+    // counted=false: a show request and its one follow-up (NAV key, parking assistant, AUX) are one per driver action
+    // and must not use up the loop guard
     void hold(const char* why,bool counted=true) {
-        // review 2026-11-09: on every entry with Android Auto running the checker (+30 ms) and the status poll (+50 ms)
-        // each sent the event, 50 ms apart and in the middle of iDrive's page transition; in the log of 2026-11-09 the
-        // first ignored event was exactly such a pair. One event per second at most.
+        // the checker (+30 ms) and the status poll (+50 ms) both sent the event on entry, 50 ms apart in the middle of
+        // iDrive's page transition, and the first ignored event was such a pair; one event per second at most
         if(g_pdcActive){plog("hold skipped: parking assistant on");touch(kHidden);return;}
         const long long tm=now_ms();
         if(tm-lastHoldMs<1000){plog("hold skipped (one was just sent)");return;}
@@ -726,7 +724,7 @@ public:
         }
         const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
         if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
-        {   // "Forward to CarPlay / Android Auto: MEDIA, TEL" (user 2026-12-06 / 2026-12-08): what is ticked on page 50
+        {   // "Forward to CarPlay / Android Auto: MEDIA, TEL" row: what is ticked on page 50
             const unsigned mask=(flagSet(kFlagMediaPhone)?1:0)|(flagSet(kFlagTelCp)?2:0)|(flagSet(kFlagNavPhone)?4:0);
             const unsigned rt=kTxtRedirectFirst+mask;
             if(rt!=shownRedirectText){bmw::TextID tr(rt);app->updateModel(kRedirectRowModel,tr);shownRedirectText=rt;}
@@ -776,10 +774,8 @@ public:
             shownListenEnabled=en;
         }
     }
-    // the hold state's view at its focus: full screen, with or without a session (user 2026-12-04: the page without a
-    // session looked different in normal view; one look for every status). The hidden flag cleared either way, so
-    // nbt_knob handles MENU / BACK as on the picture (full screen keeps them from iDrive: KeyWatch's normal view and the
-    // key sent again; a short BACK without a session goes to iDrive that way too, nbt_knob).
+    // the hold state's view at its focus: full screen with or without a session, hidden flag cleared either way, so
+    // nbt_knob handles MENU / BACK as on the picture (README.md, TerminalUI)
     void holdView(const char* why) {
         static bmw::Parcel* on=new bmw::Parcel(true);
         app->setProperty(kHoldState,kTuiFullscreenProperty,*on);
@@ -866,10 +862,8 @@ public:
         if((e->menuMask&16)&&!e->stopping&&e->app)e->aboutModels();
         return true;
     }
-    // "Slot A: <version> (in use)", "Slot B: <version>" / "Slot B: empty" / "Slot B: <version> (broken)" (a mark on the
-    // slot not in use: its last start did not run 2 minutes; user 2026-12-07: the version first, the state at the
-    // end); English only (free text, not from the text database).
-    // The button and page 53's question for the slot not in use (the selected one when not loaded from a slot).
+    // "Slot A: <version> (in use)", "Slot B: <version>", "Slot B: empty" or "(broken)" (a mark on the slot not in use:
+    // its last start did not run 2 minutes); English only. The button and page 53 offer the slot not in use.
     void aboutModels() {
         char line[96];
         for(int i=0;i<2;++i){
@@ -959,11 +953,8 @@ public:
         e->backAdvanced.go(300);
         return true;
     }
-    // The gauges (Audio gain, kGain; Android Auto DPI, kDpi). iDrive's gauge (emulator 2026-12-08): a press starts the
-    // change (its bar turns into steps), the controller moves the value, a second press ends it and only then sends the
-    // raAction (BACK ends it too: the action with the value, then the page goes back). The action's parcel: the action's
-    // id (uint16) and the gauge's value (int32, in the gauge's unit), big-endian as bmw::Parcel writes them, e.g.
-    // "03 a3 00 00 00 09" (action 931, +9 dB): the value is its last 4 bytes.
+    // gauges (Audio gain, Android Auto DPI): the raAction comes when the change ends; its parcel is the action id
+    // (uint16) and the value (int32), big-endian, e.g. "03 a3 00 00 00 09": the value is the last 4 bytes (README.md)
     static bool gaugeValue(const bmw::Parcel& p,const char* what,int* value) {
         const unsigned n=p.size();
         const unsigned char* d=p.getRawData();
@@ -1079,10 +1070,8 @@ public:
         return true;
     }
     long long showUntilMs;   // a show request was handled: until then, a lost focus is taken back once (Checker)
-    // A show request's event is checked ~1.1 s later (TargetPoll) and, not taken, sent once more instead of hiding after
-    // the Verifier's 5 s; the retry itself gets no retry (car 2026-11-18: retrying the retry sent an event every 1.26 s).
-    // Made for the focus events, of which iDrive ignored every second one (car 2026-11-18); kept with the action event
-    // as insurance (user 2026-12-06): the log shows whether it is ever needed.
+    // a show request's event is checked 1.1 s later (TargetPoll) and sent once more if not taken, before the Verifier's
+    // 5 s; the retry gets no retry (README.md, Show request retry)
     long long showRetryAtMs;
     bool showAnyway;                       // that request was a long BACK without a session (its retry too)
     void showHold(const char* why,bool retry=true) {
@@ -1098,9 +1087,8 @@ public:
         plog(focused?"hold focus 1, level":"hold focus 0, level",(int)s->idx);
         e->target.start();
         if(focused){
-            // back on CarPlay / Android Auto during a call (user 2026-12-01: the driver's own way back, the menu entry or a
-            // long BACK, after an iDrive key had ended it for this call, or a call that began in iDrive): iDrive's call
-            // screens are sent back again from now on, as for a call that began over CarPlay / Android Auto
+            // back on the page during a call by the driver's own way: iDrive's call screens are sent back again
+            // (README.md, Back on the page during a call)
             if(g_callUp&&!g_callOverAa){
                 g_callStartMs=now_ms();g_callOverAa=true;
                 plog("call: CarPlay / Android Auto on screen again: iDrive's call screens are sent back again",0);
@@ -1119,10 +1107,8 @@ public:
         }
         return true;
     }
-    // "Redirect these buttons to CarPlay / Android Auto" (nbt_knob, 2026-12-06): a redirected MEDIA / TEL / NAV made
-    // iDrive jump to its own screen. Our page losing the focus within 3 s of the key (kRedirect's age) is that jump:
-    // BACK at once (nbt_knob sends it within 20 ms; iDrive's history goes straight back to our page and keeps no trace of
-    // its own screen), checked 1 s later (RedirectCheck: the action event if our page is still not back).
+    // after a redirected MEDIA / TEL / NAV key iDrive jumps to its own screen: our page losing the focus within 3 s of
+    // it is that jump, answered by BACK at once (README.md, Redirected keys)
     static bool redirectJump(Entry* e) {
         struct stat st;
         if(g_pdcActive||stat(kRedirect,&st)!=0)return false;

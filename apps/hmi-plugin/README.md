@@ -393,3 +393,35 @@ All latest values go to `/fs/ram3/nbt-aa-trip`, one line "name json" each, rewri
 first value of each property goes to the plugin log. Trip start, duration and distance are not in CDS: nbt_knob reads
 them from the cluster (`/fs/ram3/nbt-aa-tripkombi`). `engine.consumption` is a counter (it rises at idle and wraps at
 65536), not a rate: nbt_decoder turns it into L/h, and with `driving.speedActual` into L/100 km.
+
+## Gauge actions
+
+iDrive's gauge (as seen in the emulator): a press starts the change (its bar turns into steps), the controller moves
+the value, a second press ends it and only then sends the raAction. BACK ends it too: the action with the value, then
+the page goes back. The action's parcel holds the action's id (uint16) and the gauge's value (int32, in the gauge's
+unit), big-endian as `bmw::Parcel` writes them, for example `03 a3 00 00 00 09` for action 931 and +9 dB. The value is
+the last 4 bytes.
+
+`CAbstractGauge::onModelChanged` refreshes both the gauge bar (raGaugeModel) and the label (textModel) whenever either
+model changes, so the raGaugeModel is updated first; updating the textModel first snaps the bar back to 0.
+
+## Show request retry
+
+A show request's event is checked about 1.1 s later (`TargetPoll`) and, when it was not taken, sent once more instead
+of hiding after the Verifier's 5 s. The retry itself gets no retry: retrying the retry sent an event every 1.26 s. The
+retry was made for focus events, of which iDrive ignored every second one; it stays with the action event as
+insurance, and the log shows whether it is ever needed.
+
+## Redirected keys
+
+nbt_knob redirects MEDIA, TEL and NAV to CarPlay / Android Auto ("Redirect these buttons to CarPlay / Android Auto").
+Such a key made iDrive jump to its own screen. Our page losing the focus within 3 s of the key (the age of
+`kRedirect`) is that jump: BACK at once (nbt_knob sends it within 20 ms; iDrive's history goes straight back to our page
+and keeps no trace of its own screen), checked 1 s later (`RedirectCheck`: the action event if the page is still not
+back).
+
+## Back on the page during a call
+
+When the driver comes back to CarPlay / Android Auto during a call in their own way (the menu entry or a long BACK),
+after an iDrive key had ended it for this call or for a call that began in iDrive, iDrive's call screens are sent back
+again from then on, as for a call that began over CarPlay / Android Auto.
