@@ -1,13 +1,7 @@
-/* nbt_carplay: condition variables that wait on CLOCK_MONOTONIC.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * The car sets its wall clock while running: a timed wait against CLOCK_REALTIME (the default of a condition
- * variable) then ends far too early or far too late. A condition variable made with cond_init_mono() waits against
- * CLOCK_MONOTONIC, and its deadlines come from deadline_mono(); the two always go together. A header of its own, as in
- * the GPL fork of this code ("Modified by OrpheeGT", which made the same move): cp.h is also included after lwIP's
- * socket headers, and lwIP's port (lwip_port/sys_arch.c) uses these too.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: condition variables that wait on CLOCK_MONOTONIC. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_CP_CLOCK_H
 #define NBT_CARPLAY_CP_CLOCK_H
 
