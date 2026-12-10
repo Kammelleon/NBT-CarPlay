@@ -1,8 +1,7 @@
-/* nbt_carplay: sockets on the iPhone's NCM link, through lwIP (in this process; the car's own network stack is not
- * touched).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: sockets on the iPhone's NCM link, through lwIP in this process. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <string.h>
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
