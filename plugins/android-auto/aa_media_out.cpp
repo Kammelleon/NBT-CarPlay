@@ -1,4 +1,4 @@
-// aa_media_out: Android Auto sound into one io-amp input of the NBT. See aa_media_out.hpp.
+// Android Auto sound into one io-amp input of the NBT; see README.md, "Audio output"
 #include "aa_media_out.hpp"
 
 #include <dlfcn.h>
@@ -16,7 +16,7 @@ namespace nbt {
 namespace mediaout {
 namespace {
 
-// ---- A2I client (liba2i_client.so, layout and call order as nbt_a2i_beep, car-tested 2026-11-18) ----------------------
+// A2I client (liba2i_client.so): layout and call order as in nbt_a2i_beep
 #pragma pack(push, 4)
 struct A2ICfg {
     uint32_t magic, direction, field_08, mode, buffer_size, channels, bytes_per_sample, sample_rate, field_20;
@@ -44,7 +44,7 @@ long long nowMs() {
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-// ---- one Android Auto stream: 48 kHz stereo frames waiting to be played ----------------------------------------------
+// one Android Auto stream: 48 kHz stereo frames waiting to be played
 struct Stream {
     const char* name;
     unsigned rate, channels;       // what the phone sends (from the stream start, else the defaults)
@@ -75,7 +75,7 @@ struct Stream {
         buf[2 * w] = l; buf[2 * w + 1] = r;
         ++count;
     }
-    // phone PCM (s16le, rate / channels of the stream) -> 48 kHz stereo frames
+    // phone PCM (s16le, rate and channels of the stream) in, 48 kHz stereo frames out
     void push(const uint8_t* pcm, size_t len) {
         if (!buf) return;
         const unsigned ch = channels == 1 ? 1 : 2;
@@ -143,24 +143,16 @@ const double kDuckStep = 1.0 / 2400;   // 50 ms ramp
 ConsumedFn g_consumed = 0;
 void* g_consumedUser = 0;
 
-// ---- prompts while another source plays (2026-11-18) -------------------------------------------------------------
-// The main output only plays while the car's source is Android Auto's (f3; f6 until 2026-12-06). On any other source (radio, Bluetooth,
-// AUX, none) guidance and system sounds go to the second output (NBT_AA_PROMPT_OUT, input_stereo_3), which the
-// amplifier plays while connection b8 (browser, interrupting: the main source is muted meanwhile) is built. nbt_knob
-// owns the MOST link: it writes the current main source to kSourceFile, builds b8 while kPromptReq exists and writes
-// kPromptReady once the amplifier has built it; until then the prompt waits (up to kPromptWaitMs).
+// prompts while another source plays: see README.md, "Prompts while another source plays"
 const char* const kSourceFile = RAM3_SOURCE;       // nbt_knob: main source (hex) or "none"
 const char* const kPromptReq = RAM3_PROMPT;         // here: a prompt waits, b8 wanted
 const char* const kPromptReady = RAM3_PROMPT_READY; // nbt_knob: b8 is built
-const char* const kPromptMuteFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/prompts-mute"; // Advanced: always mute via b8
+const char* const kPromptMuteFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/prompts-mute"; // always mute via b8
 const long long kPromptWaitMs = 2500, kPromptTailMs = 800;
-unsigned g_aaSource = 0xf3;        // NBT_AUX_SOURCE: Android Auto's source (f6 until 2026-12-06)
+unsigned g_aaSource = 0xf3;        // NBT_AUX_SOURCE: Android Auto's source
 bool g_elsewhere = false;          // prompts go to the prompt output (decided between prompts), under g_mx
 bool g_ready = false;              // b8 built: the prompt output may take them, under g_mx
-// Google Assistant while another source plays (car 2026-11-20: its reply came on the media stream, so it went to the
-// main output, which the car does not play then). From the phone's VoiceSessionRequest START (session patch
-// voice-session: kVoice) the media stream goes to the prompt output with the guidance; after STOP it stays there until
-// no media sound has come for kVoiceQuietMs, so a reply that starts or ends after STOP is heard in full.
+// Google Assistant while another source plays: see README.md, "Google Assistant"
 const char* const kVoice = RAM3_VOICE;
 const long long kVoiceQuietMs = 0;
 bool g_voiceMedia = false;         // media goes to the prompt output, under g_mx
@@ -169,16 +161,7 @@ int streamFor(uint8_t ch) { return ch == 9 ? S_MEDIA : ch == 8 ? S_GUIDE : ch ==
 
 void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; }
 
-// "Audio gain" (Advanced, user 2026-12-06; range -24 .. +24 dB and live scroll 2026-12-08): audio-gain in the package,
-// in dB (-24 .. +24 in 3 dB steps; none = 0 dB, the level as before), plus /fs/ram3/nbt-aa-gain in RAM while turning
-// the gauge (polled every 50 ms outside the audio thread for real-time feedback). Scales the mixed output (media and
-// prompts, not calls, which go through the car's own call path) at once.
-//
-// Stereo-linked 2-band loudness maximizer (2026-12-08): below/at 0 dB pure linear scaling (20 ms click-free smoothing);
-// above 0 dB an exact 250 Hz 2nd-order Linkwitz-Riley crossover (LP + (-HP) = 0.0000 dB flat all-pass) splits bass
-// from mids/highs, compresses each band stereo-linked at 2:1 (instant attack / 40 ms release) into smooth per-band
-// tanh saturation (20k bass / 24k highs) and a -0.34 dBFS (31500) output ceiling so every +3 dB step from 0 to +24 dB
-// raises perceived loudness cleanly without bass-on-vocal intermodulation.
+// see README.md, "Audio gain"
 const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
 const char* const kGainLive = RAM3_GAIN;
 const int kGainQ12[17] = {
@@ -392,19 +375,7 @@ void reportConsumed() {
         if (done[i]) g_consumed(g_s[i].channel, done[i], g_consumedUser);
 }
 
-// ---- one A2I output -------------------------------------------------------------------------------------------------
-// F3 (user 2026-12-04/06, OrpheeGT's finding): our music plays as main source f3, iDrive's Online Entertainment 1,
-// instead of f6 (GitHub issue #73: in cars with rear-seat screens f6 belongs to the rear and the car refuses it, so no
-// music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz: left on channel 0, right on
-// 1, zeros on 2..7, in 4096-byte buffers (256 frames, 5.8 ms; 11 in flight = about 64 ms of reserve as before, 3 if the
-// input refuses 11). Only the first program to open that input is heard: it is opened at the session start and kept
-// open, and nbt_knob asks for f3 only once /fs/ram3/nbt-aa-out-open says so. The mix stays 48 kHz stereo; one linear
-// 48 -> 44.1 kHz step at this output. The car accepted f3 on 2026-11-18 (no OE coding).
-// Package size (2026-11-18): 1024-byte packages (5.3 ms) meant ~190 packages a second, and the writer polled
-// GetNotification every millisecond in between: about 1000 wakeups a second per output, competing with the session
-// and the decoder for the CPU (knob input on the Android Auto picture became slow). Now 4096-byte packages (21 ms), and
-// the writer sleeps until shortly before the next
-// package is due. NBT_A2I_BUF / NBT_A2I_PACKAGES override; if the input refuses the size, the car-tested 1024 x 2.
+// one A2I output; the package sizes and the two outputs are described in README.md, "A2I outputs"
 struct Out {
     const char* name;
     char endpoint[48];
@@ -418,10 +389,7 @@ struct Out {
     unsigned long long polls, writes;   // GetNotification calls / packages written (stats)
 };
 Out g_main = {"main", "", 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0}, g_prompt = {"prompt", "", 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0};
-// Car 2026-11-18 with the decoder mode: our queue never ran dry and the phone was paced by the acks, yet the sound was
-// choppy at times while the CPU peaked (94 % over 0.1 s): with 2 packages io-amp has only one package (21 ms) of slack,
-// so a writer thread that runs late leaves a gap. Now 3 packages (one more in reserve, 64 ms in all) and the writer
-// threads run above the normal application priorities (NBT_A2I_PRIO, default 21, SCHED_RR; 0 = leave as is).
+// three packages and a raised writer priority, see README.md, "A2I outputs"
 unsigned g_pkgBytes = 4096, g_pkgs = 3;
 int g_prio = 21;
 
@@ -463,15 +431,15 @@ bool openOut(Out& o) {
     if (strstr(o.endpoint, "multich")) return openWith(o, 4096, 11) || openWith(o, 4096, 3);   // f3, see above
     if (openWith(o, g_pkgBytes, g_pkgs)) return true;
     if (g_pkgBytes == 1024 && g_pkgs == 2) return false;
-    return openWith(o, 1024, 2);   // car-tested 2026-11-18
+    return openWith(o, 1024, 2);
 }
 
 void closeOut(Out& o) {
     if (o.h) { a_close(&o.h); o.h = 0; printf("AA_MEDIA_OUT %s: closed\n", o.name); }
 }
 
-// one buffer: wait for the input to ask, fill, hand back. false = nothing done (caller loops). The first buffers are
-// filled at once (2, as before; with more than 3 in flight, all but one: f3's 11), then one per package time.
+// one buffer: wait for the input to ask, fill, hand back; false means nothing was done
+// the first buffers are filled at once (2, or all but one when more than 3 are in flight), then one per package time
 unsigned primeCount(const Out& o) { return o.pkgs > 3 ? o.pkgs - 1 : 2; }
 bool pump(Out& o, void (*fill)(int16_t*, size_t)) {
     void* buf = 0;
@@ -544,7 +512,7 @@ void fillMulti(int16_t* o, size_t frames) {
 int carSource();
 
 // input_multich_0 is shared with Music Collection (HDD) / CD / USB and io-amp only plays the first client to open it.
-// Keep it open only while f3 is active or nbt_knob is switching to f3 (kOutWant), so HDD playback is never muted.
+// it stays open only while f3 is active or nbt_knob is switching to f3 (kOutWant), so HDD playback is never muted.
 bool mainWanted() {
     if (!g_main.multich) return true;
     if (access(kOutWant, F_OK) == 0) return true;
@@ -623,16 +591,15 @@ void* promptWriter(void*) {
                 muteOnPrompt = access(kPromptMuteFile, F_OK) == 0;
             }
             const int src = carSource();
-            // Default: when listening to Android Auto (f3), mix prompts over music and duck music to 25% (matching
-            // CarPlay). When "Always mute audio when announcing navigation" (prompts-mute) is ticked, always route
-            // prompts over b8 so music is muted instead.
+            // on Android Auto prompts mix over music, which is ducked to 25%; with prompts-mute they go over b8
+            // and the music is muted instead
             const bool onAa = !muteOnPrompt && (src == -1 || src == (int)g_aaSource);
             const bool voice = access(kVoice, F_OK) == 0;
             pthread_mutex_lock(&g_mx);
             const Stream& g = g_s[S_GUIDE];
             const Stream& s = g_s[S_SYSTEM];
             const Stream& m = g_s[S_MEDIA];
-            if (voice || m.count) lastVoiceMedia = now;   // sound queued, not just a started stream
+            if (voice || m.count) lastVoiceMedia = now;   // counts queued sound, not a started stream
             if (voice && !onAa && !g_voiceMedia) {
                 g_voiceMedia = true;
                 printf("AA_MEDIA_OUT Google Assistant while source %04x plays: media over b8 too\n", src < 0 ? 0xffff : src);
@@ -649,8 +616,8 @@ void* promptWriter(void*) {
             const bool want = g_elsewhere && !gaveUp && (pending || now - lastPrompt < kPromptTailMs);
             pthread_mutex_unlock(&g_mx);
             if (want && !requested) {
-                // kPromptReady is not removed here (car 2026-11-20): nbt_knob may already have built b8 for the
-                // Assistant and then never writes it again; nbt_knob removes it itself whenever b8 goes
+                // kPromptReady stays: nbt_knob may have built b8 for the Assistant and writes it only once;
+                // nbt_knob removes it when b8 goes
                 if (FILE* f = fopen(kPromptReq, "w")) fclose(f);
                 requested = true;
                 requestedAt = now;

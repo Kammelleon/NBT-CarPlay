@@ -14,7 +14,7 @@ namespace nbt {
 namespace mic {
 namespace {
 
-// A2I client configuration: the layout aa_media_out uses for playback; direction 1 = capture.
+// A2I client configuration: the layout aa_media_out uses for playback; direction 1 is capture
 #pragma pack(push, 4)
 struct A2ICfg {
     uint32_t magic, direction, field_08, mode, buffer_size, channels, bytes_per_sample, sample_rate, field_20;
@@ -70,7 +70,7 @@ void onRequest(bool open, void*) {
     printf("AA_MIC phone %s the microphone\n", open ? "opened" : "closed");
 }
 
-// One capture while the phone keeps the microphone open.
+// one capture while the phone keeps the microphone open.
 void capture() {
     A2ICfg cfg;
     memset(&cfg, 0, sizeof(cfg));
