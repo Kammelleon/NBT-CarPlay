@@ -2549,6 +2549,26 @@ static int read_session(int fd)
     return -1;
 }
 
+/* the page and the info box itself at the start of a session */
+static void panel_files_at_start(void)
+{
+    /* the paged box starts on its first page, on its second with decoder.panelpage2 (the cluster's overlay
+     * menu keeps "Vehicle" so) */
+    if (access(RT_DIR "/decoder.panelpage2", F_OK) == 0) {
+        const int p2 = open(PANEL_PAGE2_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (p2 >= 0)
+            close(p2);
+    } else
+        unlink(PANEL_PAGE2_FILE);
+    if (access(RT_DIR "/panel-at-start", F_OK) == 0)
+        unlink(PANEL_OFF_FILE);
+    else {
+        const int off = open(PANEL_OFF_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (off >= 0)
+            close(off);
+    }
+}
+
 static int run(void)
 {
     if (!g_opt.bench && car_open() != 0)
@@ -2572,23 +2592,8 @@ static int run(void)
         }
         /* the info box at the start of a session: shown only with "Show info overlay" in iDrive's Settings
          * (panel-at-start in the package); ticking it also shows or hides it at once */
-        if (!g_opt.bench) {
-            /* the paged box starts on its first page, on its second with decoder.panelpage2 (the cluster's overlay
-             * menu keeps "Vehicle" so) */
-            if (access(RT_DIR "/decoder.panelpage2", F_OK) == 0) {
-                const int p2 = open(PANEL_PAGE2_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-                if (p2 >= 0)
-                    close(p2);
-            } else
-                unlink(PANEL_PAGE2_FILE);
-            if (access(RT_DIR "/panel-at-start", F_OK) == 0)
-                unlink(PANEL_OFF_FILE);
-            else {
-                const int off = open(PANEL_OFF_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-                if (off >= 0)
-                    close(off);
-            }
-        }
+        if (!g_opt.bench)
+            panel_files_at_start();
         const long long t0 = now_ms();
         const int end = read_session(fd);
         close(fd);
