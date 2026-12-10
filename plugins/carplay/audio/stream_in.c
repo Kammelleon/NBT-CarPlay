@@ -2,7 +2,7 @@
  * nbt_carplay: receives, reorders and decodes the audio packets of a stream */
 
 /* Copyright (C) 2026 Valentin Radu */
-#include "plugins/carplay/audio/engine.h"
+#include "plugins/carplay/audio/reorder.h"
 
 /* one frame at the stream's rate in: frames at the mix rate out (linear interpolation; at the stream's own rate the
  * frame before this one, unchanged). The call ring is always fed at CALLSHM_RATE, the shim's rate. */

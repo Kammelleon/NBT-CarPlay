@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay: the reorder buffer that puts wireless media packets back in order */
+ * nbt_carplay: the packet step of the stream thread and the reorder buffer for wireless media */
 
 /* Copyright (C) 2026 Valentin Radu */
 #ifndef PLUGINS_CARPLAY_AUDIO_REORDER_H
@@ -31,6 +31,8 @@ struct reorder {
     long long gap_since;
 };
 
+void process_audio_packet(struct stream* s, short* dec, unsigned char* pcm, unsigned m, unsigned ts, unsigned seq,
+                          int marker, unsigned payload_type);
 void ro_insert(struct stream* s, short* dec, struct reorder* r, const unsigned char* pcm, unsigned m,
                unsigned ts, unsigned seq, int marker, long long now);
 void ro_drain(struct stream* s, short* dec, struct reorder* r, long long now);

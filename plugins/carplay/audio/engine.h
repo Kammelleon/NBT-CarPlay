@@ -93,8 +93,6 @@ extern struct callshm* g_cs;
 void callshm_open(void);
 void callshm_put(int v);
 void raise_priority_to(int prio);
-void process_audio_packet(struct stream* s, short* dec, unsigned char* pcm, unsigned m, unsigned ts, unsigned seq,
-                          int marker, unsigned payload_type);
 void* stream_thread(void* arg);
 void audio_stream_close(int type);
 #define MULTI_RATE 44100
