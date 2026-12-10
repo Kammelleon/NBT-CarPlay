@@ -95,7 +95,7 @@ or a photo of the screen with the box at a known width.
 ## bt-sel-00-reconnect
 
 **Unknown:** with "Maintain Bluetooth" unticked, nbt_knob sets the iPhone's Bluetooth selection to `00` (telephone and
-audio unticked) while CarPlay runs, instead of `01` (`nbt_knob.cpp`, `g_btSelOff`). Car 2026-12-03: 204C takes `00`
+audio unticked) while CarPlay runs, instead of `01` (`apps/knob/start_routes.cpp`, `g_btSelOff`). Car 2026-12-03: 204C takes `00`
 (`handle ...: done`), but the iPhone stayed connected. So nbt_knob now also disconnects it as iDrive's device menu does
 (`BTDDisconnectAs`, 54/00 fkt C12, profiles 03; read from HmiMain3D, where it sits next to the car-proven selection
 C13), and connects it again after the session (`BTDConnectAs`, C11, with the phone's telephone / audio bits). Not

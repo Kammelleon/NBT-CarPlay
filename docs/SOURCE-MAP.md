@@ -55,7 +55,7 @@ settings, and the slots `slot-a/` and `slot-b/`, each a complete version) and `/
 | `fifo_http` | `apps/legacy-video/nbt_fifo_http.c` | |
 | `decode_runner` | `apps/legacy-video/nbt_decode_runner.c` | Explains the NmeCmdLine options and why decoding stays in software. |
 | `accessory_window` | `apps/legacy-video/accessory_window.c` | Adapted from NBT-AAD. |
-| `nbt_knob` | `apps/knob/nbt_knob.cpp` + `platform/most-dsi/` | |
+| `nbt_knob` | `apps/knob/` + `platform/most-dsi/` | |
 | `nbt_hwvideo` | `apps/legacy-video/nbt_hwvideo.cpp` + `platform/most-dsi/` | Background: [HW-VIDEO-PATH.md](HW-VIDEO-PATH.md). |
 | `nbt_decoder` | `apps/decoder/nbt_decoder.c` + FFmpeg 2.8.22 (`third_party/ffmpeg-config/`, `tools/build/ffmpeg_qnx.py`, `tools/build/build_qnx.py`) | Decoder mode (default, `decoder.off` = the old path). Background: [DECODER.md](DECODER.md). |
 | `nbt_cluster` | `apps/cluster/nbt_cluster.cpp` + `platform/most-dsi/` | This project's version (roundabout exits and lanes for CarPlay). Background: [CLUSTER-HUDTERMINAL.md](CLUSTER-HUDTERMINAL.md). |

@@ -22,7 +22,7 @@ Most of the files under the PolyForm Noncommercial License were written or rewor
 (the service, the sound path, `nbt_knob` with the instrument cluster's lists, the iDrive pages, the build scripts);
 they also contain code of this project's earlier versions and, where listed under [NBT-AAD](#nbt-aad), of NBT-AAD.
 Changes this project made to them since (the restart guard in `apps/boot/nbt-aa-boot.sh`, the radio panel's skip keys
-and the call list on a roller turn in `apps/knob/nbt_knob.cpp`) are under the license of the file.
+and the call list on a roller turn in `apps/knob/`) are under the license of the file.
 
 Required Notice: Copyright (c) 2026 the NBT Android Auto contributors
 
