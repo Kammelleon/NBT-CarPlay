@@ -198,6 +198,14 @@ static long read_number(const char* path, long fallback)
     return v;
 }
 
+/* an empty file at path, created or emptied */
+static void touch_file(const char* path)
+{
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd >= 0)
+        close(fd);
+}
+
 static void on_signal(int sig)
 {
     (void)sig;
@@ -257,11 +265,8 @@ static void car_stream_ready(int w, int h, uint32_t decoder, int out_h)
     g_car.buf_w = w;
     g_car.out_h = out_h;
     g_car.ready = 1;
-    {   /* for native_service: a car stream was set up in this boot (another nbt_decoder would need a reboot) */
-        const int fd = open("decoder.streamed", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0)
-            close(fd);
-    }
+    /* for native_service: a car stream was set up in this boot (another nbt_decoder would need a reboot) */
+    touch_file("decoder.streamed");
     say("video: stream %dx%d (buffers %dx%d) at %d fps, id %d, %s (window %lu, %dx%d on the display)", w, h, w, out_h,
         g_opt.fps, STREAM_ID, decoder ? "decoded by the car" : "pictures from the CPU", g_car.window, g_opt.width,
         g_opt.height);
@@ -2546,19 +2551,14 @@ static void panel_files_at_start(void)
 {
     /* the paged box starts on its first page, on its second with decoder.panelpage2 (the cluster's overlay
      * menu keeps "Vehicle" so) */
-    if (access(RT_DIR "/decoder.panelpage2", F_OK) == 0) {
-        const int p2 = open(PANEL_PAGE2_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (p2 >= 0)
-            close(p2);
-    } else
+    if (access(RT_DIR "/decoder.panelpage2", F_OK) == 0)
+        touch_file(PANEL_PAGE2_FILE);
+    else
         unlink(PANEL_PAGE2_FILE);
     if (access(RT_DIR "/panel-at-start", F_OK) == 0)
         unlink(PANEL_OFF_FILE);
-    else {
-        const int off = open(PANEL_OFF_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (off >= 0)
-            close(off);
-    }
+    else
+        touch_file(PANEL_OFF_FILE);
 }
 
 static int run(void)
@@ -2567,11 +2567,8 @@ static int run(void)
         return 2;
 
     for (;;) {
-        if (g_opt.ready) {
-            const int r = open(g_opt.ready, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            if (r >= 0)
-                close(r);
-        }
+        if (g_opt.ready)
+            touch_file(g_opt.ready);
         say("input: waiting for a writer on %s", g_opt.input);
         int fd;
         do
