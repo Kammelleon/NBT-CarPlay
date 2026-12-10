@@ -352,7 +352,7 @@ call comes back after it through `nbt_carplay` (`plugins/carplay/audio/audio.c`)
 
 - Android Auto: its keys MEDIA 65537, TEL 65540, NAV 65538 (declared in the DHU template's `keycodes_supported`;
   `aa_video_capture` lets them through) open its media app, dialer and navigation.
-- CarPlay: TEL opens the Phone app (`/fs/ram3/nbt-cp-ui`, `cp_tel.c`). NAV and MEDIA use the same keys, which
+- CarPlay: TEL opens the Phone app (`/fs/ram3/nbt-cp-ui`, `plugins/carplay/calls/calls.c`). NAV and MEDIA use the same keys, which
   `nbt_carplay` turns into requestUI `maps:` and `music:` (`cp_input.c`; `carplay.nav-url` and `carplay.media-url`
   replace them).
 
@@ -367,7 +367,7 @@ iDrive gets its own copy of the key and jumps to its own screen (0.06 to 0.21 s 
 
 The TEL key ("TEL to CarPlay when BT off" ticked) or the PHONE key without a call, in the CarPlay-only call mode with
 CarPlay running, opens CarPlay's Phone app instead of iDrive's Telephone menu, which has no phone here. `nbt_carplay`
-asks the iPhone (`/fs/ram3/nbt-cp-ui`, `cp_tel.c`); iDrive still jumps to its Telephone menu and the plugin takes it off
+asks the iPhone (`/fs/ram3/nbt-cp-ui`, `plugins/carplay/calls/calls.c`); iDrive still jumps to its Telephone menu and the plugin takes it off
 again (`nbt-aa-phone-back`): with CarPlay in front code 5 and BACK as soon as our page loses the focus (iDrive's history
 goes straight back to CarPlay); hidden, code 3, MENU, then the show request.
 

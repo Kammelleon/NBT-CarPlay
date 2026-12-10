@@ -10,10 +10,10 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_a2i.h"
-#include "plugins/carplay/cp_callshm.h"
+#include "plugins/carplay/calls/a2i/a2i.h"
+#include "plugins/carplay/calls/callshm/callshm.h"
 #include "plugins/carplay/airplay/crypto/crypto.h"
-#include "plugins/carplay/cp_tel.h"
+#include "plugins/carplay/calls/calls.h"
 #include "core/contract/ram3_audio.h"
 
 #define MIC_FLAG RAM3_MIC
@@ -26,7 +26,7 @@ static unsigned char g_key[32];
 static int g_rate, g_channels, g_frames, g_codec;
 static int g_payload_type;  /* of our RTP packets: what mic_start was given */
 static int g_call;   /* the main audio stream is a call's (audioType telephony), not Siri's */
-static volatile int g_capturing;   /* our own A2I capture is open (cp_tel.c: the microphone is down when it is not) */
+static volatile int g_capturing;   /* our own A2I capture is open (calls/calls.c: the microphone is down when it is not) */
 
 int mic_capture_open(void)
 {
@@ -103,7 +103,7 @@ static void mic_samples(struct mic* m, const short* sm, size_t count, unsigned c
     }
 }
 
-/* natp's capture, copied by libnbt_a2i_shim.so (cp_callshm.h); 0 if there is none */
+/* natp's capture, copied by libnbt_a2i_shim.so (calls/callshm/callshm.h); 0 if there is none */
 static struct micshm* mic_shared(void)
 {
     static struct micshm* ms;

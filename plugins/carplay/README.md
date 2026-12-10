@@ -51,7 +51,7 @@ start of the program -> PH_VIDEO
 from the session's loop in the main thread: "stuck: phase=<PHASE> for <n> s" when the phase is 30 s old and no frame came, then once a minute. Only a log line: nothing is ended
 
 
-## cp_a2i.h
+## calls/a2i/a2i.h
 
 
 ### Overview
@@ -214,7 +214,7 @@ What does not fit or does not add up ends the conversion: the NAL units before i
 
 ### Overview
 
-Streams (SETUP): 100 main (audioType media, default, alert, telephony, speechRecognition), 101 alternate (navigation prompts), 102 main buffered (media, wireless). Each is RTP over UDP: a 12-byte header, the payload sealed with ChaCha20-Poly1305 (AAD = header bytes 4..11, nonce = 4 zero bytes + the packet's last 8 bytes): big-endian LPCM (wired), or over Wi-Fi one AAC-LC access unit (102) / one Opus packet (100, 101), decoded with audio/codec.c. Here: decrypted, decoded, converted to the mix rate (g_rate, below) in stereo and queued as "media" (100 / 102 media) or "prompt" (the rest). Outputs, as Android Auto's (aa_media_out): media and, while the car's source is ours (f6), the prompts on the main output (input_stereo_1, music ducked under them); while another source plays, the prompts go to the prompt output (input_stereo_3) over connection b8, which nbt_knob builds while /fs/ram3/nbt-aa-prompt exists and reports with /fs/ram3/nbt-aa-prompt-ready. --audio-dump DIR: each stream also as a WAV file as it came (before conversion). The telephony stream also goes, 48 kHz mono, to shared memory for the car's own call audio (cp_callshm.h).
+Streams (SETUP): 100 main (audioType media, default, alert, telephony, speechRecognition), 101 alternate (navigation prompts), 102 main buffered (media, wireless). Each is RTP over UDP: a 12-byte header, the payload sealed with ChaCha20-Poly1305 (AAD = header bytes 4..11, nonce = 4 zero bytes + the packet's last 8 bytes): big-endian LPCM (wired), or over Wi-Fi one AAC-LC access unit (102) / one Opus packet (100, 101), decoded with audio/codec.c. Here: decrypted, decoded, converted to the mix rate (g_rate, below) in stereo and queued as "media" (100 / 102 media) or "prompt" (the rest). Outputs, as Android Auto's (aa_media_out): media and, while the car's source is ours (f6), the prompts on the main output (input_stereo_1, music ducked under them); while another source plays, the prompts go to the prompt output (input_stereo_3) over connection b8, which nbt_knob builds while /fs/ram3/nbt-aa-prompt exists and reports with /fs/ram3/nbt-aa-prompt-ready. --audio-dump DIR: each stream also as a WAV file as it came (before conversion). The telephony stream also goes, 48 kHz mono, to shared memory for the car's own call audio (calls/callshm/callshm.h).
 
 
 ### `g_rate`
@@ -320,13 +320,13 @@ a 64-bit count cut to 32 bits made `p + count` wrap (0xFFFFFFFF -> malloc(0) + 4
 object(): a UTF-16BE string (marker low nibble `low`, data from p) to UTF-8; a surrogate pair -> 4 bytes (as many as its two units would take)
 
 
-## cp_callplan.h
+## calls/callplan/callplan.h
 
 
 ### Overview
 
 ```
-Pure logic, no I/O (host test: test_callplan_host.c); cp_tel.c feeds it and carries out what it returns. Written for
+Pure logic, no I/O (host test: calls/callplan/test_callplan_host.c); calls/calls.c feeds it and carries out what it returns. Written for
 this repository after the description in the car knowledge base:
 
 IDLE -> RING_PREP -> RINGING -> ANSWERED -> UP_PREP -> ACTIVE -> IDLE
@@ -354,7 +354,7 @@ IDLE -> RING_PREP -> RINGING -> ANSWERED -> UP_PREP -> ACTIVE -> IDLE
 direction: 1 in, 2 out, 0 not known
 
 
-## cp_callshm.h
+## calls/callshm/callshm.h
 
 
 ### Overview
@@ -563,7 +563,7 @@ A key of the pair record: the stored one, else a new one that is stored at once.
 
 ### Overview
 
-The iPhone gives its microphone port in the main audio stream's SETUP and takes RTP packets as the audio it sends: 12-byte header (the payload type mic_start is given: 100, airplay/airplay.c), big-endian LPCM sealed with ChaCha20-Poly1305 (key "DataStream-Input-Encryption- Key", AAD = header bytes 4..11, nonce = 4 zero bytes + a 64-bit little-endian counter, which follows the tag). Captured as Android Auto's aa_mic does: A2I endpoint /output_multich_0, 22050 Hz, 4 channels (the plain NBT's microphone bus); channels 0 and 1 averaged, resampled to the iPhone's rate, amplified (NBT_MIC_GAIN, default 4). Wireless: the iPhone asks for Opus (mono, 16 / 24 / 48 kHz): each packet is one 20 ms Opus frame (audio/codec.c). /fs/ram3/nbt-aa-mic exists while it runs (nbt_knob: the car's own source is muted meanwhile). Nothing for 1.5 s: closed and opened again. It is the car's hands-free engine natp that holds it, when it opened it first for the call: with libnbt_a2i_shim.so in natp its capture is copied to shared memory (cp_callshm.h) and taken from there whenever it comes; ours otherwise. During a CarPlay call natp's own uplink comes first (cp_callshm.h: echo cancelled against the call's sound, noise reduced, as over Bluetooth; NBT_MIC_HF_GAIN, default 1); MIC_RAW_FLAG: not taken (the shim does not copy it). The CarPlay-only call mode: while its call plan holds the microphone (from the ringing / the telephony stream to the end of the call) our own capture is closed and Siri's scenario not asked for (MIC_HOLD: the router serves a capture bus to its first reader only, and natp's call scenario needs the microphones); the iPhone gets natp's uplink from the call path's /output_mono_3 instead (echo cancelled, noise reduced, at the NAD rate; NBT_MIC_HF_GAIN), and 20 ms of silence whenever nothing came for 40 ms (the iPhone must get a steady stream, or the far end hears nothing). When the plan lets go (MIC_FREE: the call is over, or its path failed and the call plays in the media mix), our own capture opens again.
+The iPhone gives its microphone port in the main audio stream's SETUP and takes RTP packets as the audio it sends: 12-byte header (the payload type mic_start is given: 100, airplay/airplay.c), big-endian LPCM sealed with ChaCha20-Poly1305 (key "DataStream-Input-Encryption- Key", AAD = header bytes 4..11, nonce = 4 zero bytes + a 64-bit little-endian counter, which follows the tag). Captured as Android Auto's aa_mic does: A2I endpoint /output_multich_0, 22050 Hz, 4 channels (the plain NBT's microphone bus); channels 0 and 1 averaged, resampled to the iPhone's rate, amplified (NBT_MIC_GAIN, default 4). Wireless: the iPhone asks for Opus (mono, 16 / 24 / 48 kHz): each packet is one 20 ms Opus frame (audio/codec.c). /fs/ram3/nbt-aa-mic exists while it runs (nbt_knob: the car's own source is muted meanwhile). Nothing for 1.5 s: closed and opened again. It is the car's hands-free engine natp that holds it, when it opened it first for the call: with libnbt_a2i_shim.so in natp its capture is copied to shared memory (calls/callshm/callshm.h) and taken from there whenever it comes; ours otherwise. During a CarPlay call natp's own uplink comes first (calls/callshm/callshm.h: echo cancelled against the call's sound, noise reduced, as over Bluetooth; NBT_MIC_HF_GAIN, default 1); MIC_RAW_FLAG: not taken (the shim does not copy it). The CarPlay-only call mode: while its call plan holds the microphone (from the ringing / the telephony stream to the end of the call) our own capture is closed and Siri's scenario not asked for (MIC_HOLD: the router serves a capture bus to its first reader only, and natp's call scenario needs the microphones); the iPhone gets natp's uplink from the call path's /output_mono_3 instead (echo cancelled, noise reduced, at the NAD rate; NBT_MIC_HF_GAIN), and 20 ms of silence whenever nothing came for 40 ms (the iPhone must get a steady stream, or the far end hears nothing). When the plan lets go (MIC_FREE: the call is over, or its path failed and the call plays in the media mix), our own capture opens again.
 
 
 ### `mode`
@@ -617,14 +617,14 @@ The iPhone connects to the port we gave in SETUP (stream type 110) and sends mes
 diagnostic: nothing at all from the iPhone (not even the empty message of every second). Everything that asks for a key frame or notices the page's return runs only after a message, so a silent iPhone would never be asked again; this entry shows whether that happens.
 
 
-## cp_tel.c
+## calls/calls.c
 
 
 ### Overview
 
 nbt_carplay: the CarPlay-only call mode ("Maintain Bluetooth" unticked in iDrive's Advanced settings).
 
-boot.sh decides the mode once per boot (/fs/ram3/nbt-cp-bt-mode "on" / "off", from maintain-bt-on in the package). "on": the iPhone stays the car's Bluetooth telephone. "off": the iPhone is not the car's Bluetooth telephone during CarPlay (nbt_knob, selection 00), and its calls are played the car's own way: the ring through the ring connection 093, the call through natp's NAD links and the call connection 090. Telephony rate: the car's NAD links run at 8000 Hz mono, 16 bit; in the "off" mode the iPhone is offered telephony (and its microphone) at that rate only, so the voice needs no resampling. CAR-INPUT(nad-16k): whether the NAD links also take 16000 Hz is not known (NOT PROVEN in the knowledge base); NBT_NAD_16K=1 or the package file nad-16k runs them at 16000 and offers 16 kHz instead, to try it. The runtime: the call plan (cp_callplan.c) gets the iPhone's call state (link/iap2/iap2.c) and its telephony stream's opening and end (audio/audio.c), and says where the ringtone ("alert") and the voice ("telephony") go: the ring / call path, nowhere while a path comes up, or the media mix as before this mode. One worker thread carries out what the plan returns, downs before ups, and is the only one that waits (on nbt_knob, on the audio manager). With nbt_knob (it holds the audio manager's DSI client): TEL_WANT "<ring | scenario | call> <counter>" (rewritten every second while wanted: nbt_knob drops it when the counter stops), TEL_HAVE "<what> <waiting | ok | failed> <counter>" (the counter of the want it answers: an older answer is never taken) or "none <counter>" back. Ring path (connection 093; the knowledge base's section 3): /input_stereo_4 (44100 Hz, 2 channels) opened FIRST (the focus wakes the car's ring player, which opens the same input, and the router serves its first writer only), then nbt_knob takes the focus (0x80, 0x01). The ringtone (the "alert" stream) resampled to 44100 goes into channel 2; channel 1 is the Bluetooth chip's uplink and stays silent. Down: the stream closed, then the focus released. Call path (connection 090): see "call path" below.
+boot.sh decides the mode once per boot (/fs/ram3/nbt-cp-bt-mode "on" / "off", from maintain-bt-on in the package). "on": the iPhone stays the car's Bluetooth telephone. "off": the iPhone is not the car's Bluetooth telephone during CarPlay (nbt_knob, selection 00), and its calls are played the car's own way: the ring through the ring connection 093, the call through natp's NAD links and the call connection 090. Telephony rate: the car's NAD links run at 8000 Hz mono, 16 bit; in the "off" mode the iPhone is offered telephony (and its microphone) at that rate only, so the voice needs no resampling. CAR-INPUT(nad-16k): whether the NAD links also take 16000 Hz is not known (NOT PROVEN in the knowledge base); NBT_NAD_16K=1 or the package file nad-16k runs them at 16000 and offers 16 kHz instead, to try it. The runtime: the call plan (calls/callplan/callplan.c) gets the iPhone's call state (link/iap2/iap2.c) and its telephony stream's opening and end (audio/audio.c), and says where the ringtone ("alert") and the voice ("telephony") go: the ring / call path, nowhere while a path comes up, or the media mix as before this mode. One worker thread carries out what the plan returns, downs before ups, and is the only one that waits (on nbt_knob, on the audio manager). With nbt_knob (it holds the audio manager's DSI client): TEL_WANT "<ring | scenario | call> <counter>" (rewritten every second while wanted: nbt_knob drops it when the counter stops), TEL_HAVE "<what> <waiting | ok | failed> <counter>" (the counter of the want it answers: an older answer is never taken) or "none <counter>" back. Ring path (connection 093; the knowledge base's section 3): /input_stereo_4 (44100 Hz, 2 channels) opened FIRST (the focus wakes the car's ring player, which opens the same input, and the router serves its first writer only), then nbt_knob takes the focus (0x80, 0x01). The ringtone (the "alert" stream) resampled to 44100 goes into channel 2; channel 1 is the Bluetooth chip's uplink and stays silent. Down: the stream closed, then the focus released. Call path (connection 090): see "call path" below.
 
 
 ### `CALL_FRAME`
@@ -764,12 +764,12 @@ lwIP operating system layer for nbt_carplay: semaphores, mutexes, mailboxes and 
 Timed waits (semaphores, a mailbox's arrivals) run on CLOCK_MONOTONIC: those condition variables are made with cond_init_mono() and their deadlines come from deadline_mono() (util/util.h, util/util.c).
 
 
-## nbt_a2i_shim.c
+## calls/a2i/shim.c
 
 
 ### Overview
 
-Loaded into the car's hands-free engine natp in place of liba2i_client.so (boot.sh links it as /opt/speech/lib/liba2i_client.so, first in natp's LD_LIBRARY_PATH, before the starter launches natp). Every A2I_Client_* function goes on to the car's library (/opt/sys/lib/liba2i_client.so, loaded from a copy whose SONAME is changed so the run-time linker does not take it for this one). One change: while nbt_carplay has a CarPlay telephony stream (cp_callshm.h, fresh within 300 ms), channel 2 of the buffers natp writes to input_stereo_4 (the downlink to the amplifier, the call connection's sound) carries that stream instead of natp's own (silent: the iPhone's call audio goes over CarPlay, not Bluetooth); channel 1 (natp's Bluetooth uplink) is left as natp wrote it. When natp writes nothing there, a feeder thread plays it with natp's handle. Everything else, the car's own calls and voice dialogs, passes untouched. natp's microphone capture (/output_multich_0) is also copied to shared memory for nbt_carplay (cp_callshm.h); during the CarPlay call its sound also goes into the capture's Bluetooth downlink channel (natp's echo canceller), and natp's Bluetooth uplink is copied for nbt_carplay (cp_callshm.h). Log: /fs/ram3/nbt-a2i-shim.log. NBT_A2I_SHIM_TARGET: another endpoint than input_stereo_4.
+Loaded into the car's hands-free engine natp in place of liba2i_client.so (boot.sh links it as /opt/speech/lib/liba2i_client.so, first in natp's LD_LIBRARY_PATH, before the starter launches natp). Every A2I_Client_* function goes on to the car's library (/opt/sys/lib/liba2i_client.so, loaded from a copy whose SONAME is changed so the run-time linker does not take it for this one). One change: while nbt_carplay has a CarPlay telephony stream (calls/callshm/callshm.h, fresh within 300 ms), channel 2 of the buffers natp writes to input_stereo_4 (the downlink to the amplifier, the call connection's sound) carries that stream instead of natp's own (silent: the iPhone's call audio goes over CarPlay, not Bluetooth); channel 1 (natp's Bluetooth uplink) is left as natp wrote it. When natp writes nothing there, a feeder thread plays it with natp's handle. Everything else, the car's own calls and voice dialogs, passes untouched. natp's microphone capture (/output_multich_0) is also copied to shared memory for nbt_carplay (calls/callshm/callshm.h); during the CarPlay call its sound also goes into the capture's Bluetooth downlink channel (natp's echo canceller), and natp's Bluetooth uplink is copied for nbt_carplay (calls/callshm/callshm.h). Log: /fs/ram3/nbt-a2i-shim.log. NBT_A2I_SHIM_TARGET: another endpoint than input_stereo_4.
 
 
 ### Near `for (i = 0; i < frames; ++i)`
@@ -955,13 +955,13 @@ name -> plist -> decoded name
 UTF-16BE "a" + U+1F697 (d83d de97) -> "a" + f0 9f 9a 97
 
 
-## test_callplan_host.c
+## calls/callplan/test_callplan_host.c
 
 
 ### Overview
 
 ```
-  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/test_callplan_host.c plugins/carplay/cp_callplan.c -o test_callplan
+  gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay plugins/carplay/calls/callplan/test_callplan_host.c plugins/carplay/calls/callplan/callplan.c -o test_callplan
   ./test_callplan        (exit 0 = every check passed)
 
 The iPhone's sequences: incoming answered and

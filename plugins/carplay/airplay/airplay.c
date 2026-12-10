@@ -14,7 +14,7 @@
 #include "plugins/carplay/airplay/bplist/bplist.h"
 #include "plugins/carplay/util/util.h"
 #include "plugins/carplay/airplay/crypto/crypto.h"
-#include "plugins/carplay/cp_tel.h"
+#include "plugins/carplay/calls/calls.h"
 #include <mbedtls/platform_util.h>
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
@@ -466,7 +466,7 @@ static void format(struct bp* list, int type, const char* audio_type, unsigned l
 #define F_PHONE 0x54ULL
 #define F_MEDIA 0x8800ULL
 #define F_MIC 0x14ULL
-#define F_8K_MONO 0x04ULL    /* the CarPlay-only call mode: telephony at the NAD links' rate (cp_tel.c) */
+#define F_8K_MONO 0x04ULL    /* the CarPlay-only call mode: telephony at the NAD links' rate (calls/calls.c) */
 #define F_16K_MONO 0x10ULL
 #define F_W_ASSISTANT 0x60000000ULL
 #define F_W_NAVIGATION 0x40000000ULL

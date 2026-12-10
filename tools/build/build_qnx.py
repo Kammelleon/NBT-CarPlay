@@ -352,8 +352,8 @@ CARPLAY = [
     ("plugins/carplay/audio/codec", "cp-cp_codec"),
     ("plugins/carplay/audio/mic", "cp-cp_mic"),
     ("plugins/carplay/cp_input", "cp-cp_input"),
-    ("plugins/carplay/cp_tel", "cp-cp_tel"),
-    ("plugins/carplay/cp_callplan", "cp-cp_callplan"),
+    ("plugins/carplay/calls/calls", "cp-cp_tel"),
+    ("plugins/carplay/calls/callplan/callplan", "cp-cp_callplan"),
     ("plugins/carplay/net/lwip_port/sys_arch", "cp-sys_arch"),
 ]
 
@@ -469,7 +469,7 @@ def compile_all(b, work, out, hmi_libs):
     b.must(b.cc("-Wall", top, (w / "tools/car/nbt_a2i_beep.c").as_posix(), "-o", o("nbt_a2i_beep"), "-lm"), w)
 
     b.section("libnbt_a2i_shim.so (CarPlay calls in the car's call audio, loaded into natp by a2i-shim.sh)")
-    if not b.run(b.cc("-O2", "-Wall", "-shared", "-fPIC", top, (w / "plugins/carplay/nbt_a2i_shim.c").as_posix(),
+    if not b.run(b.cc("-O2", "-Wall", "-shared", "-fPIC", top, (w / "plugins/carplay/calls/a2i/shim.c").as_posix(),
                       "-o", o("libnbt_a2i_shim.so")), w):
         b.say("SKIPPED: libnbt_a2i_shim.so did not compile (see above)")
 

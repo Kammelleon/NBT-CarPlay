@@ -14,7 +14,7 @@
 #include <psa/crypto.h>
 #include "plugins/carplay/cp.h"
 #include "plugins/carplay/link/lockdown/lockdown.h"
-#include "plugins/carplay/cp_tel.h"
+#include "plugins/carplay/calls/calls.h"
 #include "plugins/carplay/usb/usb.h"
 #include "core/contract/ram3_package.h"
 
@@ -458,7 +458,7 @@ int main(int argc, char** argv)
         g_opt.width, g_opt.view_height, g_opt.width_mm, g_opt.height_mm, g_opt.fps, g_opt.state_dir,
         g_opt.wireless ? ", wireless" : "", g_opt.stop_after ? ", stop after " : "",
         g_opt.stop_after ? steps[g_opt.stop_after] : "");
-    tel_init();   /* "Maintain Bluetooth" unticked: the CarPlay-only call mode (cp_tel.c); after the options (--wireless) */
+    tel_init();   /* "Maintain Bluetooth" unticked: the CarPlay-only call mode (calls/calls.c); after the options (--wireless) */
     if (cp_random_init() || psa_crypto_init() != PSA_SUCCESS) {
         say("nbt_carplay: no random numbers");
         return over(CP_R_NO_RANDOM, 1);
@@ -491,7 +491,7 @@ int main(int argc, char** argv)
     if (g_opt.audio)
         audio_start();
     if (g_opt.audio)
-        tel_start();   /* the CarPlay-only call mode's call runtime (cp_tel.c) */
+        tel_start();   /* the CarPlay-only call mode's call runtime (calls/calls.c) */
     input_start();
     snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x", g_usb.mac[0], g_usb.mac[1], g_usb.mac[2],
              g_usb.mac[3], g_usb.mac[4], g_usb.mac[5]);

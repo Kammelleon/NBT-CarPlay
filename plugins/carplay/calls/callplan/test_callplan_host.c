@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay host test: the call plan of the CarPlay-only call mode (cp_callplan.c). */
+ * nbt_carplay host test: the call plan of the CarPlay-only call mode (calls/callplan/callplan.c). */
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
-#include "plugins/carplay/cp_callplan.h"
+#include "plugins/carplay/calls/callplan/callplan.h"
 
 static int g_failed, g_checks;
 

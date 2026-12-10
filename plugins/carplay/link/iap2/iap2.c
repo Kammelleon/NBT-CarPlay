@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_tel.h"
+#include "plugins/carplay/calls/calls.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_package.h"
 #include "core/contract/ram3_phone.h"
@@ -498,7 +498,7 @@ static void call_state(struct link* l, const unsigned char* p, unsigned n)
     unsigned vn = 0, dn = 0, un = 0;
     const unsigned char* v = prm_find(p, n, 2, &vn);
     const unsigned char* d = prm_find(p, n, 3, &dn);
-    const unsigned char* u = prm_find(p, n, 4, &un);   /* CallUUID: one call from another (cp_tel.c) */
+    const unsigned char* u = prm_find(p, n, 4, &un);   /* CallUUID: one call from another (calls/calls.c) */
     const int dir = d && dn >= 1 ? d[0] : 0;
     int st;
     if (!v || vn < 1 || v[0] > 6) {

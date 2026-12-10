@@ -13,8 +13,8 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include "plugins/carplay/cp_a2i.h"
-#include "plugins/carplay/cp_callshm.h"
+#include "plugins/carplay/calls/a2i/a2i.h"
+#include "plugins/carplay/calls/callshm/callshm.h"
 #include "core/contract/ram3_audio.h"
 
 #ifndef REAL_LIB
@@ -272,7 +272,7 @@ static short ring_next(const struct callshm* cs, uint32_t w, uint32_t* rpos, uns
     return v;
 }
 
-/* MIC_RAW_FLAG (cp_callshm.h), looked at once a second */
+/* MIC_RAW_FLAG (calls/callshm/callshm.h), looked at once a second */
 static int mic_raw(long long now)
 {
     static long long next;

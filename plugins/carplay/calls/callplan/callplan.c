@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay: the call plan of the CarPlay-only call mode (cp_callplan.h). Pure logic. */
+ * nbt_carplay: the call plan of the CarPlay-only call mode (calls/callplan/callplan.h). Pure logic. */
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <string.h>
-#include "plugins/carplay/cp_callplan.h"
+#include "plugins/carplay/calls/callplan/callplan.h"
 
 void callplan_init(struct callplan* p)
 {

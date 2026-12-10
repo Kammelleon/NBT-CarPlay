@@ -13,12 +13,12 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_a2i.h"
+#include "plugins/carplay/calls/a2i/a2i.h"
 #include "plugins/carplay/airplay/bplist/bplist.h"
-#include "plugins/carplay/cp_callplan.h"
-#include "plugins/carplay/cp_callshm.h"
+#include "plugins/carplay/calls/callplan/callplan.h"
+#include "plugins/carplay/calls/callshm/callshm.h"
 #include "plugins/carplay/airplay/crypto/crypto.h"
-#include "plugins/carplay/cp_tel.h"
+#include "plugins/carplay/calls/calls.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_package.h"
 
@@ -300,7 +300,7 @@ static void wav_header(FILE* f, int rate, int channels, unsigned bytes)
     fseek(f, 0, SEEK_END);
 }
 
-/* the call's sound for natp (cp_callshm.h): opened at the start, kept while nbt_carplay runs */
+/* the call's sound for natp (calls/callshm/callshm.h): opened at the start, kept while nbt_carplay runs */
 static struct callshm* g_cs;
 
 static void callshm_open(void)
@@ -450,7 +450,7 @@ static void process_audio_packet(struct stream* s, short* dec, unsigned char* pc
         fwrite(s->dec ? (const void*)dec : (const void*)pcm, 1, m & ~1u, s->wav);
         s->wav_bytes += m & ~1u;
     }
-    if (s->type == 100) {   /* the CarPlay-only call mode: the ringtone / the voice to their paths (cp_tel.c) */
+    if (s->type == 100) {   /* the CarPlay-only call mode: the ringtone / the voice to their paths (calls/calls.c) */
         const int route = tel_route(s->audio_type);
         const short* in = s->dec ? dec : (const short*)pcm;
         if (route == CP_ROUTE_RING)

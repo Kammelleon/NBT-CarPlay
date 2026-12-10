@@ -114,7 +114,7 @@ The tables give the target of stage 5. Stage 2 moved whole files, names unchange
 | `cp_bplist.*`, `cp_crypto.*` | `airplay/bplist/`, `airplay/crypto/` |
 | `plugins/carplay/screen/screen.c`, `plugins/carplay/screen/annexb.h` | `screen/` |
 | `plugins/carplay/audio/audio.c` (1526), `plugins/carplay/audio/codec.c`, `plugins/carplay/audio/mic.c` | `audio/`: mix, codecs, microphone |
-| `cp_tel.*`, `cp_callplan.*`, `cp_callshm.h`, `cp_a2i.h`, `nbt_a2i_shim.c` | `calls/` |
+| `cp_tel.*`, `cp_callplan.*`, `plugins/carplay/calls/callshm/callshm.h`, `plugins/carplay/calls/a2i/a2i.h`, `plugins/carplay/calls/a2i/shim.c` | `calls/` |
 | `cp_input.c` | `input/` |
 | `nbt_carplay_probe.c` (1966) | `tools/car/carplay_probe/` |
 | `test_*_host.c` | next to the module they test |

@@ -82,7 +82,7 @@ When the iPhone is also the car's Bluetooth telephone, a call on CarPlay still m
 `090`, which mutes our outputs; its sound comes from the hands-free engine natp (`/opt/speech/bin/natp`), which writes
 the io-amp input `input_stereo_4` and reads the microphone `output_multich_0` during the call (car 2026-12-01). With the
 call on CarPlay that sound is silence. nbt_carplay puts the telephony stream, 48 kHz mono, in shared memory
-`/dev/shmem/nbt-cp-call` (`cp_callshm.h`); `libnbt_a2i_shim.so`, loaded into natp in place of `liba2i_client.so`, writes it
+`/dev/shmem/nbt-cp-call` (`plugins/carplay/calls/callshm/callshm.h`); `libnbt_a2i_shim.so`, loaded into natp in place of `liba2i_client.so`, writes it
 into channel 2 of natp's `input_stereo_4` buffers (the downlink to the amplifier) while it is fresh, so the call plays over
 `090` with the car's call volume. Channel 1, the Bluetooth uplink to the phone's Bluetooth link, is left as natp wrote it
 (2026-12-03, not car-tested, no audible change expected; until then the call's sound went into both channels). When natp
@@ -161,7 +161,7 @@ collect in the car: [CAR_INPUTS.md](CAR_INPUTS.md). In detail:
   ([CAR_INPUTS.md](CAR_INPUTS.md#nad-16k)). The CarPlay log's first line of the mode: `tel: Maintain Bluetooth off`.
   Wireless CarPlay keeps its Opus formats: the voice comes decoded at 48 kHz and is brought down to the NAD rate with
   averaging (a simple low-pass), the uplink goes up to the microphone's Opus rate.
-- The call plan (`cp_callplan.c`, pure logic, host test `test_callplan_host.c`): from the iPhone's call state and its
+- The call plan (`plugins/carplay/calls/callplan/callplan.c`, pure logic, host test `plugins/carplay/calls/callplan/test_callplan_host.c`): from the iPhone's call state and its
   telephony stream, when the ring and the call paths go up and down. Phases idle, ring prep, ringing, answered, up
   prep, active. Ringing (incoming): our microphone and its scenario released first (at most 1.5 s), CarPlay on screen,
   then the ring path; connecting / active: the ring stops at once; the telephony stream: the call path (after the
@@ -170,7 +170,7 @@ collect in the car: [CAR_INPUTS.md](CAR_INPUTS.md). In detail:
   ringing and end leave the first alone; when it becomes the call, the paths stay. A path that fails goes down and is
   not tried again until the call is over; its sound then plays in the media mix as before (never silent). A telephone
   connection of someone else: everything down, nothing up while it lasts. Not car-tested.
-- The runtime (`cp_tel.c`, wired and wireless; wireless was left out until the car showed 2026-12-03 that the user's
+- The runtime (`plugins/carplay/calls/calls.c`, wired and wireless; wireless was left out until the car showed 2026-12-03 that the user's
   CarPlay is wireless, its calls then stayed in the media mix at the entertainment volume): the plan gets the iPhone's call state (with its CallUUID) and the telephony
   stream's opening and end; the ringtone (`alert`) and the voice (`telephony`) go to their paths while those are up,
   nowhere while they come up, and to the media mix as before otherwise. One worker thread carries the plan's actions
@@ -289,7 +289,7 @@ the vendor request), `lockdown`, `carkit`.
 On a PC: `plugins/carplay/net/test_ncm_host.c` (two lwIP stacks over NTB16 in random pieces: neighbour discovery, 2 MB TCP
 echo, UDP) and `plugins/carplay/airplay/test_airplay_host.c` with `tools/test/carplay_test.py` (the iPhone's side of /info, pairing,
 encrypted control, auth-setup, SETUP, screen frames, audio packets, event connection, timing, feedback, TEARDOWN).
-`plugins/carplay/test_callplan_host.c` runs the call plan through the iPhone's call sequences (72 checks).
+`plugins/carplay/calls/callplan/test_callplan_host.c` runs the call plan through the iPhone's call sequences (72 checks).
 `plugins/carplay/airplay/bplist/test_bplist_host.c` checks the binary property lists alone (strings with emoji both ways, a count larger
 than the data, references that expand without end); the build line is in its header.
 `plugins/carplay/test_input_host.c` checks the knob reports made from the key lines (a tilt: the end of the axis, rest

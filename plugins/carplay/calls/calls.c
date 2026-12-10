@@ -12,9 +12,9 @@
 #include <time.h>
 #include <unistd.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_a2i.h"
-#include "plugins/carplay/cp_callplan.h"
-#include "plugins/carplay/cp_tel.h"
+#include "plugins/carplay/calls/a2i/a2i.h"
+#include "plugins/carplay/calls/callplan/callplan.h"
+#include "plugins/carplay/calls/calls.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_phone.h"
 #include "core/contract/ram3_screen.h"

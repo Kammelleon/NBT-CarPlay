@@ -170,7 +170,7 @@ taken at + 10; if the bits do not match the ticks, the bytes of the list line gi
 
 **Unknown:** whether the car's NAD links (`/input_mono_3`, `/output_mono_3`, natp's `AmxHandsfree_NAD`) also run at
 16000 Hz (NOT PROVEN in the knowledge base shared with us; 8000 Hz is). With "Maintain Bluetooth" unticked the iPhone
-is offered telephony at the NAD rate: 8 kHz by default (`cp_tel.c`); the package file `nad-16k` makes it 16 kHz (better
+is offered telephony at the NAD rate: 8 kHz by default (`plugins/carplay/calls/calls.c`); the package file `nad-16k` makes it 16 kHz (better
 voice, if the links take it).
 
 **In the car** (Maintain Bluetooth unticked, after the reboot):
@@ -224,7 +224,7 @@ paths then fail after 3 s and the call plays in CarPlay's sound, as before.
 
 ## jitter-values
 
-**Unknown:** the call path's jitter buffer between the iPhone's bursts and the NAD links' 8 ms clock (`cp_tel.c`):
+**Unknown:** the call path's jitter buffer between the iPhone's bursts and the NAD links' 8 ms clock (`plugins/carplay/calls/calls.c`):
 500 ms long, played from 60 ms on, trimmed back to 60 ms when above 200 ms. These are the knowledge base's values
 (1-2 gaps per call at its start, no trims in its car, wired), provisional here. Wireless CarPlay (through the bridge
 board) starts at 100 ms and trims above 300 ms: a guess from the iPhone's own audioLatencyMs (80), not from a car.
@@ -300,7 +300,7 @@ the head unit (iOS 27, [mib2q-carplay-rgi THIRD_PARTY_NAV_APPS.md](https://githu
 but nothing public gives its parameters. `showUI` `{uuid, url}` is documented there and in ChairPlay
 (`AirPlaySession.showClusterUrl`), though only seen for the instrument cluster's display. The package file
 `carplay.ui-command` containing `showUI` makes nbt_carplay send `showUI` with the main display's uuid instead. Used for
-the controller's TEL key, with "Maintain Bluetooth" unticked and "TEL to CarPlay when BT off" ticked (`cp_tel.c`,
+the controller's TEL key, with "Maintain Bluetooth" unticked and "TEL to CarPlay when BT off" ticked (`plugins/carplay/calls/calls.c`,
 `ui_if_asked`). The package file `carplay.tel-url` (one line) replaces the URL without a new build (an empty file:
 `mobilephone:` as without it).
 
