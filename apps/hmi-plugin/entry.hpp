@@ -126,5 +126,6 @@ public:
     static bool redirectJump(Entry* e);
     static bool holdVisibility(void* self,const bmw::Parcel& p);
 };
+extern AA_HIDDEN Entry entry;
 }
 #endif

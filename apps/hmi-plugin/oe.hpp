@@ -75,5 +75,10 @@ AA_HIDDEN int oeReadHmiString(const OeMap* m,int n,unsigned long sObj,char* out,
 AA_HIDDEN void oeApplyRowLabelLocked(int kind);
 AA_HIDDEN void oeEnsureDeferredLocked();
 AA_HIDDEN void oeResolvePluginIdsLocked();
+AA_HIDDEN void oeHookOnConn0(void* selfSel);
+AA_HIDDEN void oeHookOnConn0Thunk(void* selfConn);
+AA_HIDDEN void oeHookOnConn1(void* selfSel);
+AA_HIDDEN void oeHookOnConn1Thunk(void* selfConn);
+AA_HIDDEN void oeHookActivateMacroApplication(void* self,int macroApp,bool open);
 }
 #endif
