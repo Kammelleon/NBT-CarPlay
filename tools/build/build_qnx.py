@@ -400,6 +400,7 @@ CARPLAY = [
     ("plugins/carplay/audio/stream_reorder", "cp-cp_audio-10"),
     ("plugins/carplay/audio/stream_thread", "cp-cp_audio-11"),
     ("plugins/carplay/audio/stream_session", "cp-cp_audio-5"),
+    ("plugins/carplay/audio/stream_open", "cp-cp_audio-12"),
     ("plugins/carplay/audio/output", "cp-cp_audio-6"),
     ("plugins/carplay/audio/gain", "cp-cp_audio-7"),
     ("plugins/carplay/audio/mixer", "cp-cp_audio-8"),

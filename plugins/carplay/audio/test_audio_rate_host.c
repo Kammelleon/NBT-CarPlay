@@ -10,6 +10,7 @@
 #include "plugins/carplay/audio/stream_reorder.c"
 #include "plugins/carplay/audio/stream_thread.c"
 #include "plugins/carplay/audio/stream_session.c"
+#include "plugins/carplay/audio/stream_open.c"
 #include "plugins/carplay/audio/output.c"
 #include "plugins/carplay/audio/gain.c"
 #include "plugins/carplay/audio/mixer.c"
