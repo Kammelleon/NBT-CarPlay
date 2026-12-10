@@ -69,66 +69,6 @@ namespace {
 CdsSubscribe g_cds;
 }
 namespace hmi_plugin {
-// the menu pages' models: each only when it changed
-void Entry::showModels(bool force) {
-    if(force){
-        shownListenText=shownRedirectText=0;shownListen=shownListenEnabled=shownFavEnabled=-1;
-        for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
-        for(int c=0;c<kChoiceCount;++c)shownChoice[c]=-1;
-        shownGain=shownDpi=-1;
-    }
-    const unsigned lt=g_phoneKind==2?kTxtListenCarPlay:g_phoneKind==1?kTxtListenAndroid:kTxtListenAny;
-    if(lt!=shownListenText){bmw::TextID tl(lt);app->updateModel(kListenTextModel,tl);shownListenText=lt;}
-    {   // "Forward to CarPlay / Android Auto: MEDIA, TEL" row: what is ticked on page 50
-        const unsigned mask=(flagSet(kFlagMediaPhone)?1:0)|(flagSet(kFlagTelCp)?2:0)|(flagSet(kFlagNavPhone)?4:0);
-        const unsigned rt=kTxtRedirectFirst+mask;
-        if(rt!=shownRedirectText){bmw::TextID tr(rt);app->updateModel(kRedirectRowModel,tr);shownRedirectText=rt;}
-    }
-    for(int c=0;c<kChoiceCount;++c){
-        const Choice& ch=kChoices[c];
-        const int v=choiceGet(ch);
-        if(v==shownChoice[c])continue;
-        for(int i=0;i<ch.n;++i)app->updateModel(ch.firstModel+i,i==v);
-        bmw::TextID tr(ch.firstText+v);app->updateModel(ch.rowModel,tr);
-        shownChoice[c]=v;
-    }
-    {   // "Audio gain": the gauge's value in dB and its text
-        const int v=choiceGet(kGain);
-        if(v!=shownGain){
-            app->updateModel(kGainModel,kGainMin+v*kGainStep);
-            bmw::TextID tg(kGain.firstText+v);app->updateModel(kGain.rowModel,tg);
-            shownGain=v;
-        }
-    }
-    {   // "Android Auto DPI": the gauge's value and its text
-        const int v=choiceGet(dpiChoice());
-        if(v!=shownDpi){
-            app->updateModel(kDpiModel,kDpiMin+v*kDpiStep);
-            bmw::TextID td(kDpi.firstText+v);app->updateModel(kDpi.rowModel,td);
-            shownDpi=v;
-        }
-    }
-    const int favEn=flagSet(kFlagBtOn)?0:1;   // "Show Favourites before Recents": the CarPlay-only call mode only
-    if(favEn!=shownFavEnabled){
-        static bmw::Parcel* yes=new bmw::Parcel(true);
-        static bmw::Parcel* no=new bmw::Parcel(false);
-        app->setProperty(kFavFirstButton,kPropEnabled,favEn?*yes:*no);
-        shownFavEnabled=favEn;
-    }
-    for(int i=0;i<kBoxCount;++i){
-        const int v=flagSet(kBoxes[i].flag)==kBoxes[i].tickedWhenSet?1:0;
-        if(v!=shownBox[i]){app->updateModel(kBoxes[i].model,v!=0);shownBox[i]=v;}
-    }
-    const int listen=running&&onAaSource()?1:0;
-    if(listen!=shownListen){app->updateModel(kListenModel,listen!=0);shownListen=listen;}
-    const int en=running?1:0;
-    if(en!=shownListenEnabled){
-        static bmw::Parcel* yes=new bmw::Parcel(true);
-        static bmw::Parcel* no=new bmw::Parcel(false);
-        app->setProperty(kListenButton,kPropEnabled,en?*yes:*no);
-        shownListenEnabled=en;
-    }
-}
 SysPoll g_sysPoll;
 
 Entry entry;

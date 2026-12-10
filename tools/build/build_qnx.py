@@ -349,7 +349,7 @@ PLUGIN = ["aa_entry_plugin.cpp", "log.cpp", "slot.cpp", "settings.cpp", "status.
           "entry_hold.cpp", "entry_status.cpp", "entry_pages.cpp", "entry_actions.cpp", "entry_buttons.cpp",
           "oe_state.cpp", "oe_scan.cpp", "oe_rtti.cpp", "oe_code.cpp", "oe_read.cpp",
           "oe_label.cpp", "oe_hooks_conn.cpp", "oe_hooks_state.cpp", "oe_deferred.cpp", "runnables.cpp",
-          "target_poll.cpp", "call_poll.cpp"]
+          "target_poll.cpp", "call_poll.cpp", "entry_models.cpp"]
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
     ("plugins/carplay/main", "cp-nbt_carplay"),
