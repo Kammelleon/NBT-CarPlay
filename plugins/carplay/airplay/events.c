@@ -45,12 +45,8 @@ int event_send(struct bp* command)
     return r;
 }
 
-void* event_thread(void* arg)
+static int accept_events(struct session* s)
 {
-    struct session* s = (struct session*)arg;
-    unsigned char* buf = s->ev_raw;
-    unsigned char* plain = s->ev_plain;
-    unsigned bn = 0, pn = 0;
     struct net_addr peer;
     int c = -1;
     while (!s->closing && !g_stop) {
@@ -58,20 +54,75 @@ void* event_thread(void* arg)
         if (c >= 0)
             break;
         if (c == -1)
-            return 0;
+            return -1;
     }
+    return c;
+}
+
+static void set_event_socket(struct session* s, int c)
+{
+    pthread_mutex_lock(&airplay_mutex);
+    s->ev_s = c;
+    pthread_mutex_unlock(&airplay_mutex);
+}
+
+/* a request from the iPhone: a command is carried out, every request answered with 200 */
+static void answer_request(struct session* s, int c, const struct request* q)
+{
+    struct response a;
+    unsigned char* wire;
+    unsigned wn;
+    memset(&a, 0, sizeof(a));
+    a.status = 200;
+    if (!strcmp(q->method, "POST") && strstr(q->path, "/command")) {
+        struct bp* body = bp_decode(q->body, q->body_n);
+        handle_command(s, body);
+        bp_free(body);
+    }
+    wire = build_response(q, &a, &wn);
+    if (wire) {
+        unsigned sealed_n;
+        unsigned char* sealed;
+        pthread_mutex_lock(&airplay_mutex);
+        sealed = seal_frames(&s->ev, wire, wn, &sealed_n);
+        if (sealed) {
+            net_send(c, sealed, (int)sealed_n);
+            free(sealed);
+        }
+        pthread_mutex_unlock(&airplay_mutex);
+        free(wire);
+    }
+}
+
+/* the whole messages in plain, handled and removed; negative: an unreadable one */
+static int handle_messages(struct session* s, int c, unsigned char* plain, unsigned* pn)
+{
+    struct request q;
+    int used;
+    while ((used = parse_request(plain, *pn, &q)) > 0) {
+        if (strncmp(q.method, "RTSP/", 5) && strncmp(q.method, "HTTP/", 5))   /* a request, not an answer */
+            answer_request(s, c, &q);
+        memmove(plain, plain + used, *pn - (unsigned)used);
+        *pn -= (unsigned)used;
+    }
+    return used;
+}
+
+void* event_thread(void* arg)
+{
+    struct session* s = (struct session*)arg;
+    unsigned char* buf = s->ev_raw;
+    unsigned char* plain = s->ev_plain;
+    unsigned bn = 0, pn = 0;
+    const int c = accept_events(s);
     if (c < 0)
         return 0;
     hkdf512(s->shared, 32, "Events-Salt", "Events-Write-Encryption-Key", s->ev.key_write, 32);
     hkdf512(s->shared, 32, "Events-Salt", "Events-Read-Encryption-Key", s->ev.key_read, 32);
     s->ev.n_read = s->ev.n_write = 0;
-    pthread_mutex_lock(&airplay_mutex);
-    s->ev_s = c;
-    pthread_mutex_unlock(&airplay_mutex);
+    set_event_socket(s, c);
     say("airplay: event connection up");
     while (!s->closing && !g_stop) {
-        struct request q;
-        int used;
         const int r = net_recv(c, buf + bn, (int)(sizeof(s->ev_raw) - bn), 1000);
         if (r == -2)
             continue;
@@ -82,44 +133,13 @@ void* event_thread(void* arg)
             say("airplay: event connection: frame not authentic");
             break;
         }
-        while ((used = parse_request(plain, pn, &q)) > 0) {
-            if (strncmp(q.method, "RTSP/", 5) && strncmp(q.method, "HTTP/", 5)) {   /* a request, not an answer */
-                struct response a;
-                unsigned char* wire;
-                unsigned wn;
-                memset(&a, 0, sizeof(a));
-                a.status = 200;
-                if (!strcmp(q.method, "POST") && strstr(q.path, "/command")) {
-                    struct bp* body = bp_decode(q.body, q.body_n);
-                    handle_command(s, body);
-                    bp_free(body);
-                }
-                wire = build_response(&q, &a, &wn);
-                if (wire) {
-                    unsigned sealed_n;
-                    unsigned char* sealed;
-                    pthread_mutex_lock(&airplay_mutex);
-                    sealed = seal_frames(&s->ev, wire, wn, &sealed_n);
-                    if (sealed) {
-                        net_send(c, sealed, (int)sealed_n);
-                        free(sealed);
-                    }
-                    pthread_mutex_unlock(&airplay_mutex);
-                    free(wire);
-                }
-            }
-            memmove(plain, plain + used, pn - (unsigned)used);
-            pn -= (unsigned)used;
-        }
-        if (used < 0) {
+        if (handle_messages(s, c, plain, &pn) < 0) {
             say("airplay: event connection: unreadable message");
             break;
         }
     }
     say("airplay: event connection closed");
-    pthread_mutex_lock(&airplay_mutex);
-    s->ev_s = -1;
-    pthread_mutex_unlock(&airplay_mutex);
+    set_event_socket(s, -1);
     net_close(c);
     return 0;
 }
