@@ -1,11 +1,7 @@
-/* nbt_carplay: the cryptography AirPlay uses.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * SRP as xcertplay's (and HomeKit's): k = H(N | pad(g)), x = H(salt | H(user ":" password)), v = g^x,
- * B = k v + g^b, u = H(pad(A) | pad(B)), S = (A v^u)^b, K = H(S without leading zeros),
- * M1 = H(H(N) xor H(g) | H(user) | salt | pad(A) | pad(B) | K), M2 = H(pad(A) | M1 | K); pad = 384 bytes.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the cryptography AirPlay uses. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
 #include <string.h>
 #include "mbedtls/aes.h"
@@ -150,8 +146,6 @@ void x25519_shared(unsigned char out[32], const unsigned char secret[32], const 
     crypto_x25519(out, secret, peer);
 }
 
-/* ---- SRP-6a ---- */
-
 static const char N_HEX[] =
     "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B"
     "302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE6"
@@ -195,7 +189,6 @@ int srp_start(struct srp* s, const char* user, const char* password)
     r = mbedtls_mpi_read_string(&N, 16, N_HEX);
     if (!r)
         r = mbedtls_mpi_lset(&g, 5);
-    /* x = H(salt | H(user ":" password)) */
     sha512_start(&c);
     mbedtls_sha512_update(&c, (const unsigned char*)user, strlen(user));
     mbedtls_sha512_update(&c, (const unsigned char*)":", 1);
@@ -317,8 +310,8 @@ int srp_verify(struct srp* s, const unsigned char* A, unsigned An, const unsigne
     for (i = 0; i < 64; ++i)
         hn[i] ^= hg[i];
     sha512_of(hu, (const unsigned char*)s->user, (unsigned)strlen(s->user), 0, 0);
-    /* Apple HAP / AirPlay SRP-6a: u uses 384-byte padded A and B above, while M1, M2 and the wire T_KEY strip
-     * leading zero bytes (car 2026-12-08: iOS sent a 383-byte A in M3 and hashing 384-byte pa failed with wrong proof). */
+    /* Apple HAP / AirPlay SRP-6a: u uses 384-byte padded A and B above, while M1, M2 and the wire T_KEY strip leading
+     * zero bytes */
     {
         const unsigned char *ua = pa, *ub = s->B;
         unsigned uan = SRP_BYTES, ubn = SRP_BYTES;
