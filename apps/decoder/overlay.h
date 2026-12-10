@@ -37,34 +37,10 @@ struct subpicture_state {
     int upload;   /* the frame changed */
 };
 
-/* the volume popup's state (vol_policy) */
-struct volume_state {
-    long seq;          /* the last line's number; -1 = none read yet (the first is only the starting point) */
-    int level, max, muted, type;
-    int fade;          /* the fade-out step in the frame, 0 = not fading */
-    long long until;   /* shown until (monotonic ms), then faded out */
-    long long read_at; /* the file is read at most every VOL_POLL_MS */
-    int off;           /* decoder.novolume */
-    unsigned shown;    /* how many times, for the log */
-};
-
-/* the frame rate overlay's state (fps_policy) */
 enum { FPS_W = 232, FPS_H = 34, FPS_X = 12, FPS_Y = 12, FPS_RADIUS = 8 };
-struct fps_state {
-    int on;               /* decoder.showfps */
-    int value;            /* the number in the frame, -1 none */
-    int w, h;             /* the resolution in the frame */
-    unsigned long last;   /* g_fps_shown at the last second */
-    long long at;
-};
 
 /* where the overlays go: clear of the phone's navigation bar on the driver's side (see README.md, Overlay layout) */
 enum { CP_NAVBAR_W = 140, AA_NAVBAR_W = 110, ALT_TRIP_DROP = 128, ALT_TRIP_INTO_BAR = 33 };
-struct overlay_layout {
-    int right;   /* the bar is on the right (right-hand drive) */
-    int bar;     /* its width now (CarPlay's or Android Auto's) */
-    int left;    /* the trip box on the left (decoder.altoverlay), else on the right */
-};
 
 enum { VOL_W = 540, VOL_H = 84, VOL_SHOW_MS = 3000, VOL_POLL_MS = 50 };
 enum { VOL_ICON_X = 48, VOL_ICON_W = 22, VOL_ICON_H = 26 };

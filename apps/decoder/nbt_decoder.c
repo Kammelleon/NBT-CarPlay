@@ -388,10 +388,34 @@ static const unsigned char g_vol_rgb[6][3] = {
     {252, 253, 246},  /* VOL_PALE: the fill's edges and bright end, the speaker */
 };
 
+/* the volume popup's state (vol_policy) */
+struct volume_state {
+    long seq;          /* the last line's number; -1 = none read yet (the first is only the starting point) */
+    int level, max, muted, type;
+    int fade;          /* the fade-out step in the frame, 0 = not fading */
+    long long until;   /* shown until (monotonic ms), then faded out */
+    long long read_at; /* the file is read at most every VOL_POLL_MS */
+    int off;           /* decoder.novolume */
+    unsigned shown;    /* how many times, for the log */
+};
 static struct volume_state g_vol = {-1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
+/* the frame rate overlay's state (fps_policy) */
+struct fps_state {
+    int on;               /* decoder.showfps */
+    int value;            /* the number in the frame, -1 none */
+    int w, h;             /* the resolution in the frame */
+    unsigned long last;   /* g_fps_shown at the last second */
+    long long at;
+};
 static struct fps_state g_fps = {0, -1, 0, 0, 0, 0};
 
+/* where the overlays go (see README.md, Overlay layout) */
+struct overlay_layout {
+    int right;   /* the bar is on the right (right-hand drive) */
+    int bar;     /* its width now (CarPlay's or Android Auto's) */
+    int left;    /* the trip box on the left (decoder.altoverlay), else on the right */
+};
 static struct overlay_layout g_lay = {0, CP_NAVBAR_W, 0};
 
 /* a palette entry as OnSubPicturePalette reads it: Y, Cr, Cb (BT.601 video range), each colour channel truncated and
