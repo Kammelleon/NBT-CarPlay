@@ -181,98 +181,132 @@ int lockdown_connect(struct stream* s)
     return s->c ? 0 : -1;
 }
 
-/* "Trust": until it is answered, Pair says PairingDialogResponsePending; asked again (a new connection each time)
- * for up to 2 minutes */
-static int pair(void)
+static char pair_value[4096], pair_body[16384];   /* a value of the iPhone's answer; our request */
+
+static void make_buid(void)
 {
-    struct stream s;
-    static char value[4096], device_pem[2048], body[16384], dev64[3000], host64[3000], root64[3000];
-    size_t n = 0;
-    long long until;
-    unsigned tries = 0;
     if (!g_pair.buid[0] && (get_text("pair-buid", g_pair.buid, sizeof(g_pair.buid)) || strlen(g_pair.buid) != 36)) {
         uuid(g_pair.buid);
         put_text("pair-buid", g_pair.buid);
     }
-    if (lockdown_connect(&s))
+}
+
+/* our BUID to the iPhone, then its public key into device_pem: 0 = there, -1 = not */
+static int read_device_key(struct stream* s, char* device_pem, unsigned pem_size)
+{
+    size_t n = 0;
+    if (lockdown_connect(s))
         return -1;
-    snprintf(body, sizeof(body),
+    snprintf(pair_body, sizeof(pair_body),
              "<key>Request</key>\n<string>SetValue</string>\n<key>Key</key>\n<string>UntrustedHostBUID</string>\n"
              "<key>Value</key>\n<string>%s</string>\n",
              g_pair.buid);
-    if (lockdown_request(&s, body))
+    if (lockdown_request(s, pair_body))
         return -1;
-    if (lockdown_request(&s, "<key>Request</key>\n<string>GetValue</string>\n<key>Key</key>\n"
-                             "<string>DevicePublicKey</string>\n") ||
-        !plist_value(g_answer, "Value", value, sizeof(value)) || (strip_space(value), 0) ||
-        mbedtls_base64_decode((unsigned char*)device_pem, sizeof(device_pem) - 1, &n, (const unsigned char*)value,
-                              strlen(value))) {
+    if (lockdown_request(s, "<key>Request</key>\n<string>GetValue</string>\n<key>Key</key>\n"
+                            "<string>DevicePublicKey</string>\n") ||
+        !plist_value(g_answer, "Value", pair_value, sizeof(pair_value)) || (strip_space(pair_value), 0) ||
+        mbedtls_base64_decode((unsigned char*)device_pem, pem_size - 1, &n, (const unsigned char*)pair_value,
+                              strlen(pair_value))) {
         say("pair: no DevicePublicKey");
         cp_fail(CP_R_PAIR_FAIL);
         return -1;
     }
     device_pem[n] = 0;
-    mux_tcp_close(s.c);
-    say("pair: making the pair record (two RSA-2048 keys, made once and kept)");
-    if (pair_make(device_pem)) {
-        cp_fail(CP_R_PAIR_FAIL);
-        return -1;
-    }
+    mux_tcp_close(s->c);
+    return 0;
+}
+
+static void make_pair_request(void)
+{
+    static char dev64[3000], host64[3000], root64[3000];
     pem_base64(g_pair.device_cert, dev64, sizeof(dev64));
     pem_base64(g_pair.host_cert, host64, sizeof(host64));
     pem_base64(g_pair.root_cert, root64, sizeof(root64));
-    snprintf(body, sizeof(body),
+    snprintf(pair_body, sizeof(pair_body),
              "<key>PairRecord</key>\n<dict>\n<key>DeviceCertificate</key>\n<data>%s</data>\n"
              "<key>HostCertificate</key>\n<data>%s</data>\n<key>HostID</key>\n<string>%s</string>\n"
              "<key>RootCertificate</key>\n<data>%s</data>\n<key>SystemBUID</key>\n<string>%s</string>\n</dict>\n"
              "<key>Request</key>\n<string>Pair</string>\n<key>ProtocolVersion</key>\n<string>2</string>\n"
              "<key>PairingOptions</key>\n<dict>\n<key>ExtendedPairingErrors</key>\n<true/>\n</dict>\n",
              dev64, host64, g_pair.host_id, root64, g_pair.buid);
-    say("pair: asking the iPhone (answer \"Trust\" on it, with the passcode if it asks)");
-    flag_set(RAM3_CARPLAY_TRUST, 0);
-    cp_phase(PH_TRUST_ASKED);
-    cp_step(STEP_TRUST, "Tap Trust on the iPhone");   /* until the link's stage (link/iap2/iap2.c) */
-    until = ms_now() + 120000;
+}
+
+static void save_pair_record(void)
+{
+    say("pair: paired");
+    cp_phase(PH_PAIRED);
+    flag_clear(RAM3_CARPLAY_TRUST);
+    put_text("pair-host-id", g_pair.host_id);
+    put_text("pair-buid", g_pair.buid);
+    put_text("pair-root-key.pem", g_pair.root_key);
+    put_text("pair-root-cert.pem", g_pair.root_cert);
+    put_text("pair-host-key.pem", g_pair.host_key);
+    put_text("pair-host-cert.pem", g_pair.host_cert);
+    put_text("pair-device-cert.pem", g_pair.device_cert);
+    if (plist_value(g_answer, "EscrowBag", pair_value, sizeof(pair_value))) {
+        strip_space(pair_value);
+        put_text("pair-escrow.b64", pair_value);
+    }
+    put_text("pair-done", "1\n");
+}
+
+/* the Pair request again each second until "Trust" is answered: 0 = paired, -1 = refused, failed or over */
+static int ask_until_trusted(struct stream* s, long long until)
+{
+    unsigned tries = 0;
     while (ms_now() < until && !g_stop) {
         cp_stuck(ms_now());   /* a line after 30 and 90 s of this wait: iap2_run, which says it otherwise, runs later */
         /* one connection or request that fails ends the whole wait, long before the 2 minutes */
         ++tries;
-        if (lockdown_connect(&s)) {
+        if (lockdown_connect(s)) {
             say("pair: the wait for \"Trust\" ends %lld s after the question: port %u could not be opened "
                 "(attempt %u)", (ms_now() - (until - 120000)) / 1000, (unsigned)LOCKDOWN_PORT, tries);
             break;
         }
-        if (lockdown_request(&s, body)) {
+        if (lockdown_request(s, pair_body)) {
             say("pair: the wait for \"Trust\" ends %lld s after the question: the Pair request got no answer "
                 "(attempt %u)", (ms_now() - (until - 120000)) / 1000, tries);
             break;
         }
-        mux_tcp_close(s.c);
-        if (!plist_value(g_answer, "Error", value, sizeof(value))) {
-            say("pair: paired");
-            cp_phase(PH_PAIRED);
-            flag_clear(RAM3_CARPLAY_TRUST);
-            put_text("pair-host-id", g_pair.host_id);
-            put_text("pair-buid", g_pair.buid);
-            put_text("pair-root-key.pem", g_pair.root_key);
-            put_text("pair-root-cert.pem", g_pair.root_cert);
-            put_text("pair-host-key.pem", g_pair.host_key);
-            put_text("pair-host-cert.pem", g_pair.host_cert);
-            put_text("pair-device-cert.pem", g_pair.device_cert);
-            if (plist_value(g_answer, "EscrowBag", value, sizeof(value))) {
-                strip_space(value);
-                put_text("pair-escrow.b64", value);
-            }
-            put_text("pair-done", "1\n");
+        mux_tcp_close(s->c);
+        if (!plist_value(g_answer, "Error", pair_value, sizeof(pair_value))) {
+            save_pair_record();
             return 0;
         }
-        if (strcmp(value, "PairingDialogResponsePending")) {
-            say("pair: refused: %s", value);
+        if (strcmp(pair_value, "PairingDialogResponsePending")) {
+            say("pair: refused: %s", pair_value);
             cp_fail(CP_R_PAIR_REFUSED);
             break;
         }
         sleep_ms(1000);
     }
+    return -1;
+}
+
+/* "Trust": until it is answered, Pair says PairingDialogResponsePending; asked again (a new connection each time)
+ * for up to 2 minutes */
+static int pair(void)
+{
+    struct stream s;
+    static char device_pem[2048];
+    long long until;
+    make_buid();
+    if (read_device_key(&s, device_pem, sizeof(device_pem)))
+        return -1;
+    say("pair: making the pair record (two RSA-2048 keys, made once and kept)");
+    if (pair_make(device_pem)) {
+        cp_fail(CP_R_PAIR_FAIL);
+        return -1;
+    }
+    make_pair_request();
+    say("pair: asking the iPhone (answer \"Trust\" on it, with the passcode if it asks)");
+    flag_set(RAM3_CARPLAY_TRUST, 0);
+    cp_phase(PH_TRUST_ASKED);
+    cp_step(STEP_TRUST, "Tap Trust on the iPhone");   /* until the link's stage (link/iap2/iap2.c) */
+    until = ms_now() + 120000;
+    if (!ask_until_trusted(&s, until))
+        return 0;
     flag_clear(RAM3_CARPLAY_TRUST);
     if (ms_now() >= until) {
         say("pair: no answer on the iPhone within 2 minutes");
