@@ -7,4 +7,6 @@
 
 namespace knob {
 void onKnob(const nbt::car::CcsEvent& ev, void*);
+bool ownKey(const nbt::car::CcsEvent& ev);
+bool knobBackKey(const nbt::car::CcsEvent& ev);
 }  // namespace knob

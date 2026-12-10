@@ -39,8 +39,8 @@ KNOB_SOURCES = ["main.cpp", "fifo.cpp", "controller.cpp", "session.cpp", "wheel.
                 "bt_connect.cpp", "bt_audio.cpp", "handsfree.cpp", "call_pause.cpp", "redirect.cpp", "tel_audio.cpp",
                 "tel_want.cpp", "tel_focus.cpp", "tel_mode.cpp", "voice.cpp", "car_phone.cpp", "call_source.cpp",
                 "favourites.cpp", "source_restore.cpp", "trip.cpp", "volume.cpp", "playback.cpp", "hmi_keys.cpp",
-                "knob_keys.cpp", "trace.cpp", "cluster_state.cpp", "cluster_show.cpp", "cluster_menu.cpp",
-                "cluster_input.cpp", "cluster_step.cpp", "log_stamp.cpp"]
+                "knob_keys.cpp", "knob_back.cpp", "trace.cpp", "cluster_state.cpp", "cluster_show.cpp",
+                "cluster_menu.cpp", "cluster_input.cpp", "cluster_step.cpp", "log_stamp.cpp"]
 
 
 def host_dir(sdp=None):
