@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <vdpau/vdpau.h>
-#include "apps/decoder/hw.h"   /* BSP_SIZE */
+#include "apps/decoder/hw_bsp.h"
 
 enum {
     BSP_FLAGS = 0x10,           /* bit 0 reference, bit 2 field, bit 3 bottom field */
