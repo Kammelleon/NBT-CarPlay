@@ -3167,7 +3167,7 @@ int main(int argc, char** argv) {
     signal(SIGTERM, onSignal);
     signal(SIGINT, onSignal);
     signal(SIGPIPE, SIG_IGN);
-    // The user's mapping: only BACK of the hard keys goes to the phone (unless overridden in the environment).
+    // only BACK of the hard keys goes to the phone (unless overridden in the environment).
     setenv("NBT_KEY_MENU", "0", 0);
     setenv("NBT_KEY_OPTIONS", "0", 0);
     setenv("NBT_KEY_BACK", "4", 0);
@@ -3186,7 +3186,7 @@ int main(int argc, char** argv) {
     if (!most.addRoute(0x15, 0x02, nbt::most::kAny, 0xC, &onWheel, NULL)) printf("[Knob] no room for the steering wheel route\n");
     if (!trace && !most.addRoute(0x15, 0x0C, 0xC07, nbt::most::kAny, &onPanelSkip, NULL)) printf("[Knob] no room for the panel skip route\n");
     g_auxButton = wheelKey("NBT_AUX_FAVORITE", 0);
-    g_aaButton = wheelKey("NBT_AA_FAVORITE", 1);        // now only on (show request) / 0 = off
+    g_aaButton = wheelKey("NBT_AA_FAVORITE", 1);        // on (show request) / 0 = off
     if (g_auxButton > 8 || trace) g_auxButton = 0;   // a --trace copy (tests, boot.sh trace) never presses anything
     if (trace) g_aaButton = 0;
     g_playAux = wheelKey("NBT_PLAY_AUX", 1) != 0 && !trace;
