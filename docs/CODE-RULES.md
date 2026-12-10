@@ -99,6 +99,17 @@ A comment worth keeping:
 snprintf(text, sizeof text, "%.1f %s", outside, DEGREE "C");
 ```
 
+## Commits
+
+- One commit is one step that makes sense on its own: one fix, one feature, one move. Unrelated changes go into
+  separate commits, even when they were made on the same day.
+- The title is a plain sentence a person would write, in English, without a full stop: "Fix the reset when shifting
+  into reverse", "Move the experiments folder to the attic branch". A prefix names the part when it helps:
+  "CarPlay: controller tilts move the focus".
+- No lists of unrelated changes in one title, no "and various fixes", no "groundwork", no "WIP".
+- The body is optional. When there is one, it says why, not what the diff already shows.
+- A commit builds and its tests pass, so any commit can be checked out, built or reverted on its own.
+
 ## Checks
 
 `python tools/check/check_rules.py` checks what a script can see: include direction, private headers, the size
