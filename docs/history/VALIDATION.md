@@ -1,60 +1,60 @@
-# Validierung vom 2026-11-05
+# Validation of 2026-11-05
 
-## Tatsaechlich durchgefuehrte Pruefungen
+## Checks actually carried out
 
-- Windows erreicht QNX ueber Host-only: 192.168.56.1 -> 192.168.56.10.
-  Zwei Pings erfolgreich, jeweils unter 1 ms; MAC 08:00:27:a6:31:e7 stimmt.
-- SSH-Server: OpenSSH_5.2 QNX_Secure_Shell-20090621-hpn13v6.
-- RSA-3072-Hostschluessel anhand der lokalen VM-Konsole verifiziert.
+- Windows reaches QNX over host-only: 192.168.56.1 -> 192.168.56.10.
+  Two pings successful, each under 1 ms; MAC 08:00:27:a6:31:e7 matches.
+- SSH server: OpenSSH_5.2 QNX_Secure_Shell-20090621-hpn13v6.
+- RSA-3072 host key verified on the local VM console.
   SHA256: LrZmBXlAHJWOqKwQmPCQTLIVaEY3wbUAEjnMEDUsOew.
-- Hostschluesselpruefung bleibt strikt. Optionen fuer alte Algorithmen gelten
-  ausschliesslich fuer den VM-Alias. Kein KEX-Downgrade erforderlich.
-- Test des Pinning-Helfers: falscher Fingerprint wird ohne Vertrauensdatei
-  abgewiesen; passender Fingerprint angenommen. Integration mit OpenSSH und
-  Dateipfaden mit Leerzeichen erfolgreich.
-- Passwortlose SSH-Schluesselanmeldung als nbtbuild erfolgreich:
-  uid=100(nbtbuild), gid=100(nbtbuild). Gruppeneintrag ist vorhanden.
-- Probe-Skript bestaetigt QNX 6.5.0/x86 und qcc 4.4.2,gcc_ntox86.
-- Build-Skript kompiliert den C-Quelltext in der VM, startet ihn dort und holt
-  das Artefakt mit Legacy-SCP ueber die verifizierte SSH-Verbindung zurueck.
-- Ausgabe: Hello World from QNX x86!
-- Exitcode: 0. Kein Root-Build, kein Zugriff auf Display oder Fahrzeugdienste.
-- ELF-Pruefung: ELF32, little-endian, Intel 80386, dynamischer Interpreter
-  /usr/lib/ldqnx.so.2, einzige NEEDED-Bibliothek libc.so.3.
-- PowerShell-Syntaxpruefungen und git diff --check erfolgreich.
+- The host key check stays strict. Options for old algorithms apply
+  exclusively to the VM alias. No KEX downgrade required.
+- Test of the pinning helper: a wrong fingerprint is rejected without a trust file;
+  a matching fingerprint is accepted. Integration with OpenSSH and
+  file paths with spaces successful.
+- Passwordless SSH key login as nbtbuild successful:
+  uid=100(nbtbuild), gid=100(nbtbuild). Group entry is present.
+- Probe script confirms QNX 6.5.0/x86 and qcc 4.4.2,gcc_ntox86.
+- The build script compiles the C source in the VM, runs it there and fetches
+  the artifact back with legacy SCP over the verified SSH connection.
+- Output: Hello World from QNX x86!
+- Exit code: 0. No root build, no access to display or vehicle services.
+- ELF inspection: ELF32, little-endian, Intel 80386, dynamic interpreter
+  /usr/lib/ldqnx.so.2, only NEEDED library libc.so.3.
+- PowerShell syntax checks and git diff --check successful.
 
-## Artefakt
+## Artifact
 
-Lauf-ID: 20261105T172354Z-66cc61c1
+Run ID: 20261105T172354Z-66cc61c1
 
-Windows: build/20261105T172354Z-66cc61c1/hello_nbt (5239 Bytes).
+Windows: build/20261105T172354Z-66cc61c1/hello_nbt (5239 bytes).
 
 VM: /home/nbtbuild/.nbt-build/20261105T172354Z-66cc61c1/hello_nbt.
 
 SHA256:
 9B774C03687721B313FA00DF3D83D633193027FEEF34E078E45E7D679E16C84C
 
-Quelltext-SHA256:
+Source SHA256:
 B9C18C82D312A223E36B1CBD84442F2D65CCCC5BE732957242EEFEE112685344
 
-manifest.json, vm-test.txt und elf-inspection.txt liegen neben dem Artefakt.
-Build-Ausgaben und lokale SSH-Konfiguration sind von Git ausgeschlossen.
+manifest.json, vm-test.txt and elf-inspection.txt are next to the artifact.
+Build outputs and the local SSH configuration are excluded from Git.
 
-## Grenzen des Nachweises
+## Limits of the evidence
 
-Kein SSH-Zugriff, keine Uebertragung und keine Ausfuehrung auf dem BMW NBT.
-VM-Erfolg belegt noch keine Laufzeitkompatibilitaet mit der Headunit.
-Der Transferplan steht in NBT-TRANSFER.md; ein Fahrzeugtest braucht weiterhin
-separate Nutzerfreigabe.
+No SSH access, no transfer and no execution on the BMW NBT.
+VM success does not yet prove runtime compatibility with the head unit.
+The transfer plan is in NBT-TRANSFER.md; a vehicle test still needs
+separate user approval.
 
-Die QNX-IP wurde zur Laufzeit gesetzt und sshd manuell gestartet. Es wurden
-keine Bootprofile geaendert. Nach einem VM-Neustart koennen beide Schritte
-an der Konsole erneut erforderlich sein.
-## Windows-PowerShell-Launcher
+The QNX IP was set at runtime and sshd started manually. No
+boot profiles were changed. After a VM restart both steps
+may be required again at the console.
+## Windows PowerShell launcher
 
-Nachpruefung: 20261105T173241Z-214504aa.
-`build.cmd` startet das Skript mit prozesslokalem RemoteSigned. Der echte Build,
-VM-Test und Artefaktdownload liefen mit Exitcode 0 durch. Die .NET-SHA256-Werte
-im Manifest wurden unabhaengig mit Get-FileHash in PowerShell 7 verglichen.
-Nach dem Test war die Windows-PowerShell-Standardrichtlinie weiterhin Restricted,
-und alle gespeicherten Richtlinien-Scope-Werte waren unveraendert Undefined.
+Re-check: 20261105T173241Z-214504aa.
+`build.cmd` starts the script with process-local RemoteSigned. The real build,
+VM test and artifact download ran through with exit code 0. The .NET SHA256 values
+in the manifest were independently compared with Get-FileHash in PowerShell 7.
+After the test the Windows PowerShell default policy was still Restricted,
+and all stored policy scope values were unchanged Undefined.
