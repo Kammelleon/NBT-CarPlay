@@ -211,3 +211,205 @@ about 100 ms before the HMI's "Connect telephone", which is sent on the release,
 The roller's push: 01 pressed, 00 released, 3.4 s apart when held, and the roller reports 7f once a second meanwhile.
 A short push counts on the release. A push held for `NBT_PUSH_LONG_MS` (default 700) is a long push; its release does
 nothing then.
+
+### Connections to the source master 100E
+
+Our commands to 100E are ConnectionMaster messages (FBlock 03 inst 00, op 6 StartResultAck): fkt 053 builds a
+high-sync connection, fkt 054 removes it, data `{handle hi, handle lo, connection hi, connection lo}`. Handles below
+0x0100 are the HMI's, so ours start there. 100E answers with ResultAck (D) or ErrorAck (9; `06 nn` means parameter nn
+is wrong, 42 not available).
+
+Our own source f3 shares the io-amp input `input_multich_0` with Music Collection (HDD), CD and USB, so the sound writer
+opens `input_multich_0` only while f3 is active or the "out wanted" file exists. Asking for f3 touches that file, waits
+for the "out open" file (3 s at most) before sending 053, and clears the want file once C03 confirms f3, f3 is left, or
+the wait times out.
+
+### Prompts and the Google Assistant while another source plays
+
+The session writes Android Auto prompts that come while the main source is not Android Auto's into the io-amp input
+`input_stereo_3` and creates the prompt request file. `nbt_knob` then builds connection b8 (the "browser" connection: it
+interrupts, mutes the main source and plays `input_stereo_3`), writes the prompt-ready file when 100E has built it, and
+removes the connection (054) when the request file is gone. The current main source is written to the source file for
+the session's prompt routing. `NBT_PROMPT_CONN` changes the connection (0 = off).
+
+The Google Assistant is handled the same way: from the start to the stop of the phone's voice session (the session
+creates and removes the voice file; `aa_mic` creates the mic-open file while the microphone is open), while another
+source plays (radio, Bluetooth, ...), b8 is built. The main source is muted, so the Assistant hears the driver and its
+answer is heard, however long listening, thinking and answering take. Not on Android Auto's own source: the phone
+handles its music.
+
+### Bluetooth audio for the iPhone while CarPlay runs
+
+After a call over the NBT's Bluetooth the iPhone may play music to the NBT's Bluetooth audio (A2DP) instead of CarPlay.
+The iPhone asks for the change itself with its AirPlay command `disableBluetooth {deviceID: its Bluetooth address}`.
+
+iDrive's device configuration ("Audio" unticked or ticked) is the message HMI to the Bluetooth unit, FBlock 54
+(Connectivity's BTDCustomerSelection) inst 00 fkt C13 op 6 StartResultAck, data `{handle hi, handle lo, address (6),
+selection}`. Selection bits: 01 telephone, 02 audio, 04 data services, 10 additional telephone. 01 is "Audio off" and
+03 "on". The unit answers ResultAck (D) `{handle}` and the phone reconnects (its telephone too, in a few seconds). It is
+iDrive's own setting, kept by Connectivity.
+
+A selection the phone already has is not answered at all. Once the unit has been heard since the start, three
+unanswered or refused requests therefore count as "already so". Before that (at a start the FBlock may not be up) "Audio
+on" is tried every 5 s until it is answered or the unit is heard; "Audio off" gives up after a minute.
+
+`nbt_carplay` writes the off file (the address) on `disableBluetooth`, `native_service` removes it when the session ends.
+While it exists, Audio is off for that address; when it goes, Audio is on again at once. The restore file (flash) keeps
+the address while Audio may be off. It is written only when `nbt_knob` turns Audio off (not when the phone has that
+selection already) and removed when Audio is on again. A restore file left over at a start (the NBT went down during a
+session) means Audio on at once; a CarPlay session that comes later turns it off again.
+`NBT_BT_AUDIO=0` switches it off; `NBT_BT_SEL_OFF` and `NBT_BT_SEL_ON` (hex) are the two selections.
+
+The Bluetooth unit's MOST address is not fixed: it is 204B on some boots and 204C on others, and other head unit
+devices shift too. It is learned from the traffic: a message on 54/00 with a server answer (status or result, op C or D;
+an error does not count, any device without 54 may send one) comes from the unit, also when it answers iDrive. Until
+then 204C is assumed. If nothing is heard 5 s after the start, one Get of BD_Address goes to 2040 to 205F (read only);
+the one that answers is the unit.
+
+The selection to go back to is the phone's own, not always 03. The unit's device list (54/00 fkt C10) carries each
+device's FunctionalSupport, a big-endian word at the device's address + 10 (taken from third-party notes on the
+decompiled Connectivity; the offset is unverified), whose bits are the selection's. The last list the unit sent (to
+anyone) is kept. When Audio goes off, the phone's bits from it (if they are there and make sense) are kept with the
+address in the restore file and set again afterwards; otherwise `NBT_BT_SEL_ON` is used. Every list is logged (length,
+the phone's record).
+
+iDrive saves its settings when it goes to sleep, usually during a CarPlay session (a hard reset saves nothing changed
+since the last sleep). Our changes reach those settings, so a selection taken back from the device list could be one of
+ours left over. The user file (flash) therefore keeps the selection the driver chose for the CarPlay phone: the HMI's own
+BTDCustomerSelection request on 54/00 (iDrive's device menu; ours never go there), or 03 (telephone and audio) when
+`nbt_knob` first changes that phone and none was seen. Every give-back is to that selection. At every start, in both
+modes, that selection is set again (CarPlay-only mode after 1 min as the leftover, "Maintain Bluetooth" after 20 s,
+after the car's own connecting), unless a phone is the car's telephone by then. After every give-back (a session's end,
+a start's) the phone is connected (BTDConnectAs, its telephone and audio bits) when no phone is the car's telephone 5 s
+later. A CarPlay session that comes drops it again.
+
+#### "Maintain Bluetooth" unticked (the CarPlay-only call mode)
+
+The selection during the session is 00 (telephone and audio unticked) instead of 01, so the car builds no Bluetooth call
+for the iPhone and its calls come only over CarPlay (the ring and call paths). Afterwards the phone's own selection
+comes back as above. The unit takes 00 ("done"), but the iPhone stays connected. So the phone is also disconnected while
+the session runs, the way iDrive's own device menu does it: its Bluetooth proxy (HmiMain3D) registers BTDConnectAs as
+54/00 fkt C11 and BTDDisconnectAs as C12, next to BTDCustomerSelection C13. Both take StartResultAck `{handle (2),
+address (6), profiles (1)}` with profiles 1, 2 or 3 (01 telephone, 02 audio, as in the selection); the unit answers
+ResultAck `{handle, address, profiles}`. After the selection 00 comes BTDDisconnectAs 03; after the phone's own
+selection is back, BTDConnectAs with its telephone and audio bits. One request at a time, three tries 3 s apart, then it
+is given up (and logged). Whether the iPhone then stays disconnected, or connects again by itself, is not established.
+
+The disconnect goes out together with the selection 00 (answered for this session) and is tried every 5 s until the
+unit answers, 3 minutes at most. Right after a boot the unit may answer nothing for over a minute.
+
+The mode for a boot is the file `/fs/ram3/nbt-cp-bt-mode` with `off` (written by `boot.sh` from "Maintain Bluetooth").
+
+The car's own Bluetooth address (54/00 fkt 201 BD_Address, a property of the unit that HmiMain3D's Bluetooth proxy
+registers as CBD_Address) is written to the own-address file for `nbt_carplay`, which adds it to `/info`'s
+`bluetoothIDs`. Without it the iPhone knows only the bridge board's address as this CarPlay car's, so the car's own
+Bluetooth looks like another device and the iPhone stays connected to it. CarPlay's `/info` can come before the unit
+answers, so the address is also kept in the package (`bt-own-addr`, rewritten only when it differs); `nbt_carplay`
+reads the RAM file, else this one.
+
+With Audio left off at a start of this mode, a restore file may be left over from a drive that ended during CarPlay.
+Giving the iPhone back to the car's Bluetooth at once (Audio on, then BTDConnectAs) while wireless CarPlay is still
+coming up (it waits for the bridge board) makes the iPhone refuse the board's iAP2 channel over and over (RFCOMM
+connection refused), and CarPlay stays away until the next NBT restart. So at such a start Audio on waits: a CarPlay
+session that comes keeps it off and gives it back when it ends; with none within 1 min it is given back then, unless a
+phone is the car's telephone by then (the driver connected one in iDrive, maybe with other settings). That is asked from
+the car's telephone (PhoneConnectionStatus); any connected phone leaves everything as it is (the leftover is dropped,
+nothing sent).
+
+### Siri over CarPlay: the noise-reduced microphone
+
+Source: third-party notes on the decompiled NBT, not verified on the car. handsfreed's DSI interface
+DSCPSpeechHandsfreeAudio (Nuance_ATP_Audio_Service 1.0) has request 3 AddAmxAudioScenario(string) and request 4
+RemoveAmxAudioScenario(string), answered by 0x80000003 and 0x80000004 `{u32 result, 0 = OK}`. With the scenario
+`AmxServerRecognition` natp captures the microphones and outputs them noise reduced (no echo cancelling) on
+`/output_mono_MIC_Prepro`, 44.1 kHz mono. This is the official interface; nothing is replaced.
+
+`nbt_carplay` writes the "siri mic wanted" file while Siri's microphone (not a call's) is open. `nbt_knob` adds the
+scenario and writes the "siri mic ok" file when handsfreed accepts it, and `nbt_carplay` then captures MIC_Prepro instead
+of the raw microphones. Whether handsfreed takes and answers these requests (for Siri and for the call mode's
+AmxHandsfree_NAD) is not established. `NBT_SIRI_PREPRO=0` switches it off.
+
+The scenario is never added while a telephone connection is in 100E's table: the capture bus serves one reader, so natp's
+call would lose its microphone, and the scenario also writes `input_stereo_4` channel 2, which the car's own ring player
+needs. When such a connection appears the scenario is removed at once. The connections (from a third-party knowledge
+base of car tables): Bluetooth ring 093 and second phone 163, Bluetooth call 090 and 160, eCall 015, telematics 048 and
+065, voice interaction 1e0, 1e6 and 1ec. The scenario is also never added while the iPhone reports a call (from ringing
+or dialling on), and removed as soon as it does, before 093 or 090 appear.
+
+### The iPhone's call state
+
+`nbt_carplay` writes the iPhone's call state from iAP2 (from ringing or dialling to the end, over CarPlay or Bluetooth).
+`nbt_knob` sends no play on its own while the iPhone has a call (the back-on-AUX resume, the voice resume, the listen
+play and the call resume all ask first); the driver's own keys are not touched. In the CarPlay-only call mode a call
+whose path failed plays in CarPlay's media mix, so the source goes to CarPlay's for it; without the check the resume
+sends PLAY_PAUSE there and the iPhone starts its music in the middle of the call. Music that played before an iPhone
+call comes back after it through `nbt_carplay` (`cp_audio.c`).
+
+### Redirect buttons to the phone
+
+"Redirect these buttons to CarPlay / Android Auto" (Advanced, its page: MEDIA, TEL, NAV; the files `media-to-phone`,
+`tel-to-carplay`, `nav-to-phone`). With a session the key opens the phone's own app at once:
+
+- Android Auto: its keys MEDIA 65537, TEL 65540, NAV 65538 (declared in the DHU template's `keycodes_supported`;
+  `aa_video_capture` lets them through) open its media app, dialer and navigation.
+- CarPlay: TEL opens the Phone app (`/fs/ram3/nbt-cp-ui`, `cp_tel.c`). NAV and MEDIA use the same keys, which
+  `nbt_carplay` turns into requestUI `maps:` and `music:` (`cp_input.c`; `carplay.nav-url` and `carplay.media-url`
+  replace them).
+
+iDrive gets its own copy of the key and jumps to its own screen (0.06 to 0.21 s for all three on the emulator, about
+1.3 s for NAV in the car). The jump is undone with BACK, so it does not stay in iDrive's history:
+
+- Our page on screen: the plugin sends BACK as soon as our page loses the focus (the redirect file, at most 3 s old).
+  The file holds `<key> front|hidden`.
+- Our page not on screen: `redirectIfNeeded` (main thread) waits up to 0.4 s for iDrive's screen to change (see "iDrive's
+  current screen"), then sends BACK (back to where the driver was) and the show request. If there is no change by then (a
+  slow jump, or no screen information) the show request goes out at once and a later jump is the first case.
+
+The TEL key ("TEL to CarPlay when BT off" ticked) or the PHONE key without a call, in the CarPlay-only call mode with
+CarPlay running, opens CarPlay's Phone app instead of iDrive's Telephone menu, which has no phone here. `nbt_carplay`
+asks the iPhone (`/fs/ram3/nbt-cp-ui`, `cp_tel.c`); iDrive still jumps to its Telephone menu and the plugin takes it off
+again (`nbt-aa-phone-back`): with CarPlay in front code 5 and BACK as soon as our page loses the focus (iDrive's history
+goes straight back to CarPlay); hidden, code 3, MENU, then the show request.
+
+### iDrive's current screen
+
+HmiMain3D's HMIControl (FBlock CF) GraphicalContext (fkt 200) status is `{u8 0, u8, u16 state, ...}`; the main menu is
+858 and our page 65535 (emulator). `nbt_knob` sends one notification registration and one Get once the link is up and
+HMIControl's address is known (the MOST server's registry: the entry for FBlock CF on our device, else the first).
+
+### CarPlay-only call mode: the car's own ring and call connections
+
+With "Maintain Bluetooth" unticked, `nbt_carplay` plays the iPhone's calls the car's own way (`docs/CARPLAY.md`), after a
+third-party knowledge base (its sections 3, 4 and 7). `nbt_carplay` opens the streams; the audio manager's focus (and,
+for the call, natp's scenario) is ours to ask for over DSI: DMMAudioManagement / AudioManagement 1.0. Every request's
+payload is the pair `{u32 source, u32 sink}` (little endian): ring `(0x80, 0x01)` gives connection 093, call
+`(0x15, 0x01)` gives 090.
+
+- Up: register the info ids 0x80000000 to 0x80000007 with a fresh registration id, request 5 RegisterResponses, 2
+  RequestFocus, wait for info 0x80000003 StartAudio (3 s), 4 MakeAudible, wait for 0x80000004 SetAudible (3 s).
+  0x80000007 ErrorAudio means failed.
+- Down: 3 ReleaseFocus, wait for 0x80000006 StopAudio (1.5 s, logged only), 8 UnregisterResponses.
+
+How the registration id goes with a message is not documented. It is taken as the DSI stream's last argument
+(`DsiClient::sendStream`; 0 everywhere else). `NBT_AM_REG=payload` appends it to the pair instead, `NBT_AM_REG=none`
+leaves it out (plain setNotification, the pair only). Every answer is logged.
+
+`nbt_carplay` to us: the "tel want" file, one line `<ring | scenario | call> <counter>`, rewritten every second while it
+wants it (a counter not moving for 3 s means `nbt_carplay` is gone and everything is released). Us to `nbt_carplay`: the
+"tel have" file, one line `<what> <waiting | ok | failed> <the want's counter>` or `none <counter>`. After a failure
+nothing is asked again until the line changes. Our own 093 and 090 (from our focus request until the connection leaves
+the table after our release) are no call of the car's own: not in callState (`/fs/ram3/nbt-aa-call`), not "interrupting".
+
+Safety rules (each from a car session of the knowledge base):
+
+- A client that dies keeps its focus (the radio stays muted until something releases it). Before every focus or scenario
+  request the "tel held" file lists what is held or asked for (`focus 0x80`, `focus 0x15`, `scenario AmxHandsfree_NAD`).
+  At the next start whatever it lists is released or removed (any client may release a focus), then the file goes. It is
+  in RAM: a reboot takes everything down anyway.
+- The foreign guard: a telephone connection of someone else in 100E's table (the connections above; our own 093 and 090
+  excepted) brings everything down at once and nothing goes up while it lasts. The "tel foreign" file holds its id for
+  `nbt_carplay` (its plan goes down too) and the "tel have" file says `blocked`.
+- The kill switch is `NBT_CP_TEL=0`.
+
+The same DSI client asks for the call mode's scenario `AmxHandsfree_NAD`. The answers (0x80000003 add, 0x80000004 remove)
+name no scenario, so each goes to the oldest request of its kind still unanswered.

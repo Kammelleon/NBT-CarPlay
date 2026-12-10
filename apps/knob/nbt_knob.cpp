@@ -331,10 +331,10 @@ bool sourceNotification(nbt::most::Client& most, bool set) {
 
 long long g_ourSourceRequestMs = -100000;   // our own switch request: the AUX that follows is not the driver's
 long long g_callBackMs = -100000;          // our switch back after a call only over CarPlay: no "left" pause for it
-int g_sourceBeforeOurSwitch = -1;          // the main source when we last switched to Android Auto's (Restore audio source)
+int g_sourceBeforeOurSwitch = -1;          // main source before our switch to Android Auto's
 bool g_auxOpensAa = true;
-// one ConnectionMaster command to 100E (car 2026-11-18): fkt 053 BuildHighSyncConnection / 054 Remove..., op 6
-// StartResultAck, data {handle hi, lo, connection hi, lo}. Returns the handle (0 = not sent).
+// one ConnectionMaster command to 100E (see README.md, Connections to the source master 100E);
+// returns the handle, 0 = not sent
 unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
     static unsigned handle = 0x0100;
     handle = (handle + 1) & 0xFFFF;
@@ -348,10 +348,8 @@ unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
     return most.send(m) ? handle : 0;
 }
 
-// asks the source master 100E to switch to `source` (ConnectionMaster 053, see the header). Our own source f3 (since
-// 2026-12-06) shares io-amp input_multich_0 with Music Collection (HDD) / CD / USB, so the sound writer only opens
-// input_multich_0 while f3 is active or kOutWant exists. Asking for f3 touches kOutWant and waits for kOutOpen (at most
-// 3 s) before sending 053, then clears kOutWant once C03 confirms f3 (or leaves f3 / times out).
+// asks 100E to switch to `source`; for f3 it waits for the sound output first, see README.md, Connections to the
+// source master 100E
 const char* const kOutOpen = RAM3_OUT_OPEN;
 const char* const kOutWant = RAM3_OUT_WANT;
 pthread_mutex_t g_outWantMx = PTHREAD_MUTEX_INITIALIZER;
@@ -415,11 +413,7 @@ bool requestSourceNow(nbt::most::Client& most, unsigned source) {
     return handle != 0;
 }
 
-// --- Android Auto prompts while another source plays (2026-11-18, aa_media_out) ---
-// The session writes prompts that come while the main source is not Android Auto's into io-amp input_stereo_3 and
-// creates kPromptReq; nbt_knob then builds connection b8 (the browser: interrupting, mutes the main source, plays
-// input_stereo_3; car-tested with nbt_key + nbt_a2i_beep), writes kPromptReady when 100E has built it and removes it
-// (054) once kPromptReq is gone. kSourceFile tells the session the current main source.
+// Android Auto prompts while another source plays, see README.md, Prompts and the Google Assistant
 const char* const kSourceFile = RAM3_SOURCE;
 const char* const kPromptReq = RAM3_PROMPT;
 const char* const kPromptReady = RAM3_PROMPT_READY;
@@ -428,10 +422,6 @@ bool g_promptBuilt = false;        // our b8 is up or requested
 unsigned g_promptHandle = 0;       // handle of our b8 build
 long long g_promptNext = 0;
 
-// The Google Assistant (2026-11-20): from the phone's voice session START to its STOP (the session creates and removes
-// kVoice; aa_mic creates kMicOpen while the microphone is open), while another source plays (radio, Bluetooth, ...),
-// b8 is built as for a prompt: the main source is muted, so the Assistant hears the driver and its answer is heard,
-// however long listening, thinking and answering take. Not on Android Auto's own source: the phone handles its music.
 const char* const kVoice = RAM3_VOICE;
 const char* const kMicOpen = RAM3_MIC;
 bool g_voiceMute = false;
@@ -476,53 +466,8 @@ void onSourceResult(const nbt::most::View& m, void*) {
     }
 }
 
-// --- CarPlay: the NBT's Bluetooth audio off for the iPhone while CarPlay runs (2026-11-27) ---
-// After a call over the NBT's Bluetooth the iPhone may play music to the NBT's Bluetooth audio (A2DP) instead of
-// CarPlay. The iPhone asks for it itself: its AirPlay command disableBluetooth {deviceID: its Bluetooth address}.
-// iDrive's device configuration, "Audio" unticked / ticked (car trace 2026-11-27, most-bt.txt): HMI -> 204C FBlock 54
-// (Bluetooth, Connectivity's "BTDCustomerSelection") inst 00 fkt C13 op 6 StartResultAck {handle hi, lo, address (6),
-// selection}: 01 Audio off, 03 on (telephone + audio); 204C answers ResultAck (D) {handle}, and the phone reconnects
-// (its telephone too, a few seconds). It is iDrive's own setting, kept by Connectivity. A selection the phone already
-// has is not answered at all (car 2026-11-27: Audio on while it was on); so once 204C has been heard since the start,
-// three unanswered (or refused) requests count as "already so". Before that (at a start the FBlock may not be up)
-// Audio on is tried every 5 s until it is answered or 204C is heard; Audio off gives up after a minute.
-// nbt_carplay writes kBtOff (the address) on disableBluetooth, native_service removes it when the session ends. While
-// it exists, Audio is off for that address; when it goes, Audio is on again at once. kBtRestore (flash) keeps the
-// address while Audio may be off: written only when nbt_knob turns it off (not when it holds that address already),
-// removed when it is on again. Left over at a start (the NBT went down during a session): Audio on at once; a CarPlay
-// session that comes later turns it off again.
-// NBT_BT_AUDIO=0 off; NBT_BT_SEL_OFF / NBT_BT_SEL_ON (hex) the two selections.
-// "Maintain Bluetooth" unticked (the CarPlay-only call mode, g_telMode, 2026-12-03, not car-tested): the selection
-// during the session is 00 (telephone and audio unticked) instead of 01, so the car builds no Bluetooth call for the
-// iPhone and its calls come only over CarPlay (the ring and call paths). Afterwards the phone's own selection comes
-// back as above. Car 2026-12-03: 204C takes 00 ("done"), but the iPhone stays connected. So the phone is also
-// disconnected while the session runs, the way iDrive's own device menu does it (HmiMain3D, read 2026-12-03: its
-// Bluetooth proxy registers BTDConnectAs as 54/00 fkt C11 and BTDDisconnectAs as C12, next to BTDCustomerSelection
-// C13, which is the selection above and car-proven; both take StartResultAck {handle (2), address (6), profiles (1,
-// 0..7)}, iDrive passes 1, 2 or 3; 01 telephone, 02 audio as in the selection; 204C answers ResultAck {handle,
-// address, profiles}): after the selection 00, BTDDisconnectAs 03; after the phone's own selection is back,
-// BTDConnectAs with its telephone / audio bits. CAR-INPUT(bt-sel-00-reconnect): whether the iPhone then stays
-// disconnected (or connects again by itself) and comes back afterwards.
-// The selection to go back to (2026-12-02, not car-tested; from a reader's notes on the decompiled Connectivity, not
-// ours): the phone's own, not always 03. 204C's device list (54/00 fkt C10) carries each device's FunctionalSupport,
-// a word at its address + 10, big-endian (their car logs), whose bits are the selection's: 01 telephone, 02 audio,
-// 04 data services, 10 additional telephone. The last list 204C sent (to anyone) is kept; when Audio goes off, the
-// phone's bits from it (if it is there and they make sense) are kept with the address in kBtRestore and set again
-// afterwards; else NBT_BT_SEL_ON, as before. Every list is logged (length, the phone's record) to check the offset:
-// CAR-INPUT(bt-device-list-offset).
-// The driver's own choice (user 2026-12-04: after the CarPlay-only mode and a switch to "Maintain Bluetooth", the
-// car's Bluetooth no longer connected to the iPhone at a start, also after connecting it by hand; the device list
-// then said selection 01 for it). Our changes reach iDrive's own settings, which iDrive saves when it goes to sleep,
-// usually during a CarPlay session (and our "Reboot", a hard reset, saves nothing changed since the last sleep), and
-// the selection taken back from the device list could be one of ours left over. Now:
-//   - kBtUser (flash) keeps the selection the driver chose for the CarPlay phone: the HMI's own BTDCustomerSelection
-//     request on 54/00 (iDrive's device menu; ours never go there), or 03 (telephone + audio) when nbt_knob first
-//     changes that phone and none was seen. Every give-back is to that selection.
-//   - at every start, both modes: that selection is set again (the CarPlay-only mode after 1 min, as the leftover;
-//     "Maintain Bluetooth" after 20 s, after the car's own connecting), unless a phone is the car's telephone by then;
-//   - after every give-back (a session's end, a start's): the phone connected (BTDConnectAs, its telephone / audio
-//     bits) when no phone is the car's telephone 5 s later (btEnsureIfNeeded; until now only in the CarPlay-only mode,
-//     right after the give-back). A CarPlay session that comes drops it again as before.
+// Bluetooth audio off for the iPhone while CarPlay runs, and the CarPlay-only call mode:
+// see README.md, Bluetooth audio for the iPhone while CarPlay runs
 const char* const kBtUser = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/bt-user";
 uint8_t g_btUserAddr[6];              // under g_btMx: the driver's choice seen on 54/00 (MOST thread), to be kept
 unsigned g_btUserSel = 0;
@@ -544,11 +489,7 @@ bool telModeOff() {
     return !strncmp(b, "off", 3);
 }
 pthread_mutex_t g_btMx = PTHREAD_MUTEX_INITIALIZER;
-// The Bluetooth unit's MOST address is not fixed (car 2026-12-03, a trace: 204B on one boot, 204C on others; the other
-// head unit devices shift too). It was 204C here, so on a 204B boot every request went nowhere and every answer was
-// dropped ("204C not heard yet"), and the iPhone stayed connected. Now learned from the traffic: a message on 54/00 with
-// a server answer (status or result, op C / D; not an error, which any device without 54 may send) comes from the unit, also when it answers iDrive. Until then
-// 204C; nothing heard 5 s after the start: one Get of BD_Address to 2040..205F (read only), the one that answers is it.
+// the Bluetooth unit's MOST address is learned from the traffic, see README.md, Bluetooth audio for the iPhone
 volatile unsigned g_btUnit = 0x204C;
 volatile bool g_btUnitKnown = false;
 unsigned g_btHandle = 0;              // under g_btMx: our pending request (0 = none)
@@ -558,16 +499,7 @@ bool g_btUnitSeen = false;            // under g_btMx: 204C has sent something s
 bool g_btOff = false;                 // Audio is off for g_btOffAddr (done, or taken as already so)
 uint8_t g_btOffAddr[6];
 bool g_btOn = false;                  // Audio on is still to be done for g_btOnAddr
-// The CarPlay-only call mode, Audio left off at the start (car 2026-12-04): the previous drive ended during CarPlay,
-// so kBtRestore was still there, and at the start the iPhone was given back to the car's Bluetooth at once (Audio on,
-// then BTDConnectAs) while wireless CarPlay was still coming up (it waits for the bridge board). The iPhone then
-// refused the board's iAP2 channel over and over (RFCOMM connection refused, the board's log), and CarPlay only
-// came back after another NBT restart, when the leftover was gone. So at such a start Audio on waits: a CarPlay
-// session that comes keeps it off as before and gives it back when it ends; none within 1 min (user 2026-12-04: the
-// board is expected to be up by then): given back then,
-// unless a phone is the car's telephone by then (the driver connected one in iDrive, maybe with other settings): the
-// car's telephone is asked (PhoneConnectionStatus, telAsk) and any connected phone leaves everything as it is (the
-// leftover is dropped, nothing sent).
+// at a start with a leftover restore file Audio on waits for a session, see README.md, "Maintain Bluetooth" unticked
 long long g_btOnHoldUntil = 0, g_btHoldAskMs = 0;
 void telAsk(nbt::most::Client& most);   // below, with the CarPlay-only call mode
 bool carPhoneConnected(bool* known);    // ... a phone is the car's telephone (answers to telAsk)
@@ -579,8 +511,7 @@ unsigned g_btOffSel = 0, g_btOnSel = 0;   // the phone's own selection, to go ba
 std::vector<uint8_t> g_btList;        // under g_btMx: 204C's last device list (C10)
 int g_btFails = 0;
 long long g_btSentMs = 0, g_btNextMs = 0;
-// BTDConnectAs (C11) / BTDDisconnectAs (C12), "Maintain Bluetooth" unticked only (see above): one request at a time,
-// three tries 3 s apart, then given up (logged)
+// BTDConnectAs (C11) / BTDDisconnectAs (C12): one request at a time, three tries 3 s apart
 unsigned g_btCdHandle = 0;            // under g_btMx: our pending request (0 = none)
 int g_btCdResult = 0;                 // under g_btMx: 1 done, -1 refused, 0 waiting
 bool g_btCdWant = false;              // main thread: a request still to be done
@@ -588,19 +519,11 @@ unsigned g_btCdFkt = 0, g_btCdMask = 0;
 uint8_t g_btCdAddr[6];
 int g_btCdTries = 0;
 long long g_btCdSentMs = 0, g_btCdNextMs = 0;
-// Car 2026-12-03, right after a boot: 204C answered nothing for over a minute ("204C not heard yet"), and the
-// disconnect, queued only once the selection 00 was answered (or after a minute without), was not sent while CarPlay
-// started: the iPhone stayed connected. Now the disconnect goes out with the selection 00 (g_btDiscDone: answered for
-// this session), and is tried every 5 s until 204C answers, 3 minutes at most.
+// the disconnect goes out with the selection 00 and is tried every 5 s until 204C answers, 3 minutes at most
 bool g_btDiscDone = false;
-// The car's own Bluetooth address (54/00 fkt 201 BD_Address, a property of 204C: HmiMain3D's Bluetooth proxy registers
-// CBD_Address there, read 2026-12-03), "Maintain Bluetooth" unticked only: written to kBtOwn for nbt_carplay, which
-// adds it to /info's bluetoothIDs. Car 2026-12-03: the iPhone stayed connected to the car's Bluetooth; it only knew
-// the bridge board's address as this CarPlay car's, so to the iPhone the car's own Bluetooth was another device.
+// the car's own Bluetooth address, for nbt_carplay's bluetoothIDs: see README.md, "Maintain Bluetooth" unticked
 const char* const kBtOwn = RAM3_BT_OWN_ADDR;
-// the same, kept in the package (car 2026-12-03: some boots the iPhone left the car's Bluetooth, some not; CarPlay's
-// /info can come before 204C answers, so the address is kept from the first answer on and boot.sh-independent:
-// nbt_carplay reads the RAM file, else this one). Rewritten only when it differs.
+// the same, kept in the package; nbt_carplay reads the RAM file, else this one; rewritten only when it differs
 const char* const kBtOwnKept = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/bt-own-addr";
 bool g_btOwnSeen = false;             // under g_btMx
 int g_btOwnAsks = 0;
@@ -949,7 +872,7 @@ void btAudioIfNeeded(nbt::most::Client& most) {
         g_btOff = false;
         g_btOnHoldUntil = 0;                                                // a session ended: back now
     }
-    if (g_btOn && now < g_btOnHoldUntil) return;                            // the start's leftover waits (see above)
+    if (g_btOn && now < g_btOnHoldUntil) return;                            // the start's leftover waits
     if (g_btOn && g_btOnHoldUntil) {                                        // 1 min, no session: is a phone connected?
         if (!g_btHoldAskMs) { g_btHoldAskMs = now; telAsk(most); return; }
         bool known = false;
@@ -1005,22 +928,7 @@ void btEnsureIfNeeded(nbt::most::Client& most) {
     btCdQueue(a, true, sel & 0x03);
 }
 
-// --- Siri over CarPlay: natp's noise-reduced microphone (2026-12-02, not car-tested) ---
-// From a reader's notes on the decompiled NBT (not ours): handsfreed's DSI interface DSCPSpeechHandsfreeAudio
-// (Nuance_ATP_Audio_Service 1.0) request 3 AddAmxAudioScenario(string) / 4 RemoveAmxAudioScenario(string), answers
-// 0x80000003 / 0x80000004 {u32 result, 0 = OK}; with "AmxServerRecognition" natp captures the microphones and puts
-// them out noise reduced (no echo cancelling) on /output_mono_MIC_Prepro, 44.1 kHz mono. Through the official
-// interface, nothing replaced. nbt_carplay writes kSiriMicWant while Siri's microphone (not a call's) is open; we add
-// the scenario and write kSiriMicOk when handsfreed accepts it; nbt_carplay then captures MIC_Prepro instead of the
-// raw microphones. CAR-INPUT(handsfreed-scenarios): whether handsfreed takes and answers these requests (Siri's and
-// the CarPlay-only call mode's AmxHandsfree_NAD) is not known from this car.
-// Never while a telephone connection is in 100E's table: the capture bus serves one reader, natp's
-// call would lose its microphone, and the scenario also writes input_stereo_4 channel 2, which the car's own ring
-// player needs; one appearing removes it at once. The list (2026-12-03, from the knowledge base shared with us, their
-// car tables; before: 090, 093, 160, 048, 065): Bluetooth ring 093 / second phone 163, Bluetooth call 090 / 160,
-// eCall 015, telematics 048 / 065, A4A / voice interaction 1e0 / 1e6 / 1ec. Also never while the iPhone reports a call
-// (kPhoneCall: from ringing / dialling on), and removed as soon as it does, before 093 / 090 appear. Not car-tested.
-// NBT_SIRI_PREPRO=0 off.
+// Siri's noise-reduced microphone through natp, see README.md, Siri over CarPlay
 const char* const kSiriMicWant = RAM3_CP_SIRI_MIC_WANT;
 const char* const kSiriMicOk = RAM3_CP_SIRI_MIC_OK;
 const char* const kSiriScenario = "AmxServerRecognition";
@@ -1035,14 +943,9 @@ bool isBmwMicConnection(unsigned id) {   // a telephone, eCall, telematics or vo
         return false;
     }
 }
-// The iPhone's call state (nbt_carplay from iAP2: from ringing / dialling to the end, over CarPlay or Bluetooth).
+// the iPhone's call state, from ringing or dialling to the end (see README.md, The iPhone's call state)
 const char* const kPhoneCall = RAM3_PHONECALL;
-// No automatic play while the iPhone has a call (car 2026-12-03, user: CarPlay's music played during a call). In the
-// CarPlay-only call mode a call whose path failed plays in CarPlay's media mix, so the source goes to CarPlay's for it
-// (callSourceIfNeeded); arriving there, the back-on-AUX resume sent PLAY_PAUSE and the iPhone started its music in the
-// middle of the call. Every play nbt_knob sends on its own (AUX_BACK_PLAY, VOICE_RESUME, LISTEN_PLAY, CALL_RESUME)
-// asks this first; the driver's own keys are not touched. Music playing before an iPhone call comes back after it
-// through nbt_carplay (cp_audio.c, "played again after it if the iPhone does not").
+// every play we send on our own asks this first; the driver's own keys are not touched
 bool noPlayInCall(const char* what) {
     if (access(kPhoneCall, F_OK) != 0) return false;
     printf("[Call] %s: not during the iPhone's call\n", what);
@@ -1050,35 +953,14 @@ bool noPlayInCall(const char* what) {
 }
 bool telCallNow() { return g_telMode && access(kPhoneCall, F_OK) == 0; }
 bool telModeOn() { return g_telMode; }
-// The controller's TEL key ("TEL to CarPlay when BT off" ticked: kTelToCp), or the PHONE key without a call, in the
-// CarPlay-only call mode with CarPlay running (user 2026-12-03): CarPlay's Phone app instead of iDrive's Telephone
-// menu, which has no phone here. nbt_carplay asks the iPhone for it (/fs/ram3/nbt-cp-ui, cp_tel.c); iDrive still
-// jumps to its Telephone menu, and the plugin takes it off again (nbt-aa-phone-back): CarPlay in front "5", BACK as
-// soon as our page loses the focus (iDrive's history goes straight back to CarPlay); hidden "3", MENU, then the show
-// request. Not car-tested.
+// TEL / PHONE in the CarPlay-only call mode open CarPlay's Phone app, see README.md, Redirect buttons to the phone
 const char* const kTelToCp = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/tel-to-carplay";
-// "Redirect these buttons to CarPlay / Android Auto" (Advanced > its page: MEDIA, TEL, NAV; media-to-phone,
-// tel-to-carplay, nav-to-phone; user 2026-12-06; TEL and NAV were Advanced rows of their own before). With a session,
-// the key opens the phone's own app at once, as OrpheeGT's build does:
-//   - Android Auto: its keys MEDIA 65537, TEL 65540, NAV 65538 (declared in the DHU template's keycodes_supported,
-//     aa_video_capture lets them through): its media app, dialer, navigation;
-//   - CarPlay: TEL the Phone app (/fs/ram3/nbt-cp-ui, cp_tel.c), NAV and MEDIA by the same keys, which nbt_carplay
-//     turns into requestUI maps: / music: (cp_input.c; carplay.nav-url / carplay.media-url replace them).
-// iDrive gets its own copy of the key and jumps to its own screen (emulator 2026-12-06: 0.06 .. 0.21 s for all three;
-// NAV in the car ~1.3 s, 2026-11-18). That jump is undone with BACK, so it does not stay in iDrive's history:
-//   - our page on screen: the plugin sends BACK as soon as our page loses the focus (kRedirect, at most 3 s old);
-//   - our page not on screen: redirectIfNeeded (main thread) waits up to 0.4 s for iDrive's screen to change (its
-//     HMIControl GraphicalContext, see g_scr), then BACK (back to where the driver was) and the show request; no change
-//     by then (a slow jump, or no screen information): the show request at once, and a later jump is the first case.
-// Replaces the 1.2 s wait (TEL with our page hidden) and the 4 s re-take of the focus (NAV). Not car-tested.
+// "Redirect these buttons": MEDIA / TEL / NAV open the phone's own app, see README.md, Redirect buttons to the phone
 const char* const kRedirect = RAM3_REDIRECT;   // "<key> front|hidden": for the plugin
 struct RedirectState { bool active; const char* key; long long t0, backAt; unsigned changes0, s0; bool backSent; };
 RedirectState g_rd = {false, "", 0, 0, 0, 0, false};   // under g_scrMx
 pthread_mutex_t g_scrMx = PTHREAD_MUTEX_INITIALIZER;
-// iDrive's current screen: HmiMain3D's HMIControl (FBlock CF) GraphicalContext (200) status {u8 0, u8, u16 state, ...}
-// (emulator: main menu 858, our page 65535). One notification registration
-// and one Get once the link is up and HMIControl's address is known (the MOST server's registry: the entry for FBlock CF
-// on our device, else the first). Under g_scrMx.
+// iDrive's current screen (HMIControl GraphicalContext), see README.md, iDrive's current screen; under g_scrMx
 unsigned g_scrAddr = 0, g_scrInst = 0, g_scr = 0, g_scrChanges = 0;
 bool g_scrAsk = true, g_scrKnown = false;
 void onScrInfo(uint32_t id, const uint8_t* p, uint32_t len, void*) {
@@ -1129,7 +1011,7 @@ void screenIfNeeded(nbt::most::Client& most) {
     printf("[Redirect] iDrive's screen: GraphicalContext notification + Get to CF/%02X at %04X: %s\n", inst, addr,
            ok ? "sent" : "FAILED");
 }
-// callback thread: a redirected key (see above); false = not redirected (no session)
+// callback thread: a redirected key; false = not redirected (no session)
 bool redirectKey(const char* key, unsigned aaKey) {
     if (!sessionRunning()) return false;
     const bool hidden = access(RAM3_HIDDEN, F_OK) == 0;
@@ -1156,7 +1038,7 @@ bool redirectKey(const char* key, unsigned aaKey) {
     if (hidden && known) printf("[Redirect]   iDrive's screen now %u\n", s0);
     return true;
 }
-// main thread, every 20 ms: our page not on screen after a redirected key (see above)
+// main thread, every 20 ms: our page not on screen after a redirected key
 void sendHmiKey(nbt::most::Client& most, uint8_t bit, const char* what);
 void redirectIfNeeded(nbt::most::Client& most) {
     pthread_mutex_lock(&g_scrMx);
@@ -1196,8 +1078,8 @@ pthread_mutex_t g_hfMx = PTHREAD_MUTEX_INITIALIZER;
 volatile int g_hfAdd = -2;            // the add's answer: -2 none asked, -1 waiting, else handsfreed's result
 bool g_hfActive = false;              // main thread: we added the scenario (or asked to)
 long long g_hfSentMs = 0, g_hfNextMs = 0;
-// The same client asks for the CarPlay-only call mode's scenario AmxHandsfree_NAD (2026-12-03). The answers (0x80000003
-// add, 0x80000004 remove) name no scenario: each goes to the oldest request of its kind still unanswered.
+// the same client asks for the call mode's scenario AmxHandsfree_NAD; the answers name no scenario, so each goes to
+// the oldest unanswered request of its kind
 const char* const kNadScenario = "AmxHandsfree_NAD";
 volatile int g_nadAdd = -2;           // the NAD scenario's add answer: -2 none asked, -1 waiting, else the result
 struct HfAsked { uint32_t req; bool nad; };
@@ -1289,25 +1171,7 @@ void siriMicIfNeeded() {
     if (!hfSend(3, "Siri's microphone opened")) { g_hfActive = false; g_hfAdd = -2; g_hfNextMs = now + 60000; }
 }
 
-// --- the CarPlay-only call mode: the car's own ring / call connections (2026-12-03, not car-tested) ---
-// "Maintain Bluetooth" unticked (g_telMode): nbt_carplay plays the iPhone's calls the car's own way (docs/CARPLAY.md),
-// after the knowledge base shared with us (its sections 3, 4 and 7, car-proven there). nbt_carplay opens the streams;
-// the audio manager's focus (and, for the call, natp's scenario) is ours to ask for, over DSI:
-//   DMMAudioManagement / AudioManagement 1.0; every request's payload the pair {u32 source, u32 sink} (little endian):
-//   ring (0x80, 0x01) -> connection 093, call (0x15, 0x01) -> 090. Up: the info ids 0x80000000..0x80000007 registered
-//   with a fresh registration id, request 5 RegisterResponses, 2 RequestFocus, wait info 0x80000003 StartAudio (3 s),
-//   4 MakeAudible, wait 0x80000004 SetAudible (3 s); 0x80000007 ErrorAudio = failed. Down: 3 ReleaseFocus, wait
-//   0x80000006 StopAudio (1.5 s, logged only), 8 UnregisterResponses.
-// CAR-INPUT(am-registration): how the registration id goes with a message is not in the knowledge base. Taken here
-// as the DSI stream's last argument (DsiClient::sendStream; 0 everywhere else); NBT_AM_REG=payload appends it to the
-// pair instead, NBT_AM_REG=none leaves it out (plain setNotification, pair only). Every answer is logged (the client
-// is not quiet).
-// nbt_carplay -> us: kTelWant, one line "<ring | scenario | call> <counter>", rewritten every second while it wants it
-// (the counter not moving for 3 s = nbt_carplay is gone: released as for no line). Us -> nbt_carplay: kTelHave, one
-// line "<what> <waiting | ok | failed> <the want's counter>" or "none <counter>". After a failure nothing is asked
-// again until the line changes.
-// Our own 093 / 090 (from our focus request until the connection leaves the table after our release) are no call of
-// the car's own: not in callState (/fs/ram3/nbt-aa-call), not "interrupting".
+// the CarPlay-only call mode, the car's own ring and call connections: see README.md, CarPlay-only call mode
 const char* const kTelWant = RAM3_CP_TEL_WANT;
 const char* const kTelHave = RAM3_CP_TEL_HAVE;
 nbt::DsiClient g_am;
@@ -1321,7 +1185,7 @@ struct TelFocus {
     int step;                           // 0 down, 1 waiting for StartAudio, 2 for SetAudible, 3 up, 4 releasing
     long long at;                       // when the step began
     uint32_t regId;
-    volatile bool ours;                 // its connection counts as ours (see above)
+    volatile bool ours;                 // its connection counts as ours
     volatile bool inTable;              // MOST thread: its connection is in 100E's table
     volatile int startAudio, setAudible, stopAudio, error;   // DSI thread: infos for this pair since the request
 };
@@ -1330,15 +1194,7 @@ TelFocus g_telCall = { "call", 0x15, 0x01, 0, 0, 0, false, false, 0, 0, 0, 0 };
 
 uint32_t le32(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-// Safety (the knowledge base's section 7, each rule from a car session there; 2026-12-03, not car-tested here):
-// - a client that dies keeps its focus (the radio stays muted until something releases it): before every focus /
-//   scenario request kTelHeld lists what is held or asked for ("focus 0x80", "focus 0x15", "scenario
-//   AmxHandsfree_NAD"); at the next start whatever it lists is released / removed (any client may release a focus), then
-//   the file goes. RAM: a reboot takes everything down anyway.
-// - the foreign guard: a telephone connection of someone else in 100E's table (the list of isBmwMicConnection, our own
-//   093 / 090 excepted: see TelFocus::ours) = everything down at once, nothing up while it lasts; kTelForeign holds its
-//   id for nbt_carplay (its plan goes down too), kTelHave says "blocked".
-// - the kill switch NBT_CP_TEL=0 (main: g_telMode).
+// safety rules (held focus, foreign guard, kill switch): see README.md, CarPlay-only call mode
 const char* const kTelHeld = RAM3_CP_TEL_HELD;
 const char* const kTelForeign = RAM3_CP_TEL_FOREIGN;
 volatile unsigned g_telForeign = 0;     // MOST thread: the first foreign telephone connection in the table (0 none)
