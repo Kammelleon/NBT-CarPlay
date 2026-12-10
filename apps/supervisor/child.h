@@ -12,10 +12,11 @@ typedef struct {
     pid_t pid; /* 0 = not running */
     int status;
     int adopted; /* not our child: nbt_decoder kept from the previous service run (keep_decoder) */
-    int reaped;  /* status is its wait status and not in the journal yet: 1 = it ended by itself, 2 = end() ended it */
+    /* status is its wait status and not in the journal yet: 1 = it ended by itself, 2 = child_end() ended it */
+    int reaped;
 } Child;
 
-int alive(Child* c);
+int child_alive(Child* c);
 void child_end(Child* c);
 Child child_spawn(char* const args[], const char* input, const char* log);
 Child spawn_with_libraries(const char* path, char* const args[], const char* log);

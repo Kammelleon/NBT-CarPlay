@@ -22,7 +22,7 @@ static int gate_closed(Service* s)
     if (!((s->gate || access(GATE_FILE, F_OK) == 0) && access(HMI_REQUEST_FILE, F_OK)))
         return 0;
     find_phone(&s->bus, &s->device);
-    report("waiting_for_hmi", s->session);
+    status_report("waiting_for_hmi", s->session);
     sleep(1);
     return 1;
 }
@@ -33,14 +33,14 @@ static void no_phone(Service* s)
     s->attempts = 0;
     /* gone for more than 10 s: really unplugged (a USB reset of ours only makes it vanish for a moment) */
     if (!s->absent_since)
-        s->absent_since = ms();
-    if (ms() - s->absent_since > 10000) {
+        s->absent_since = clock_ms();
+    if (clock_ms() - s->absent_since > 10000) {
         s->resets = 0;
         /* manual connection: the press on "Use ..." was for that phone; the next one waits for another */
         if (access(GATE_FILE, F_OK) == 0 && unlink(HMI_REQUEST_FILE) == 0)
             printf("[native] phone gone: the HMI request is used up\n");
     }
-    report(g_phone_present ? "several_devices" : "waiting_for_phone", s->session);
+    status_report(g_phone_present ? "several_devices" : "waiting_for_phone", s->session);
     sleep(1);
 }
 
@@ -49,12 +49,12 @@ static void no_phone(Service* s)
 static void retry_phone(Service* s)
 {
     if (s->resets >= 3) {
-        report("replug_required", s->session);
+        status_report("replug_required", s->session);
         sleep(2);
         return;
     }
     ++s->resets;
-    report("connecting", s->session);
+    status_report("connecting", s->session);
     reset_phone(s->bus, s->device, s->type, s->resets);
     s->attempts = 0;
     sleep(3);
@@ -69,22 +69,22 @@ static int switch_to_accessory(Service* s)
     Child sw;
     char* args[] = {"./oneplus_native", "--switch-aa", s->bus_text, s->device_text, 0};
     char id[16];
-    report("connecting", s->session);
-    step("Android phone found: switching to Android Auto");
+    status_report("connecting", s->session);
+    status_step("Android phone found: switching to Android Auto");
     snprintf(id, sizeof(id), "%04x:%04x", found_v, found_p);
     setenv("NBT_PHONE_ID", id, 1);
     snprintf(s->bus_text, sizeof(s->bus_text), "%d", s->bus);
     snprintf(s->device_text, sizeof(s->device_text), "%d", s->device);
     sw = child_spawn(args, 0, "switch.log");
-    while (!stopping && alive(&sw))
+    while (!stopping && child_alive(&sw))
         usleep(100000);
     child_end(&sw);
     if (stopping)
         return LOOP_STOP;
     /* no AOA answer: not an Android phone (USB stick, other device), left alone until it is unplugged */
-    if (!log_has("switch.log", "AOA_PROTOCOL_OK")) {
+    if (!android_log_has("switch.log", "AOA_PROTOCOL_OK")) {
         ignore_dev(s->bus, s->device, found_v, found_p);
-        report("unsupported_device", s->session);
+        status_report("unsupported_device", s->session);
         sleep(1);
         return LOOP_NEXT;
     }
@@ -99,7 +99,7 @@ static int switch_to_accessory(Service* s)
 /* one phone after the other until the service is stopped or accessory_window ended */
 void phone_loop(Service* s)
 {
-    while (!stopping && alive(&s->lease)) {
+    while (!stopping && child_alive(&s->lease)) {
         if (gate_closed(s))
             continue;
         s->type = find_phone(&s->bus, &s->device);

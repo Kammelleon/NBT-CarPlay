@@ -17,7 +17,7 @@ static void decoder_extra_args(Service* s, int n)
     if (f) {
         if (fgets(s->ndecargs, sizeof(s->ndecargs), f)) {
             cut_line_end(s->ndecargs);
-            split(s->ndecargs, s->ndargv + n, 24 - n);
+            words_split(s->ndecargs, s->ndargv + n, 24 - n);
         }
         fclose(f);
     }
@@ -105,5 +105,5 @@ void decoder_and_carplay(Service* s)
     g_carplay = s->dmode && access("nbt_carplay", X_OK) == 0 && access("carplay.off", F_OK) != 0;
     if (g_carplay)
         printf("[native] CarPlay mode: an iPhone starts nbt_carplay\n");
-    journal("mode decoder=%d carplay=%d", s->dmode, g_carplay);
+    journal_add("mode decoder=%d carplay=%d", s->dmode, g_carplay);
 }

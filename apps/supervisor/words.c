@@ -4,7 +4,7 @@
 #include "apps/supervisor/words.h"
 
 /* split a line into at most max-1 space separated tokens in place (for the optional wal.args file) */
-int split(char* s, char** v, int max)
+int words_split(char* s, char** v, int max)
 {
     int n = 0;
     char* p = s;

@@ -35,11 +35,11 @@ int start_live_file(Service* s)
     unlink("http.ready");
     s->http = child_spawn(args, 0, "live_file.log");
     {
-        long long limit = ms() + 5000;
-        while (!stopping && access("http.ready", F_OK) && alive(&s->http) && ms() < limit)
+        long long limit = clock_ms() + 5000;
+        while (!stopping && access("http.ready", F_OK) && child_alive(&s->http) && clock_ms() < limit)
             usleep(100000);
     }
-    if (access("http.ready", F_OK) || !alive(&s->http))
+    if (access("http.ready", F_OK) || !child_alive(&s->http))
         return -1;
     return 0;
 }
@@ -52,7 +52,7 @@ int start_window(Service* s)
         s->lease = child_spawn(args, 0, "window.log");
     }
     usleep(500000);
-    if (!alive(&s->lease))
+    if (!child_alive(&s->lease))
         return -1;
     return 0;
 }
@@ -82,13 +82,13 @@ void wait_for_hmi_ready(Service* s)
             grace = v;
         fclose(f);
     }
-    while (!stopping && ms() < 60000 && system("sloginfo 2>/dev/null | grep -q 'MARKER HMIReady'") != 0) {
-        report("waiting_for_hmi", s->session);
+    while (!stopping && clock_ms() < 60000 && system("sloginfo 2>/dev/null | grep -q 'MARKER HMIReady'") != 0) {
+        status_report("waiting_for_hmi", s->session);
         usleep(500000);
     }
     {
-        long long until = ms() + grace * 1000;
-        while (!stopping && ms() < until)
+        long long until = clock_ms() + grace * 1000;
+        while (!stopping && clock_ms() < until)
             usleep(100000);
     }
 }

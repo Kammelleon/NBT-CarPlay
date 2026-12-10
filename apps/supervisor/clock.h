@@ -2,6 +2,6 @@
 #ifndef NBT_SUPERVISOR_CLOCK_H
 #define NBT_SUPERVISOR_CLOCK_H
 
-long long ms(void);
+long long clock_ms(void);
 
 #endif

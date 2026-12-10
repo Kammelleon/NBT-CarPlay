@@ -4,7 +4,7 @@
 
 #include "apps/supervisor/phone_usb.h"
 
-int ignored(const UsbDev* u);
+int phone_is_ignored(const UsbDev* u);
 void ignore_dev(int bus, int addr, unsigned v, unsigned p);
 void forget_gone(const UsbDev* dev, int n);
 

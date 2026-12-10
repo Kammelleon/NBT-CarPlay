@@ -19,7 +19,7 @@ int g_reboot; /* reboot.required: the picture comes back only after a reboot (de
 static long long g_last_report;
 static char g_last_state[32];
 
-void report(const char* state, unsigned session)
+void status_report(const char* state, unsigned session)
 {
     FILE* f = fopen("status.tmp", "w");
     if (f) {
@@ -41,7 +41,7 @@ void report(const char* state, unsigned session)
          * time ("ended early" for nbt_carplay) and a cut must not be part of that */
         const int again = !strcmp(g_last_state, state);
         snprintf(g_last_state, sizeof(g_last_state), "%s", state);
-        g_last_report = ms();
+        g_last_report = clock_ms();
         if (again)
             log_guard();
     }
@@ -52,7 +52,7 @@ void report(const char* state, unsigned session)
 
 /* the session's stage for the HMI page: one line in /fs/ram3/nbt-aa-step, replaced at each stage; the session
  * programs write it, "ready" once the first picture arrived. Removed when the state leaves the session */
-void step(const char* what)
+void status_step(const char* what)
 {
     FILE* f = fopen(HMI_STEP_FILE ".tmp", "w");
     printf("[native] step: %s\n", what);
@@ -66,6 +66,6 @@ void step(const char* what)
 
 void keep_reported(unsigned session)
 {
-    if (ms() - g_last_report >= 2000)
-        report(g_last_state, session);
+    if (clock_ms() - g_last_report >= 2000)
+        status_report(g_last_state, session);
 }

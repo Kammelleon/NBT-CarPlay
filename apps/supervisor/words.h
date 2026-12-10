@@ -4,7 +4,7 @@
 
 #include <stddef.h>
 
-int split(char* s, char** v, int max);
+int words_split(char* s, char** v, int max);
 size_t cut_line_end(char* line);
 
 #endif

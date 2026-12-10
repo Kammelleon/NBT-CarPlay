@@ -72,7 +72,7 @@ int main(int argc, char** argv)
     if (claim(argc))
         return 2;
     own_log_appends();
-    journal("service start pid=%d", (int)getpid());
+    journal_add("service start pid=%d", (int)getpid());
     if (open_fifos(s))
         goto done;
 
@@ -99,12 +99,12 @@ int main(int argc, char** argv)
 
     /* right after boot the phone is not touched until "MARKER HMIReady" is in the system log, plus decoder.delay
      * seconds, because a decoder started earlier never gets stable uploads (see README.md, Decoder mode at boot) */
-    if (s->dmode && ms() < 90000)
+    if (s->dmode && clock_ms() < 90000)
         wait_for_hmi_ready(s);
 
     phone_loop(s);
 
 done:
-    finish(s);
+    service_finish(s);
     return 0;
 }

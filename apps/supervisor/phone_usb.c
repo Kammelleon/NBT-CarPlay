@@ -59,7 +59,7 @@ static int phone_type(const UsbDev* u, unsigned c)
         !(u->v == USB_VENDOR_LINUX && u->p == BRIDGE_PRODUCT))
         return PHONE_NONE;
     if (u->v == USB_VENDOR_APPLE) {
-        if (!ignored(u))
+        if (!phone_is_ignored(u))
             type = PHONE_CARPLAY;
     } else if (u->v == USB_VENDOR_LINUX && u->p == BRIDGE_PRODUCT) {
         if (!g_carplay)
@@ -67,7 +67,7 @@ static int phone_type(const UsbDev* u, unsigned c)
         type = PHONE_BRIDGE;
     } else if (u->v == USB_VENDOR_GOOGLE && (u->p == AOA_PRODUCT_ACCESSORY || u->p == AOA_PRODUCT_ACCESSORY_ADB))
         type = PHONE_ACCESSORY;
-    else if (!ignored(u))
+    else if (!phone_is_ignored(u))
         type = PHONE_NORMAL;
     return type;
 }

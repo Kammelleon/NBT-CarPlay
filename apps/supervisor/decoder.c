@@ -94,9 +94,9 @@ void keep_decoder(Child* ndec, char** ndargv, int dmode)
  * waits for a writer (http.ready). 1 = ready. */
 int decoder_ready(Child* ndec, char** ndargv, unsigned session)
 {
-    if (!alive(ndec)) {
+    if (!child_alive(ndec)) {
         char ndecname[40];
-        noted(ndec, "nbt_decoder");
+        ended_noted(ndec, "nbt_decoder");
         unlink("http.ready");
         if (access("decoder.hwfail", F_OK) == 0) {   /* nbt_decoder gave up on the hardware decoder */
             int k = 0, j = 0;
@@ -134,9 +134,9 @@ int decoder_ready(Child* ndec, char** ndargv, unsigned session)
         }
     }
     {
-        long long limit = ms() + 10000;
-        while (!stopping && access("http.ready", F_OK) && alive(ndec) && ms() < limit)
+        long long limit = clock_ms() + 10000;
+        while (!stopping && access("http.ready", F_OK) && child_alive(ndec) && clock_ms() < limit)
             usleep(100000);
     }
-    return !access("http.ready", F_OK) && alive(ndec);
+    return !access("http.ready", F_OK) && child_alive(ndec);
 }

@@ -4,7 +4,7 @@
 static UsbDev g_ignored[8];
 static int g_ignored_n;
 
-int ignored(const UsbDev* u)
+int phone_is_ignored(const UsbDev* u)
 {
     int i;
     for (i = 0; i < g_ignored_n; ++i)

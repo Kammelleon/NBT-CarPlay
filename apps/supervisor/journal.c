@@ -18,7 +18,7 @@
 #define JOURNAL_MAX_BYTES 32768
 #define JOURNAL_SLOW_MS 50 /* a line that took this long to write is followed by a line that says so */
 
-void journal(const char* format, ...)
+void journal_add(const char* format, ...)
 {
     static NjLimit limit;
     static int slow_note;
@@ -26,7 +26,7 @@ void journal(const char* format, ...)
     struct stat st;
     va_list ap;
     unsigned not_written = 0;
-    long long now = ms(), took;
+    long long now = clock_ms(), took;
     size_t n;
     int fd;
     if (!nj_allow(&limit, now, &not_written))
@@ -45,10 +45,10 @@ void journal(const char* format, ...)
     if (write(fd, line, n) < 0) {
     }
     close(fd);
-    took = ms() - now;
+    took = clock_ms() - now;
     if (took >= JOURNAL_SLOW_MS && !slow_note) {
         slow_note = 1;
-        journal("journal: the line before this one took %lld ms to write", took);
+        journal_add("journal: the line before this one took %lld ms to write", took);
         slow_note = 0;
     }
 }

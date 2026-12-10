@@ -4,7 +4,7 @@
 
 #include "apps/supervisor/service.h"
 
-void drain(int fd);
+void fifo_drain(int fd);
 void hmi_visible(void);
 void android_start(Service* s);
 void android_video_chain(Service* s);

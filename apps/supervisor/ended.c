@@ -27,11 +27,11 @@ static int status_text(Child* c, char* text, size_t size)
 }
 
 /* one journal line for a program that has ended, if its wait status is known */
-void noted(Child* c, const char* name)
+void ended_noted(Child* c, const char* name)
 {
     char st[48];
     if (status_text(c, st, sizeof(st)))
-        journal("program %s end %s", name, st);
+        journal_add("program %s end %s", name, st);
 }
 
 /* the last bytes of a file (at most n); how many were read, 0 on any failure */
@@ -57,7 +57,7 @@ void session_end_noted(unsigned session, const char* kind, long long ran_ms, Chi
 {
     char st[48], tail[NJ_SUMMARY_TAIL], summary[NJ_SUMMARY_MAX];
     if (!status_text(c, st, sizeof(st))) {
-        journal("session %u end kind=%s not started or no wait status", session, kind);
+        journal_add("session %u end kind=%s not started or no wait status", session, kind);
         return;
     }
     summary[0] = 0;
@@ -69,5 +69,6 @@ void session_end_noted(unsigned session, const char* kind, long long ran_ms, Chi
             snprintf(path, sizeof(path), "%s", log);
         nj_summary(tail, file_tail(path, tail, sizeof(tail)), summary, sizeof(summary));
     }
-    journal("session %u end kind=%s session_ms=%lld %s%s%s", session, kind, ran_ms, st, summary[0] ? " " : "", summary);
+    journal_add("session %u end kind=%s session_ms=%lld %s%s%s", session, kind, ran_ms, st, summary[0] ? " " : "",
+                summary);
 }

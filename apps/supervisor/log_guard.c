@@ -31,7 +31,7 @@ void guard_add(const char* name, pid_t group)
             e = &g_logs[i];
     if (!e) {
         if (!full_said)
-            journal("log guard: no free entry, %s is not watched", name);
+            journal_add("log guard: no free entry, %s is not watched", name);
         full_said = 1;
         return;
     }

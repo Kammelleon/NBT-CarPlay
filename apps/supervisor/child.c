@@ -14,7 +14,7 @@
 #include "apps/supervisor/program_logs.h"
 
 /* 1 while the child runs; reaps it (pid = 0) once it has ended */
-int alive(Child* c)
+int child_alive(Child* c)
 {
     int s;
     pid_t r;
@@ -41,13 +41,13 @@ int alive(Child* c)
 void child_end(Child* c)
 {
     long long until;
-    if (!alive(c))
+    if (!child_alive(c))
         return;
     kill(-c->pid, SIGTERM);
-    until = ms() + 5000;
-    while (alive(c) && ms() < until)
+    until = clock_ms() + 5000;
+    while (child_alive(c) && clock_ms() < until)
         usleep(20000);
-    if (alive(c)) {
+    if (child_alive(c)) {
         pid_t r = -1;
         kill(-c->pid, SIGKILL);
         while (!c->adopted && (r = waitpid(c->pid, &c->status, 0)) < 0 && errno == EINTR) {

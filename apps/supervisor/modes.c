@@ -44,7 +44,7 @@ void read_wal(Service* s)
     }
     if (s->wal) {
         s->wargv[0] = "./nbt_wal_present";
-        split(s->walargs, s->wargv + 1, 15);
+        words_split(s->walargs, s->wargv + 1, 15);
     }
 }
 

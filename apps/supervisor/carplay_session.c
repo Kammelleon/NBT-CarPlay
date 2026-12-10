@@ -41,14 +41,14 @@ static int carplay_start(Service* s, const char* kind, char* cpname, size_t size
 {
     char* args[8];
     ++s->session;
-    report("starting_decoder", s->session);
-    journal("session %u start kind=%s bus=%d dev=%d", s->session, kind, s->bus, s->device);
+    status_report("starting_decoder", s->session);
+    journal_add("session %u start kind=%s bus=%d dev=%d", s->session, kind, s->bus, s->device);
     old_logs(s->session);
-    step(s->type == PHONE_BRIDGE ? "Wireless: starting the picture decoder"
+    status_step(s->type == PHONE_BRIDGE ? "Wireless: starting the picture decoder"
                               : "iPhone found: starting the picture decoder");
     if (!decoder_ready(&s->ndec, s->ndargv, s->session)) {
-        journal("session %u end kind=%s not started: nbt_decoder not ready", s->session, kind);
-        report("connecting", s->session);
+        journal_add("session %u end kind=%s not started: nbt_decoder not ready", s->session, kind);
+        status_report("connecting", s->session);
         sleep(2);
         return 0;
     }
@@ -58,10 +58,11 @@ static int carplay_start(Service* s, const char* kind, char* cpname, size_t size
     unlink(RAM3_NOWPLAYING);   /* an Android Auto session's title (nbt_knob's track list) */
     drive_side();
     setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-    step(s->type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");   /* nbt_carplay goes on */
+    /* nbt_carplay goes on */
+    status_step(s->type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");
     s->carplay = child_spawn(args, 0, cpname);
     setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
-    report("running", s->session);
+    status_report("running", s->session);
     return 1;
 }
 
@@ -69,18 +70,18 @@ static int carplay_start(Service* s, const char* kind, char* cpname, size_t size
 static long long carplay_run(Service* s)
 {
     long long began, ran;
-    began = ms();
-    while (!stopping && alive(&s->carplay) && alive(&s->ndec)) {
+    began = clock_ms();
+    while (!stopping && child_alive(&s->carplay) && child_alive(&s->ndec)) {
         usleep(200000);
         keep_reported(s->session);
     }
-    report("draining", s->session);
+    status_report("draining", s->session);
     child_end(&s->carplay);
     unlink(RAM3_BT_OFF);   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
     unlink(RAM3_PHONECALL);
     /* the run's length is taken before the journal's reads and writes, which must not turn an early run into
      * a good one */
-    ran = ms() - began;
+    ran = clock_ms() - began;
     return ran;
 }
 
@@ -97,11 +98,11 @@ static void carplay_early_runs(Service* s, long long ran)
         if (find_phone(&s->bus, &s->device) == PHONE_CARPLAY) {   /* its address after the CarPlay re-connect */
             ignore_dev(s->bus, s->device, found_v, found_p);
             printf("[native] left alone: the device at bus %d address %d\n", s->bus, s->device);
-            journal("iphone left alone until unplugged: 3 early runs, bus=%d dev=%d", s->bus, s->device);
+            journal_add("iphone left alone until unplugged: 3 early runs, bus=%d dev=%d", s->bus, s->device);
         }
         else {
             printf("[native] not left alone: no single iPhone found just now\n");
-            journal("iphone not left alone after 3 early runs: no single iPhone found just now");
+            journal_add("iphone not left alone after 3 early runs: no single iPhone found just now");
         }
         s->carplay_failures = 0;
     }
@@ -118,7 +119,7 @@ void carplay_session(Service* s)
         return;
     ran = carplay_run(s);
     session_end_noted(s->session, kind, ran, &s->carplay, cpname);
-    noted(&s->ndec, "nbt_decoder");   /* if it ended under the session */
+    ended_noted(&s->ndec, "nbt_decoder");   /* if it ended under the session */
     if (s->type == PHONE_BRIDGE) {
         if (!stopping)
             sleep(2);

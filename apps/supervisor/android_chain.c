@@ -15,7 +15,7 @@
 #include "apps/supervisor/stop.h"
 
 /* read and discard everything currently in a non-blocking descriptor */
-void drain(int fd)
+void fifo_drain(int fd)
 {
     char b[65536];
     while (read(fd, b, sizeof(b)) > 0) {
@@ -33,16 +33,16 @@ void hmi_visible(void)
 /* a new Android Auto session: its count, journal line and the stock player's leftovers */
 void android_start(Service* s)
 {
-    report("connecting", s->session);
+    status_report("connecting", s->session);
     ++s->attempts;
     ++s->session;
     s->sess_bus = s->bus;
     s->sess_device = s->device;
-    report("starting_decoder", s->session);
-    journal("session %u start kind=android bus=%d dev=%d", s->session, s->bus, s->device);
+    status_report("starting_decoder", s->session);
+    journal_add("session %u start kind=android bus=%d dev=%d", s->session, s->bus, s->device);
     old_logs(s->session);
-    step("Android Auto: starting the picture decoder");
-    drain(s->guard);
+    status_step("Android Auto: starting the picture decoder");
+    fifo_drain(s->guard);
     /* no leftover client of the shared io-nme from an earlier, abruptly ended session (only our own NmeCmdLine copy
      * exists: the stock player works through mme/io-media-cinemo, never NmeCmdLine) */
     if (s->hw) {
@@ -95,8 +95,9 @@ static void legacy_chain(Service* s)
     }
     /* wait up to 10 s until the player is connected to fifo_http */
     {
-        long long limit = ms() + 10000;
-        while (!stopping && access("http.ready", F_OK) && alive(&s->http) && alive(&s->decoder) && ms() < limit)
+        long long limit = clock_ms() + 10000;
+        while (!stopping && access("http.ready", F_OK) && child_alive(&s->http) && child_alive(&s->decoder) &&
+               clock_ms() < limit)
             usleep(100000);
     }
     /* the decoder already crops to the content rows (-vr), so the window is the plain 800x480 output;

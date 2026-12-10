@@ -3,7 +3,7 @@
 
 #include "apps/supervisor/clock.h"
 
-long long ms(void)
+long long clock_ms(void)
 {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);

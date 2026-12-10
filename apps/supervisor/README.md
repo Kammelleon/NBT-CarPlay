@@ -37,8 +37,9 @@ service life.
 
 Exit status: 2 for wrong arguments, not root, missing runtime directory or a service already running; otherwise 0.
 
-Status for the HMI is `status.txt` (private) and `/fs/ram3/nbt-aa-state` (world readable), see `report()`. The logs of
-the children and `native.log` are in the runtime directory (RAM) and kept small by `log_guard()` and `old_logs()`;
+Status for the HMI is `status.txt` (private) and `/fs/ram3/nbt-aa-state` (world readable), see `status_report()`.
+The logs of the children and `native.log` are in the runtime directory (RAM) and kept small by `log_guard()` and
+`old_logs()`;
 `sessions.log` in the package folder (flash) is the journal.
 
 ## Mode files
@@ -205,9 +206,9 @@ CarPlay takes no DPI.
 
 The runtime directory is a RAM disk shared with the car's own programs, and a program that logs in a loop could fill
 it. Every log the service gives a child (`child_spawn`) and its own `native.log` (`own_log_appends`) is opened with
-`O_APPEND` and looked at every 5 s (`log_guard`, from `report`). One over 128 KB is copied to `<name>.1` (the first
-time to `<name>.head`, so a log's beginning is kept) and cut to 0 bytes (open with `O_TRUNC`, as `child_spawn` does). The
-program that writes it keeps its descriptor and goes on at the new end.
+`O_APPEND` and looked at every 5 s (`log_guard`, from `status_report`). One over 128 KB is copied to `<name>.1` (the
+first time to `<name>.head`, so a log's beginning is kept) and cut to 0 bytes (open with `O_TRUNC`, as `child_spawn`
+does). The program that writes it keeps its descriptor and goes on at the new end.
 
 - It is not verified on the head unit's RAM file system that an `O_APPEND` writer really goes on at the new end after
   the cut. A writer that does not goes on at its old place, and everything before that place is a gap that reads as zero

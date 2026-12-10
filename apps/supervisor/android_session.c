@@ -17,7 +17,7 @@
 static void android_teardown(Service* s)
 {
     /* tear the chain down, video window first, so iDrive is visible again */
-    report("draining", s->session);
+    status_report("draining", s->session);
     child_end(&s->hwv);
     if (s->center)
         hmi_visible();
@@ -25,18 +25,18 @@ static void android_teardown(Service* s)
     if (!s->live)
         child_end(&s->http);
     {
-        long long limit = ms() + 3000;
-        while (alive(&s->decoder) && ms() < limit)
+        long long limit = clock_ms() + 3000;
+        while (child_alive(&s->decoder) && clock_ms() < limit)
             usleep(20000);
     }
     child_end(&s->decoder);
     {
-        long long limit = ms() + 2000;
-        while (alive(&s->frames) && ms() < limit)
+        long long limit = clock_ms() + 2000;
+        while (child_alive(&s->frames) && clock_ms() < limit)
             usleep(20000);
     }
     child_end(&s->frames);
-    drain(s->guard);
+    fifo_drain(s->guard);
     if (!s->live && !s->dmode)
         unlink("http.ready");
     /* Clear only the FIFO bytes left by this completed session (live mode: nbt_live_file owns the FIFO reader;
@@ -44,7 +44,7 @@ static void android_teardown(Service* s)
     if (!s->live && !s->dmode) {
         int fd = open("annexb.fifo", O_RDONLY | O_NONBLOCK);
         if (fd >= 0) {
-            drain(fd);
+            fifo_drain(fd);
             close(fd);
         }
     }
@@ -53,12 +53,12 @@ static void android_teardown(Service* s)
 static void android_noted(Service* s)
 {
     /* journal, once the chain is down: the session's program, then every other program that ended with it */
-    session_end_noted(s->session, "android", ms() - s->capture_began, &s->capture, 0);
-    noted(&s->hwv, "nbt_hwvideo");
-    noted(&s->http, s->live ? "nbt_live_file" : "fifo_http");
-    noted(&s->decoder, "decode_runner");
-    noted(&s->frames, s->wal ? "nbt_wal_present" : "native_frames");
-    noted(&s->ndec, "nbt_decoder");
+    session_end_noted(s->session, "android", clock_ms() - s->capture_began, &s->capture, 0);
+    ended_noted(&s->hwv, "nbt_hwvideo");
+    ended_noted(&s->http, s->live ? "nbt_live_file" : "fifo_http");
+    ended_noted(&s->decoder, "decode_runner");
+    ended_noted(&s->frames, s->wal ? "nbt_wal_present" : "native_frames");
+    ended_noted(&s->ndec, "nbt_decoder");
 }
 
 static void android_after(Service* s)

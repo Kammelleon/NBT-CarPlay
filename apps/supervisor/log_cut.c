@@ -30,7 +30,7 @@ static int guard_after_cut(GuardLog* e, long long size)
             return 1;   /* not readable now: nothing is decided, the next look asks again */
         if (gap) {
             e->off = 1;
-            journal("log guard: %s (%lld bytes) begins with a gap after a cut at %lld, no longer rotated",
+            journal_add("log guard: %s (%lld bytes) begins with a gap after a cut at %lld, no longer rotated",
                     e->name, size, e->cut_from);
             return 1;
         }
@@ -46,7 +46,7 @@ static void guard_cut(GuardLog* e, long long size)
     struct stat st;
     long long kept, began, took;
     int fd;
-    began = ms();
+    began = clock_ms();
     snprintf(part, sizeof(part), "%s.%s", e->name, e->head ? "1" : "head");
     /* of a log far over the limit: <name>.head gets its beginning, <name>.1 its end */
     kept = guard_copy(e->name, part, e->head && size > GUARD_COPY_BYTES ? size - GUARD_COPY_BYTES : 0,
@@ -56,17 +56,17 @@ static void guard_cut(GuardLog* e, long long size)
     fd = open(e->name, O_WRONLY | O_TRUNC);
     if (fd < 0) {
         e->off = 1;
-        journal("log guard: %s not cut (errno %d), no longer rotated", e->name, errno);
+        journal_add("log guard: %s not cut (errno %d), no longer rotated", e->name, errno);
         return;
     }
     close(fd);
-    took = ms() - began;
+    took = clock_ms() - began;
     if (e->said < GUARD_SAID && (kept < 0 || !e->head || took >= GUARD_SLOW_MS || kept >= GUARD_COPY_BYTES)) {
         ++e->said;
         if (kept < 0)
-            journal("log guard: %s cut at %lld bytes, its text could not be copied to %s", e->name, size, part);
+            journal_add("log guard: %s cut at %lld bytes, its text could not be copied to %s", e->name, size, part);
         else
-            journal("log guard: %s cut at %lld bytes, %lld kept in %s, %lld ms", e->name, size, kept, part, took);
+            journal_add("log guard: %s cut at %lld bytes, %lld kept in %s, %lld ms", e->name, size, kept, part, took);
     }
     if (kept >= 0)
         e->head = 1;
@@ -92,7 +92,7 @@ static void guard_look(GuardLog* e)
 void log_guard(void)
 {
     static long long last;
-    long long now = ms();
+    long long now = clock_ms();
     int i;
     if (now - last < GUARD_EVERY_MS)
         return;

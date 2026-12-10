@@ -10,8 +10,8 @@ extern int g_phone_present;
 extern int g_phone_kind;
 extern int g_reboot;
 
-void report(const char* state, unsigned session);
-void step(const char* what);
+void status_report(const char* state, unsigned session);
+void status_step(const char* what);
 void keep_reported(unsigned session);
 
 #endif

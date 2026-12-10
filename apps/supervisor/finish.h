@@ -4,6 +4,6 @@
 
 #include "apps/supervisor/service.h"
 
-void finish(Service* s);
+void service_finish(Service* s);
 
 #endif

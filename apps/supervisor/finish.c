@@ -11,11 +11,11 @@
 #include "apps/supervisor/stop.h"
 
 /* every program ended except a kept nbt_decoder, the FIFOs and the lock gone, the last state and journal lines */
-void finish(Service* s)
+void service_finish(Service* s)
 {
     child_end(&s->carplay);
     /* nbt_decoder stays for the next service run (keep_decoder) */
-    if (s->dmode && alive(&s->ndec))
+    if (s->dmode && child_alive(&s->ndec))
         s->kept = 1;
     else
         child_end(&s->ndec);
@@ -30,7 +30,7 @@ void finish(Service* s)
     child_end(&s->lease);
     unlink("input.fifo");
     if (s->guard >= 0) {
-        drain(s->guard);
+        fifo_drain(s->guard);
         close(s->guard);
     }
     if (!s->kept && access("decoder.pid", F_OK) != 0) {   /* decoder.pid: not taken over yet (an early end) */
@@ -39,16 +39,16 @@ void finish(Service* s)
     }
     unlink("raw.fifo");
     unlink("service.lock");
-    report("stopped", s->session);
+    status_report("stopped", s->session);
     unlink(HMI_STATE_FILE);
-    noted(&s->carplay, "nbt_carplay");
-    noted(&s->ndec, "nbt_decoder");
-    noted(&s->hwv, "nbt_hwvideo");
-    noted(&s->capture, "oneplus_native");
-    noted(&s->http, s->live ? "nbt_live_file" : "fifo_http");
-    noted(&s->decoder, "decode_runner");
-    noted(&s->frames, s->wal ? "nbt_wal_present" : "native_frames");
-    noted(&s->knob, "nbt_knob");
-    noted(&s->lease, "accessory_window");
-    journal("service stop sessions=%u by=%s kept_decoder=%d", s->session, stopping ? "signal" : "self", s->kept);
+    ended_noted(&s->carplay, "nbt_carplay");
+    ended_noted(&s->ndec, "nbt_decoder");
+    ended_noted(&s->hwv, "nbt_hwvideo");
+    ended_noted(&s->capture, "oneplus_native");
+    ended_noted(&s->http, s->live ? "nbt_live_file" : "fifo_http");
+    ended_noted(&s->decoder, "decode_runner");
+    ended_noted(&s->frames, s->wal ? "nbt_wal_present" : "native_frames");
+    ended_noted(&s->knob, "nbt_knob");
+    ended_noted(&s->lease, "accessory_window");
+    journal_add("service stop sessions=%u by=%s kept_decoder=%d", s->session, stopping ? "signal" : "self", s->kept);
 }

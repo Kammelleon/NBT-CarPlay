@@ -10,7 +10,7 @@
 #include "apps/supervisor/phone_usb.h"
 
 /* 1 if the file contains token on one of its lines */
-int log_has(const char* path, const char* token)
+int android_log_has(const char* path, const char* token)
 {
     FILE* f = fopen(path, "r");
     char l[256];
@@ -45,8 +45,8 @@ void reset_phone(int bus, int device, int type, int n)
     else   /* a new connection for a setting (reconnect) */
         printf("native_service: USB reset for a new connection (bus %d device %d)\n", bus, device);
     c = child_spawn(args, 0, "reset.log");
-    limit = ms() + 10000;
-    while (alive(&c) && ms() < limit)
+    limit = clock_ms() + 10000;
+    while (child_alive(&c) && clock_ms() < limit)
         usleep(100000);
     child_end(&c);
     unsetenv("NBT_RESET_AOA");
