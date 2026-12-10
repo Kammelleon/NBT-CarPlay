@@ -3,10 +3,10 @@
     4 apps/decoder/nbt_hwdec.h
     3 apps/decoder/nbt_panel_font.h
     9 apps/hmi-loader/aa_loader.c
-  389 apps/hmi-plugin/aa_entry_plugin.cpp
+  386 apps/hmi-plugin/aa_entry_plugin.cpp
     5 apps/knob/kombi_list.hpp
     1 apps/knob/log_stamp.hpp
-  422 apps/knob/nbt_knob.cpp
+  421 apps/knob/nbt_knob.cpp
    14 apps/knob/test_kombi_list_host.cpp
     6 apps/knob/test_log_stamp_host.cpp
     7 apps/legacy-video/accessory_window.c
@@ -24,7 +24,7 @@
    17 apps/supervisor/test_native_journal_host.c
     1 plugins/android-auto/aa_cryptor.hpp
    12 plugins/android-auto/aa_cryptor_mbedtls.cpp
-   45 plugins/android-auto/aa_media_out.cpp
+   44 plugins/android-auto/aa_media_out.cpp
     4 plugins/android-auto/aa_media_out.hpp
     5 plugins/android-auto/aa_mic.cpp
     3 plugins/android-auto/aa_mic.hpp
@@ -45,7 +45,7 @@
     7 plugins/carplay/cp_acp.c
    72 plugins/carplay/cp_airplay.c
     2 plugins/carplay/cp_annexb.h
-   65 plugins/carplay/cp_audio.c
+   64 plugins/carplay/cp_audio.c
    13 plugins/carplay/cp_bplist.c
     1 plugins/carplay/cp_bplist.h
     3 plugins/carplay/cp_callplan.c
