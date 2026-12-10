@@ -67,11 +67,13 @@ struct audio_formats {
 
 static void audio_formats(struct audio_formats* f, int w)
 {
-    const int nad = !w && tel_mode();
-    const unsigned long long nad_fmt = tel_nad_rate() == 16000 ? F_16K_MONO : F_8K_MONO;
+    int nad;
+    unsigned long long nad_fmt;
     f->mic = !g_opt.mic ? 0 : w ? F_W_MIC : F_MIC;
     f->assistant = w ? F_W_ASSISTANT : F_ASSISTANT;
     f->navigation = w ? F_W_NAVIGATION : F_NAVIGATION;
+    nad = !w && tel_mode();
+    nad_fmt = tel_nad_rate() == 16000 ? F_16K_MONO : F_8K_MONO;
     f->phone = w ? F_W_PHONE : nad ? nad_fmt : F_PHONE;
     f->phone_mic = !g_opt.mic ? 0 : nad ? nad_fmt : f->mic;
 }
