@@ -439,7 +439,7 @@ stick's video file was played from, 2026-11-06) when iDrive creates the plugin, 
 ```
 4. Take the stick out, then restart the head unit from the laptop (it starts as before):
 ```
-python scripts\nbt_reset.py
+python tools\car\nbt_reset.py
 ```
 
 **Send back:** the outputs of steps 1 to 3, and whether CarPlay / Android Auto was missing from iDrive's menu with the

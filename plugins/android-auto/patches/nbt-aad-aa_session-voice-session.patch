@@ -1,7 +1,7 @@
 NBT-Project patch: the session marks the phone's voice session (VoiceSessionRequest START .. STOP, control
 message 0x0011) with /fs/ram3/nbt-aa-voice. Read by nbt_knob, which mutes another playing source (connection b8)
 while it exists, so the Google Assistant hears the driver and its answer is heard, however long either takes.
-Apply AFTER scripts/aa_session_overlay.py; scripts/build_all.py does both.
+Apply AFTER tools/build/aa_session_overlay.py; tools/build/build_all.py does both.
 
 diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
 index c22067e..2d5a226 100644

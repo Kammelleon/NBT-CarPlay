@@ -1,6 +1,6 @@
 NBT-Project patch: the session writes the track's title and artist (media metadata 0x8003 on channel 12) to
 /fs/ram3/nbt-aa-nowplaying (title, artist, "-1 0") each time the title changes, for nbt_knob's track list in the
-instrument cluster (2026-12-04). Apply AFTER nbt-aad-aa_session-media-state.patch; scripts/build_all.py applies
+instrument cluster (2026-12-04). Apply AFTER nbt-aad-aa_session-media-state.patch; tools/build/build_all.py applies
 patches/*.patch in name order.
 
 diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp

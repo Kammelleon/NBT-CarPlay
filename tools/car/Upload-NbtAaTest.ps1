@@ -1,11 +1,11 @@
 # Upload the 2026-11-06 night build to the car's RAM test directory through the user's open SSH session
-# (tools\nbt_request.py). Writes ONLY /fs/ram3/nbt-video-test/ (RAM, gone after a restart). Starts nothing.
-# Usage: powershell -ExecutionPolicy Bypass -File scripts\Upload-NbtAaTest.ps1
+# (tools\car\nbt_request.py). Writes ONLY /fs/ram3/nbt-video-test/ (RAM, gone after a restart). Starts nothing.
+# Usage: powershell -ExecutionPolicy Bypass -File tools\car\Upload-NbtAaTest.ps1
 param([string]$Python = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = if ($Python) { $Python } elseif ($env:NBT_PYTHON) { $env:NBT_PYTHON } else { 'python' }
-$req = Join-Path $root 'tools\nbt_request.py'
+$req = Join-Path $root 'tools\car\nbt_request.py'
 $src = Join-Path $root 'build\aa-entry-20261106'
 $T = '/fs/ram3/nbt-video-test'
 & $py $req "mkdir -p $T; chmod 700 $T; ls -l $T" --timeout 20

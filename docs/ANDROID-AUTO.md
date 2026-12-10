@@ -780,7 +780,7 @@ local because process arguments/configuration may identify the vehicle.
 Using the existing local SSH queue helper with a ready session:
 
 ```powershell
-& $python C:\NBT-Project\local\nbt_request.py 'sh -s' --input-file C:\NBT-Project\scripts\Inspect-NbtAndroidAuto.sh --output-file C:\NBT-Project\local\aa-inventory.txt
+& $python C:\NBT-Project\local\nbt_request.py 'sh -s' --input-file C:\NBT-Project\tools\car\Inspect-NbtAndroidAuto.sh --output-file C:\NBT-Project\local\aa-inventory.txt
 ```
 
 Here $python is the actual Python executable, not the Windows Store alias.

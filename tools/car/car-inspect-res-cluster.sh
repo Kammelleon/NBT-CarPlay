@@ -2,7 +2,7 @@
 # READ-ONLY inventory (2026-11-08): (1) can the video capture run wider than 800x480 (CAPTURE_FORMAT_WVGA)?
 # (2) how does the NBT feed the 6WB instrument cluster (turn arrows, junction view / "Kreuzungszoom")?
 # Writes nothing on the head unit. Send with:
-#   python tools\nbt_request.py "tr -d '\015' | sh -s" --input-file scripts\car-inspect-res-cluster.sh --timeout 110
+#   python tools\car\nbt_request.py "tr -d '\015' | sh -s" --input-file tools\car\car-inspect-res-cluster.sh --timeout 110
 str() { # printable strings of a binary that match a pattern (no 'strings' needed)
   tr -c '[:print:]' '\n' < "$1" 2>/dev/null | grep -e "$2" | sort -u | sed 60q
 }

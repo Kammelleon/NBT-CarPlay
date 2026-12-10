@@ -1,6 +1,6 @@
 NBT-Project patch: the session writes the phone's media playback state to /fs/ram3/nbt-aa-media
 (one line, 2 = playing, 3 = paused; car 2026-11-13) each time it changes. Read by nbt_knob.
-Apply AFTER scripts/aa_session_overlay.py; scripts/build_all.py does both.
+Apply AFTER tools/build/aa_session_overlay.py; tools/build/build_all.py does both.
 
 diff --git a/milestone-7/src/aa_session.cpp b/milestone-7/src/aa_session.cpp
 index a2e1b34..b002717 100644

@@ -3,7 +3,7 @@
 # for the new native_service / decode_runner / nbt_hwvideo (uploaded to /fs/ram3/nbt-center-test) and restarts the
 # service with center800. The persistent package is not touched: an NBT restart brings the old state back.
 # Usage: sh -s [on|ana|off] [dpi]  on (default) = center800, ana = anamorphic full screen, off = old 800x300 picture
-# Send with: python tools\nbt_request.py "tr -d '\015' | sh -s on 140" --input-file scripts\car-center-ram-test.sh --timeout 60
+# Send with: python tools\car\nbt_request.py "tr -d '\015' | sh -s on 140" --input-file tools\car\car-center-ram-test.sh --timeout 60
 R=/fs/ram3/nbt-aa-native
 T=/fs/ram3/nbt-center-test
 MODE=${1:-on}

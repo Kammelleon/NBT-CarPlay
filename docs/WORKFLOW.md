@@ -28,14 +28,14 @@ git am "%USERPROFILE%\Downloads\<patch file>.patch"
    first line; then runs by itself: builds with the QNX SDP 6.5.0 toolchain, makes the
    payload with the PEM files in `local\pem`, installs it, reboots with `nbt_reset`):
 ```
-python scripts\build_all.py --install
+python tools\build\build_all.py --install
 ```
 Files already on the head unit with the same content are not written again (`same` in the output). To write
 everything anyway, add `--force`; another head unit address: `--car <ip>`. It installs into the slot that is not
 running (2026-12-06), so the version before stays as the fallback; to keep a trusted version in one slot and test in
 the other, install with the installer's `--slot b` (Settings > About in iDrive shows and switches the slots).
 
-Separately: `python scripts\build_all.py` only builds; `python installer\nbt_aa_installer.py --cli install` installs
+Separately: `python tools\build\build_all.py` only builds; `python installer\nbt_aa_installer.py --cli install` installs
 the last payload; `python installer\nbt_aa_installer.py --cli reboot` reboots. Or on the car: ConnectedDrive → CarPlay /
 Android Auto → **Restart system**.
 

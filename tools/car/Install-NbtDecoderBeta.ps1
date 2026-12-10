@@ -1,7 +1,7 @@
 # Beta picture path on the car (2026-11-24): valinet's nbt_decoder with our service, through the open SSH session
-# (tools\nbt_ssh_session.py + tools\nbt_request.py), like Update-NbtAaPackage.ps1.
-#   powershell -ExecutionPolicy Bypass -File scripts\Install-NbtDecoderBeta.ps1 install -Source build\qnx-build-<time>\programs
-#   powershell -ExecutionPolicy Bypass -File scripts\Install-NbtDecoderBeta.ps1 remove
+# (tools\car\nbt_ssh_session.py + tools\car\nbt_request.py), like Update-NbtAaPackage.ps1.
+#   powershell -ExecutionPolicy Bypass -File tools\car\Install-NbtDecoderBeta.ps1 install -Source build\qnx-build-<time>\programs
+#   powershell -ExecutionPolicy Bypass -File tools\car\Install-NbtDecoderBeta.ps1 remove
 # install: native_service, boot.sh and, if it is in -Source, oneplus_native change in the package (the old ones are kept as
 #          *.pre-decoder); new are nbt_decoder and, if it is in -Source, nbt_carplay. Nothing running is touched; active
 #          after the next start of the head unit.
@@ -15,7 +15,7 @@ param([Parameter(Mandatory = $true)][ValidateSet('install', 'remove', 'page', 'p
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $py = if ($env:NBT_PYTHON) { $env:NBT_PYTHON } else { 'python' }
-$req = Join-Path $root 'tools\nbt_request.py'
+$req = Join-Path $root 'tools\car\nbt_request.py'
 $P = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 if ($Step -eq 'remove') {
     & $py $req "cd $P && test -f native_service.pre-decoder -a -f boot.sh.pre-decoder && mv native_service.pre-decoder native_service && mv boot.sh.pre-decoder boot.sh && { test ! -f oneplus_native.pre-decoder || mv oneplus_native.pre-decoder oneplus_native; } && rm -f nbt_decoder nbt_carplay decoder.off decoder.hw decoder.args carplay.off carplay.args && echo REMOVED" --timeout 60

@@ -31,6 +31,6 @@ In the emulator a fake server plays `NbtDiagHuHighApp` (`tools/emulator/fake_dia
 The same reset from a laptop on the ENET cable, through the car's gateway (from the laptop the gateway is the way in),
 Python 3 standard library only:
 
-    python scripts\nbt_reset.py                 find the gateway with the HSFZ 6811 broadcast, then reset
-    python scripts\nbt_reset.py --host IP       skip discovery, use this gateway address
-    python scripts\nbt_reset.py --type 2        1 hardReset (default), 2 keyOffOnReset, 3 softReset
+    python tools\car\nbt_reset.py                 find the gateway with the HSFZ 6811 broadcast, then reset
+    python tools\car\nbt_reset.py --host IP       skip discovery, use this gateway address
+    python tools\car\nbt_reset.py --type 2        1 hardReset (default), 2 keyOffOnReset, 3 softReset

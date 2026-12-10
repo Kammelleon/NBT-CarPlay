@@ -16,7 +16,7 @@ Private files belong in `local\` and build output in `build\`; both are ignored 
 
 ## The local folder
 
-`python scripts\build_all.py` checks these first; all are required. When one is missing, it prints the list (green
+`python tools\build\build_all.py` checks these first; all are required. When one is missing, it prints the list (green
 check: there, red cross: missing) and stops.
 
 | In `local\` | What |
@@ -132,7 +132,7 @@ Once: fill [the local folder](#the-local-folder). Then, with the laptop on the c
 build, install on the car and reboot the head unit in one command:
 
 ```
-python scripts\build_all.py --install
+python tools\build\build_all.py --install
 ```
 
 It logs in to the head unit first (root, the password from `local\password.txt`), so a wrong password or a missing
@@ -144,7 +144,7 @@ write every file, also the unchanged ones.
 Only build (no car needed):
 
 ```
-python scripts\build_all.py
+python tools\build\build_all.py
 ```
 
 `--compare installer\payload` compares the result with an installer payload (for example unpacked from a release
@@ -165,11 +165,11 @@ With `--emulator <its folder>`, `build_all.py` puts the iDrive plugin into a cop
 starts it, so the menu entry, the page, the settings and the focus handling can be tried without a car:
 
 ```
-python scripts\build_all.py --emulator D:\BMW-NBT-Emulator
+python tools\build\build_all.py --emulator D:\BMW-NBT-Emulator
 ```
 
 Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emulator` alone. It works together with
-`--install`. With the payload already built, `scripts\emulator.py <emulator folder>` deploys without a full build.
+`--install`. With the payload already built, `tools\emulator\emulator.py <emulator folder>` deploys without a full build.
 
 - The emulator has to be cloned with Git LFS (its image is otherwise a 134-byte pointer) and to have run once from
   its own `RUN_NBT.cmd` (which installs its Python requirements). Close it before building: a running emulator stops
@@ -201,7 +201,7 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   There is no menu entry since 2026-12-06 (applicationType CarSharing): with the emulated phone the page opens by
   itself; else hold BACK (the viewer's Back button held, or Esc / Backspace held).
 - The emulator runs NBT software `003_009_004`; the plugin is linked against your car's HMI libraries.
-- The emulator plays the car's parts our programs talk to (`scripts\emulator.py`): nbt_knob runs there as
+- The emulator plays the car's parts our programs talk to (`tools\emulator\emulator.py`): nbt_knob runs there as
   native_service starts it; the iDrive controller sends its keys on MOST as the car's does
   (`tools/emulator/ccs_controller.py`, which replaces the emulator's keyboard path), so iDrive and nbt_knob both
   get them; a CarPlay session (`/fs/ram3/nbt-aa-state`, rewritten every 2 s as native_service does:
@@ -209,7 +209,7 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   is copied again at 260 s. nbt_knob is built with the QNX
   toolchain; its MOST client needs `libcpp.so.4`, which the emulator's image lacks: the SDK's copy is added. If
   nbt_knob does not build, only the plugin goes in. `--phone none` (on `build_all.py --emulator` or
-  `scripts\emulator.py`) plays native_service without a phone instead (`--phone android` an Android Auto session).
+  `tools\emulator\emulator.py`) plays native_service without a phone instead (`--phone android` an Android Auto session).
   The viewer's buttons and keys hold as the car's controller does:
   the press when the mouse button or key goes down, the release when it comes up, so a long BACK can be held from the
   window. RADIO does nothing there (it is not on the controller). To drive it from a script, append

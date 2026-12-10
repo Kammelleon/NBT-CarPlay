@@ -70,7 +70,7 @@ def built_files(built, pem_dir):
         elif leaf.startswith('NbtAndroidAuto'):   # the XML, the manifest, the texts and images
             source = resources / leaf
         elif leaf.endswith('.sh'):
-            pass  # boot.sh, restart.sh, gpu-watch.sh: straight from scripts/
+            pass  # boot.sh, restart.sh, gpu-watch.sh: straight from apps/boot/
         else:
             source = programs / leaf
         result.append((source, name, target, mode))

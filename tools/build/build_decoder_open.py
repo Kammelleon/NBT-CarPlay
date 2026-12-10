@@ -10,7 +10,7 @@ assembly assembled with yasm 1.3.0) and tools/build/build_qnx.py's own ffmpeg() 
 command into the toolchain's container (qnx-open-host, the toolchain at /opt/qnx-open, the work folder at /w), so the
 files, their order, the probes and the flags are the official build's; nbt_decoder's own compile is build_qnx.py's
 line. What differs is on the compiler's command line: qcc's "-V4.4.2,gcc_ntox86" becomes the cross gcc with the
-processor qcc builds for, "-Wc,X" becomes "X", and -I / -L for what the open sysroot lacks (scripts/
+processor qcc builds for, "-Wc,X" becomes "X", and -I / -L for what the open sysroot lacks (tools/build/
 build_carplay_open.py: its 64 bit types' alignment above all).
 --source takes apps/decoder from another tree (the release's commit, to compare what the toolchain makes of
 the same source with the release's binary: tools/build/compare_with_release.py).
