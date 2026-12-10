@@ -42,44 +42,44 @@ static int start_session(void)
     return 0;
 }
 
-int carkit_connect(struct usb* u, struct stream** out)
+/* the multiplexor's version exchange (version 2): 0 = done, -1 = not */
+static int mux_version(void)
 {
-    char value[256];
-    unsigned port;
-    int ssl, r;
-    memset(&g_mux, 0, sizeof(g_mux));
-    memset(g_tc, 0, sizeof(g_tc));
-    g_mux.u = u;
-    {   /* version 2 */
-        unsigned char v[20];
-        static unsigned char f[70000];
-        unsigned n;
-        memset(v, 0, sizeof(v));
-        put32(v + 4, 20);
-        put32(v + 8, 2);
-        if (mux_send_raw(v, 20)) {
-            cp_fail(CP_R_MUX_WRITE_ERROR);
-            return -1;
-        }
-        for (;;) {
-            r = mux_frame(f, &n, 5000);
-            if (r <= 0) {
-                say("mux: no version answer (%s)", r ? "the multiplexor failed" : "nothing within 5 s");
-                cp_fail(CP_R_MUX_NO_VERSION);
-                return -1;
-            }
-            if (get32(f) == 0 && n == 20)
-                break;
-        }
-        say("mux: version %u", get32(f + 8));
-        cp_phase(PH_MUX);
-        v[0] = 7;
-        if (mux_send(2, v, 1)) {
-            cp_fail(CP_R_MUX_WRITE_ERROR);
-            return -1;
-        }
+    unsigned char v[20];
+    static unsigned char f[70000];
+    unsigned n;
+    int r;
+    memset(v, 0, sizeof(v));
+    put32(v + 4, 20);
+    put32(v + 8, 2);
+    if (mux_send_raw(v, 20)) {
+        cp_fail(CP_R_MUX_WRITE_ERROR);
+        return -1;
     }
-    g_mux.next_port = 1 + (unsigned)(time(0) % 1000) * 16;
+    for (;;) {
+        r = mux_frame(f, &n, 5000);
+        if (r <= 0) {
+            say("mux: no version answer (%s)", r ? "the multiplexor failed" : "nothing within 5 s");
+            cp_fail(CP_R_MUX_NO_VERSION);
+            return -1;
+        }
+        if (get32(f) == 0 && n == 20)
+            break;
+    }
+    say("mux: version %u", get32(f + 8));
+    cp_phase(PH_MUX);
+    v[0] = 7;
+    if (mux_send(2, v, 1)) {
+        cp_fail(CP_R_MUX_WRITE_ERROR);
+        return -1;
+    }
+    return 0;
+}
+
+/* the pair record (kept or made now) and a lockdown session with it; paired again once when the iPhone forgot us */
+static int paired_session(void)
+{
+    int r;
     if (pair_load() == 0) {
         say("pair: record from the state directory (HostID %s)", g_pair.host_id);
         cp_phase(PH_PAIR_RECORD);
@@ -95,7 +95,13 @@ int carkit_connect(struct usb* u, struct stream** out)
         }
     } else if (r)
         return -1;
-    cp_phase(PH_LOCKDOWN);
+    return 0;
+}
+
+/* StartService for the carkit service: its port and whether it wants TLS */
+static int start_carkit_service(unsigned* port, int* ssl)
+{
+    char value[256];
     if (lockdown_request(&g_session, "<key>Request</key>\n<string>StartService</string>\n<key>Service</key>\n"
                                      "<string>com.apple.carkit.service</string>\n") ||
         lockdown_error(value, sizeof(value)) || !plist_value(g_answer, "Port", value, sizeof(value))) {
@@ -103,9 +109,14 @@ int carkit_connect(struct usb* u, struct stream** out)
         cp_fail(CP_R_CARKIT_NO_SERVICE);
         return -1;
     }
-    port = (unsigned)atoi(value);
-    ssl = plist_value(g_answer, "EnableServiceSSL", value, sizeof(value)) && !strcmp(value, "true");
-    say("carkit: port %u%s", port, ssl ? ", TLS" : "");
+    *port = (unsigned)atoi(value);
+    *ssl = plist_value(g_answer, "EnableServiceSSL", value, sizeof(value)) && !strcmp(value, "true");
+    say("carkit: port %u%s", *port, *ssl ? ", TLS" : "");
+    return 0;
+}
+
+static int open_carkit(unsigned port, int ssl)
+{
     if (ssl && !g_cert.raw.p) {   /* a session without TLS: the identity is still needed here */
         mbedtls_x509_crt_init(&g_cert);
         mbedtls_pk_init(&g_key);
@@ -116,6 +127,24 @@ int carkit_connect(struct usb* u, struct stream** out)
     memset(&g_carkit, 0, sizeof(g_carkit));
     g_carkit.c = mux_tcp_open(1, port);
     if (!g_carkit.c || (ssl && stream_tls(&g_carkit, &g_cert, &g_key)))
+        return -1;
+    return 0;
+}
+
+int carkit_connect(struct usb* u, struct stream** out)
+{
+    unsigned port;
+    int ssl;
+    memset(&g_mux, 0, sizeof(g_mux));
+    memset(g_tc, 0, sizeof(g_tc));
+    g_mux.u = u;
+    if (mux_version())
+        return -1;
+    g_mux.next_port = 1 + (unsigned)(time(0) % 1000) * 16;
+    if (paired_session())
+        return -1;
+    cp_phase(PH_LOCKDOWN);
+    if (start_carkit_service(&port, &ssl) || open_carkit(port, ssl))
         return -1;
     say("carkit: connected");
     cp_phase(PH_CARKIT);
