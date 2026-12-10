@@ -334,11 +334,13 @@ static void test_names(void)
     check("a phase that is not in the list is ?", !strcmp(cp_phase_name(PH_N), "?") && !strcmp(cp_phase_name(-1), "?"));
 }
 
+static void test_summary_limits(void);
+
 static void test_summary_text(void)
 {
     struct cp_summary s;
-    char b[300], small[40];
-    int r, p, n, ascii = 1, shorter = 1, longest = 0;
+    char b[300];
+    int n;
     s.result = CP_R_UNPLUGGED;
     s.phase = PH_VIDEO;
     s.ran_ms = 828700;
@@ -370,7 +372,15 @@ static void test_summary_text(void)
     s.usb_ms = s.pair_ms = -1;
     cp_summary_text(b, sizeof(b), &s);
     check("summary: nothing reached", !strcmp(b, "summary: result=USAGE phase=START ran_ms=0"));
-    /* the longest lines: every result and phase with the largest numbers */
+    test_summary_limits();
+}
+
+/* the longest lines: every result and phase with the largest numbers */
+static void test_summary_limits(void)
+{
+    struct cp_summary s;
+    char b[300], small[40];
+    int r, p, n, ascii = 1, shorter = 1, longest = 0;
     s.ran_ms = s.usb_ms = s.link_ms = s.pair_ms = s.iap2_ms = s.setup_ms = s.first_frame_ms = s.frames =
         0x7fffffffffffffffLL;
     for (r = 0; r <= CP_R_N; ++r)
