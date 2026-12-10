@@ -1,11 +1,11 @@
    51 apps/cluster/nbt_cluster.cpp
-   31 apps/decoder/nbt_decoder.c
+   25 apps/decoder/nbt_decoder.c
     3 apps/decoder/nbt_panel_font.h
-   92 apps/hmi-plugin/aa_entry_plugin.cpp
+   91 apps/hmi-plugin/aa_entry_plugin.cpp
     1 apps/knob/kombi_list.hpp
-   69 apps/knob/nbt_knob.cpp
-    8 apps/knob/test_kombi_list_host.cpp
-    5 apps/knob/test_log_stamp_host.cpp
+   67 apps/knob/nbt_knob.cpp
+    7 apps/knob/test_kombi_list_host.cpp
+    4 apps/knob/test_log_stamp_host.cpp
     2 apps/legacy-video/accessory_window.c
     2 apps/legacy-video/h264_sps_timing.hpp
     2 apps/legacy-video/nbt_decode_runner.c
@@ -14,11 +14,10 @@
     7 apps/legacy-video/test_decoder_deadline.c
     4 apps/legacy-video/test_fifo_http.c
     2 apps/reset/hsfz.h
-    1 apps/reset/nbt_reset.c
     1 apps/supervisor/nbt_journal.h
-    6 apps/supervisor/nbt_native_service.c
-    9 apps/supervisor/test_native_guard_host.c
-   16 apps/supervisor/test_native_journal_host.c
+    5 apps/supervisor/nbt_native_service.c
+    8 apps/supervisor/test_native_guard_host.c
+   15 apps/supervisor/test_native_journal_host.c
     6 plugins/android-auto/aa_cryptor_mbedtls.cpp
     8 plugins/android-auto/aa_media_out.cpp
     5 plugins/android-auto/aa_mic.cpp
@@ -32,34 +31,31 @@
     6 plugins/android-auto/test_video_capture.cpp
     2 plugins/android-auto/tls_usb_probe.cpp
     1 plugins/carplay/cp.h
-    2 plugins/carplay/cp_acp.c
-   16 plugins/carplay/cp_airplay.c
-   15 plugins/carplay/cp_audio.c
-    4 plugins/carplay/cp_bplist.c
-    2 plugins/carplay/cp_callplan.c
-    4 plugins/carplay/cp_codec.c
-   17 plugins/carplay/cp_crypto.c
-   11 plugins/carplay/cp_iap2.c
-    3 plugins/carplay/cp_input.c
-   17 plugins/carplay/cp_lockdown.c
-    9 plugins/carplay/cp_mic.c
-   11 plugins/carplay/cp_ncm.c
-    5 plugins/carplay/cp_net_lwip.c
-    2 plugins/carplay/cp_net_posix.c
-    6 plugins/carplay/cp_screen.c
-    9 plugins/carplay/cp_tel.c
-   11 plugins/carplay/cp_usb.c
-    5 plugins/carplay/cp_util.c
+    1 plugins/carplay/cp_acp.c
+   10 plugins/carplay/cp_airplay.c
+    8 plugins/carplay/cp_audio.c
+    3 plugins/carplay/cp_bplist.c
+    1 plugins/carplay/cp_callplan.c
+    1 plugins/carplay/cp_codec.c
+    3 plugins/carplay/cp_crypto.c
+    9 plugins/carplay/cp_iap2.c
+    2 plugins/carplay/cp_input.c
+    5 plugins/carplay/cp_lockdown.c
+    4 plugins/carplay/cp_mic.c
+    1 plugins/carplay/cp_ncm.c
+    1 plugins/carplay/cp_net_lwip.c
+    1 plugins/carplay/cp_net_posix.c
+    3 plugins/carplay/cp_screen.c
+    5 plugins/carplay/cp_tel.c
+    8 plugins/carplay/cp_usb.c
+    1 plugins/carplay/cp_util.c
     1 plugins/carplay/lwip_port/arch/cc.h
     4 plugins/carplay/lwip_port/sys_arch.c
-    6 plugins/carplay/nbt_a2i_shim.c
-   11 plugins/carplay/nbt_carplay.c
-   25 plugins/carplay/nbt_carplay_probe.c
-    1 plugins/carplay/test_airplay_host.c
-    8 plugins/carplay/test_annexb_host.c
-   12 plugins/carplay/test_audio_rate_host.c
-    1 plugins/carplay/test_bplist_host.c
-    2 plugins/carplay/test_callplan_host.c
-    1 plugins/carplay/test_input_host.c
-    5 plugins/carplay/test_ncm_host.c
-    5 plugins/carplay/test_util_host.c
+    4 plugins/carplay/nbt_a2i_shim.c
+    6 plugins/carplay/nbt_carplay.c
+   13 plugins/carplay/nbt_carplay_probe.c
+    7 plugins/carplay/test_annexb_host.c
+   11 plugins/carplay/test_audio_rate_host.c
+    1 plugins/carplay/test_callplan_host.c
+    3 plugins/carplay/test_ncm_host.c
+    4 plugins/carplay/test_util_host.c
