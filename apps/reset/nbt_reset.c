@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#include "hsfz.h"
+#include "apps/reset/hsfz.h"
 #include "core/contract/ram3_package.h"
 
 int main(int argc, char **argv)
