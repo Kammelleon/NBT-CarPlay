@@ -61,7 +61,7 @@ nbt_carplay: the NBT's audio manager client library (/opt/sys/lib/liba2i_client.
 What is known of it: A2I_Client_Open(&handle, &config) with a 76-byte configuration, then for output: GetBuffer, fill, Out_Write (the stream starts on the second write with the "legacy" cookie), GetNotification = 0 when the next buffer is wanted; for input (microphone): Start, then GetNotification = 0 when a buffer is filled, GetBuffer; Stop, Close.
 
 
-## cp_acp.c
+## link/acp/acp.c
 
 
 ### Overview
@@ -535,7 +535,7 @@ A tilt is the knob at the end of its travel for a moment. X and Y are absolute a
 A line longer than the buffer (nbt_knob's are under 50 bytes) is skipped up to its end and the lines after it are read as usual.
 
 
-## cp_lockdown.c
+## link/lockdown/lockdown.c
 
 
 ### Overview
@@ -798,7 +798,7 @@ nbt_carplay: wired CarPlay on the NBT, one iPhone session (started by native_ser
   USB (usb/usb.c)        the iPhone's CarPlay configuration: multiplexor + NCM
 network (net/ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
   lockdown, iAP2        pairing ("Trust", once), carkit service, identification, authentication with the car's
-                        chip, CarPlayStartSession (cp_lockdown.c, cp_iap2.c)
+                        chip, CarPlayStartSession (link/lockdown/lockdown.c, cp_iap2.c)
   AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (cp_airplay.c)
   screen (step c)       H.264 into nbt_decoder's FIFO (cp_screen.c)
   audio, microphone     the car's audio manager (cp_audio.c, cp_mic.c)

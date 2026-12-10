@@ -17,7 +17,7 @@
 #include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_lockdown.h"
+#include "plugins/carplay/link/lockdown/lockdown.h"
 #include "plugins/carplay/usb/usb.h"
 #include "core/contract/ram3_phone.h"
 

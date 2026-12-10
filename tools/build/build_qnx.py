@@ -338,9 +338,9 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
 CARPLAY = [
     ("plugins/carplay/nbt_carplay", "cp-nbt_carplay"),
     ("plugins/carplay/util/util", "cp-cp_util"),
-    ("plugins/carplay/cp_acp", "cp-cp_acp"),
+    ("plugins/carplay/link/acp/acp", "cp-cp_acp"),
     ("plugins/carplay/usb/usb", "cp-cp_usb"),
-    ("plugins/carplay/cp_lockdown", "cp-cp_lockdown"),
+    ("plugins/carplay/link/lockdown/lockdown", "cp-cp_lockdown"),
     ("plugins/carplay/cp_iap2", "cp-cp_iap2"),
     ("plugins/carplay/net/ncm", "cp-cp_ncm"),
     ("plugins/carplay/net/lwip", "cp-cp_net_lwip"),

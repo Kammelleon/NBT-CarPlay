@@ -31,7 +31,6 @@
     6 plugins/android-auto/test_video_capture.cpp
     2 plugins/android-auto/tls_usb_probe.cpp
     1 plugins/carplay/cp.h
-    1 plugins/carplay/cp_acp.c
    10 plugins/carplay/cp_airplay.c
     8 plugins/carplay/cp_audio.c
     3 plugins/carplay/cp_bplist.c
@@ -40,12 +39,13 @@
     3 plugins/carplay/cp_crypto.c
     9 plugins/carplay/cp_iap2.c
     2 plugins/carplay/cp_input.c
-    5 plugins/carplay/cp_lockdown.c
     4 plugins/carplay/cp_mic.c
     3 plugins/carplay/cp_screen.c
     5 plugins/carplay/cp_tel.c
+    1 plugins/carplay/link/acp/acp.c
+    5 plugins/carplay/link/lockdown/lockdown.c
     4 plugins/carplay/nbt_a2i_shim.c
-    6 plugins/carplay/nbt_carplay.c
+    7 plugins/carplay/nbt_carplay.c
    13 plugins/carplay/nbt_carplay_probe.c
     1 plugins/carplay/net/lwip.c
     1 plugins/carplay/net/lwip_port/arch/cc.h

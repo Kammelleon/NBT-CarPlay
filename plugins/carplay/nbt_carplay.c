@@ -13,7 +13,7 @@
 #include <unistd.h>
 #include <psa/crypto.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_lockdown.h"
+#include "plugins/carplay/link/lockdown/lockdown.h"
 #include "plugins/carplay/cp_tel.h"
 #include "plugins/carplay/usb/usb.h"
 #include "core/contract/ram3_package.h"
@@ -504,7 +504,7 @@ int main(int argc, char** argv)
     cp.ncm_interface = g_usb.ncm_ctrl;
     r = -1;
     if (!g_opt.wireless)
-        cp_step(STEP_PAIRING, "CarPlay: connecting to the iPhone");   /* the question itself: cp_lockdown.c */
+        cp_step(STEP_PAIRING, "CarPlay: connecting to the iPhone");   /* the question itself: link/lockdown/lockdown.c */
     if (g_opt.wireless) {
         r = g_stop ? 1 : wireless(&cp);
         g_stop = 1;
