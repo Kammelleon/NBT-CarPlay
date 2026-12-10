@@ -77,18 +77,12 @@ static void ignore_dev(int bus, int addr, unsigned v, unsigned p)
 unsigned found_v, found_p; /* vendor/product of the last normal-mode candidate (for NBT_PHONE_ID) */
 static unsigned found_aoa;        /* product id of the last accessory-mode device (0x2d00 or 0x2d01) */
 
-/* Parses the output of the QNX "usb" tool. Returns PHONE_NORMAL / PHONE_ACCESSORY with *bus / *device set when exactly
- * one candidate is present, else PHONE_NONE. Also updates g_phone_present (any candidate seen). */
-static int find_phone(int* bus, int* device)
+/* the devices in the output of the QNX "usb" tool, at most 16, and the device class of each */
+static int usb_devices(FILE* f, UsbDev* dev, unsigned* cls)
 {
-    FILE* f = popen("LD_LIBRARY_PATH=/lib:/usr/lib:/opt/sys/lib usb", "r");
     char line[256];
-    int b = -1, result = 0, matches = 0, n = 0, i, j;
-    UsbDev dev[16];
-    unsigned cls[16];
+    int b = -1, n = 0;
     int have_cls[16];
-    if (!f)
-        return 0;
     while (fgets(line, sizeof(line), f)) {
         int d;
         unsigned x;
@@ -116,9 +110,13 @@ static int find_phone(int* bus, int* device)
             have_cls[n - 1] = 1;
         }
     }
-    pclose(f);
+    return n;
+}
 
-    /* forget ignored devices that are gone */
+/* forget ignored devices that are gone */
+static void forget_gone(const UsbDev* dev, int n)
+{
+    int i, j;
     for (i = 0; i < g_ignored_n;) {
         int seen = 0;
         for (j = 0; j < n; ++j)
@@ -130,29 +128,51 @@ static int find_phone(int* bus, int* device)
         else
             g_ignored[i] = g_ignored[--g_ignored_n];
     }
+}
+
+/* what a device with device class c is for the service; PHONE_NONE when it is no candidate */
+static int phone_type(const UsbDev* u, unsigned c)
+{
+    int type = PHONE_NONE;
+    if (!u->v || !u->p || u->v == USB_VENDOR_PEIKER || (u->v == USB_VENDOR_APPLE && !g_carplay))
+        return PHONE_NONE;
+    /* audio, communication, HID, mass storage, hub, video (not the bridge board, whatever its class) */
+    if ((c == 0x01 || c == 0x02 || c == 0x03 || c == 0x08 || c == 0x09 || c == 0x0e) &&
+        !(u->v == USB_VENDOR_LINUX && u->p == BRIDGE_PRODUCT))
+        return PHONE_NONE;
+    if (u->v == USB_VENDOR_APPLE) {
+        if (!ignored(u))
+            type = PHONE_CARPLAY;
+    } else if (u->v == USB_VENDOR_LINUX && u->p == BRIDGE_PRODUCT) {
+        if (!g_carplay)
+            return PHONE_NONE;
+        type = PHONE_BRIDGE;
+    } else if (u->v == USB_VENDOR_GOOGLE && (u->p == AOA_PRODUCT_ACCESSORY || u->p == AOA_PRODUCT_ACCESSORY_ADB))
+        type = PHONE_ACCESSORY;
+    else if (!ignored(u))
+        type = PHONE_NORMAL;
+    return type;
+}
+
+/* Parses the output of the QNX "usb" tool. Returns PHONE_NORMAL / PHONE_ACCESSORY with *bus / *device set when exactly
+ * one candidate is present, else PHONE_NONE. Also updates g_phone_present (any candidate seen). */
+static int find_phone(int* bus, int* device)
+{
+    FILE* f = popen("LD_LIBRARY_PATH=/lib:/usr/lib:/opt/sys/lib usb", "r");
+    int result = 0, matches = 0, n, i;
+    UsbDev dev[16];
+    unsigned cls[16];
+    if (!f)
+        return 0;
+    n = usb_devices(f, dev, cls);
+    pclose(f);
+
+    forget_gone(dev, n);
 
     g_phone_present = 0;
     for (i = 0; i < n; ++i) {
         UsbDev* u = &dev[i];
-        int type = PHONE_NONE;
-        unsigned c = cls[i];
-        if (!u->v || !u->p || u->v == USB_VENDOR_PEIKER || (u->v == USB_VENDOR_APPLE && !g_carplay))
-            continue;
-        /* audio, communication, HID, mass storage, hub, video (not the bridge board, whatever its class) */
-        if ((c == 0x01 || c == 0x02 || c == 0x03 || c == 0x08 || c == 0x09 || c == 0x0e) &&
-            !(u->v == USB_VENDOR_LINUX && u->p == BRIDGE_PRODUCT))
-            continue;
-        if (u->v == USB_VENDOR_APPLE) {
-            if (!ignored(u))
-                type = PHONE_CARPLAY;
-        } else if (u->v == USB_VENDOR_LINUX && u->p == BRIDGE_PRODUCT) {
-            if (!g_carplay)
-                continue;
-            type = PHONE_BRIDGE;
-        } else if (u->v == USB_VENDOR_GOOGLE && (u->p == AOA_PRODUCT_ACCESSORY || u->p == AOA_PRODUCT_ACCESSORY_ADB))
-            type = PHONE_ACCESSORY;
-        else if (!ignored(u))
-            type = PHONE_NORMAL;
+        const int type = phone_type(u, cls[i]);
         if (!type)
             continue;
         g_phone_present = 1;
