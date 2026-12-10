@@ -1550,6 +1550,9 @@ static void vol_policy(long long now)
             if (!fgets(line, sizeof(line), f))
                 line[0] = 0;
             fclose(f);
+        } else if (g_vol.seq == -1) {
+            /* No volume file yet at startup: the first user volume change (seq 1) should show the popup. */
+            g_vol.seq = 0;
         }
         if (sscanf(line, "%ld %d %d %d %d", &seq, &level, &max, &muted, &type) >= 3 && seq != g_vol.seq) {
             const int first = g_vol.seq == -1;
