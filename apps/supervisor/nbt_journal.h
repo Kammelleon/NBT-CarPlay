@@ -1,13 +1,4 @@
-/* nbt_journal.h: the parts of native_service's session journal and log size guard that need no system call (text and
- * arithmetic only), so that test_native_journal_host.c can check them on a PC. Used by nbt_native_service.c only.
- *
- * The journal is /var/opt/hmi/data/rw/NbtAndroidAutoRT/sessions.log: one line per event,
- *   <seconds since boot>.<ms> <text>
- * for example
- *   12.345 service start pid=1234
- *   29.200 session 7 start kind=carplay bus=0 dev=2
- *   857.900 session 7 end kind=carplay session_ms=828700 exit=0 by=self result=UNPLUGGED phase=VIDEO ran_ms=828100
- */
+/* the journal and log guard parts of nbt_native_service.c that need no system call (see README.md, Session journal) */
 #ifndef NBT_JOURNAL_H
 #define NBT_JOURNAL_H
 
@@ -25,8 +16,6 @@ static char nj_printable(char c)
 {
     return c >= 0x20 && c <= 0x7e ? c : '?';
 }
-
-/* ---- at most NJ_PER_MINUTE lines in any 60 s ---------------------------------------------------------------------- */
 
 typedef struct {
     long long at[NJ_PER_MINUTE]; /* when the last lines were written (ms), a ring */
@@ -53,11 +42,8 @@ static int nj_allow(NjLimit* l, long long now_ms, unsigned* not_written)
     return 1;
 }
 
-/* ---- one line ----------------------------------------------------------------------------------------------------- */
-
-/* "<s>.<ms> <text>[ (+N lines not written)]\n" into out (size bytes, NJ_LINE is meant). The text is made printable and
- * cut so that the line always fits and always ends with one newline. Returns the line's length, 0 if size is too
- * small for any line. */
+/* "<s>.<ms> <text>[ (+N lines not written)]\n" into out; the text is made printable and cut to fit.
+ * Returns the line length, 0 when size is too small. */
 static size_t nj_line(char* out, size_t size, long long now_ms, const char* text, unsigned not_written)
 {
     char note[40];
@@ -86,8 +72,6 @@ static size_t nj_line(char* out, size_t size, long long now_ms, const char* text
     return n;
 }
 
-/* ---- a child's wait status ---------------------------------------------------------------------------------------- */
-
 /* "exit=N" or "signal=N"; the caller takes the four values from WIFEXITED / WEXITSTATUS / WIFSIGNALED / WTERMSIG
  * (sys/wait.h is not there on every host). Neither: "status=0x..." with the raw value. */
 static void nj_status(char* out, size_t size, int exited, int code, int signaled, int signal_number, int raw)
@@ -100,20 +84,8 @@ static void nj_status(char* out, size_t size, int exited, int code, int signaled
         snprintf(out, size, "status=0x%x", (unsigned)raw);
 }
 
-/* ---- nbt_carplay's last line ---------------------------------------------------------------------------------------- */
-
-/* nbt_carplay ends its log with "<time> summary: result=<CODE> phase=<PHASE> key=value ...". tail = the last bytes of
- * that log (n of them, any bytes, need not start at a line's start). out = what follows "summary: " in the last line
- * that is such a line, at most size-1 characters. Returns its length; 0 (and out = "") when there is none.
- * The text goes to the journal on flash, which must never hold a name or a number of a phone. So only what
- * nbt_carplay's own line can be is taken (cp_summary_text):
- *   - in front of the mark, back to the line's start, only the time: digits, '.' and spaces (a line of another kind
- *     that quotes the mark has text there);
- *   - after it words with single spaces between them: "result=" and "phase=" with capital letters, digits and '_',
- *     then "<small letters and _>=<digits>";
- *   - a last word that is not one of these is left out, and so is a last word that may be cut (no end of line after
- *     it: the program ended inside its last write, or the line is longer than size); any other word that is not one
- *     of these means the line is not taken at all. */
+/* the text after "summary: " of the last summary line of nbt_carplay in tail, only when it has the expected words;
+ * returns its length, 0 and out = "" otherwise (see README.md, Session journal) */
 static int nj_summary_word(const char* w, size_t len, int index)
 {
     size_t i = 0, eq;
@@ -184,8 +156,6 @@ static size_t nj_summary(const char* tail, size_t n, char* out, size_t size)
     out[good] = 0;
     return good;
 }
-
-/* ---- per-session log names ------------------------------------------------------------------------------------------ */
 
 /* The service names a session's logs "<kind>-<N>.log" (capture-, decoder-, hwvideo-, nbt_decoder-, carplay-).
  * For such a name: the length of "<kind>-", and *session = N. 0 for any other name (window.log, knob.log, ...). */
