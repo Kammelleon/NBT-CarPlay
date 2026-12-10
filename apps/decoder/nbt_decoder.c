@@ -1,57 +1,4 @@
-/* nbt_decoder: Android Auto's picture through the car's own video path (2026-11-19).
- *
- * The phone's H.264 (Annex B, from native_service's FIFO) is decoded on the CPU with FFmpeg 2.8 (H.264 only, with its
- * SIMD assembly, tools/build/ffmpeg_qnx.py) and handed to libnmsdk's INvVideo, which turns every picture into its own
- * NV24 surfaces and composites the stream into iDrive's EARLYVIDEO layer; libwal_nvidia places, raises and shows it.
- *
- *   nbt_decoder --input FIFO [--ready FILE] [--size WxH] [--fps 30|60]
- *   nbt_decoder --bench FILE         decode only, as fast as possible, and print the rate (no display needed)
- *
- *   --input  Annex B stream; one writer per Android Auto session, the program stays for the next one
- *   --ready  created whenever the program waits for a writer (native_service starts the session after it)
- *   --size   window size on the display (default 1280x480; split screen 800x480)
- *   --fps    stream rate given to the car (default 30): picture timestamps and how long the car holds each picture
- *   --rows   show only the top N rows of the phone's picture (1280x720 canvas with the interface in its top 480 rows:
- *            --rows 480 shows them 1:1 on the 1280x480 display)
- *   --hw     decode with the car's own hardware H.264 decoder (test, 2026-11-22): FFmpeg only parses (hwaccel
- *            h264_vdpau), libnmsdk's VideoDecode decodes into the car's surfaces, VideoRenderFrame shows them without
- *            any copy on the CPU (nbt_hwdec.h). If the car refuses the decoder at the start, the CPU path takes over;
- *            if hardware decoding keeps failing later, the program writes decoder.hwfail into the current folder and
- *            ends (native_service then starts the next session without --hw)
- * Files: decoder.stale in the current folder (ms without a new picture before the window is hidden, default 5000,
- *   0 = never); in /var/opt/hmi/data/rw/NbtAndroidAutoRT: decoder.timeout (NV_NMSDK_TASK_TIMEOUT_MS, default 3000),
- *   decoder.repeat (ms without a new picture before the last one is handed to the car again, default 50, 0 = never).
- *
- * Threads
- *   main, inside NvKdLaunch: reads the FIFO, cuts it into access units, decodes, writes the picture as NV12 into a
- *     three-picture mailbox (the newest picture replaces one not yet taken); runs the window policy every <= 20 ms
- *   display: takes the newest picture and, while the window is shown, uploads it (VideoFrame) and presents it
- *     (VideoRenderFrame); with nothing new for decoder.repeat ms, the last picture again (the car fades the window out
- *     when no picture comes for a short while: still screens such as YouTube Music flickered)
- * Window policy: shown while the Android Auto page is in front (no /fs/ram3/nbt-aa-hidden), the session runs
- *   (/fs/ram3/nbt-aa-state says state=running and is at most 5 s old; a stop counts after 1.5 s) and pictures keep
- *   coming (decoder.stale). Hiding waits 400 ms (short page changes do not blink); the window is set again every 2 s.
- *   Nothing is shown before the session's first picture.
- *
- * The car's interface, as libnmsdk.so (2014) exports it (CNvVideoBase with full C++ signatures):
- *   INvVideo::GetNvVideo() -> object; virtual methods 0 Init, 2 VideoOpen(void** h, ICallback*, INvAvSync*,
- *   CConfDecoder*), 4 VideoConfigure(h, const CConfVideo&), 5 VideoFrame(h, EVideoFormat, const uint8_t** planes,
- *   uint32_t* pitches, int64_t pts, EPictureFormat, void*), 12/13 SetVideoSource/SetVideoDestination(h, const CRect&),
- *   14 VideoBufferCreate(void** b, w, h, float, bool), 16 VideoRenderFrame(buffer, h, CVideoRenderFrameParams*),
- *   17 VideoStreamCreate(h, void** buffers, n); 3 VideoClose(h), 15 VideoBufferDestroy(b), 20 VideoStreamDestroy(h).
- *   All calls are queued to the library's worker thread and wait for it
- *   (NV_NMSDK_TASK_TIMEOUT_MS).
- *   - CConfVideo (OnVideoConfigure): width, height, two floats (the second the frame rate: below 32 each picture is
- *     held for two display refreshes, so 30 caps the stream at 30 pictures/s), decoder type in word 5 (0 none:
- *     pictures come with VideoFrame), a 64-bit value in words 9-10, surface count (1-20) in word 11, stream id in
- *     word 12 (stream property 0x1789 of kdCreateStreamNV)
- *   - VideoFrame: EVideoFormat 1 = NV12 (2/3 YV12, 4/5 packed 4:2:2); the library takes a free NV24 surface (it
- *     waits for one, and surfaces come back only once the window is composited) and converts into it on the CPU
- *   - VideoRenderFrame params: word 0 picture structure (3 = frame), surface 0 = the one VideoFrame just filled
- *   - window layers (libwal_nvidia LayerId): 1024 EARLYVIDEO, 1052 VIDEO; the stream with id -28 lands in EARLYVIDEO
- *     (1052 - 28), which iDrive leaves alone while Android Auto is in front (car 2026-11-19)
- * The program ends with _exit(): returning through NvKdLaunch crashed in the libraries' cleanup (car 2026-11-19).
- */
+/* nbt_decoder: shows the phone's H.264 stream through the car's own video path (see README.md) */
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -86,9 +33,8 @@
 #define GEAR_REVERSE 2
 #define PDC_ON 1
 #define LAYER_VIDEO 1052
-#define STREAM_ID (-28)   /* -> layer 1024, EARLYVIDEO */
+#define STREAM_ID (-28)   /* layer 1024, EARLYVIDEO */
 
-/* ---- the car's interfaces ---- */
 
 struct conf_video {   /* INvVideo::CConfVideo, 13 words */
     uint32_t width, height;
@@ -131,7 +77,6 @@ static int callback_nothing(void) { return 0; }
 static void* g_callback_methods[32];
 static struct { void** methods; } g_callback = {g_callback_methods};
 
-/* ---- state ---- */
 
 static struct {
     const char* input;
@@ -140,7 +85,7 @@ static struct {
     long stale_ms, repeat_ms;
     int rows;   /* 0 = the whole picture */
     int hw;     /* --hw */
-    int hwscale; /* --hw-scale: hardware decoding with --rows into stream buffers of the whole coded height (scaled twice) */
+    int hwscale; /* --hw-scale: stream buffers of the whole coded height with --hw and --rows */
 } g_opt = {0, 0, 1280, 480, 30, 0, 5000, 50, 0, 0, 0};
 
 /* rows of a decoded picture that are shown */
@@ -188,10 +133,8 @@ static struct {
     int running, stale_said;
 } g_win = {-1, 0, 0, 0, 0, 0, 1, 0};
 
-/* statistics per interval (the display thread's part under g_box.lock), logged every 5 s: received = access units
- * from the FIFO (pictures the phone sent), decoded = pictures the decoder returned (counted when the call, VideoDecode
- * with --hw included, has come back), shown = new pictures the car took (VideoFrame / VideoRenderFrame succeeded),
- * repeated = the last picture again, replaced = decoded but never shown (a newer one came first) */
+/* statistics per interval, logged every 5 s, the display thread's part under g_box.lock: received, decoded, shown,
+ * repeated and replaced pictures (see README.md, Statistics) */
 static struct {
     long long since;
     unsigned long received, decoded, errors, replaced, shown, hidden, repeated, present_errors;
@@ -221,7 +164,6 @@ static struct {
     int64_t pts;
 } g_hw;
 
-/* ---- helpers ---- */
 
 static long long now_us(void)
 {
@@ -262,7 +204,6 @@ static void on_signal(int sig)
     g_quit = 1;
 }
 
-/* ---- car: video and window ---- */
 
 static int car_open(void)
 {
@@ -305,8 +246,7 @@ static void display_pause(void);
 static void display_resume(void);
 
 /* the stream, sized like the first picture: decoder 0 = pictures from VideoFrame, DECODER_H264 = from VideoDecode;
- * source = the part of the picture shown, destination = where it goes in the stream's buffers (both 0 = the whole
- * picture); out_h = the height of those buffers (the window shows a whole buffer), h for the whole picture */
+ * source = part shown, destination = place in the buffers (both 0 = whole picture), out_h = buffer height */
 static void car_release(int streamed);
 
 static int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const struct rect* source,
@@ -371,8 +311,8 @@ static void window_set(int show)
     if (!g_car.wal)
         return;
     if (show) {
-        /* OrderTypeDef (libwal_nvidia setZOrder): window id, then the z value as 16 bits; sent to WalServer. z 64, not 0:
-         * another NBT project (2026-11-26) found z 0 has side effects in WalServer and uses 64 */
+        /* OrderTypeDef (libwal_nvidia setZOrder): window id, then the z value as 16 bits, sent to WalServer; z is
+         * 64, because z 0 has side effects in WalServer */
         const struct { uint32_t id; uint16_t z, pad; } order = {(uint32_t)g_car.window, 64, 0};
         g_car.place(g_car.wal, g_car.window, 0, 0, (unsigned long)g_opt.width, (unsigned long)g_opt.height);
         g_car.order(g_car.wal, &order, 1);
@@ -380,10 +320,8 @@ static void window_set(int show)
     g_car.visible(g_car.wal, g_car.window, show);
 }
 
-/* the stream, its buffers and the decoder handed back (2026-11-24). The stream lives in the window server
- * (kdCreateStreamNV, buffers in our memory) and, as it looks, does not end with the process: car, unplug the iPhone,
- * restart the service, plug it in: the next nbt_decoder's stream (same id) showed garbage and the head unit went
- * down. streamed: VideoStreamCreate worked. */
+/* the stream, its buffers and the decoder handed back: the stream lives in the window server and does not end with
+ * the process, so a second stream with the same id showed garbage (see README.md, Car video library) */
 static void car_release(int streamed)
 {
     void* nv = g_car.nv;
@@ -507,61 +445,15 @@ static void car_present(const struct picture* p, int repeat)
 }
 
 
-/* ---- trip computer box (2026-11-23; shown per "Show info overlay" in iDrive) ----
- * User: instead of iDrive's split screen, a box over Android Auto at x 880, y 100, 380 x 136 with the trip computer (20 px from the right edge, icons before the values).
- * Car 2026-11-23, a stream of its own for the box: (1) in this process it took over Android Auto's window (only its
- * top-left 280 x 100 was left, as the reference decoder's 64x64 stream created first was taken over by the real one);
- * (2) in a process of its own it never showed, with stream id -27 or 0 (slog: window 1052=VIDEO placed at 1000/120,
- * 280/100, visible, z 1, nothing on screen): a window shows the stream its owner accepts (kdAcceptClientStreamNV), and
- * 1052 belongs to another application (conn 151586_2).
- * Then a WAL sprite (2026-11-23 to 11-26, a process of its own, nbt_decoder --panel). Removed: the head unit went down
- * on 2026-11-26 19:40 with "NVRM: PUSHER RESERVED CMD ERROR", Fifo Parse Error on channel 1 (WalServer); in
- * WalServer's GPU command ring (NVshm_44) a later command batch had been written into the middle of our sprite's
- * pixel upload (the 2D engine's SIFC data, ~60 % of the ring each second): two writers in one ring.
- * Now libnmsdk's subpicture (2026-11-26): our own stream's video mixer blends it into every picture in
- * VideoRenderFrame, in our process's GPU channel; the WalServer only sees the finished buffers, as before. Traced in
- * libnmsdk.so (2014):
- *   - SubPictureConfigure (method 21, {width, height}): an NVVA output surface of that size for the stream
- *   - SubPicturePalette (22): 16 entries of Y, Cr, Cb bytes, converted to RGB with alpha 255
- *   - SubPictureFrame (23, h, format (unused), bits, start, end, 0): NVVAOutputSurfacePutBitsIndexed of the whole
- *     surface, one byte per pixel, alpha in the high 4 bits and the palette index in the low 4, pitch = width; sets
- *     the stream's subpicture flag. VideoRenderFrame adds the surface as a layer over the whole picture (no source or
- *     destination rectangle) while start <= the stream's time <= end (unsigned 64 bit; without a clock the start
- *     itself)
- *   - SubPictureAbort (24) clears the flag; SubPictureEnd / Display / RegisterSubPictureAsync only trace (unsupported)
- *   - but the stream's mixer is created without room for a layer: see sub_mixer, which replaces it
- * So the subpicture is as large as the stream's buffers (1280 x 480 for the full window, one byte per pixel, 600 KB
- * per upload) with the box in it and the rest transparent; uploaded only when the box's picture changed (at most once
- * a second; the video itself is 0.9 MB per picture on the CPU path). It shows and hides with Android Auto's window by
- * itself, and also with hardware decoding. No box if the buffers are not the window's size (it would be scaled).
- * Position in the window: decoder.panelx / decoder.panely (default 875 + 384 - the box's width / 96: the right edge;
- * with the phone's navigation bar on the right, the left edge; "Alternative overlay position": next to the bar, see
- * g_lay).
- * Data: /fs/ram3/nbt-aa-tripkombi (nbt_knob, from the cluster: trip start, duration, distance, averages) and
- * /fs/ram3/nbt-aa-trip (HMI plugin, CDS: range, tank, temperatures, instantaneous consumption, averages as fallback).
- *   12:04        44 min        30 km
- *   7.4 L/100km           42.1 km/h
- *   833 km        52 L        0.7 L/h (stationary) / 6.3 L/100km (moving)
- *   11.5°C    E 80°    O 73°    B 85%
- * White text on a translucent black background. Shown while Android Auto's window is shown full width and
- * /fs/ram3/nbt-aa-panel-off does not exist ("Show info overlay" in iDrive). */
+/* the info box is a subpicture of libnmsdk, blended by our own stream's video mixer (see README.md, Info overlay) */
 #define PANEL_OFF_FILE RAM3_PANEL_OFF
 #define TRIP_KOMBI_FILE RAM3_TRIPKOMBI
 #define TRIP_CDS_FILE RAM3_TRIP
-/* user 2026-11-23: icons before the values, 22 px font, 4 px between lines (380 x 136, x 880, 20 px from the right edge, 12 px inner padding); at y 100, corners rounded like Android Auto's (radius 12), 20 px font
- * at full precision ("-12.5°C  E 105°  O 120°  B 100%" and "1036 km  57 L  112.5 L/100km" fit), inner padding 16 px
- * left / right and 8 px top / bottom: 356 x 112 */
+/* geometry of the info box (see README.md, Info overlay) */
 enum { PANEL_PAD_X = 12, PANEL_PAD_Y = 8 };
 enum { PANEL_LINE = PANEL_FONT_HEIGHT + 4 };   /* line pitch: 31 px at 22 px */
 enum { PANEL_X = 875, PANEL_Y = 96, PANEL_W = 384, PANEL_H = 2 * 8 + 4 * PANEL_LINE + PANEL_FONT_HEIGHT, PANEL_BG = 24, PANEL_FG = 235, PANEL_RADIUS = 16 };
-/* small box (user 2026-11-23): "Widget size" in iDrive's Android Auto page, decoder.panelsize in RT_DIR (read when
- * the session starts): "full" = the full box; none (the default) or "small" = a third narrower (256 px, the right edge where the full box's
- * is, so x 1003), two pages of a title and four lines ("Trip": start, duration, distance, average consumption, average
- * speed; "Vehicle", "Car" until 2026-12-03: range, tank, instantaneous consumption, temperatures, battery), as tall as the full box,
- * page 2 while /fs/ram3/nbt-aa-panel-page2 exists (long NAV in nbt_knob cycled them until 2026-11-28); "trip" / "car" =
- * the same box with only that page. At the end of the title: the short-term average speed while it runs,
- * else (two pages only) two dots for the page (as Android Auto shows pages: top right, same size, the current one
- * white, the other grey). */
+/* the small box: decoder.panelsize, two pages of a title and four lines (see README.md, Info overlay) */
 #define PANEL_PAGE2_FILE RAM3_PANEL_PAGE2
 enum { PANEL_PAGED_W = 256, PANEL_PAGED_H = PANEL_H, PANEL_H_MAX = PANEL_H };
 
@@ -687,9 +579,8 @@ static void panel_dot(double cx, double cy, double r, int level)
         }
 }
 
-/* paged box: the page's four lines (two values: one left, one right).
- * v = start, duration, distance, average consumption, average speed, range, tank, instantaneous consumption, outside,
- * coolant, oil, battery */
+/* paged box: each page's four lines with one or two values. v = start, duration, distance, average consumption,
+ * average speed, range, tank, instantaneous consumption, outside, coolant, oil, battery */
 static void panel_pages(char v[12][40], const int top[4], int L, int R)
 {
     static const signed char page[2][4][2] = {
@@ -718,13 +609,10 @@ static void panel_compose(void)
     double x;
     memset(g_panel.draw, PANEL_BG, sizeof(g_panel.draw));
     const int L = g_panel.w - PANEL_PAD_X, M = g_panel.w / 2, R = PANEL_PAD_X;
-    /* title line (user 2026-11-23): "Trip computer" and a rule from after it to the right padding, 2 px, at the height
-     * of the lower-case letters' middle, a little dimmer than the text; the four value lines below it */
+    /* title line: "Trip computer" and a rule from after it to the right padding, a little dimmer than the text */
     {
-        /* short-term average speed (user 2026-11-23): a long roller push (nbt_knob) creates /fs/ram3/nbt-aa-avgspeed
-         * with its start time and removes it on the next one. From a new start on, driving.speedActual (CDS, km/h) is
-         * integrated over time once a second (standing time counts, as in the trip computer's average) and shown at
-         * the end of the title line, the rule ending before it. */
+        /* short-term average speed: the avgspeed file holds its start time, speedActual (CDS, km/h) is integrated
+         * once a second from there (see README.md, Info overlay) */
         char avg[40] = "";
         {
             static char started[32];
@@ -748,7 +636,7 @@ static void panel_compose(void)
                     snprintf(avg, sizeof(avg), I_GAUGE "%.1f km/h", km / secs * 3600.0);
                 else
                     strcpy(avg, I_GAUGE "-- km/h");
-                {   /* the cluster's overlay menu shows it (nbt_knob, 2026-12-03) */
+                {   /* the cluster's overlay menu shows it (nbt_knob) */
                     char now_txt[24];
                     FILE* nf;
                     if (secs >= 1)
@@ -829,11 +717,8 @@ static void panel_compose(void)
         panel_text_at(a, R, top[1], 0);
         panel_text_at(b, L, top[1], 2);
     }
-    /* 3: range, tank, instantaneous consumption. CDS engine.consumption is a counter, not a rate (car 2026-11-23: it
-     * rises with the engine idling and wraps at 65536). Its unit is a guess: microlitres of fuel per count
-     * (decoder.fuelscale: microlitres per count x 1000, default 1000), so L/h = counts per second x 0.0036. The rate is
-     * taken over the last 5 s (one sample a second, each step unwrapped on its own); from 5 km/h on
-     * (driving.speedActual) it is shown as L/100km. */
+    /* 3: range, tank, instantaneous consumption; CDS engine.consumption is a counter, not a rate (see README.md,
+     * Info overlay) */
     if (cds_value(cds, "sensors.fuel", "range", &x))
         snprintf(a, sizeof(a), I_RANGE "%.0f km", x);
     else
@@ -890,8 +775,8 @@ static void panel_compose(void)
         panel_text_at(b, R + panel_width(a) + 16, top[2], 0);   /* tank right after range */
         panel_text_at(c, L, top[2], 2);
     }
-    /* 4: outside, coolant, oil temperature, starter battery charge (CDS sensors.battery {"battery":N}, percent as
-     * BimmerGestalt's apps read it, "ACC battery"; 255 = not known). Four items spread evenly over the line. */
+    /* 4: outside, coolant and oil temperature, starter battery charge (CDS sensors.battery, percent, 255 = not
+     * known), spread evenly over the line */
     char d[40];
     double out_value = 0;
     const int have_out_value = cds_value(cds, "sensors.temperatureExterior", "temperatureExterior", &out_value);
@@ -942,8 +827,8 @@ static void panel_compose(void)
     g_panel.have = 1;
 }
 
-/* coverage of the box with rounded corners (PANEL_RADIUS), and of the same shape 1 px inside it: the difference is
- * the 1 px outline (user 2026-11-23); 4 x 4 samples per pixel */
+/* coverage of the box with rounded corners (PANEL_RADIUS), and of the same shape 1 px inside it; the difference is
+ * the 1 px outline; 4 x 4 samples per pixel */
 static uint8_t g_corner[PANEL_W * PANEL_H_MAX], g_inner[PANEL_W * PANEL_H_MAX];
 static int shape_samples(int col, int row, double inset)
 {
@@ -970,7 +855,7 @@ static void corner_mask(void)
         }
 }
 
-/* the box as libnmsdk's subpicture, composited by our own stream's video mixer (see the comment above) */
+/* the box as libnmsdk's subpicture, composited by our own stream's video mixer (see README.md, Info overlay) */
 typedef int (*nv_sub_configure_fn)(void*, void*, const uint32_t*);   /* 21 SubPictureConfigure(h, {width, height}) */
 typedef int (*nv_sub_palette_fn)(void*, void*, const uint8_t*);      /* 22 SubPicturePalette(h, 16 x {Y, Cr, Cb}) */
 typedef int (*nv_sub_frame_fn)(void*, void*, int, const uint8_t*, uint64_t, uint64_t, void*);   /* 23 SubPictureFrame */
@@ -980,10 +865,8 @@ enum { NV_SUB_CONFIGURE = 21, NV_SUB_PALETTE = 22, NV_SUB_FRAME = 23, NV_SUB_ABO
  * it into VideoRenderFrame's mixer (set by OnSubPictureFrame, cleared by OnSubPictureAbort); read for the log only */
 enum { SUB_SURFACE_AT = 0x114, SUB_FLAG_AT = 0x1a8 };
 
-/* background colour and opacity: decoder.panelbg, hex RRGGBBAA (user 2026-11-23: to match Android Auto's dark grey
- * buttons; default 000000B4, translucent black; the car: 323232F0). Read when a stream is set up. Text colour and
- * outline follow from it (sub_box). Grey backgrounds are exact; for coloured ones red and blue may come out swapped
- * (the order of the library's colour table in the surface is not traced). */
+/* background colour and opacity: decoder.panelbg, hex RRGGBBAA (default 000000B4), read when a stream is set up;
+ * text colour and outline follow from it (see README.md, Info overlay) */
 static unsigned g_bg_r = 0, g_bg_g = 0, g_bg_b = 0, g_bg_a = 0xB4;
 
 /* The subpicture's palette (16 entries, one for everything in it): 0 = transparent (its colour unused), 1..9 = the
@@ -1034,23 +917,7 @@ static struct {
     long long at;
 } g_fps = {0, -1, 0, 0, 0, 0};
 
-/* ---- where the overlays go (2026-12-03, not car-tested) ----
- * CarPlay's dock and Android Auto's rail, the phone's navigation bar, run down the driver's side of the picture
- * (/fs/ram3/nbt-aa-drive-side, written by native_service: "left" or "right"; none = left). Every overlay drawn into
- * the subpicture (the trip box, the volume popup, the frame rate box) stays clear of it:
- *   the volume popup centred as before, pushed past the bar only if it would reach it; the frame rate box in the top
- *     corner, past the bar's width when the bar is on its side
- *   the trip box (user 2026-12-06: "Trip / Vehicle overlay: Right / Left" in Advanced, decoder.altoverlay in the
- *     package, none = right; the side is the driver's choice, the steering wheel's side does not move it): at the right
- *     or left edge as always; when the bar runs down that side, next to it instead, ALT_TRIP_INTO_BAR px into the bar's
- *     assumed width and ALT_TRIP_DROP px below its default height (the user's place, seen in the car on 2026-12-03:
- *     33 px left of the bar's edge with CarPlay's 140). Until 2026-12-06 the default was the edge away from the bar
- *     and the setting ("Alternative overlay position") the place next to it
- * decoder.panelx / decoder.panely still place the trip box exactly when they exist. The bar's width differs:
- * CAR-INPUT(cp-navbar-width) / CAR-INPUT(aa-navbar-width): provisional, a little wider than it looks to be, so the
- * overlays rather keep away too far; decoder.cpbar / decoder.aabar (pixels, in the package) override them while they
- * are measured. Which phone it is: kind= in STATE_FILE (none yet: CarPlay's width, the wider). All of it is read
- * once a second (settings_poll) and applies at once: what is in the picture moves. */
+/* where the overlays go: clear of the phone's navigation bar on the driver's side (see README.md, Overlay layout) */
 enum { CP_NAVBAR_W = 140, AA_NAVBAR_W = 110, ALT_TRIP_DROP = 128, ALT_TRIP_INTO_BAR = 33 };
 static struct {
     int right;   /* the bar is on the right (right-hand drive) */
@@ -1087,13 +954,8 @@ static void sub_ycrcb(double r, double g, double b, uint8_t out[3])
             }
 }
 
-/* the drawn box (coverage over PANEL_BG) as palette index and alpha (user 2026-11-23): text and icons white on a dark
- * background, black on a light one (decoder.panelbg's luminance, BT.601); a 1 px outline derived from the background:
- * a quarter of the way towards the text colour, at least as opaque as the background, half way to opaque. Layers,
- * each "over" the one below (straight alpha): background, outline, text; then the rounded corners. Every colour lies
- * between background and text colour: s = 0..1 along that line, palette entries 1..9 = 9 steps of it (panel_open).
- * Byte per pixel: NVVAOutputSurfacePutBitsIndexed with format 1 (as OnSubPictureFrame calls it) builds its table as
- * alpha << 4 | index, alpha 0-15 (libnmsdk 2014). decoder.panelflip: bit 0 rows reversed, bit 1 columns (default 0). */
+/* the drawn box as palette index and alpha: background, outline, text, then rounded corners (see README.md, Info
+ * overlay) */
 static void sub_box(void)
 {
     const double bga = g_bg_a / 255.0, ola = (1 + bga) / 2;
@@ -1121,14 +983,8 @@ static void sub_box(void)
     }
 }
 
-/* The stream's video mixer, as libnmsdk's OnVideoConfigure creates it: NVVAVideoMixerCreate(device, 0, width,
- * height, 0, 0), the last argument the most layers over the video (min(n, 4), mixer byte 0x6c), and
- * NVVAVideoMixerRender fails when given more layers than that (car 2026-11-26: every picture failed with the
- * subpicture on, "ERROR: NVVAVideoMixerRender failed"). So right after VideoConfigure (nothing else is running in the
- * library then: the worker thread is idle, no buffers, no stream, no picture yet) the same mixer with 1 layer replaces
- * it: created with the same arguments, put where the stream keeps it (CVideo + 0x60, which VideoRenderFrame and
- * CVideo::Destroy use), the old one destroyed. Its per-layer arrays are sized at creation ((2 x layers + 3) entries),
- * so the old mixer's limit cannot simply be raised in place. Only when the box can be shown at all. */
+/* the mixer made by OnVideoConfigure has no room for a layer: right after VideoConfigure it is replaced by one with
+ * 1 layer (see README.md, Info overlay) */
 enum { NV_DEVICE_AT = 0x1e0, CVIDEO_MIXER_AT = 0x60 };
 typedef void* (*nvva_mixer_create_fn)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 typedef void (*nvva_destroy_fn)(void*);
@@ -1164,9 +1020,8 @@ static void sub_mixer(int w, int h, int buf_w, int out_h)
     say("panel: the stream's mixer %p replaced by %p (1 layer, %dx%d)", old, mixer, w, h);
 }
 
-/* the box's size and place from decoder.panelsize (read again every second by panel_policy, so "Use large info overlay" in
- * iDrive's menu applies at once): "full" = the full box, anything else = small (two pages); the old "trip" / "car"
- * (one page each) are still understood */
+/* the box's size and place from decoder.panelsize (read again every second by panel_policy): "full" = the full box,
+ * anything else = small (two pages); the old "trip" / "car" (one page each) are still understood */
 static char g_panel_size[16];
 static void panel_geometry(void)
 {
@@ -1355,31 +1210,15 @@ static void box_take(void)
     say("panel: box hidden");
 }
 
-/* ---- the volume popup (user 2026-11-27) ----
- * iDrive's own volume popup is behind Android Auto's / CarPlay's picture, so ours is drawn into it: the stock look
- * (photo of the car's screen, the user's, 2026-11-27: a dark translucent panel with a light top edge, a speaker, a
- * dark bar with a light outline and a cream fill with a bright end, below it the audio's name: "Entertainment"
- * (user 2026-11-27) where the photo had "Navigation"). 540 x 84, centred, its middle at 2/3 of the height. Sizes
- * measured on that photo (a camera picture of the screen, so to a pixel or two), but 64 px narrower than its 604
- * (user 2026-12-03: it covered the trip box at its alternative place, 110..366 x 229..396 in a 1280 picture, and
- * erased part of it on the way out; 540 starts at 370, the bar is shorter). Kept clear of the phone's navigation bar
- * (vol_x, g_lay). The name in our font (DejaVu Sans
- * 22 px, made bold by drawing it twice, 1 px apart), at the bar's left edge as on the photo.
- * The level comes from /fs/ram3/nbt-aa-volume, one line "<number> <level> <maximum> <muted 0/1> <type>", written by
- * nbt_knob from the audio master's volume status (MOST 20/00 C08) on every step (the number counts up, so the same
- * level again, at the maximum, shows the popup too). Type 1 = "Entertainment", 2 = "Telephone call" (the keys during a call,
- * car 2026-12-01), others "Volume".
- * By hand: echo "1 12 40 0 1" > /fs/ram3/nbt-aa-volume
- * The first line read is only the starting point. Shown for VOL_SHOW_MS after the last change (the stock timing is
- * not measured), only while Android Auto's window is shown (otherwise iDrive's own popup is on screen).
- * decoder.novolume (file in the package): never shown. */
+/* the volume popup: iDrive's own is behind the phone's picture, so ours is drawn into it, 540 x 84, centred (see
+ * README.md, Volume popup) */
 #define VOL_FILE RAM3_VOLUME
 enum { VOL_W = 540, VOL_H = 84, VOL_SHOW_MS = 3000, VOL_POLL_MS = 50 };
 enum { VOL_ICON_X = 48, VOL_ICON_W = 22, VOL_ICON_H = 26 };
 enum { VOL_BAR_X = 108, VOL_BAR_Y = 11, VOL_BAR_W = VOL_W - VOL_BAR_X - 50, VOL_BAR_H = 22, VOL_GLOW = 12 };
 enum { VOL_TEXT_TOP = 40 };   /* the name's glyph box (its capitals from about 5 px lower) */
 enum { VOL_RADIUS = PANEL_RADIUS, VOL_ALPHA = 12 };   /* corners as the box's; the panel's opacity (of 15) */
-/* dismissed: faded out in VOL_FADE_STEPS uploads over VOL_FADE_MS (user 2026-11-27) */
+/* dismissed: faded out in VOL_FADE_STEPS uploads over VOL_FADE_MS */
 enum { VOL_FADE_MS = 300, VOL_FADE_STEPS = 6 };
 static uint8_t g_vol_faded[VOL_W * VOL_H];
 static uint8_t g_vol_px[VOL_W * VOL_H];
@@ -1470,8 +1309,8 @@ static int vol_cover(int col, int row, double inset)
     return in;
 }
 
-/* the popup without its fill (alpha << 4 | index): only when the speaker or the name changes; the corners, outline,
- * speaker and name take some 20 ms on the car's processor, too long for every step (user 2026-11-27: laggy) */
+/* the popup without its fill (alpha << 4 | index): only when the speaker or the name changes, because corners,
+ * outline, speaker and name take some 20 ms on the car's processor */
 static uint8_t g_vol_base[VOL_W * VOL_H];
 static int g_vol_base_muted = -1, g_vol_base_type = -1;
 static void vol_base(int muted, int type)
@@ -1553,7 +1392,7 @@ static void vol_policy(long long now)
                 line[0] = 0;
             fclose(f);
         } else if (g_vol.seq == -1) {
-            /* No volume file yet at startup: the first user volume change (seq 1) should show the popup. */
+            /* no volume file yet at startup: the first volume change (seq 1) shows the popup */
             g_vol.seq = 0;
         }
         if (sscanf(line, "%ld %d %d %d %d", &seq, &level, &max, &muted, &type) >= 3 && seq != g_vol.seq) {
@@ -1595,12 +1434,8 @@ static void vol_policy(long long now)
     }
 }
 
-/* ---- the frame rate overlay (user 2026-11-27, "Show frame rate" in iDrive's Advanced settings) ----
- * decoder.showfps in the package: a small box in the top corner away from the phone's navigation bar, or past it
- * (fps_x, g_lay), with the pictures shown in the last second
- * (repeats of the last picture not counted), updated every second. Off: nothing is drawn or uploaded, only the flag is
- * looked at once a second (settings_poll). Same subpicture as the box (full width only): opaque black (user 2026-11-27: readable over any picture), the
- * volume popup's outline and text colours. */
+/* the frame rate overlay (decoder.showfps): a small box in the top corner with the pictures shown in the last
+ * second, updated every second (see README.md, Frame rate overlay) */
 static uint8_t g_fps_px[FPS_W * FPS_H];
 
 /* coverage (of 16, 4 x 4 samples) of a w x h rectangle with corners of radius r, inset px inside it */
@@ -1704,7 +1539,7 @@ static void fps_policy(long long now)
     g_fps.h = h;
 }
 
-/* the first word of a small file: "left" / "right" -> 0 / 1; -1 neither or no file */
+/* the first word of a small file: "left" / "right" give 0 / 1; -1 neither or no file */
 static int side_of(const char* path)
 {
     char b[16] = "";
@@ -1806,10 +1641,8 @@ static void settings_poll(long long now)
         g_fps.at = 0;
 }
 
-/* every window policy round (main thread). The box: drawn every second (the short-term average speed integrates
- * there); put into the picture only while Android Auto's window is shown, it hides and shows with that window by
- * itself (it is part of the window's picture); /fs/ram3/nbt-aa-panel-off ("Show info overlay") hides it. The volume popup:
- * vol_policy. One upload for both. */
+/* every window policy round (main thread): the box is drawn every second and put into the picture only while the
+ * window is shown; the volume popup is vol_policy; one upload for both (see README.md, Info overlay) */
 static void panel_policy(void)
 {
     if (!g_panel.ok)
@@ -1848,11 +1681,9 @@ static void panel_policy(void)
     sub_commit();
 }
 
-/* ---- display thread ---- */
 
-/* the newest picture; with nothing new for repeat_ms while the window is shown, the last one again: the car fades the
- * window out when no picture comes for a short while (car 2026-11-19: YouTube Music, ~6 pictures/s, the picture and
- * iDrive's page alternating about twice a second; Waze at ~30/s was steady) */
+/* the newest picture; with nothing new for repeat_ms while the window is shown, the last one again, because the car
+ * fades the window out when no picture comes for a short while (see README.md, Window policy) */
 static void display_pause(void)
 {
     if (!g_display_started)
@@ -1907,9 +1738,8 @@ static void* display_thread(void* arg)
                 pthread_cond_wait(&g_box.posted, &g_box.lock);
                 continue;
             }
-            /* on the clock g_box.posted waits on (main()): the car sets its calendar clock while it runs, and a
-             * wait against that one ends far too early or, after a step back, that much too late: no repeats then,
-             * and the car fades a window that gets no picture */
+            /* on the clock g_box.posted waits on (main()): the car sets its calendar clock while it runs, which ends
+             * a wait against it far too early or too late */
             struct timespec until;
             clock_gettime(g_wait_clock, &until);
             until.tv_nsec += g_opt.repeat_ms % 1000 * 1000000;
@@ -1961,7 +1791,6 @@ static void post_picture(int w, int h)
     }
 }
 
-/* ---- window policy ---- */
 
 static int session_running(long long now)
 {
@@ -1996,9 +1825,8 @@ static int session_running(long long now)
     return g_win.running;
 }
 
-/* "Debug interaction" in iDrive's Advanced settings (user 2026-11-28): decoder.debuginteraction in the package keeps
- * the picture hidden (the session, sound and input go on), so what iDrive does on our pages can be seen. Looked at
- * once a second. */
+/* decoder.debuginteraction ("Debug interaction" in iDrive's Advanced settings) keeps the picture hidden while the
+ * session, sound and input go on; looked at once a second */
 static int debug_interaction(long long now)
 {
     static long long at;
@@ -2029,9 +1857,8 @@ static int car_value(const char* path)
     return *d ? atoi(d) : -1;
 }
 
-/* 2: reverse just engaged (for 1 s), 1: parking assistant on, 0: neither.
- * Our picture has to stop at once: the window server needs about 0.25 s of silence from our stream before the
- * camera's stream starts, otherwise it asserts when the camera closes and the head unit resets (DECODER.md). */
+/* 2: reverse engaged within 1 s, 1: parking assistant on, 0: neither; our picture must stop at once, because the
+ * window server asserts and resets the unit without 0.25 s of silence before the camera's stream (docs/DECODER.md) */
 static int camera_coming(long long now)
 {
     static long long read_at, reverse_until;
@@ -2054,7 +1881,7 @@ static int camera_coming(long long now)
 static void window_policy(void)
 {
     const long long now = now_ms();
-    const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
+    const int camera = camera_coming(now);   /* 2: reverse engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
     int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now) &&
                camera != 2;
@@ -2085,7 +1912,6 @@ static void window_policy(void)
     panel_policy();
 }
 
-/* ---- decoding ---- */
 
 static void stats_maybe(void)
 {
@@ -2113,10 +1939,9 @@ static void stats_maybe(void)
     pthread_mutex_unlock(&g_box.lock);
 }
 
-/* ---- the car's hardware decoder (--hw) ---- */
 
-/* decoding by the car does not work out after all: note it for native_service (no --hw for the next sessions) and
- * end, the session ends with us (switching to the CPU in the middle of a stream would need a new car stream) */
+/* hardware decoding failed for good: tell native_service (no --hw for the next sessions) and end; switching to the
+ * CPU in the middle of a stream would need a new car stream */
 static void hw_give_up(const char* why)
 {
     say("hw: %s, giving up: decoder.hwfail written, the next session decodes on the CPU", why);
@@ -2227,13 +2052,8 @@ static int hw_get_buffer(AVCodecContext* avctx, AVFrame* frame, int flags)
     return AVERROR(ENOMEM);
 }
 
-/* Reconfigure the already-open hardware INvVideo stream in-place for a new coded resolution (e.g. CarPlay 1280x480
- * <-> Android Auto 1280x720) without touching the KD/WAL stream or its RGB output buffers.
- * Verified in libnmsdk.so (2014): CNvVideoKDWM::OnVideoConfigure calls CVideo::Destroy() when already configured,
- * cleanly freeing the old NVVADecoder, mixer, 20 NV24 surfaces and subpicture surface while leaving the KD stream
- * (CVideo + 0x130), buffer map (+0x140), m_streamCreated (+0x158) and output buffers intact. OnVideoConfigure resets
- * the 8-bit KD frame sequence counter at CVideo + 0x15c (used by OnVideoRenderFrame's _NVVAOffsetAcquireRelease), so
- * we preserve it around VideoConfigure to avoid "buffer increment mismatch" in nvkdserver. */
+/* reconfigure the open hardware stream in place for a new coded resolution; the frame sequence counter at CVideo +
+ * 0x15c is kept across VideoConfigure (see README.md, Car video library) */
 enum { CVIDEO_SEQ_AT = 0x15c };
 
 static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
@@ -2306,9 +2126,8 @@ static enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixe
         if (!g_car.ready) {
             const int rows = shown_rows(avctx->height);
             const struct rect source = {0, 0, (uint32_t)avctx->width, (uint32_t)rows};
-            /* only some rows shown (--rows): buffers of just those rows, so they are copied 1:1 and the window shows
-             * them 1:1; with buffers of the whole coded height they are scaled up into them and down again by the
-             * window (--hw-scale, and the fallback if the car refuses the smaller buffers) */
+            /* --rows: buffers of only those rows are copied 1:1; buffers of the whole coded height scale up and down
+             * (--hw-scale or fallback) */
             const int direct = rows < h && !g_opt.hwscale;
             const struct rect destination = {0, 0, (uint32_t)w, (uint32_t)(direct ? rows : h)};
             const struct rect whole = {0, 0, (uint32_t)w, (uint32_t)h};
@@ -2368,9 +2187,8 @@ static int decoder_open(void)
 
 static void decoder_reset(void)
 {
-    /* Reopen only FFmpeg's H.264 parser between sessions so switching between CarPlay (Apple VideoToolbox) and
-     * Android Auto (MediaCodec) starts with clean SPS/PPS/DPB state while keeping the car's INvVideo stream and
-     * hardware surfaces alive for the whole boot. */
+    /* reopen only FFmpeg's H.264 parser between sessions: SPS, PPS and DPB state start clean when CarPlay and
+     * Android Auto alternate, while the car's INvVideo stream and surfaces stay for the whole boot */
     if (g_dec)
         avcodec_free_context(&g_dec);
     if (g_frame)
@@ -2383,7 +2201,7 @@ static void decoder_reset(void)
     pthread_mutex_unlock(&g_box.lock);
 }
 
-/* I420 -> NV12 into the picture being written */
+/* I420 to NV12 into the picture being written */
 static void to_nv12(const AVFrame* f, struct picture* p)
 {
     const int h = shown_rows(f->height);
@@ -2498,7 +2316,6 @@ static void picture_out(const AVFrame* f)
     post_picture(f->width, f->height);
 }
 
-/* ---- Annex B -> access units ---- */
 
 enum { INPUT_SIZE = 1 << 20, AU_SIZE = 1 << 20 };
 static uint8_t g_input[INPUT_SIZE];
@@ -2625,11 +2442,11 @@ static int run(void)
                 say("input: %s: %s", g_opt.input, strerror(errno));
             break;
         }
-        /* the trip computer box at the start of a session (user 2026-11-23): shown only with "Show info overlay" in
-         * iDrive's Settings (panel-at-start in the package, default off); ticking it also shows / hides it at once */
+        /* the info box at the start of a session: shown only with "Show info overlay" in iDrive's Settings
+         * (panel-at-start in the package); ticking it also shows or hides it at once */
         if (!g_opt.bench) {
-            /* the paged box starts on its first page, on its second with decoder.panelpage2 (the cluster's overlay menu
-             * keeps "Vehicle" so, nbt_knob 2026-12-03) */
+            /* the paged box starts on its first page, on its second with decoder.panelpage2 (the cluster's overlay
+             * menu keeps "Vehicle" so) */
             if (access(RT_DIR "/decoder.panelpage2", F_OK) == 0) {
                 const int p2 = open(PANEL_PAGE2_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
                 if (p2 >= 0)
@@ -2723,7 +2540,7 @@ int main(int argc, char** argv)
                 made = pthread_cond_init(&g_box.posted, &a) == 0;
             pthread_condattr_destroy(&a);
         }
-        if (!made) {   /* as it was before: the calendar clock, for the wait and for its end alike */
+        if (!made) {   /* the calendar clock, for the wait and for its end alike */
             g_wait_clock = CLOCK_REALTIME;
             say("nbt_decoder: no condition variable on CLOCK_MONOTONIC: the repeat timer counts on the calendar clock");
             if (pthread_cond_init(&g_box.posted, 0) != 0) {
