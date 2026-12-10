@@ -347,7 +347,7 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
 DECODER = (
     "nbt_decoder", "base", "options", "car_open", "car_stream", "car_present", "display", "window", "stats", "hw",
     "hw_stream", "decode", "picture", "feed", "panel_text", "panel_values", "panel_title", "panel_lines",
-    "panel_compose", "subpicture", "box", "mixer", "panel_open", "volume", "overlay_policy",
+    "panel_compose", "subpicture", "box", "mixer", "panel_open", "volume", "overlay_policy", "fps",
 )
 
 # (source without .c, object name); the object names fix the link order, which sorts them by name
