@@ -32,90 +32,125 @@ static unsigned char* oem_icon_drawn(unsigned size, unsigned* out_n)
     return png;
 }
 
+struct logo {
+    const unsigned char* f;   /* the file: width, height, stride, then RGB565 rows */
+    unsigned w, h, stride;
+};
+
+struct box {
+    int x0, y0, x1, y1;
+};
+
+#define LOGO_PX(lg, xx, yy) get16le((lg)->f + 8 + (yy) * (lg)->stride + 2 * (xx))
+
+/* the first of the files that holds a logo, read into f; its length (-1: none) and in *k its index */
+static int read_logo(const char* const* files, unsigned count, unsigned char* f, struct logo* lg, unsigned* k)
+{
+    int n = -1;
+    for (*k = 0; *k < count; ++*k) {
+        n = file_read(files[*k], f, 160 * 1024);
+        if (n < 8)
+            continue;
+        lg->w = get16le(f);
+        lg->h = get16le(f + 2);
+        lg->stride = get32le(f + 4);
+        if (lg->w >= 32 && lg->h >= 32 && lg->w <= 1024 && lg->stride >= 2 * lg->w &&
+            (unsigned)n >= 8 + lg->stride * lg->h)
+            break;
+        n = -1;
+    }
+    return n;
+}
+
+/* the dark outer ring's bounding box */
+static void ring_box(const struct logo* lg, struct box* b)
+{
+    unsigned x, y;
+    for (y = 0; y < lg->h; ++y)
+        for (x = 0; x < lg->w; ++x) {
+            const unsigned v = LOGO_PX(lg, x, y);
+            const unsigned luma = ((v >> 11) * 8 * 3 + ((v >> 5) & 63) * 4 * 6 + (v & 31) * 8) / 10;
+            if (luma < 48) {
+                if ((int)x < b->x0)
+                    b->x0 = (int)x;
+                if ((int)x > b->x1)
+                    b->x1 = (int)x;
+                if ((int)y < b->y0)
+                    b->y0 = (int)y;
+                if ((int)y > b->y1)
+                    b->y1 = (int)y;
+            }
+        }
+}
+
+/* the logo's circle scaled into px (size x size RGBA), 4 x 4 samples per pixel */
+static void draw_logo(const struct logo* lg, const struct box* b, unsigned char* px, unsigned size, const char* file)
+{
+    const int x0 = b->x0, y0 = b->y0, x1 = b->x1, y1 = b->y1;
+    const unsigned w = lg->w, h = lg->h;
+    const double cx = (x0 + x1 + 1) / 2.0, cy = (y0 + y1 + 1) / 2.0;
+    const double r = ((x1 - x0 + 1) > (y1 - y0 + 1) ? (x1 - x0 + 1) : (y1 - y0 + 1)) / 2.0;
+    const double scale = 2 * r / size;   /* source pixels per icon pixel */
+    unsigned x, y;
+    for (y = 0; y < size; ++y)
+        for (x = 0; x < size; ++x) {
+            unsigned sr = 0, sg = 0, sb = 0, in = 0, i, j;
+            unsigned char* p = px + 4 * (y * size + x);
+            for (j = 0; j < 4; ++j)
+                for (i = 0; i < 4; ++i) {
+                    const double sx = cx - r + (x + (i + 0.5) / 4) * scale;
+                    const double sy = cy - r + (y + (j + 0.5) / 4) * scale;
+                    int ix = (int)sx, iy = (int)sy;
+                    unsigned v;
+                    if ((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy) > r * r)
+                        continue;   /* outside the circle: transparent */
+                    ix = ix < 0 ? 0 : ix >= (int)w ? (int)w - 1 : ix;
+                    iy = iy < 0 ? 0 : iy >= (int)h ? (int)h - 1 : iy;
+                    v = LOGO_PX(lg, ix, iy);
+                    sr += (v >> 11) * 255 / 31;
+                    sg += ((v >> 5) & 63) * 255 / 63;
+                    sb += (v & 31) * 255 / 31;
+                    ++in;
+                }
+            p[0] = (unsigned char)(in ? sr / in : 0);
+            p[1] = (unsigned char)(in ? sg / in : 0);
+            p[2] = (unsigned char)(in ? sb / in : 0);
+            p[3] = (unsigned char)(in * 255 / 16);
+        }
+    say("airplay: the car's logo from %s (%ux%u, its circle %.0f px across at %.0f,%.0f) as a %ux%u icon",
+        file, w, h, 2 * r, cx, cy, size, size);
+}
+
 static unsigned char* oem_icon_car(unsigned size, unsigned* out_n)
 {
     static const char* const files[] = {"/fs/sda0/opt/mm/data/ipodlogo/bmw_310_168.logo",
                                         "/fs/sda0/opt/mm/data/ipodlogo/bmw_166_76.logo"};
     unsigned char* f = (unsigned char*)malloc(160 * 1024);
     unsigned char *px = 0, *png = 0;
-    unsigned k, w = 0, h = 0, stride = 0, x, y;
-    int n = -1, x0 = 1 << 30, y0 = 1 << 30, x1 = -1, y1 = -1;
+    struct logo lg = {0, 0, 0, 0};
+    struct box b = {1 << 30, 1 << 30, -1, -1};
+    unsigned k;
     if (!f)
         return 0;
-    for (k = 0; k < sizeof(files) / sizeof(files[0]); ++k) {
-        n = file_read(files[k], f, 160 * 1024);
-        if (n < 8)
-            continue;
-        w = get16le(f);
-        h = get16le(f + 2);
-        stride = get32le(f + 4);
-        if (w >= 32 && h >= 32 && w <= 1024 && stride >= 2 * w && (unsigned)n >= 8 + stride * h)
-            break;
-        n = -1;
-    }
-    if (n < 0) {
+    lg.f = f;
+    if (read_logo(files, sizeof(files) / sizeof(files[0]), f, &lg, &k) < 0) {
         free(f);
         return 0;
     }
-#define LOGO_PX(xx, yy) get16le(f + 8 + (yy) * stride + 2 * (xx))
-    for (y = 0; y < h; ++y)   /* the dark outer ring's bounding box */
-        for (x = 0; x < w; ++x) {
-            const unsigned v = LOGO_PX(x, y);
-            const unsigned luma = ((v >> 11) * 8 * 3 + ((v >> 5) & 63) * 4 * 6 + (v & 31) * 8) / 10;
-            if (luma < 48) {
-                if ((int)x < x0)
-                    x0 = (int)x;
-                if ((int)x > x1)
-                    x1 = (int)x;
-                if ((int)y < y0)
-                    y0 = (int)y;
-                if ((int)y > y1)
-                    y1 = (int)y;
-            }
-        }
-    if (x1 - x0 < 24 || y1 - y0 < 24 || !(px = (unsigned char*)malloc(4 * size * size))) {
+    ring_box(&lg, &b);
+    if (b.x1 - b.x0 < 24 || b.y1 - b.y0 < 24 || !(px = (unsigned char*)malloc(4 * size * size))) {
         say("airplay: the car's logo %s: no round logo found in it", files[k]);
         free(f);
         return 0;
     }
-    {
-        const double cx = (x0 + x1 + 1) / 2.0, cy = (y0 + y1 + 1) / 2.0;
-        const double r = ((x1 - x0 + 1) > (y1 - y0 + 1) ? (x1 - x0 + 1) : (y1 - y0 + 1)) / 2.0;
-        const double scale = 2 * r / size;   /* source pixels per icon pixel */
-        for (y = 0; y < size; ++y)
-            for (x = 0; x < size; ++x) {
-                unsigned sr = 0, sg = 0, sb = 0, in = 0, i, j;
-                unsigned char* p = px + 4 * (y * size + x);
-                for (j = 0; j < 4; ++j)
-                    for (i = 0; i < 4; ++i) {
-                        const double sx = cx - r + (x + (i + 0.5) / 4) * scale;
-                        const double sy = cy - r + (y + (j + 0.5) / 4) * scale;
-                        int ix = (int)sx, iy = (int)sy;
-                        unsigned v;
-                        if ((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy) > r * r)
-                            continue;   /* outside the circle: transparent */
-                        ix = ix < 0 ? 0 : ix >= (int)w ? (int)w - 1 : ix;
-                        iy = iy < 0 ? 0 : iy >= (int)h ? (int)h - 1 : iy;
-                        v = LOGO_PX(ix, iy);
-                        sr += (v >> 11) * 255 / 31;
-                        sg += ((v >> 5) & 63) * 255 / 63;
-                        sb += (v & 31) * 255 / 31;
-                        ++in;
-                    }
-                p[0] = (unsigned char)(in ? sr / in : 0);
-                p[1] = (unsigned char)(in ? sg / in : 0);
-                p[2] = (unsigned char)(in ? sb / in : 0);
-                p[3] = (unsigned char)(in * 255 / 16);
-            }
-        say("airplay: the car's logo from %s (%ux%u, its circle %.0f px across at %.0f,%.0f) as a %ux%u icon",
-            files[k], w, h, 2 * r, cx, cy, size, size);
-    }
-#undef LOGO_PX
+    draw_logo(&lg, &b, px, size, files[k]);
     png = png_rgba(size, px, out_n);
     free(px);
     free(f);
     return png;
 }
+
+#undef LOGO_PX
 
 void oem_icon(struct bp* d)
 {
