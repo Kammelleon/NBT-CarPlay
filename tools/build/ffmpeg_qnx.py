@@ -1,7 +1,7 @@
 """FFmpeg 2.8.22 (H.264 decoder only) for our decoder program nbt_decoder, built with the QNX 6.5.0 toolchain.
 
 With FFmpeg's VDPAU interface (hwaccel h264_vdpau): FFmpeg parses the stream and keeps the reference pictures,
-nbt_decoder hands each picture to the car's own hardware decoder (libnmsdk's VideoDecode, see nbt_decoder.c).
+nbt_decoder hands each picture to the car's own hardware decoder (libnmsdk's VideoDecode, see apps/decoder/hw.c).
 There is no libvdpau: the only part used is libvdpau's header vdpau.h (MIT licence), kept in
 third_party/ffmpeg-config/vdpau/ with a stand-in vdpau_x11.h (configure and libavcodec/vdpau.h include it).
 

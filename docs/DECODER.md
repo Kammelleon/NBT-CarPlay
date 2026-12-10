@@ -2,8 +2,8 @@
 
 The default picture path: `nbt_decoder` decodes the phone's H.264 on the CPU with FFmpeg and hands every picture to
 the car's NVIDIA video library, which shows it in iDrive's EARLYVIDEO window. It replaces `fifo_http` + Cinemo
-(`decode_runner`) + `nbt_hwvideo` for the session. Source: `apps/decoder/nbt_decoder.c` (its header
-has the details below in short form).
+(`decode_runner`) + `nbt_hwvideo` for the session. Source: `apps/decoder/` (`nbt_decoder.c` and the files
+beside it; its README has the details).
 
 Why: Cinemo's software decoder needs about 45 % CPU for about 28 pictures/s on this head unit. With the USB sound
 running as well it fell behind, its queue grew and the picture lagged several seconds. FFmpeg with its SIMD assembly

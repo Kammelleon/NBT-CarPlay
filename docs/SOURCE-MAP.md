@@ -57,7 +57,7 @@ settings, and the slots `slot-a/` and `slot-b/`, each a complete version) and `/
 | `accessory_window` | `apps/legacy-video/accessory_window.c` | Adapted from NBT-AAD. |
 | `nbt_knob` | `apps/knob/` + `platform/most-dsi/` | |
 | `nbt_hwvideo` | `apps/legacy-video/nbt_hwvideo.cpp` + `platform/most-dsi/` | Background: [HW-VIDEO-PATH.md](HW-VIDEO-PATH.md). |
-| `nbt_decoder` | `apps/decoder/nbt_decoder.c` + FFmpeg 2.8.22 (`third_party/ffmpeg-config/`, `tools/build/ffmpeg_qnx.py`, `tools/build/build_qnx.py`) | Decoder mode (default, `decoder.off` = the old path). Background: [DECODER.md](DECODER.md). |
+| `nbt_decoder` | `apps/decoder/` + FFmpeg 2.8.22 (`third_party/ffmpeg-config/`, `tools/build/ffmpeg_qnx.py`, `tools/build/build_qnx.py`) | Decoder mode (default, `decoder.off` = the old path). Background: [DECODER.md](DECODER.md). |
 | `nbt_cluster` | `apps/cluster/nbt_cluster.cpp` + `platform/most-dsi/` | This project's version (roundabout exits and lanes for CarPlay). Background: [CLUSTER-HUDTERMINAL.md](CLUSTER-HUDTERMINAL.md). |
 | `nbt_carplay` | `plugins/carplay/` + lwIP, Monocypher, Mbed TLS, libopus, FAAD2 | An iPhone instead of an Android phone: the whole CarPlay session, same FIFOs and state files. GPLv3. Its route guidance for the cluster (`plugins/carplay/link/iap2/iap2.c`, `nav.state`) is this project's. Background: [CARPLAY.md](CARPLAY.md). |
 | `libnbt_a2i_shim.so` | `plugins/carplay/calls/a2i/shim.c`, `apps/boot/nbt-a2i-shim.sh` | CarPlay calls in the car's hands-free audio while "Maintain Bluetooth" is ticked. GPLv3. |

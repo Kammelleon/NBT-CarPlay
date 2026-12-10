@@ -46,7 +46,7 @@ file, its name is the lead to follow (then a MOST trace or that file's contents 
 ## cp-navbar-width
 
 **Unknown:** how wide CarPlay's dock is in our 1280x480 picture. nbt_decoder keeps its overlays clear of it, or puts
-them right next to it with "Alternative overlay position" (`nbt_decoder.c`, `CP_NAVBAR_W`, provisional 140 px, a little
+them right next to it with "Alternative overlay position" (`apps/decoder/overlay.h`, `CP_NAVBAR_W`, provisional 140 px, a little
 wider than it looks so that nothing covers it). `decoder.cpbar` in the package overrides it at once (read every second).
 
 **In the car** (CarPlay on screen, parked):
