@@ -10,6 +10,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "core/contract/ram3_audio.h"
 
 namespace nbt {
 namespace mediaout {
@@ -33,9 +34,9 @@ typedef const char* (*err_t)(int);
 const int kNoBuffer = 0x14;        // GetBuffer: no free buffer yet
 const unsigned kRate = 48000;      // the mix's rate (frames per second); a multichannel output plays kMultiRate
 const unsigned kMultiRate = 44100, kMultiChannels = 8;
-const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";   // the main output is open (nbt_knob asks for f3 after it)
-const char* const kOutWant = "/fs/ram3/nbt-aa-out-want";   // nbt_knob asks us to open input_multich_0 before switching to f3
-const char* const kAuxSourceFile = "/fs/ram3/nbt-aa-auxsource";
+const char* const kOutOpen = RAM3_OUT_OPEN;   // the main output is open (nbt_knob asks for f3 after it)
+const char* const kOutWant = RAM3_OUT_WANT;   // nbt_knob asks us to open input_multich_0 before switching to f3
+const char* const kAuxSourceFile = RAM3_AUXSOURCE;
 
 long long nowMs() {
     struct timespec ts;
@@ -148,9 +149,9 @@ void* g_consumedUser = 0;
 // amplifier plays while connection b8 (browser, interrupting: the main source is muted meanwhile) is built. nbt_knob
 // owns the MOST link: it writes the current main source to kSourceFile, builds b8 while kPromptReq exists and writes
 // kPromptReady once the amplifier has built it; until then the prompt waits (up to kPromptWaitMs).
-const char* const kSourceFile = "/fs/ram3/nbt-aa-source";       // nbt_knob: main source (hex) or "none"
-const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";         // here: a prompt waits, b8 wanted
-const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready"; // nbt_knob: b8 is built
+const char* const kSourceFile = RAM3_SOURCE;       // nbt_knob: main source (hex) or "none"
+const char* const kPromptReq = RAM3_PROMPT;         // here: a prompt waits, b8 wanted
+const char* const kPromptReady = RAM3_PROMPT_READY; // nbt_knob: b8 is built
 const char* const kPromptMuteFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/prompts-mute"; // Advanced: always mute via b8
 const long long kPromptWaitMs = 2500, kPromptTailMs = 800;
 unsigned g_aaSource = 0xf3;        // NBT_AUX_SOURCE: Android Auto's source (f6 until 2026-12-06)
@@ -160,7 +161,7 @@ bool g_ready = false;              // b8 built: the prompt output may take them,
 // main output, which the car does not play then). From the phone's VoiceSessionRequest START (session patch
 // voice-session: kVoice) the media stream goes to the prompt output with the guidance; after STOP it stays there until
 // no media sound has come for kVoiceQuietMs, so a reply that starts or ends after STOP is heard in full.
-const char* const kVoice = "/fs/ram3/nbt-aa-voice";
+const char* const kVoice = RAM3_VOICE;
 const long long kVoiceQuietMs = 0;
 bool g_voiceMedia = false;         // media goes to the prompt output, under g_mx
 
@@ -179,7 +180,7 @@ void clamp(int& v) { if (v > 32767) v = 32767; else if (v < -32768) v = -32768; 
 // tanh saturation (20k bass / 24k highs) and a -0.34 dBFS (31500) output ceiling so every +3 dB step from 0 to +24 dB
 // raises perceived loudness cleanly without bass-on-vocal intermodulation.
 const char* const kGainFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/audio-gain";
-const char* const kGainLive = "/fs/ram3/nbt-aa-gain";
+const char* const kGainLive = RAM3_GAIN;
 const int kGainQ12[17] = {
     258, 365, 516, 728, 1029, 1453, 2053, 2900, 4096,
     5786, 8173, 11544, 16306, 23034, 32536, 45958, 64917

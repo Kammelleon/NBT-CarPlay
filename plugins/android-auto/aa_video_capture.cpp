@@ -31,6 +31,10 @@
 #include <string>
 #include <deque>
 #include <vector>
+#include "core/contract/ram3_audio.h"
+#include "core/contract/ram3_car.h"
+#include "core/contract/ram3_package.h"
+#include "core/contract/ram3_screen.h"
 
 // The session's stage for the CarPlay / Android Auto page (2026-12-07): one line in /fs/ram3/nbt-aa-step, replaced at
 // each stage ("ready" once the first picture has arrived; the plugin then shows "Device connected"). The NBT-AAD core
@@ -38,13 +42,13 @@
 // (plugins/android-auto/patches/nbt-aad-session-steps.patch); this file at the video configuration and the first frame.
 extern "C" void nbt_session_step(const char* what)
 {
-    FILE* f = fopen("/fs/ram3/nbt-aa-step.tmp", "w");
+    FILE* f = fopen(RAM3_STEP ".tmp", "w");
     printf("AA_STEP %s\n", what);
     if (!f)
         return;
     fprintf(f, "%s\n", what);
     fclose(f);
-    rename("/fs/ram3/nbt-aa-step.tmp", "/fs/ram3/nbt-aa-step");
+    rename(RAM3_STEP ".tmp", RAM3_STEP);
 }
 
 namespace {
@@ -223,13 +227,13 @@ void nav_write()
                      g_nav.road2.substr(0, 120).c_str(), g_nav.lanes.c_str());
     if (n <= 0)
         return;
-    int fd = open("/fs/ram3/nbt-aa-native/nav.state.tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fd = open(RAM3_NAV_STATE ".tmp", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0)
         return;
     ssize_t w = write(fd, buf, (size_t)n);
     close(fd);
     if (w == n)
-        rename("/fs/ram3/nbt-aa-native/nav.state.tmp", "/fs/ram3/nbt-aa-native/nav.state");
+        rename(RAM3_NAV_STATE ".tmp", RAM3_NAV_STATE);
 }
 
 // AASession navigation callback: one message of the navigation status channel
@@ -603,10 +607,10 @@ void focus_request(bool projected, uint32_t reason, void*)
            (unsigned)reason);
     // the car's action for it (user 2026-12-03, as CarPlay's car icon): nbt_knob, MENU or favourite 8
     {
-        const int fd = open("/fs/ram3/nbt-aa-oem", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        const int fd = open(RAM3_OEM, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) {
             if (write(fd, "android\n", 8) != 8)
-                printf("AA_FOCUS /fs/ram3/nbt-aa-oem not written\n");
+                printf("AA_FOCUS " RAM3_OEM " not written\n");
             close(fd);
         }
     }
@@ -715,14 +719,14 @@ void stop_live(int)
 // are accepted: HOME 3, BACK 4, CALL 5, DPAD 19..23, SEARCH 84, ROTARY 65536, MEDIA 65537, NAVIGATION 65538, TEL 65540
 // (its dialer: "Open telephone in ... when pressing TEL", user 2026-12-06), and the media keys PLAY_PAUSE 85, NEXT 87,
 // PREVIOUS 88 (steering wheel, 2026-11-12; all in the DHU template's keycodes_supported, which lists 65536..65543).
-const char* const kInputFifo = "/fs/ram3/nbt-aa-native/input.fifo";
+const char* const kInputFifo = RAM3_INPUT_FIFO;
 
 // Car day/night for Android Auto's night mode (dark maps at night). "Color scheme" in Advanced (user 2026-12-06:
 // color-scheme in the package, "day" / "night") forces it; Automatic (no file) follows the headlights, as before: this
 // NBT has no day/night car data property, so the HMI plugin writes CDS controls.headlights to kHeadlightsFile as
 // '{"headlights":N}'; 0 = day, anything else = night. Returns 1 night, 0 day, -1 unknown (Automatic without the
 // headlights' value, or an error answer: keep what the phone has). Checked once a second, so a change applies at once.
-const char* const kHeadlightsFile = "/fs/ram3/nbt-aa-headlights";
+const char* const kHeadlightsFile = RAM3_HEADLIGHTS;
 const char* const kColorSchemeFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/color-scheme";
 int car_night()
 {
@@ -809,7 +813,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
 {
     if (!transfer || !prefix || !*prefix || strlen(prefix) > 200)
         return 2;
-    if (geteuid() == 0 && strncmp(prefix, "/fs/ram3/nbt-aa-", sizeof("/fs/ram3/nbt-aa-") - 1))
+    if (geteuid() == 0 && strncmp(prefix, RAM3_ROOT "/nbt-aa-", sizeof(RAM3_ROOT "/nbt-aa-") - 1))
         return 2;
     signal(SIGPIPE, SIG_IGN);
     Capture c;
@@ -830,7 +834,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
 
     // ---- output: live FIFO (only the one native_service creates) or capture files ----
     if (live_fifo) {
-        if (strcmp(live_fifo, "/fs/ram3/nbt-aa-native/annexb.fifo"))
+        if (strcmp(live_fifo, RAM3_ANNEXB_FIFO))
             return 2;
         struct stat st;
         if (lstat(live_fifo, &st) || !S_ISFIFO(st.st_mode))
@@ -877,7 +881,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         c.vacks = !(va && !strcmp(va, "0"));
         session.setDeferredVideoAcks(c.vacks);
         session.setNavStatusCallback(nav_status, 0);
-        unlink("/fs/ram3/nbt-aa-native/nav.state");
+        unlink(RAM3_NAV_STATE);
         g_refocus_at = 0;
         session.setVideoFocusCallback(focus_request, 0);
         const char* media_out = getenv("NBT_AA_MEDIA_OUT");
@@ -894,7 +898,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
             }
         }
         // car microphone to the phone while it asks for it (Google Assistant, voice search), aa_mic.hpp
-        unlink("/fs/ram3/nbt-aa-voice");   // the voice session flag (session patch voice-session): none yet
+        unlink(RAM3_VOICE);   // the voice session flag (session patch voice-session): none yet
         nbt::mic::start(session);
     }
     setenv("NBT_VID_RES", "1", 0); // 800x480 unless the service asks for 1280x720 (res720)
@@ -991,7 +995,7 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         }
         if (!bye_until && bg_focus && now_ms() >= next_focus_check && now_ms() - start >= 2000) {
             next_focus_check = now_ms() + 250;
-            const int visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+            const int visible = access(RAM3_HIDDEN, F_OK) != 0;
             if (visible != shown_state) {
                 shown_state = visible;
                 session.postVideoFocus(visible != 0);
@@ -1030,10 +1034,10 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
     shutdown(c.socket, SHUT_RDWR);
     nbt::mediaout::stop();   // before the session: its writer reports consumed audio to the session
     nbt::mic::stop();        // before the session: the capture sends to it
-    unlink("/fs/ram3/nbt-aa-voice");   // a voice session the phone did not end
+    unlink(RAM3_VOICE);   // a voice session the phone did not end
     session.stop();
     if (c.live)
-        unlink("/fs/ram3/nbt-aa-native/nav.state");
+        unlink(RAM3_NAV_STATE);
     // USB reader's individual transfer is bounded; no cancellation of a live URB.
     pthread_join(thread, 0);
     if (have_writer) {
