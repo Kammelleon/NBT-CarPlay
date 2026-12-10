@@ -863,80 +863,9 @@ static void android_session(Service* s)
         sleep(2);
 }
 
-int main(int argc, char** argv)
+/* every program ended except a kept nbt_decoder, the FIFOs and the lock gone, the last state and journal lines */
+static void finish(Service* s)
 {
-    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
-    Service* s = &service;
-    (void)argv;
-
-    if (claim(argc))
-        return 2;
-    own_log_appends();
-    journal("service start pid=%d", (int)getpid());
-    if (open_fifos(s))
-        goto done;
-
-    /* environment for oneplus_native and the NBT-AAD core */
-    tls_environment();
-    phone_environment();
-    audio_environment();
-
-    /* mode switches are files in the runtime directory (see README.md, Mode files) */
-
-    read_shadow(s);
-    read_wal(s);
-    picture_modes(s);
-    decoder_mode(s);
-
-    keep_decoder(&s->ndec, s->ndargv, s->dmode);
-    g_reboot = access("reboot.required", F_OK) == 0;   /* RAM: until the next boot */
-
-    g_carplay = s->dmode && access("nbt_carplay", X_OK) == 0 && access("carplay.off", F_OK) != 0;
-    if (g_carplay)
-        printf("[native] CarPlay mode: an iPhone starts nbt_carplay\n");
-    journal("mode decoder=%d carplay=%d", s->dmode, g_carplay);
-
-    /* processes that run for the whole service life */
-    if (s->live && start_live_file(s))
-        goto done;
-    if (start_window(s))
-        goto done;
-    start_knob(s);
-
-    /* right after boot the phone is not touched until "MARKER HMIReady" is in the system log, plus decoder.delay
-     * seconds, because a decoder started earlier never gets stable uploads (see README.md, Decoder mode at boot) */
-    if (s->dmode && ms() < 90000)
-        wait_for_hmi_ready(s);
-
-    while (!stopping && alive(&s->lease)) {
-        if (gate_closed(s))
-            continue;
-        s->type = find_phone(&s->bus, &s->device);
-        if (!s->type) {
-            no_phone(s);
-            continue;
-        }
-        s->absent_since = 0;
-        if (s->type == PHONE_CARPLAY || s->type == PHONE_BRIDGE) {
-            carplay_session(s);
-            continue;
-        }
-        if (s->attempts > 0) {
-            retry_phone(s);
-            continue;
-        }
-
-        if (s->type == PHONE_NORMAL) {
-            const int next = switch_to_accessory(s);
-            if (next == LOOP_STOP)
-                break;
-            if (next == LOOP_NEXT)
-                continue;
-        }
-        android_session(s);
-    }
-
-done:
     end(&s->carplay);
     /* nbt_decoder stays for the next service run (keep_decoder) */
     if (s->dmode && alive(&s->ndec))
@@ -975,5 +904,94 @@ done:
     noted(&s->knob, "nbt_knob");
     noted(&s->lease, "accessory_window");
     journal("service stop sessions=%u by=%s kept_decoder=%d", s->session, stopping ? "signal" : "self", s->kept);
+}
+
+/* the previous run's nbt_decoder, the reboot flag and CarPlay mode */
+static void decoder_and_carplay(Service* s)
+{
+    keep_decoder(&s->ndec, s->ndargv, s->dmode);
+    g_reboot = access("reboot.required", F_OK) == 0;   /* RAM: until the next boot */
+
+    g_carplay = s->dmode && access("nbt_carplay", X_OK) == 0 && access("carplay.off", F_OK) != 0;
+    if (g_carplay)
+        printf("[native] CarPlay mode: an iPhone starts nbt_carplay\n");
+    journal("mode decoder=%d carplay=%d", s->dmode, g_carplay);
+}
+
+/* one phone after the other until the service is stopped or accessory_window ended */
+static void phone_loop(Service* s)
+{
+    while (!stopping && alive(&s->lease)) {
+        if (gate_closed(s))
+            continue;
+        s->type = find_phone(&s->bus, &s->device);
+        if (!s->type) {
+            no_phone(s);
+            continue;
+        }
+        s->absent_since = 0;
+        if (s->type == PHONE_CARPLAY || s->type == PHONE_BRIDGE) {
+            carplay_session(s);
+            continue;
+        }
+        if (s->attempts > 0) {
+            retry_phone(s);
+            continue;
+        }
+
+        if (s->type == PHONE_NORMAL) {
+            const int next = switch_to_accessory(s);
+            if (next == LOOP_STOP)
+                break;
+            if (next == LOOP_NEXT)
+                continue;
+        }
+        android_session(s);
+    }
+}
+
+int main(int argc, char** argv)
+{
+    Service service = {.sess_bus = -1, .sess_device = -1, .guard = -1, .dmode_sharp = 1, .dmode_want60 = 1};
+    Service* s = &service;
+    (void)argv;
+
+    if (claim(argc))
+        return 2;
+    own_log_appends();
+    journal("service start pid=%d", (int)getpid());
+    if (open_fifos(s))
+        goto done;
+
+    /* environment for oneplus_native and the NBT-AAD core */
+    tls_environment();
+    phone_environment();
+    audio_environment();
+
+    /* mode switches are files in the runtime directory (see README.md, Mode files) */
+
+    read_shadow(s);
+    read_wal(s);
+    picture_modes(s);
+    decoder_mode(s);
+
+    decoder_and_carplay(s);
+
+    /* processes that run for the whole service life */
+    if (s->live && start_live_file(s))
+        goto done;
+    if (start_window(s))
+        goto done;
+    start_knob(s);
+
+    /* right after boot the phone is not touched until "MARKER HMIReady" is in the system log, plus decoder.delay
+     * seconds, because a decoder started earlier never gets stable uploads (see README.md, Decoder mode at boot) */
+    if (s->dmode && ms() < 90000)
+        wait_for_hmi_ready(s);
+
+    phone_loop(s);
+
+done:
+    finish(s);
     return 0;
 }
