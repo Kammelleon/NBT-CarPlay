@@ -30,7 +30,7 @@ static void btDone() {
 }
 
 // the last request's answer; true: still waiting for it
-static bool btAnswer(long long now) {
+static bool btReplyStillPending(long long now) {
     pthread_mutex_lock(&g_btMx);
     const unsigned pending = g_btHandle;
     const int result = g_btResult;
@@ -106,7 +106,7 @@ static bool btHoldAsk(nbt::most::Client& most, long long now) {
 void btAudioIfNeeded(nbt::most::Client& most) {
     if (!g_btAudio || most.state() != nbt::most::kUp) return;
     const long long now = nowMs();
-    if (btAnswer(now)) return;
+    if (btReplyStillPending(now)) return;
     if (now < g_btNextMs) return;
     g_btNextMs = now + 500;
     uint8_t want[6];
