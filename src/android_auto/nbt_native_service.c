@@ -24,7 +24,7 @@
  *               the picture instead of fifo_http + decode_runner + nbt_hwvideo; decoder.60fps = ask the phone for 60 fps
  *               (boot.sh: unless decoder.30fps)
  *   peer.pin    pin the phone's TLS certificate instead of checking the chain
- *   shadow.path, wal.args   old experimental modes (see experiments/), not used by the installed package
+ *   shadow.path, wal.args   old experimental modes (attic branch), not used by the installed package
  *
  * Status for the HMI: status.txt (private) and /fs/ram3/nbt-aa-state (world readable), see report().
  * Logs: the children's logs and native.log in the runtime directory (RAM), kept small by log_guard() and old_logs();
@@ -1317,7 +1317,7 @@ int main(int argc, char** argv)
 
     /* ---- mode switches (files in the runtime directory) ---- */
     /* Old experimental mode: if shadow.path names a file under /fs/usb0/, nbt_live_file shadows that file with the live
-     * H.264 stream so the STOCK USB video player plays it (experiments/usb-file-overlay). In that mode fifo_http,
+     * H.264 stream so the STOCK USB video player plays it (attic branch: experiments/usb-file-overlay). In that mode fifo_http,
      * native_frames and decode_runner are not started. Without shadow.path nothing changes. */
     shadow[0] = 0;
     {
@@ -1335,7 +1335,7 @@ int main(int argc, char** argv)
     }
     live = shadow[0] != 0;
     /* Old experimental mode: if wal.args exists, nbt_wal_present (decoded picture as a WAL sprite in front of the HMI,
-     * arguments from that file, may be empty) replaces native_frames (experiments/wal-overlay; crashed the car). */
+     * arguments from that file, may be empty) replaces native_frames (attic branch: experiments/wal-overlay; crashed the car). */
     walargs[0] = 0;
     {
         FILE* f = fopen("wal.args", "r");

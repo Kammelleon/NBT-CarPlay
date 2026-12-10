@@ -303,7 +303,7 @@ Pin the NBT host key in `local/nbt_known_hosts` first. The NBT shell lacks many 
 - Everything our code can delete, move, stop or change on the car is listed in [CAR-SAFETY.md](CAR-SAFETY.md); keep it
   current. Never delete from a directory listing on the car: its `ls` lists `.` and `..` for root (2026-12-07).
 - **Never stop or restart stock processes** such as `io-nme` or `HmiMain3D`. Stop only your own processes, with SIGTERM.
-- **Do not revive the WAL sprite overlay** (`experiments/wal-overlay/`): unpaced sprite uploads deadlocked the
+- **Do not revive the WAL sprite overlay** (`experiments/wal-overlay/` on the `attic` branch): unpaced sprite uploads deadlocked the
   `WalServer` and crashed the NVIDIA driver, which restarted the head unit. Paced ones too: the trip computer box as a
   sprite (one upload a second) ended in a Fifo Parse Error on WalServer's channel (2026-11-26). The box is now
   libnmsdk's subpicture (`docs/DECODER.md`).

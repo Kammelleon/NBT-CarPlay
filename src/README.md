@@ -1,8 +1,8 @@
 # Source map
 
 What runs on the head unit, which source files it is built from, and how the parts talk to each other. Build commands
-and the QNX setup are in [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md). Old experiments are in
-[experiments/](../experiments/), not here.
+and the QNX setup are in [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md). Old experiments and unused
+sources are on the `attic` branch.
 
 ## The processes on the NBT
 
@@ -60,7 +60,7 @@ restarted three times in a row within three minutes of the service's start gets 
 The sound path of the versions 2026.11.24.2 to 2026.11.28 made the phone a Bluetooth music device of the car, with
 title and cover under Multimedia. Since 2026.12.08 the sound is Valentin Radu's own audio source over USB. The old
 path's sources (`nbt_a2i_play.c`, `nbt_aa_wms.c`, `nbt_ipod_tap.c`, `nbt_aa_ipod.c`, `nbt_bt_inject.c`, their
-scripts and `config/mfl.map`) are kept on the `attic` branch.
+scripts and `config/mfl.map`) and `experiments/` are kept on the `attic` branch.
 How that path was found out: [docs/history/HANDOFF-2026-11-12-AUDIO-STABILITY.md](../docs/history/HANDOFF-2026-11-12-AUDIO-STABILITY.md)
 and [docs/history/HANDOFF-2026-11-24-IPOD-OVER-BLUETOOTH.md](../docs/history/HANDOFF-2026-11-24-IPOD-OVER-BLUETOOTH.md).
 
