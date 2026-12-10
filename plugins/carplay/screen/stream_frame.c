@@ -16,6 +16,18 @@ static void first_frame(struct stream_stats* st, unsigned on, int key)
     cp_step(STEP_READY, "ready");
 }
 
+static void stream_rate(struct stream_stats* st)
+{
+    if (ms_now() - st->last >= 10000) {
+        say("screen: %llu frames (%.1f/s), %.1f Mbit/s", g_frames,
+            (double)(g_frames - st->last_frames) * 1000.0 / (double)(ms_now() - st->last),
+            (double)st->bytes * 8 / 1000.0 / (double)(ms_now() - st->last));
+        st->last = ms_now();
+        st->last_frames = g_frames;
+        st->bytes = 0;
+    }
+}
+
 enum frame_step stream_frame(const unsigned char* head, unsigned head_n, unsigned size,
                              const struct frame_buffers* fb, struct stream_stats* st)
 {
@@ -50,17 +62,6 @@ enum frame_step stream_frame(const unsigned char* head, unsigned head_n, unsigne
     st->bytes += on;
     if (!st->first)
         first_frame(st, on, key);
+    stream_rate(st);
     return FRAME_ON;
-}
-
-void stream_rate(struct stream_stats* st)
-{
-    if (ms_now() - st->last >= 10000) {
-        say("screen: %llu frames (%.1f/s), %.1f Mbit/s", g_frames,
-            (double)(g_frames - st->last_frames) * 1000.0 / (double)(ms_now() - st->last),
-            (double)st->bytes * 8 / 1000.0 / (double)(ms_now() - st->last));
-        st->last = ms_now();
-        st->last_frames = g_frames;
-        st->bytes = 0;
-    }
 }

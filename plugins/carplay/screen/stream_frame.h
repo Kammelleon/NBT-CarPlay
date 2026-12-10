@@ -20,6 +20,5 @@ enum frame_step { FRAME_ON, FRAME_SKIP, FRAME_STOP };
 
 enum frame_step stream_frame(const unsigned char* head, unsigned head_n, unsigned size,
                              const struct frame_buffers* fb, struct stream_stats* st);
-void stream_rate(struct stream_stats* st);
 
 #endif

@@ -135,7 +135,6 @@ static void stream_frames(int c, struct frame_buffers* fb, struct stream_stats* 
             break;
         if (step == FRAME_SKIP)
             continue;
-        stream_rate(st);
         if (g_opt.stop_after == STOP_VIDEO && g_frames >= 60)
             cp_reached(STOP_VIDEO);
     }
