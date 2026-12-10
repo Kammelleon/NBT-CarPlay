@@ -67,7 +67,6 @@ static unsigned make_frame(unsigned char* b, unsigned cap, unsigned nal_len)
     return n;
 }
 
-/* well-formed and slightly damaged frames, all four length sizes: byte for byte the old result */
 static void check_random_frames(unsigned char* in, unsigned in_size, unsigned char* a, unsigned char* b)
 {
     unsigned round, same = 0, total = 0;
@@ -96,7 +95,6 @@ static void check_known_frame(unsigned char* b)
     check(o == sizeof(want) && !memcmp(b, want, o) && kb == 1, "two units with 4-byte lengths, the first a key frame slice");
 }
 
-/* a length close to 2^32: position + length wrapped around and passed the old test */
 static void check_huge_length(unsigned char* b)
 {
     int kb;
@@ -107,7 +105,6 @@ static void check_huge_length(unsigned char* b)
     check(o == 5 && kb == 0, "a NAL length of 0xfffffff7 ends the conversion: the unit before it is kept, nothing is copied");
 }
 
-/* 1-byte lengths, units of one byte: 2 bytes in, 5 out; the output buffer of twice the frame is not enough */
 static void check_one_byte_units(void)
 {
     int kb;
