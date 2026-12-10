@@ -9,7 +9,7 @@
 #include <time.h>
 #include "lwip/opt.h"
 #include "lwip/sys.h"
-#include "cp_clock.h"
+#include "plugins/carplay/util/util.h"
 
 struct sys_sem {
     pthread_mutex_t m;
@@ -45,7 +45,7 @@ void sys_init(void)
 }
 
 /* Timed waits (semaphores, a mailbox's arrivals) run on CLOCK_MONOTONIC: those condition variables are made with
- * cond_init_mono() and their deadlines come from deadline_mono() (cp_clock.h, cp_util.c) */
+ * cond_init_mono() and their deadlines come from deadline_mono() (util/util.h, util/util.c) */
 
 err_t sys_sem_new(sys_sem_t* sem, u8_t count)
 {

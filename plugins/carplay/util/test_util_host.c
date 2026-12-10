@@ -7,12 +7,12 @@
 #include <unistd.h>
 #define mkdir(path, mode) _mkdir(path)
 #endif
-#include "plugins/carplay/cp_util.c"
+#include "plugins/carplay/util/util.c"
 
 struct cp_options g_opt;
 volatile int g_stop;
 
-/* cp_util.c's random numbers are not under test */
+/* util/util.c's random numbers are not under test */
 void mbedtls_entropy_init(mbedtls_entropy_context* c)
 {
     (void)c;

@@ -2532,7 +2532,7 @@ int main(int argc, char** argv)
     }
     if (!g_opt.input)
         return usage();
-    {   /* as nbt_carplay's cond_init_mono() (cp_clock.h), which runs on the same head unit */
+    {   /* as nbt_carplay's cond_init_mono() (plugins/carplay/util/util.h), which runs on the same head unit */
         pthread_condattr_t a;
         int made = 0;
         if (pthread_condattr_init(&a) == 0) {

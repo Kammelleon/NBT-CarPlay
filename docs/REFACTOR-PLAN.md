@@ -105,7 +105,7 @@ The tables give the target of stage 5. Stage 2 moved whole files, names unchange
 |---|---|
 | `nbt_carplay.c` | `apps/carplay/main.c` |
 | `cp.h` (345 lines, shared) | split into the modules' headers |
-| `cp_util.c`, `cp_clock.h` | `core/base/` (the shared part) and `util/` |
+| `plugins/carplay/util/util.c`, `plugins/carplay/util/util.h` | `core/base/` (the shared part) and `util/` |
 | `cp_usb.*` | `usb/` |
 | `cp_ncm.c`, `cp_net_lwip.c`, `cp_net_posix.c`, `lwip_port/` | `net/` |
 | `cp_lockdown.*`, `cp_acp.c` | `link/lockdown/`, `link/acp/` |

@@ -15,7 +15,7 @@
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_clock.h"
+#include "plugins/carplay/util/util.h"
 #include "core/contract/ram3_screen.h"
 
 static pthread_mutex_t g_log = PTHREAD_MUTEX_INITIALIZER;
@@ -380,7 +380,7 @@ long long ms_now(void)
     return ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
 }
 
-/* cp_clock.h: a condition variable on CLOCK_MONOTONIC, and its deadlines */
+/* util/util.h: a condition variable on CLOCK_MONOTONIC, and its deadlines */
 void cond_init_mono(pthread_cond_t* c)
 {
     pthread_condattr_t a;

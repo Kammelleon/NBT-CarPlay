@@ -11,7 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_clock.h"
+#include "plugins/carplay/util/util.h"
 #include "plugins/carplay/cp_usb.h"
 
 #define APPLE 0x05ac

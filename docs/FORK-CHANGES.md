@@ -54,7 +54,7 @@ running; otherwise label 41 shows the status as before and the second line stays
 | nbt_carplay, wireless | connecting to the bridge board, waiting for the bridge board, bridge board ready (Wi-Fi "..."), waiting for the iPhone over Bluetooth, iPhone on Bluetooth, iAP2 link, identification and authentication, iPhone joining the Wi-Fi, iPhone connected, AirPlay pairing, setting up the screen, waiting for the picture, ready |
 | oneplus_native (Android Auto) | version exchange, TLS handshake, service discovery, opening the channels (the NBT-AAD core: `plugins/android-auto/patches/nbt-aad-session-steps.patch`), waiting for the picture (video configuration), ready (first frame) |
 
-nbt_carplay's stages only go forward (`cp_step` in `plugins/carplay/cp_util.c`: iAP2 runs again inside the AirPlay tunnel
+nbt_carplay's stages only go forward (`cp_step` in `plugins/carplay/util/util.c`: iAP2 runs again inside the AirPlay tunnel
 after the screen is up). Each stage is also in the program's log (`step:` / `AA_STEP` / `[native] step:`). Emulator
 2026-12-07: all stages shown (the emulator plays them, docs/DEVELOPMENT.md); not car-tested.
 

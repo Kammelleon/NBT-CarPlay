@@ -18,7 +18,7 @@ The session's stage for the CarPlay / Android Auto page: one line in /fs/ram3/nb
 
 ### `enum`
 
-cp_util.c: how far the session came and why it ended, for the log's last line summary: result=<CODE> phase=<PHASE> ran_ms=<n> usb_ms=<n> link_ms=<n> pair_ms=<n> iap2_ms=<n> setup_ms=<n> first_frame_ms=<n> frames=<n> (one line, ASCII, under 300 characters; a field whose step was not reached is left out). native_service reads what follows "summary: " from the end of this log. Nothing else is written.
+util/util.c: how far the session came and why it ended, for the log's last line summary: result=<CODE> phase=<PHASE> ran_ms=<n> usb_ms=<n> link_ms=<n> pair_ms=<n> iap2_ms=<n> setup_ms=<n> first_frame_ms=<n> frames=<n> (one line, ASCII, under 300 characters; a field whose step was not reached is left out). native_service reads what follows "summary: " from the end of this log. Nothing else is written.
 
 
 ### `usb_ms`
@@ -374,7 +374,7 @@ The other way: the car's microphone as natp captures it. The shim copies natp's 
 version 2: natp's own uplink during a CarPlay call. natp.cfg: output_multich_0 carries microphone 2, microphone 1, a reference (unused on the NBT) and the Bluetooth downlink; natp writes the Bluetooth uplink (both microphones, echo cancelled against that downlink, noise reduced) to input_stereo_4 channel 1, and the downlink for the amplifier to channel 2. The shim puts the CarPlay call's sound into the downlink channel of natp's capture and copies channel 1 of what natp writes here; cp_mic.c sends it to the iPhone while it comes.
 
 
-## cp_clock.h
+## util/util.h
 
 
 ### Overview
@@ -730,7 +730,7 @@ Transfers are given to the USB stack WITHOUT a time limit, and the waiting is do
 one transfer (the pipe's status in p->status): out = data sent; in = up to n bytes into data; *actual: bytes moved. 0 = done, ETIMEDOUT, other
 
 
-## cp_util.c
+## util/util.c
 
 
 ### Near `#ifndef SAY_SITES`
@@ -761,7 +761,7 @@ lwIP operating system layer for nbt_carplay: semaphores, mutexes, mailboxes and 
 
 ### `sys_sem_new`
 
-Timed waits (semaphores, a mailbox's arrivals) run on CLOCK_MONOTONIC: those condition variables are made with cond_init_mono() and their deadlines come from deadline_mono() (cp_clock.h, cp_util.c).
+Timed waits (semaphores, a mailbox's arrivals) run on CLOCK_MONOTONIC: those condition variables are made with cond_init_mono() and their deadlines come from deadline_mono() (util/util.h, util/util.c).
 
 
 ## nbt_a2i_shim.c
@@ -996,20 +996,20 @@ nbt_carplay host test: the NCM link (NTB16) and lwIP. Two processes, each with i
 car -> phone, phone -> car
 
 
-## test_util_host.c
+## util/test_util_host.c
 
 
 ### Overview
 
-nbt_carplay host test: the log's repeat limit, the result and phase names, the summary line and the "stuck" line (cp_util.c).
+nbt_carplay host test: the log's repeat limit, the result and phase names, the summary line and the "stuck" line (util/util.c).
 
 ```
   gcc -std=gnu99 -Wall -Wextra -I. -Iplugins/carplay -I<work>/mbedtls-3.6.7/include \
-      plugins/carplay/test_util_host.c -o test_util -lpthread
+      plugins/carplay/util/test_util_host.c -o test_util -lpthread
   ./test_util [FILE]      (exit 0 = every check passed; FILE: where the log lines under test are kept meanwhile,
                            default test_util_host.tmp in the current folder)
 <work>: a work folder of tools/build/build_all.py or tools/build/build_carplay_open.py (only Mbed TLS's headers used:
-cp_util.c includes them; the generator itself is replaced below). Also with -DSAY_BURST=1 (one line a second per
+util/util.c includes them; the generator itself is replaced below). Also with -DSAY_BURST=1 (one line a second per
 call site from the start) and with a small -DSAY_SITES=8.
 
 Checks: a call site's first line is printed; its lines beyond the burst within a second are counted, and its next
