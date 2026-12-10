@@ -17,7 +17,7 @@ static int mic_open_start(struct mic_state* x)
     return x->a.open(&x->h, &x->c) || !x->h || x->a.start(x->h);
 }
 
-static void mic_forget(struct mic_state* x)
+static void mic_close_failed_open(struct mic_state* x)
 {
     if (x->h)
         x->a.close(&x->h);
@@ -30,7 +30,7 @@ static int mic_reopen_after_call_plan(struct mic_state* x, const struct mic_env*
     mic_use_raw(x, e);
     if (mic_open_start(x)) {
         say("mic: open after the call plan failed");
-        mic_forget(x);
+        mic_close_failed_open(x);
         return -1;
     }
     mic_capturing = 1;
@@ -47,7 +47,7 @@ static int mic_leave_siri(struct mic_state* x, const struct mic_env* e)
     mic_use_raw(x, e);
     if (mic_open_start(x)) {
         say("mic: open again failed");
-        mic_forget(x);
+        mic_close_failed_open(x);
         return -1;
     }
     x->last = ms_now();
@@ -63,7 +63,7 @@ static int mic_reopen_quiet(struct mic_state* x)
     ++x->reopens;
     if (mic_open_start(x)) {
         say("mic: open again failed");
-        mic_forget(x);
+        mic_close_failed_open(x);
         return -1;
     }
     if (x->reopens <= 3 || x->reopens % 20 == 0)
