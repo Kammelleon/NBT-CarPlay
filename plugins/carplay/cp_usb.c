@@ -1,29 +1,7 @@
-/* nbt_carplay: the iPhone on the car's USB port (QNX usbdi), as nbt_carplay_probe found it on the car (2026-11-23).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * 1. wait for an Apple device; attach to one of its interfaces (the stock iPod stack may hold others)
- * 2. if no configuration has both the USB multiplexor (ff/fe/02) and CDC NCM (02/0d): vendor request 0x52 (IN, value
- *    0, index 4, 1 byte); the iPhone re-connects with more configurations (iPhone 15 Pro Max: 6; the 6th = PTP +
- *    Apple Mobile Device + Apple USB Ethernet + NCM)
- * 3. select that configuration. The USB stack reported its interfaces only to the next connection on the car (the
- *    probe had to be run again): when they do not come within 3 s, connect to the USB stack again
- * 4. attach to the multiplexor's interface and open its pipes there (through another interface's attachment every
- *    transfer failed with ENOENT); attach to the first NCM function's data interface, select its alternate setting 1
- *    and open its bulk pipes; the MAC address: the NCM function's iMACAddress string
- * Transfers wait for their completion callback (usbd_io returns at once). An unplug is seen by the removal callback.
- *
- * The car's own iPod handlers: for every Apple device vdev-medialaunch starts "io-fs-media -dipod,transport=usb:
- * busno=B:devno=D..." and "io-audio -dipod busno=B,devno=D,..." (umass-enum.cfg, car 2026-11-24). With the iPhone
- * plugged in at boot they hold all three interfaces of its configuration 2 ("Resource busy"), so not even the CarPlay
- * request can go out; plugged in later, interface 2 stays free. When nothing can be attached, the two handlers of this
- * one device are ended (pidin arg, SIGTERM, then SIGKILL) and the attachment is tried again. After the CarPlay request
- * the iPhone re-connects and the launcher starts new handlers, which leave the multiplexor and NCM interfaces to us
- * (as on every run so far).
- *
- * Wireless (--wireless, docs/WIRELESS-BRIDGE.md): instead of an iPhone the bridge board's USB gadget 1d6b:0104, one
- * configuration with one NCM function and nothing else; its NCM function is opened the same way.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the iPhone on the car's USB port (QNX usbdi), as nbt_carplay_probe found it on the car. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <sys/usbdi.h>
 #include <errno.h>
 #include <signal.h>
@@ -40,14 +18,6 @@
 #define BRIDGE_VENDOR 0x1d6b   /* the board's gadget (Linux Foundation, multifunction composite gadget) */
 #define BRIDGE_PRODUCT 0x0104
 
-/* An iPhone that keeps re-connecting (reported in PR #5 of the project's GitHub repository, by wesleyredhat, with
- * the logs of a bench NBT, NBT_L15184A: it re-enumerated every ~2 s for as long as native_service kept starting
- * nbt_carplay): every insertion stays in g_inst, also of a device number that is already gone again. attach() took
- * such an instance's "No such device" like the iPod handlers' "Resource busy", usb_open() then ended the car's iPod
- * handlers (of g_inst[0], an old device number), which made the iPhone re-connect once more. So: removed instances are
- * marked and skipped, the first attach waits until the iPhone stopped re-connecting, and only a real "Resource busy"
- * (EBUSY, car 2026-11-23: the iPod handlers holding the interfaces) ends the handlers, those of the device that
- * answered it. Written for this project from that report (not car-tested). */
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;
 static usbd_device_instance_t g_inst[64];
 static unsigned char g_removed[64];   /* g_inst[i] was removed again: never attached to */
@@ -107,8 +77,7 @@ static void removed(struct usbd_connection* c, usbd_device_instance_t* d)
                 g_removed[i] = 1;
     g_changed_ms = mono_ms();
     pthread_mutex_unlock(&g_m);
-    /* not while setting it up: after the CarPlay request and the configuration change it re-connects (car
-     * 2026-11-23: that removal was taken as an unplug and everything stopped) */
+    /* not while setting it up: after the CarPlay request and the configuration change it re-connects */
     if (g_armed && d->devno == g_devno && d->path == g_path && !g_gone) {
         cp_fail(CP_R_UNPLUGGED);   /* before g_gone: what fails because of it comes second */
         g_gone = 1;
@@ -466,9 +435,6 @@ out:
     return rc;
 }
 
-/* NTB parameters (GET_NTB_PARAMETERS 80) logged; the largest NTB the iPhone sends set to 16384 (SET_NTB_INPUT_SIZE
- * 86), the read size known to work on the multiplexor's pipes. Before the data interface's alternate setting 1, as
- * Linux's cdc_ncm. */
 static void ncm_parameters(struct usb* u, struct usbd_device* dev)
 {
     unsigned char p[28], v[4];
@@ -483,9 +449,6 @@ static void ncm_parameters(struct usb* u, struct usbd_device* dev)
             get16le(p + 20), get16le(p + 22), get16le(p + 24), get16le(p + 26));
     } else
         say("usb: no NCM parameters (%d bytes)", n);
-    /* iPhone 17 Air, iOS 27.0.1 (F07, 2026-11-24): without a format chosen it sent blocks "ncmx" / "ncxr" (neither
-     * NTB16 nor NTB32), which ncm_input skipped: no frame ever came in. Linux's cdc_ncm chooses the 16 bit format
-     * (SET_NTB_FORMAT 84, value 0) whenever the device also offers 32 bit; with it the iPhone sends "NCMH". */
     if (n >= 28 && (get16le(p + 2) & 2))
         say("usb: NCM 16 bit format: %s", ncm_request(dev, 0, 0x84, 0, u->ncm_ctrl, v, 0) >= 0 ? "set" : "not set");
     if (in_max && in_max < u->ntb_in)
@@ -579,8 +542,8 @@ static int attach_result(unsigned busy, unsigned gone)
     return busy ? CP_R_USB_HELD : gone ? CP_R_USB_GONE : CP_R_USB_ATTACH;
 }
 
-/* after the configuration change and a new connection to the USB stack nothing was reported (until now no line said
- * so; connect_stack has its own line when it was the connection that failed) */
+/* after the configuration change and a new connection to the USB stack nothing was reported; connect_stack has its
+ * own line when it was the connection that failed */
 static void not_reported(long long since)
 {
     say("usb: no device on the new connection to the USB stack (%lld ms after the old one was left, %u reported)",
@@ -773,8 +736,8 @@ static int wait_done(struct usb_pipe* p, unsigned ms)
 {
     struct timespec t;
     int r = 0, d;
-    /* CLOCK_MONOTONIC (2026-12-03): the car sets its wall clock while running; against CLOCK_REALTIME a jump ended a
-     * healthy transfer's wait at once or stretched it */
+    /* CLOCK_MONOTONIC: the car sets its wall clock while running; against CLOCK_REALTIME a jump ended a healthy
+     * transfer's wait at once or stretched it */
     deadline_mono(&t, ms);
     pthread_mutex_lock(&p->m);
     while (!p->done && (r == 0 || r == EINTR))
@@ -784,13 +747,6 @@ static int wait_done(struct usb_pipe* p, unsigned ms)
     return d;
 }
 
-/* Transfers are given to the USB stack WITHOUT a time limit, and the waiting is done here. With a limit the stack
- * (io-usb) keeps a timer inside the transfer's memory; when this program ended while such transfers were still
- * running (three readers with 1 s limits, always), the stack at times kept the timer of a transfer whose memory it
- * had already released and crashed on its next timer tick - and with it the whole head unit restarted (car
- * 2026-11-26 17:32: io-usb core, SIGSEGV in its timer list on an unmapped transfer page). So: no timers in the
- * stack; a read that brings nothing in time stays with the stack and the next call goes on waiting for it; only a
- * write that does not finish is aborted; usb_close() ends everything that is still running before it disconnects. */
 static volatile int g_closing;
 
 int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* actual)
@@ -852,7 +808,7 @@ void usb_close(struct usb* u)
     all[4] = &u->ncm_int;
     g_closing = 1;   /* no new transfers */
     /* what is still with the stack is ended and waited for BEFORE the connection goes (see usb_xfer); twice, for a
-     * reader that was just handing a transfer over */
+     * reader that was handing a transfer over */
     for (round = 0; round < 2 && u->conn; ++round) {
         left = 0;
         for (i = 0; i < 5; ++i) {
