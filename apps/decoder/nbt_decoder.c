@@ -74,13 +74,15 @@
 #include "libavutil/pixdesc.h"
 #include "nbt_hwdec.h"
 #include "nbt_panel_font.h"
+#include "core/contract/ram3_car.h"
+#include "core/contract/ram3_screen.h"
 
 #define RT_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
-#define HIDDEN_FILE "/fs/ram3/nbt-aa-hidden"
-#define STATE_FILE "/fs/ram3/nbt-aa-state"
+#define HIDDEN_FILE RAM3_HIDDEN
+#define STATE_FILE RAM3_STATE
 /* written by the HMI plugin: gear (2 = reverse) and parking assistant (1 = on screen) */
-#define GEAR_FILE "/fs/ram3/nbt-aa-gear"
-#define PDC_FILE "/fs/ram3/nbt-aa-pdc"
+#define GEAR_FILE RAM3_GEAR
+#define PDC_FILE RAM3_PDC
 #define GEAR_REVERSE 2
 #define PDC_ON 1
 #define LAYER_VIDEO 1052
@@ -543,9 +545,9 @@ static void car_present(const struct picture* p, int repeat)
  *   11.5°C    E 80°    O 73°    B 85%
  * White text on a translucent black background. Shown while Android Auto's window is shown full width and
  * /fs/ram3/nbt-aa-panel-off does not exist ("Show info overlay" in iDrive). */
-#define PANEL_OFF_FILE "/fs/ram3/nbt-aa-panel-off"
-#define TRIP_KOMBI_FILE "/fs/ram3/nbt-aa-tripkombi"
-#define TRIP_CDS_FILE "/fs/ram3/nbt-aa-trip"
+#define PANEL_OFF_FILE RAM3_PANEL_OFF
+#define TRIP_KOMBI_FILE RAM3_TRIPKOMBI
+#define TRIP_CDS_FILE RAM3_TRIP
 /* user 2026-11-23: icons before the values, 22 px font, 4 px between lines (380 x 136, x 880, 20 px from the right edge, 12 px inner padding); at y 100, corners rounded like Android Auto's (radius 12), 20 px font
  * at full precision ("-12.5°C  E 105°  O 120°  B 100%" and "1036 km  57 L  112.5 L/100km" fit), inner padding 16 px
  * left / right and 8 px top / bottom: 356 x 112 */
@@ -560,7 +562,7 @@ enum { PANEL_X = 875, PANEL_Y = 96, PANEL_W = 384, PANEL_H = 2 * 8 + 4 * PANEL_L
  * the same box with only that page. At the end of the title: the short-term average speed while it runs,
  * else (two pages only) two dots for the page (as Android Auto shows pages: top right, same size, the current one
  * white, the other grey). */
-#define PANEL_PAGE2_FILE "/fs/ram3/nbt-aa-panel-page2"
+#define PANEL_PAGE2_FILE RAM3_PANEL_PAGE2
 enum { PANEL_PAGED_W = 256, PANEL_PAGED_H = PANEL_H, PANEL_H_MAX = PANEL_H };
 
 static struct {
@@ -729,7 +731,7 @@ static void panel_compose(void)
             static double km, secs;
             static long long last;
             char mark[32];
-            if (panel_read("/fs/ram3/nbt-aa-avgspeed", mark, sizeof(mark))) {
+            if (panel_read(RAM3_AVGSPEED, mark, sizeof(mark))) {
                 const long long now = now_ms();
                 double speed;
                 if (strcmp(mark, started)) {   /* a new start */
@@ -753,14 +755,14 @@ static void panel_compose(void)
                         snprintf(now_txt, sizeof(now_txt), "%.1f\n", km / secs * 3600.0);
                     else
                         strcpy(now_txt, "--\n");
-                    if ((nf = fopen("/fs/ram3/nbt-aa-avgspeed-now", "w")) != NULL) {
+                    if ((nf = fopen(RAM3_AVGSPEED_NOW, "w")) != NULL) {
                         fputs(now_txt, nf);
                         fclose(nf);
                     }
                 }
             } else {
                 if (started[0])
-                    unlink("/fs/ram3/nbt-aa-avgspeed-now");
+                    unlink(RAM3_AVGSPEED_NOW);
                 started[0] = 0;
             }
         }
@@ -1371,7 +1373,7 @@ static void box_take(void)
  * The first line read is only the starting point. Shown for VOL_SHOW_MS after the last change (the stock timing is
  * not measured), only while Android Auto's window is shown (otherwise iDrive's own popup is on screen).
  * decoder.novolume (file in the package): never shown. */
-#define VOL_FILE "/fs/ram3/nbt-aa-volume"
+#define VOL_FILE RAM3_VOLUME
 enum { VOL_W = 540, VOL_H = 84, VOL_SHOW_MS = 3000, VOL_POLL_MS = 50 };
 enum { VOL_ICON_X = 48, VOL_ICON_W = 22, VOL_ICON_H = 26 };
 enum { VOL_BAR_X = 108, VOL_BAR_Y = 11, VOL_BAR_W = VOL_W - VOL_BAR_X - 50, VOL_BAR_H = 22, VOL_GLOW = 12 };
@@ -1731,7 +1733,7 @@ static void layout_poll(void)
         carplay = 1;
     else if (strstr(text, "kind=android"))
         carplay = 0;
-    const int side = side_of("/fs/ram3/nbt-aa-drive-side");
+    const int side = side_of(RAM3_DRIVE_SIDE);
     const int right = side == 1;
     const long wanted = carplay ? read_number(RT_DIR "/decoder.cpbar", CP_NAVBAR_W)
                                 : read_number(RT_DIR "/decoder.aabar", AA_NAVBAR_W);
