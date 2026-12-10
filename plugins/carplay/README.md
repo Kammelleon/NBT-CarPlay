@@ -672,7 +672,7 @@ the capture first, then the playback: natp's own order. Ours the other way round
 the controller's TEL key, or the PHONE key without a call (nbt_knob writes TEL_UI): CarPlay's Phone app instead of iDrive's Telephone menu, which has no phone in this mode.
 
 
-## cp_usb.c
+## usb/usb.c
 
 
 ### Overview
@@ -722,7 +722,7 @@ Without a format chosen a recent iPhone (iOS 27) sends blocks "ncmx" / "ncxr" (n
 Transfers are given to the USB stack WITHOUT a time limit, and the waiting is done here. With a limit the stack (io-usb) keeps a timer inside the transfer's memory; when this program ended while such transfers were still running (three readers with 1 s limits, always), the stack at times kept the timer of a transfer whose memory it had already released and crashed on its next timer tick - and with it the whole head unit restarted. So: no timers in the stack; a read that brings nothing in time stays with the stack and the next call goes on waiting for it; only a write that does not finish is aborted; usb_close() ends everything that is still running before it disconnects.
 
 
-## cp_usb.h
+## usb/usb.h
 
 
 ### `usb_xfer`
@@ -795,7 +795,7 @@ One step of the feeder for o (called with g_m held, returns with it held): while
 nbt_carplay: wired CarPlay on the NBT, one iPhone session (started by native_service when an iPhone is plugged in; docs/CARPLAY.md).
 
 ```
-  USB (cp_usb.c)        the iPhone's CarPlay configuration: multiplexor + NCM
+  USB (usb/usb.c)        the iPhone's CarPlay configuration: multiplexor + NCM
 network (cp_ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
   lockdown, iAP2        pairing ("Trust", once), carkit service, identification, authentication with the car's
                         chip, CarPlayStartSession (cp_lockdown.c, cp_iap2.c)

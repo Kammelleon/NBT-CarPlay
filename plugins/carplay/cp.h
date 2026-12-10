@@ -229,7 +229,7 @@ struct iap2_io {
 enum { IAP2_WIRED, IAP2_BLUETOOTH, IAP2_TUNNEL };
 int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode);   /* until the link ends;
                                                                                  0 = authenticated */
-int usb_gone(void);                                              /* cp_usb.c: the iPhone was unplugged */
+int usb_gone(void);                                              /* usb/usb.c: the iPhone was unplugged */
 
 #define AIRPLAY_PORT 7000
 #define SOURCE_VERSION "950.7.1"

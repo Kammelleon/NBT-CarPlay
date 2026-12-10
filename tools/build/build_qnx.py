@@ -339,7 +339,7 @@ CARPLAY = [
     ("plugins/carplay/nbt_carplay", "cp-nbt_carplay"),
     ("plugins/carplay/util/util", "cp-cp_util"),
     ("plugins/carplay/cp_acp", "cp-cp_acp"),
-    ("plugins/carplay/cp_usb", "cp-cp_usb"),
+    ("plugins/carplay/usb/usb", "cp-cp_usb"),
     ("plugins/carplay/cp_lockdown", "cp-cp_lockdown"),
     ("plugins/carplay/cp_iap2", "cp-cp_iap2"),
     ("plugins/carplay/cp_ncm", "cp-cp_ncm"),

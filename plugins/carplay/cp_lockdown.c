@@ -18,7 +18,7 @@
 #include <mbedtls/x509_crt.h>
 #include "plugins/carplay/cp.h"
 #include "plugins/carplay/cp_lockdown.h"
-#include "plugins/carplay/cp_usb.h"
+#include "plugins/carplay/usb/usb.h"
 #include "core/contract/ram3_phone.h"
 
 enum { MUX_TCP = 6, TCP_FIN = 0x01, TCP_SYN = 0x02, TCP_RST = 0x04, TCP_ACK = 0x10, LOCKDOWN_PORT = 62078 };

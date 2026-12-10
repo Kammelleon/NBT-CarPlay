@@ -112,7 +112,7 @@ They contain no code from NBT-AAD:
 
 Changes made in this project, by JayJay3071, under the same license (GPL-3.0-only): in `plugins/carplay/cp_iap2.c` the
 route guidance for the instrument cluster (iAP2 messages 5201, 5202 and 5204 into `nav.state`: manoeuvres, roundabout
-exits, lanes), marked there; in `plugins/carplay/cp_usb.c` no time-limited USB transfers and in
+exits, lanes), marked there; in `plugins/carplay/usb/usb.c` no time-limited USB transfers and in
 `plugins/carplay/cp_lockdown.c` the pairing keys made once (both of 2026-11-26, taken into the fork by its author).
 
 The other files in `third_party/ffmpeg-config/` (`config.h`, `config.asm`, `avconfig.h`, `ffversion.h`) are

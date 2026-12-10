@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include "plugins/carplay/cp.h"
 #include "plugins/carplay/util/util.h"
-#include "plugins/carplay/cp_usb.h"
+#include "plugins/carplay/usb/usb.h"
 
 #define APPLE 0x05ac
 #define BRIDGE_VENDOR 0x1d6b   /* the board's gadget (Linux Foundation, multifunction composite gadget) */

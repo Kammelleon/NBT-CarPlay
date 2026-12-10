@@ -15,7 +15,7 @@
 #include "plugins/carplay/cp.h"
 #include "plugins/carplay/cp_lockdown.h"
 #include "plugins/carplay/cp_tel.h"
-#include "plugins/carplay/cp_usb.h"
+#include "plugins/carplay/usb/usb.h"
 #include "core/contract/ram3_package.h"
 
 struct cp_options g_opt;
@@ -474,7 +474,7 @@ int main(int argc, char** argv)
         return over(CP_R_NO_THREAD, 1);
     cp_step(STEP_USB, g_opt.wireless ? "Wireless: connecting to the bridge board"
                                      : "CarPlay: waiting for the iPhone on USB");
-    if (usb_open(&g_usb, 60))   /* every way out of it notes its reason (cp_usb.c) */
+    if (usb_open(&g_usb, 60))   /* every way out of it notes its reason (usb/usb.c) */
         return over(cp_cause(CP_R_UNKNOWN), 1);
     cp_phase(PH_USB_PIPES);
     if (g_opt.pcap)

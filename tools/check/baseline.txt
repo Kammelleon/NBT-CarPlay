@@ -47,7 +47,6 @@
     1 plugins/carplay/cp_net_posix.c
     3 plugins/carplay/cp_screen.c
     5 plugins/carplay/cp_tel.c
-    8 plugins/carplay/cp_usb.c
     1 plugins/carplay/lwip_port/arch/cc.h
     3 plugins/carplay/lwip_port/sys_arch.c
     4 plugins/carplay/nbt_a2i_shim.c
@@ -57,5 +56,6 @@
    11 plugins/carplay/test_audio_rate_host.c
     1 plugins/carplay/test_callplan_host.c
     3 plugins/carplay/test_ncm_host.c
+    8 plugins/carplay/usb/usb.c
     4 plugins/carplay/util/test_util_host.c
     1 plugins/carplay/util/util.c
