@@ -17,7 +17,7 @@
 #include "plugins/carplay/airplay/bplist/bplist.h"
 #include "plugins/carplay/cp_callplan.h"
 #include "plugins/carplay/cp_callshm.h"
-#include "plugins/carplay/cp_crypto.h"
+#include "plugins/carplay/airplay/crypto/crypto.h"
 #include "plugins/carplay/cp_tel.h"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_package.h"

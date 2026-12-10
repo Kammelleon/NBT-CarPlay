@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include "plugins/carplay/cp.h"
 #include "plugins/carplay/cp_annexb.h"
-#include "plugins/carplay/cp_crypto.h"
+#include "plugins/carplay/airplay/crypto/crypto.h"
 #include "core/contract/ram3_screen.h"
 
 static pthread_mutex_t g_m = PTHREAD_MUTEX_INITIALIZER;

@@ -17,7 +17,7 @@
 #include <monocypher.h>
 #include <monocypher-ed25519.h>
 #include "plugins/carplay/cp.h"
-#include "plugins/carplay/cp_crypto.h"
+#include "plugins/carplay/airplay/crypto/crypto.h"
 
 void hkdf512(const unsigned char* ikm, unsigned ikmn, const char* salt, const char* info, unsigned char* out,
              unsigned outn)

@@ -13,7 +13,7 @@
 #include "plugins/carplay/cp.h"
 #include "plugins/carplay/airplay/bplist/bplist.h"
 #include "plugins/carplay/util/util.h"
-#include "plugins/carplay/cp_crypto.h"
+#include "plugins/carplay/airplay/crypto/crypto.h"
 #include "plugins/carplay/cp_tel.h"
 #include <mbedtls/platform_util.h>
 #include "core/contract/ram3_audio.h"
