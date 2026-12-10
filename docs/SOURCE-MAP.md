@@ -8,11 +8,17 @@ Old experiments and unused sources are on the `attic` branch.
 
 | Folder | What is in it |
 |---|---|
-| `apps/` | one folder per program of the package that is not a phone plugin |
+| `apps/` | one folder per program of the package that is not a phone plugin; `apps/boot/` holds the package's shell scripts |
 | `plugins/carplay/`, `plugins/android-auto/` | the two phone sessions |
 | `platform/most-dsi/` | the MOST/DSI client and iDrive controller decoder from NBT-AAD |
 | `third_party/ffmpeg-config/` | FFmpeg's configuration for `nbt_decoder` |
-| `tools/car/`, `tools/build/` | test and diagnostic programs, the toolchain smoke test |
+| `tools/build/` | the build, the same-build proof, the toolchain smoke test |
+| `tools/check/` | the code rule checker and its baseline |
+| `tools/test/` | tests that run in a QNX VM or against a test client |
+| `tools/emulator/` | runs the package in the NBT emulator |
+| `tools/car/` | diagnostic programs and scripts for the car |
+| `tools/setup/` | sets up a laptop for the car |
+| `tools/wireless-bridge/` | the Radxa board for wireless CarPlay |
 
 ## The processes on the NBT
 
