@@ -1,7 +1,7 @@
 # Android-Auto-Ton ohne Bluetooth – Stand 7.11.2026
 
 ## Befunde
-- **Pieptest über A2I** (`nbt_a2i_beep`, Quelle in `src/android_auto/audio/`, Skripte in `experiments/audio/` auf dem Branch `attic`):
+- **Pieptest über A2I** (`nbt_a2i_beep`, Quelle in `tools/car/`, Skripte in `experiments/audio/` auf dem Branch `attic`):
   - In `input_stereo_1` bis `_5` wurde geschrieben, aber nichts war hörbar.
   - `input_stereo_0` blieb beim Öffnen hängen, weil er belegt ist (BT/Media).
   - Ergebnis: Ein Eingang ist nur hörbar, wenn die zugehörige Quelle beim Audio-Management aktiv ist.

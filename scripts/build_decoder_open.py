@@ -12,7 +12,7 @@ files, their order, the probes and the flags are the official build's; nbt_decod
 line. What differs is on the compiler's command line: qcc's "-V4.4.2,gcc_ntox86" becomes the cross gcc with the
 processor qcc builds for, "-Wc,X" becomes "X", and -I / -L for what the open sysroot lacks (scripts/
 build_carplay_open.py: its 64 bit types' alignment above all).
---source takes src/android_auto/decoder from another tree (the release's commit, to compare what the toolchain makes of
+--source takes apps/decoder from another tree (the release's commit, to compare what the toolchain makes of
 the same source with the release's binary: scripts/compare_with_release.py).
 --yasm: a yasm 1.3.0 already on this computer instead of the official yasm-1.3.0-win64.exe ffmpeg_qnx.py downloads.
 --release: the release's nbt_decoder; the build fails if ours imports a name that one does not (a name the head unit's
@@ -169,7 +169,7 @@ class Builder:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("work", type=Path)
-    parser.add_argument("--source", type=Path, default=ROOT, help="the tree whose src/android_auto/decoder is built")
+    parser.add_argument("--source", type=Path, default=ROOT, help="the tree whose apps/decoder is built")
     parser.add_argument("--yasm", help="a yasm 1.3.0 on this computer")
     parser.add_argument("--cpu", default=CPU)
     parser.add_argument("--release", type=Path, help="the release's nbt_decoder: no import beyond its ones")

@@ -147,7 +147,7 @@ rm -f $R/wal.args $R/shadow.path
 # connection, so this copy only matters for older native_service builds)
 rm -f $R/gate.mode
 if test -e $P/gate-on; then touch $R/gate.mode; echo 'gate on'; fi
-# Decoder mode (2026-11-18): nbt_decoder (FFmpeg decoder, the car's video path, src/android_auto/decoder), used whenever
+# Decoder mode (2026-11-18): nbt_decoder (FFmpeg decoder, the car's video path, apps/decoder), used whenever
 # it is installed, at 60 fps. touch $P/decoder.off = old picture path (Cinemo), touch $P/decoder.30fps = ask the phone for
 # 30 fps, $P/decoder.args = extra arguments, $P/decoder.stale = ms without a picture before its window hides (default
 # 5000). In $R, decoder.mode and decoder.60fps tell native_service and nbt_knob.
