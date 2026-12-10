@@ -16,6 +16,7 @@
 #include "apps/supervisor/journal_end.h"
 #include "apps/supervisor/log_guard.h"
 #include "apps/supervisor/program_logs.h"
+#include "apps/supervisor/child.h"
 #include "apps/supervisor/journal.h"
 #include "apps/supervisor/clock.h"
 #include "core/contract/ram3_audio.h"
@@ -164,60 +165,6 @@ static void log_guard(void)
     }
 }
 
-typedef struct {
-    pid_t pid; /* 0 = not running */
-    int status;
-    int adopted; /* not our child: nbt_decoder kept from the previous service run (keep_decoder) */
-    int reaped;  /* status is its wait status and not in the journal yet: 1 = it ended by itself, 2 = end() ended it */
-} Child;
-
-/* 1 while the child runs; reaps it (pid = 0) once it has ended */
-static int alive(Child* c)
-{
-    int s;
-    pid_t r;
-    if (!c->pid)
-        return 0;
-    if (c->adopted) {
-        if (kill(c->pid, 0) == 0)
-            return 1;
-        c->pid = 0;
-        c->adopted = 0;
-        return 0;
-    }
-    r = waitpid(c->pid, &s, WNOHANG);
-    if (r == c->pid) {
-        c->pid = 0;
-        c->status = s;
-        c->reaped = 1;
-        return 0;
-    }
-    return r == 0;
-}
-
-/* stop a child and its whole process group: SIGTERM, up to 5 s grace, then SIGKILL */
-static void end(Child* c)
-{
-    long long until;
-    if (!alive(c))
-        return;
-    kill(-c->pid, SIGTERM);
-    until = ms() + 5000;
-    while (alive(c) && ms() < until)
-        usleep(20000);
-    if (alive(c)) {
-        pid_t r = -1;
-        kill(-c->pid, SIGKILL);
-        while (!c->adopted && (r = waitpid(c->pid, &c->status, 0)) < 0 && errno == EINTR) {
-        }
-        c->reaped = r == c->pid;
-        c->pid = 0;
-        c->adopted = 0;
-    }
-    if (c->reaped)
-        c->reaped = 2;
-}
-
 /* the wait status of a child that has ended, once: "exit=N" or "signal=N", then "by=self" (found ended) or
  * "by=service" (end() ended it, so signal=15 is our own SIGTERM); 0 when there is none */
 static int status_text(Child* c, char* text, size_t size)
@@ -276,49 +223,6 @@ static void session_end_noted(unsigned session, const char* kind, long long ran_
         nj_summary(tail, file_tail(path, tail, sizeof(tail)), summary, sizeof(summary));
     }
     journal("session %u end kind=%s session_ms=%lld %s%s%s", session, kind, ran_ms, st, summary[0] ? " " : "", summary);
-}
-
-/* start args[0] in its own process group, stdin from input (or /dev/null), stdout+stderr to log (or /dev/null).
- * A log is written with O_APPEND and watched by log_guard; it begins with log_place's line. */
-static Child spawn(char* const args[], const char* input, const char* log)
-{
-    Child c = {0, 0, 0, 0};
-    char path[200], head[400];
-    if (log)
-        log = log_place(args, log, path, sizeof(path), head, sizeof(head));
-    c.pid = fork();
-    if (!c.pid) {
-        int fd;
-        if (setpgid(0, 0))
-            _exit(125);
-        signal(SIGINT, SIG_DFL);
-        signal(SIGTERM, SIG_DFL);
-        fd = open(input ? input : "/dev/null", O_RDONLY);
-        if (fd < 0)
-            _exit(126);
-        dup2(fd, 0);
-        if (fd > 2)
-            close(fd);
-        fd = open(log ? log : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC | (log ? O_APPEND : 0), 0600);
-        if (fd < 0)
-            _exit(126);
-        if (log && write(fd, head, strlen(head)) < 0) {
-        }
-        dup2(fd, 1);
-        dup2(fd, 2);
-        if (fd > 2)
-            close(fd);
-        execv(args[0], args);
-        _exit(127);
-    }
-    if (c.pid < 0)
-        c.pid = 0;
-    else {
-        setpgid(c.pid, c.pid);
-        if (log && !strchr(log, '/'))   /* a log in RAM; a persistent one (log_place) is log_trim's */
-            guard_add(log, c.pid);
-    }
-    return c;
 }
 
 /* status.txt (private) and a world-readable copy /fs/ram3/nbt-aa-state for the HMI plugin, rewritten at least every
@@ -558,7 +462,7 @@ static void reset_phone(int bus, int device, int type, int n)
         printf("native_service: failed attempt, USB reset %d of 3 (bus %d device %d)\n", n, bus, device);
     else   /* a new connection for a setting (reconnect) */
         printf("native_service: USB reset for a new connection (bus %d device %d)\n", bus, device);
-    c = spawn(args, 0, "reset.log");
+    c = child_spawn(args, 0, "reset.log");
     limit = ms() + 10000;
     while (alive(&c) && ms() < limit)
         usleep(100000);
@@ -706,7 +610,7 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
         }
         snprintf(ndecname, sizeof(ndecname), "nbt_decoder-%u.log", session);
         setenv("LD_LIBRARY_PATH", DECODER_LIBRARY_PATH, 1);
-        *ndec = spawn(ndargv, 0, ndecname);
+        *ndec = child_spawn(ndargv, 0, ndecname);
         setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
         if (ndec->pid) {
             char text[400];
@@ -1103,7 +1007,7 @@ int main(int argc, char** argv)
         char* args[] = {"./nbt_live_file", "--path", shadow, "--fifo", "annexb.fifo", "--ready", "http.ready",
                         "--seconds", "0", 0};
         unlink("http.ready");
-        http = spawn(args, 0, "live_file.log");
+        http = child_spawn(args, 0, "live_file.log");
         {
             long long limit = ms() + 5000;
             while (!stopping && access("http.ready", F_OK) && alive(&http) && ms() < limit)
@@ -1114,7 +1018,7 @@ int main(int argc, char** argv)
     }
     {
         char* args[] = {"./accessory_window", "--owned-window", 0};
-        lease = spawn(args, 0, "window.log");
+        lease = child_spawn(args, 0, "window.log");
     }
     usleep(500000);
     if (!alive(&lease))
@@ -1129,7 +1033,7 @@ int main(int argc, char** argv)
          * short press stays with BMW's voice control; NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too */
         setenv("NBT_PTT_ASSISTANT", "1", 0);
         setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-        knob = spawn(args, 0, "knob.log");
+        knob = child_spawn(args, 0, "knob.log");
         setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
     }
 
@@ -1219,7 +1123,7 @@ int main(int argc, char** argv)
             drive_side();
             setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
             step(type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");   /* nbt_carplay goes on */
-            carplay = spawn(args, 0, cpname);
+            carplay = child_spawn(args, 0, cpname);
             setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
             report("running", session);
             began = ms();
@@ -1290,7 +1194,7 @@ int main(int argc, char** argv)
             setenv("NBT_PHONE_ID", id, 1);
             snprintf(bus_text, sizeof(bus_text), "%d", bus);
             snprintf(device_text, sizeof(device_text), "%d", device);
-            sw = spawn(args, 0, "switch.log");
+            sw = child_spawn(args, 0, "switch.log");
             while (!stopping && alive(&sw))
                 usleep(100000);
             end(&sw);
@@ -1342,15 +1246,15 @@ int main(int argc, char** argv)
             unlink("http.ready");
             {
                 char* args[] = {"./fifo_http", "annexb.fifo", "http.ready", 0};
-                http = spawn(args, 0, 0);
+                http = child_spawn(args, 0, 0);
             }
             if (hw) {
                 /* hardware mode: nothing between decoder and screen */
             } else if (wal)
-                frames = spawn(wargv, "raw.fifo", "present.log");
+                frames = child_spawn(wargv, "raw.fifo", "present.log");
             else {
                 char* args[] = {"./native_frames", "--seconds", "0", "--fps", "3", 0};
-                frames = spawn(args, "raw.fifo", "frames.log");
+                frames = child_spawn(args, "raw.fifo", "frames.log");
             }
             {
                 char* args[] = {"./decode_runner", "0", RUNTIME_DIR "/NmeCmdLine", "http://127.0.0.1:18765/live.h264",
@@ -1359,7 +1263,7 @@ int main(int argc, char** argv)
                                 0};
                 char decname[40];
                 snprintf(decname, sizeof(decname), "decoder-%u.log", session);
-                decoder = spawn(args, 0, decname);
+                decoder = child_spawn(args, 0, decname);
             }
             /* wait up to 10 s until the player is connected to fifo_http */
             {
@@ -1375,7 +1279,7 @@ int main(int argc, char** argv)
                 char hwname[40];
                 snprintf(hwname, sizeof(hwname), "hwvideo-%u.log", session);
                 setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-                hwv = spawn(args, 0, hwname);
+                hwv = child_spawn(args, 0, hwname);
                 setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
             }
         }
@@ -1395,7 +1299,7 @@ int main(int argc, char** argv)
                 interface_dpi();
                 drive_side();
                 step("Android Auto: connecting");   /* oneplus_native goes on (aa_video_capture.cpp, the core) */
-                capture = spawn(args, 0, capname);
+                capture = child_spawn(args, 0, capname);
                 capture_began = ms();
             }
             report("running", session);

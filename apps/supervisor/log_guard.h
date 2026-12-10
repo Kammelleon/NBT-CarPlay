@@ -6,7 +6,7 @@
 
 typedef struct {
     char name[40];      /* in the runtime directory; "" = free entry */
-    pid_t group;        /* process group of the program that writes it (spawn); 0 = this service (native.log) */
+    pid_t group;        /* process group of the program that writes it (child_spawn); 0 = this service (native.log) */
     size_t kind;        /* "<kind>-<N>.log": the length of "<kind>-"; 0 = a log for the whole run */
     unsigned session;   /* its N */
     int head;           /* <name>.head is written: the next copy goes to <name>.1 */
