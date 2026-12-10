@@ -1,21 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * hsfz.h - BMW's diagnosis over TCP (HSFZ) to the head unit's own diagnostic server, for nbt_reset.
- *
- * The server is NbtDiagHuHighApp on the head unit, port 6801. It binds to every interface (sin_addr 0.0.0.0 in its
- * socket setup; user's analysis of the car's binary, 2026-12-07), so the head unit reaches it at 127.0.0.1 itself, with
- * nothing to search for. Its packet filter (pf_OBD_*.conf) only covers the external interface.
- * CAR-INPUT(diag-local): that it accepts and answers a connection from 127.0.0.1 is not car-tested yet.
- *
- * Frame (as EdiabasLib's EdInterfaceEnet.cs sends and reads it): 4 bytes length (big endian, = UDS bytes + 2), 2 bytes
- * control word, then for control word 0x0001 (diagnosis) the source and target address and the UDS bytes. The server
- * first acknowledges a request with control word 0x0002 (an echo), then answers with 0x0001 from 0x63 to us. An alive
- * check (0x0012) is answered with 0x0013 and our address. The tester address is 0xF4, EDIABAS's over Ethernet.
- *
- * Replies: 7F <service> 78 (responsePending) means wait on; 7F <service> 21 (busyRepeatRequest) means send again
- * (EDIABAS's jobs repeat it, nbt.prg); any other 7F is the server's refusal.
- */
+ * Copyright (C) 2026 Valentin Radu */
+
+/* HSFZ client for the head unit's own diagnostic server, for nbt_reset; see README.md, HSFZ */
 #ifndef NBT_HSFZ_H
 #define NBT_HSFZ_H
 
@@ -116,8 +102,7 @@ static void hsfz_hex(FILE* log, const char* what, const unsigned char* b, unsign
     fflush(log);
 }
 
-/* send one UDS request to the head unit; its reply's UDS bytes (positive, or a final 7F) into resp (cap bytes).
- * Returns the reply length, or an HSFZ_ERR_*. ms: how long to wait for each frame (responsePending waits again). */
+/* reply's UDS bytes into resp (cap bytes); returns their count or an HSFZ_ERR_*; ms waits for each frame */
 static int hsfz_request(int s, const unsigned char* req, unsigned n, unsigned char* resp, unsigned cap, int ms,
                         FILE* log)
 {

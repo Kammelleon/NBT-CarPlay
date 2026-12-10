@@ -1,12 +1,26 @@
 # nbt_reset - diagnosis from the head unit itself
 
 nbt_reset talks UDS to the head unit (0x63) through its own diagnostic server: `NbtDiagHuHighApp`, HSFZ on port 6801.
-It listens on every interface (its socket is bound to 0.0.0.0; user's analysis of the car's binary, 2026-12-07), so
-nbt_reset connects to `127.0.0.1:6801` and needs no address at all. Its packet filter (`pf_OBD_*.conf`) only covers the
-external interface. The frame, the acknowledgement and the replies: `hsfz.h` (as EdiabasLib's Ethernet interface).
-Not car-tested this way: until 2026-12-07 nbt_reset went through the car's gateway (ZGW), which passed the request back
-to the head unit (car 2026-11-12: accepted, the head unit rebooted); its address had to be stored, searched for, and
-changed now and then.
+It listens on every interface (its socket is bound to 0.0.0.0, from the analysis of the car's binary), so nbt_reset
+connects to `127.0.0.1:6801` and needs no address at all. Its packet filter (`pf_OBD_*.conf`) only covers the
+external interface. CAR-INPUT(diag-local): that it accepts and answers a connection from 127.0.0.1 is not
+confirmed on the car. The car's gateway (ZGW) also passes a request back to the head unit, but its address has to be
+stored and searched for and changes now and then, so nbt_reset does not use it.
+
+## HSFZ
+
+Specification: `apps/reset/hsfz.h`, as EdiabasLib's Ethernet interface (`EdInterfaceEnet.cs`) sends and reads it.
+
+Frame: 4 bytes length (big endian, UDS bytes + 2), 2 bytes control word, then for control word 0x0001 (diagnosis) the
+source address, the target address and the UDS bytes. The tester address is 0xF4 (EDIABAS's over Ethernet), the head
+unit 0x63.
+
+The server first acknowledges a request with control word 0x0002 (an echo), then answers with 0x0001 from 0x63 to the
+tester. An alive check (0x0012) is answered with 0x0013 and the tester address. Control words 0x40 to 0x4F are
+errors of the server.
+
+Replies: `7F <service> 78` (responsePending) means wait on; `7F <service> 21` (busyRepeatRequest) means send the
+request again (EDIABAS's jobs repeat it, `nbt.prg`); any other 7F is the server's refusal.
 
 ## nbt_reset - Advanced > Reboot
 
@@ -14,8 +28,7 @@ Advanced > **Reboot** -> "Reboot head unit now?" -> **Yes** (pages 33 / 34 of `a
 `apps/hmi-plugin/aa_entry_plugin.cpp`), also About's "Reboot and use slot B" and the installer after an install. It sends
 UDS `11 01` (hardReset), the same request as Tool32's `STEUERGERAETE_RESET`. No HMI process is stopped.
 
-Right before the reset, nbt_reset removes the running slot's "unproven" mark (`/fs/ram3/nbt-aa-slot/unproven`,
-2026-12-06): a reboot of ours is no crash, so the loader must not take the slot for broken. It is in each slot's
+Right before the reset, nbt_reset removes the running slot's "unproven" mark (`/fs/ram3/nbt-aa-slot/unproven`): a reboot of ours is no crash, so the loader must not take the slot for broken. It is in each slot's
 folder (`/fs/ram3/nbt-aa-slot/nbt_reset` for the running one).
 
 Exit code: 0 reset accepted, 1 diagnostic server not reachable, 2 reset refused, 3 no answer. Log:
