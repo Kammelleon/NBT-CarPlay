@@ -2353,6 +2353,17 @@ static void decode(uint8_t* data, size_t size)
         av_frame_unref(g_frame);
 }
 
+/* a picture of this session came: the window may show it again */
+static void picture_arrived(void)
+{
+    const long long now = now_ms();
+    if (g_win.last_picture && now - g_win.last_picture >= 1000)
+        say("decoder: %lld ms without a picture%s", now - g_win.last_picture,
+            g_win.stale_said ? ", shown again" : "");
+    g_win.last_picture = now;
+    g_win.stale_said = 0;
+}
+
 /* a decoded picture to the display thread */
 static void picture_out(const AVFrame* f)
 {
@@ -2364,11 +2375,7 @@ static void picture_out(const AVFrame* f)
             ++g_stat.errors;
             return;
         }
-        const long long now = now_ms();
-        if (g_win.last_picture && now - g_win.last_picture >= 1000)
-            say("decoder: %lld ms without a picture%s", now - g_win.last_picture, g_win.stale_said ? ", shown again" : "");
-        g_win.last_picture = now;
-        g_win.stale_said = 0;
+        picture_arrived();
         struct picture* p = &g_box.pic[g_box.writing];
         av_frame_unref(p->hw);   /* its surface may be decoded into again */
         if (av_frame_ref(p->hw, f) < 0) {
@@ -2404,11 +2411,7 @@ static void picture_out(const AVFrame* f)
         ++g_stat.errors;   /* larger than the stream set up for the first picture */
         return;
     }
-    const long long now = now_ms();
-    if (g_win.last_picture && now - g_win.last_picture >= 1000)
-        say("decoder: %lld ms without a picture%s", now - g_win.last_picture, g_win.stale_said ? ", shown again" : "");
-    g_win.last_picture = now;
-    g_win.stale_said = 0;
+    picture_arrived();
     struct picture* p = &g_box.pic[g_box.writing];
     to_nv12(f, p);
     p->number = g_stat.total;
