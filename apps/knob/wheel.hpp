@@ -16,6 +16,8 @@ bool wheelAllowed(const char* what);
 void onPanelSkip(const nbt::most::View& m, void*);
 extern unsigned g_listHoldMs;
 extern volatile bool g_cpOnly;
+extern long long g_listUntil;
+bool wheelPhoneKey(const nbt::most::View& m);
 void onWheel(const nbt::most::View& m, void*);
 void wheelLongIfNeeded();
 }  // namespace knob

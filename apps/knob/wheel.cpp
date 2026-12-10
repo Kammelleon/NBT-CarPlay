@@ -40,66 +40,25 @@ void onPanelSkip(const nbt::most::View& m, void*) {
     if (last == 2 || last == 1) kl::event(kl::kSkip, last == 2 ? 1 : -1);
 }
 
-long long g_listUntil = 0;      // roller for iDrive's phone list until then
-unsigned g_listHoldMs = 4000;
+// roller push: 01 pressed, 00 released; a short push counts on the release, a long one is wheelLongIfNeeded's
+static void wheelPush(uint8_t v, long long t) {
+    pthread_mutex_lock(&g_backMx);
+    if (v == 1 && !g_wheelPushDown) {
+        g_wheelPushDown = true;
+        g_wheelPushDownMs = t;
+        g_wheelPushLong = false;
+        pthread_mutex_unlock(&g_backMx);
+        return;
+    }
+    if (v != 0 || !g_wheelPushDown) { pthread_mutex_unlock(&g_backMx); return; }
+    g_wheelPushDown = false;
+    const bool wasLong = g_wheelPushLong;
+    pthread_mutex_unlock(&g_backMx);
+    if (!wasLong) kl::event(kl::kPush, 0);
+}
 
-bool g_phoneDown = false;
-// the iPhone's call is only over CarPlay: no phone connected to the car's telephone (callSourceIfNeeded keeps it)
-volatile bool g_cpOnly = false;
-// the cluster's phone list opens on the PHONE release: opened on the press it lost to the HMI's own list
-bool g_phoneListPressed = false;
-void onWheel(const nbt::most::View& m, void*) {
-    if (m.fkt == 0x512) { onVoiceButton(m); return; }                    // voice button (PTTButton1)
-    if (m.fkt == 0x401) { onWheelVolume(m); return; }                    // steering wheel volume + / -
-    // phone button: HEADSETHOOK 79 answers / ends a CarPlay call; Android Auto drops it; iDrive still gets the button
-    const bool listPhone = m.fkt == 0x400 && telModeOn() && !telCallNow() && sessionRunning() && carPlaySession();
-    if (m.fkt == 0x400 && m.len >= 1 && (m.data[0] == 1) != g_phoneDown && m.data[0] <= 1) {
-        g_phoneDown = m.data[0] == 1;
-        if (!listPhone || !g_phoneDown) wheelKeyLine(79, g_phoneDown ? 1 : 0, "PHONE");
-        if (!g_phoneDown && g_phoneListPressed) {
-            g_phoneListPressed = false;
-            kl::event(kl::kPhone, 0);
-            return;
-        }
-    }
-    // the PHONE key in the CarPlay-only call mode, see README.md, Phone button and the CarPlay-only call mode
-    const bool telCall = telCallNow();
-    if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && telModeOn() && sessionRunning()) {
-        static long long last = 0;
-        const long long now = nowMs();
-        if (now - last < 500) return;
-        last = now;
-        if (telCall) {
-            if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { fputs("6\n", f); fclose(f); }
-            printf("[Wheel] phone button during the iPhone's call (answer / end over CarPlay)\n");
-            return;
-        }
-        if (listPhone) {
-            g_phoneListPressed = true;   // the list on the release
-            if (access(RAM3_HIDDEN, F_OK) != 0)
-                if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { fputs("5\n", f); fclose(f); }
-            printf("[Wheel] phone button, no call: the cluster's phone list\n");
-            return;
-        }
-    }
-    if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && (g_cpOnly || telCall) &&
-        access(RAM3_HIDDEN, F_OK) != 0) {
-        if (access(RAM3_PHONE_BACK, F_OK) != 0) {
-            if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { if (telCall) fputs("2\n", f); fclose(f); }
-            printf("[Wheel] phone button, call only over CarPlay: back to CarPlay after iDrive's %s\n",
-                   telCall ? "Telephone menu" : "Bluetooth page");
-        }
-        return;
-    }
-    if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && g_listHoldMs) {
-        const bool copy = g_listUntil - (nowMs() + g_listHoldMs) > -200;   // the same press, once per HMI receiver
-        g_listUntil = nowMs() + g_listHoldMs;
-        if (!copy)
-            printf("[Wheel] phone button: roller stays with iDrive (phone list) until %u s without a turn\n",
-                   g_listHoldMs / 1000);
-        return;
-    }
-    if (m.len < 1 || (m.fkt != 0xC30 && m.fkt != 0xC31)) return;
+// the roller (C30) and its push (C31)
+static void wheelRoller(const nbt::most::View& m) {
     const uint8_t v = m.data[0];
     const long long t = nowMs();
     // the same message once per HMI receiver, ~1 ms apart: take the first copy only
@@ -120,21 +79,16 @@ void onWheel(const nbt::most::View& m, void*) {
         if (v != 0x80 && v != 0x7e && v != 0x7f) printf("[Wheel] roller value %02x: not one step, ignored\n", v);
         if (v == 0x80 || v == 0x7e) kl::event(kl::kTurn, v == 0x7e ? 1 : -1);
     } else {
-        // roller push: 01 pressed, 00 released; a short push counts on the release, a long one is wheelLongIfNeeded's
-        pthread_mutex_lock(&g_backMx);
-        if (v == 1 && !g_wheelPushDown) {
-            g_wheelPushDown = true;
-            g_wheelPushDownMs = t;
-            g_wheelPushLong = false;
-            pthread_mutex_unlock(&g_backMx);
-            return;
-        }
-        if (v != 0 || !g_wheelPushDown) { pthread_mutex_unlock(&g_backMx); return; }
-        g_wheelPushDown = false;
-        const bool wasLong = g_wheelPushLong;
-        pthread_mutex_unlock(&g_backMx);
-        if (!wasLong) kl::event(kl::kPush, 0);
+        wheelPush(v, t);
     }
+}
+
+void onWheel(const nbt::most::View& m, void*) {
+    if (m.fkt == 0x512) { onVoiceButton(m); return; }                    // voice button (PTTButton1)
+    if (m.fkt == 0x401) { onWheelVolume(m); return; }                    // steering wheel volume + / -
+    if (wheelPhoneKey(m)) return;
+    if (m.len < 1 || (m.fkt != 0xC30 && m.fkt != 0xC31)) return;
+    wheelRoller(m);
 }
 
 void wheelLongIfNeeded() {
