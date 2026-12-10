@@ -117,9 +117,7 @@ int decoder_ready(Child* ndec, char** ndargv, unsigned session)
             printf("[native] nbt_decoder started again: the picture needs a reboot\n");
         }
         snprintf(ndecname, sizeof(ndecname), "nbt_decoder-%u.log", session);
-        setenv("LD_LIBRARY_PATH", DECODER_LIBRARY_PATH, 1);
-        *ndec = child_spawn(ndargv, 0, ndecname);
-        setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
+        *ndec = spawn_with_libraries(DECODER_LIBRARY_PATH, ndargv, ndecname);
         if (ndec->pid) {
             char text[400];
             FILE* f = fopen("decoder.pid", "w");

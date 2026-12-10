@@ -422,9 +422,7 @@ static void start_knob(Service* s)
         /* steering-wheel voice button: a long press starts the Google Assistant while Android Auto is on screen, a
          * short press stays with BMW's voice control; NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too */
         setenv("NBT_PTT_ASSISTANT", "1", 0);
-        setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-        s->knob = child_spawn(args, 0, "knob.log");
-        setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
+        s->knob = spawn_with_libraries(SYSTEM_LIBRARY_PATH, args, "knob.log");
     }
 }
 
@@ -676,9 +674,7 @@ static void start_hwvideo(Service* s)
                     s->right ? "0,0,800,480" : "240,0,800,480", s->right ? "--keep-hmi" : 0, 0};
     char hwname[40];
     snprintf(hwname, sizeof(hwname), "hwvideo-%u.log", s->session);
-    setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
-    s->hwv = child_spawn(args, 0, hwname);
-    setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
+    s->hwv = spawn_with_libraries(SYSTEM_LIBRARY_PATH, args, hwname);
 }
 
 /* the old video chain: fifo_http, the frame writer and decode_runner, nbt_hwvideo in hardware mode */

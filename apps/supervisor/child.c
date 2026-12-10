@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "apps/supervisor/child.h"
@@ -99,5 +100,15 @@ Child child_spawn(char* const args[], const char* input, const char* log)
         if (log && !strchr(log, '/'))   /* a log in RAM; a persistent one (log_place) is log_trim's */
             guard_add(log, c.pid);
     }
+    return c;
+}
+
+/* child_spawn with LD_LIBRARY_PATH set to path for the fork, and set back to the Cinemo path after it */
+Child spawn_with_libraries(const char* path, char* const args[], const char* log)
+{
+    Child c;
+    setenv("LD_LIBRARY_PATH", path, 1);
+    c = child_spawn(args, 0, log);
+    setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
     return c;
 }
