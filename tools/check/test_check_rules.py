@@ -27,7 +27,7 @@ CLEAN = {
     "apps/knob/knob.hpp": '#include "platform/most-dsi/most/client.hpp"\n',
     "apps/cluster/part_x.inc": "// SPDX-License-Identifier: GPL-3.0-only\n// part of x.cpp's translation unit\n\n"
                                "namespace {\nint f()\n{\n    return 1;\n}\n}  // namespace\n",
-    "apps/reset/system.c": "#include <time.h>\n#include <mbedtls/ssl.h>  // TLS\n",
+    "apps/reset/system.c": "#include <time.h>\n#include <mbedtls/ssl.h>  // TLS\n#include <stdio.h> /* io */\n",
     "apps/reset/hidden.c": '/* old: \n#include "core/base/clock.h" */\nint x;\n',
 }
 
@@ -62,6 +62,8 @@ BROKEN = {
     "apps/reset/upper2.c": ('#include "Core/base/clock.h"\n', "layer paths are written in lower case"),
     "apps/reset/gap.c": ('#include/**/"core/base/clock.h"\n', "write includes as"),
     "apps/reset/cont.c": ('#include \\\n"core/base/clock.h"\n', "write includes as"),
+    "apps/reset/dot.c": ("#include <./Core/base/clock.h>\n", "layer paths are written in lower case"),
+    "apps/reset/junk.c": ("#include <time.h> /* ok */ junk\n", "write includes as"),
     "apps/reset/macro.c": ("#define HEADER <core/base/clock.h>\n#include HEADER\n", "write includes as"),
 }
 
@@ -76,8 +78,22 @@ def run(files):
         return {name: check_rules.check_file(check_rules.ROOT / name) for name in files}
 
 
+def found_by_folder_walk():
+    """A .inc part under a scanned folder is checked like any other source."""
+    with tempfile.TemporaryDirectory() as root:
+        check_rules.ROOT = Path(root).resolve()
+        part = check_rules.ROOT / "apps/reset/part.inc"
+        part.parent.mkdir(parents=True)
+        part.write_text('#include "core/base/clock.h"\n')
+        problems = [p for f in check_rules.source_files([check_rules.ROOT / "apps"]) for p in check_rules.check_file(f)]
+    return any("apps/reset/part.inc:1: GPL program includes PolyForm core/base" in p for p in problems)
+
+
 def main():
     failed = 0
+    if not found_by_folder_walk():
+        failed += 1
+        print("FAIL folder walk: apps/reset/part.inc not checked")
     for name, problems in run(CLEAN).items():
         if problems:
             failed += 1
@@ -87,7 +103,7 @@ def main():
         if not any(wanted in p for p in problems):
             failed += 1
             print("FAIL %s: wanted '%s', got %s" % (name, wanted, problems))
-    print("%d cases, %d failed" % (len(CLEAN) + len(BROKEN), failed))
+    print("%d cases, %d failed" % (len(CLEAN) + len(BROKEN) + 1, failed))
     return 1 if failed else 0
 
 

@@ -31,7 +31,7 @@ BANNED = [
     (re.compile(r"\b(this function|here we)\b", re.I), "comment retells the code"),
 ]
 STRINGS = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
-INCLUDE = re.compile(r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)\s*(?://.*|/\*.*)?$')
+INCLUDE = re.compile(r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)')
 DIRECTIVE = re.compile(r"^\s*#\s*include\b")
 OPENS_SCOPE = re.compile(r"^\s*(namespace\b|extern\s+\"C\")")
 OPENS_TYPE = re.compile(r"^\s*(typedef\s+)?(struct|class|enum|union)\b|=\s*\{?\s*$")
@@ -80,6 +80,8 @@ def include_lines(lines):
         code, in_block_after = without_comments(line, in_block)
         if DIRECTIVE.match(code) or (continued and DIRECTIVE.match(line)):
             match = None if in_block or continued else INCLUDE.match(line)
+            if match and without_comments(line[match.end():], False)[0].strip():
+                match = None
             yield n, (match.group(1) or match.group(2), bool(match.group(1))) if match else None
         in_block, continued = in_block_after, line.endswith("\\")
 
@@ -88,9 +90,9 @@ def check_include_spelling(rel, found, report):
     if found is None:
         return report('write includes as #include "path" or #include <path>')
     target, quoted = found
-    first = target.split("/")[0]
     if ".." in target.split("/"):
         report("include with a .. in its path: %s" % target)
+    first = posixpath.normpath(target).split("/")[0]
     if first.lower() in LAYERS and first not in LAYERS:
         report("layer paths are written in lower case: %s" % target)
     target = posixpath.normpath(target)
@@ -217,10 +219,13 @@ def check_file(path):
     return problems
 
 
+def source_files(targets):
+    return [p for t in targets if t.exists() for p in ([t] if t.is_file() else sorted(t.rglob("*")))
+            if p.suffix in SOURCES]
+
+
 def main(args):
-    targets = [Path(a) for a in args] or [ROOT / layer for layer in LAYERS]
-    files = [p for t in targets if t.exists() for p in ([t] if t.is_file() else sorted(t.rglob("*")))
-             if p.suffix in SOURCES]
+    files = source_files([Path(a) for a in args] or [ROOT / layer for layer in LAYERS])
     problems = [p for f in files for p in check_file(f)]
     print("\n".join(problems + ["%d files, %d problems" % (len(files), len(problems))]))
     return 1 if problems else 0
