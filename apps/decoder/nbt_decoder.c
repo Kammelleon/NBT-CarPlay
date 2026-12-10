@@ -1785,6 +1785,19 @@ static void display_resume(void)
     pthread_mutex_unlock(&g_box.lock);
 }
 
+/* up to repeat_ms for a new picture; 1 when the last one is due again. On the clock g_box.posted waits on (main()):
+ * the car sets its calendar clock while it runs, which ends a wait against it far too early or too late */
+static int display_wait_repeat(void)
+{
+    struct timespec until;
+    clock_gettime(g_wait_clock, &until);
+    until.tv_nsec += g_opt.repeat_ms % 1000 * 1000000;
+    until.tv_sec += g_opt.repeat_ms / 1000 + until.tv_nsec / 1000000000;
+    until.tv_nsec %= 1000000000;
+    return pthread_cond_timedwait(&g_box.posted, &g_box.lock, &until) == ETIMEDOUT && !g_box.fresh &&
+           !g_box.pause_req;
+}
+
 static void* display_thread(void* arg)
 {
     (void)arg;
@@ -1815,15 +1828,7 @@ static void* display_thread(void* arg)
                 pthread_cond_wait(&g_box.posted, &g_box.lock);
                 continue;
             }
-            /* on the clock g_box.posted waits on (main()): the car sets its calendar clock while it runs, which ends
-             * a wait against it far too early or too late */
-            struct timespec until;
-            clock_gettime(g_wait_clock, &until);
-            until.tv_nsec += g_opt.repeat_ms % 1000 * 1000000;
-            until.tv_sec += g_opt.repeat_ms / 1000 + until.tv_nsec / 1000000000;
-            until.tv_nsec %= 1000000000;
-            if (pthread_cond_timedwait(&g_box.posted, &g_box.lock, &until) == ETIMEDOUT && !g_box.fresh &&
-                !g_box.pause_req)
+            if (display_wait_repeat())
                 repeat = 1;
         }
         if (!repeat) {
