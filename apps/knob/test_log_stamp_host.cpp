@@ -1,6 +1,8 @@
-// Host test for log_stamp.hpp: the time goes in front of every line and nowhere else.
 // SPDX-License-Identifier: GPL-3.0-only
-//   g++ -Wall -Wextra -o test_log_stamp_host test_log_stamp_host.cpp && ./test_log_stamp_host
+
+// Host test for log_stamp.hpp: the time goes in front of every line and nowhere else
+
+// g++ -Wall -Wextra -o test_log_stamp_host test_log_stamp_host.cpp && ./test_log_stamp_host
 #include "log_stamp.hpp"
 #include <string>
 

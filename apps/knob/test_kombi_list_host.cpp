@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Valentin Radu
-//
-// Host test of kombi_list.hpp: the lists it builds against the HMI's own messages from the car traces of 2026-12-03
-// (nbt_knob --trace --notify CA) and against the test list the cluster showed (car 2026-12-03).
-//   g++ -std=c++11 -Wall -I. test_kombi_list_host.cpp -o /tmp/tk && /tmp/tk
+
+// Host test of kombi_list.hpp: the lists it builds against the HMI's own messages from a car trace
+
+// g++ -std=c++11 -Wall -I. test_kombi_list_host.cpp -o /tmp/tk && /tmp/tk
 #include "kombi_list.hpp"
 #include <stdio.h>
 #include <string.h>
@@ -77,7 +77,7 @@ int main() {
     s.resize(3 + 7 + 10 + 2 + 1);
     check("station row", s, "00000000010a01000100003100300030002e0036000000");
     check("station info", info(0x0a, stationListInfo()), "0a01000000000000000000030103");
-    // the test list the cluster showed (car 2026-12-03) and its closing
+    // a list the cluster showed, and its closing
     r.clear();
     r.push_back(textRow("CarPlay test 1", true));
     r.push_back(textRow("CarPlay test 2", true));

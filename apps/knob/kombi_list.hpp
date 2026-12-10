@@ -1,28 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Valentin Radu
-//
-// kombi_list.hpp - the instrument cluster's lists (MOST FBlock CA "KombiMiscFkts", instance 00, device 0101), as
-// iDrive's HMI sends them: the steering wheel's phone list, the call screens, the radio's station list, the track skip
-// list. Layouts read from HmiMain3D's encoders (CStbKombiMiscFkts: CKIListInfo, CKIListContent, CKIListPosition) and
-// checked byte for byte against the HMI's messages in the car traces of 2026-12-03 (nbt_knob --trace --notify CA).
-// Car 2026-12-03: a list sent from our own MOST device is shown by the cluster exactly like the HMI's.
-//
-// One list = three Status messages to the cluster, in the HMI's order, a new list id for every new content:
-//   C02 KIListContent (transmission type 1): 00 00 00, the rows, an end row
-//       row: [tag u16, 1-based][list id][content type][text format 1][text format 2][text][symbol]
-//            content type 01 station-list row, 02 text row, 03 symbol-only row (the skip list's arrows)
-//            text format 1: 00 selectable, 01 an information line; text format 2: 01 (02 on the skip list's top row)
-//            text: 00, UTF-16BE, 00 00 (the HMI cuts its texts at 25 characters); symbol: 00, 01 previous, 02 next
-//       end row: ff ff [list id] ff ff ff 00 00 00 ff
-//   C03 KIListPosition: [list id][rows u16][active row u16, 0 none][focus row u16, 0 none]
-//       the active row is the station list's mark (the station playing); the HMI marks a new one with two messages,
-//       active 0, then the new row
-//   C01 KIListInfo (14 bytes): [list id][format][phone][signal u16][00 x6][e3][e4][e5]
-//       format: 01 station list, 03 media information / track skip, 08 phone list, 09 call screen, 00 closed
-//       phone 01 with a connected phone (the cluster then shows its signal bars), signal its strength
-//       e3 03 a selection list, 04 a short information / action list; e4 a variant (call screen: 03 dialling,
-//       02 incoming, 01 ended; track skip 04; else 01); e5 02 telephone, 03 entertainment (the symbol top left)
-// Closing: an empty C02, C03 of zeros and C01 with format 00 (the signal stays), each with a new list id.
+
+// The instrument cluster lists (phone, call, station and track skip lists); layouts in README.md, Cluster lists
+
 #pragma once
 #include <stdint.h>
 #include <string>
@@ -103,7 +83,7 @@ inline std::vector<uint8_t> info(uint8_t id, const Info& i) {
     return v;
 }
 
-// the formats the HMI uses (traces 2026-12-03); phone / signal filled in by the caller
+// the formats the HMI uses; phone and signal are filled in by the caller
 inline Info phoneListInfo() { Info i = { 0x08, 0, 0, 0x03, 0x01, 0x02 }; return i; }
 inline Info callInfo(uint8_t variant) { Info i = { 0x09, 0, 0, 0x04, variant, 0x02 }; return i; }   // 03 / 02 / 01
 inline Info stationListInfo() { Info i = { 0x01, 0, 0, 0x03, 0x01, 0x03 }; return i; }
