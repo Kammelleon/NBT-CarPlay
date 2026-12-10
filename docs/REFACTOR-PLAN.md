@@ -110,7 +110,7 @@ The tables give the target of stage 5. Stage 2 moved whole files, names unchange
 | `plugins/carplay/net/ncm.c`, `plugins/carplay/net/lwip.c`, `plugins/carplay/net/posix.c`, `lwip_port/` | `net/` |
 | `cp_lockdown.*`, `plugins/carplay/link/acp/acp.c` | `link/lockdown/`, `link/acp/` |
 | `plugins/carplay/link/iap2/iap2.c` (1320) | `link/iap2/`: session, messages, media, calls, route guidance |
-| `cp_airplay.c` (2212) | `airplay/`: pairing, session, streams |
+| `plugins/carplay/airplay/airplay.c` (2212) | `airplay/`: pairing, session, streams |
 | `cp_bplist.*`, `cp_crypto.*` | `airplay/bplist/`, `airplay/crypto/` |
 | `cp_screen.c`, `cp_annexb.h` | `screen/` |
 | `cp_audio.c` (1526), `cp_codec.c`, `cp_mic.c` | `audio/`: mix, codecs, microphone |

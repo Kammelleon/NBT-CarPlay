@@ -351,7 +351,7 @@ line) replaces the URL without a new build, e.g. `waze://`.
 the automatic UI and map appearance in `/info` (`uiAppearanceMode`, `uiAppearanceSetting`, `mapAppearanceMode`,
 `mapAppearanceSetting` = 0 in the display), as ChairPlay does (GPL-3.0, `D:\Personal\ChairPlay\upstream`:
 `AirPlaySession.setNightMode`, `AirPlayInfoPlist`, `docs/TANG21_APPEARANCE.md`; car-tested there on a BYD). Our code:
-`cp_airplay.c`, `airplay_night_poll`. The value comes from "Color scheme" in Advanced (Day / Night), or, with
+`plugins/carplay/airplay/airplay.c`, `airplay_night_poll`. The value comes from "Color scheme" in Advanced (Day / Night), or, with
 Automatic, from the headlights (as Android Auto's).
 
 **In the car** (CarPlay connected, Apple Maps open in CarPlay):

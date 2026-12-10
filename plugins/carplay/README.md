@@ -74,7 +74,7 @@ registers are read by writing the register number and reading after a pause (an 
 diagnostic: the car's own iPod handler can read the same chip at the same time. A checksum (FNV-1a) of what was read tells a damaged read from a certificate the iPhone refuses for another reason: it must be the same in every session; a slow read is a hint of the same clash
 
 
-## cp_airplay.c
+## airplay/airplay.c
 
 
 ### Overview
@@ -408,7 +408,7 @@ As nbt_carplay_probe (identification accepted, authentication succeeded with the
 CarPlayAvailability came), then as xcertplay's wired control client: PowerSourceUpdate, the subscriptions,
 StartHID (media playback remote), and CarPlayStartSession (4301: our IPv6 address on the NCM link, the AirPlay port,
 our MAC, our Ed25519 key, the source version) for each CarPlayAvailability (4300). The iPhone then connects to the
-AirPlay receiver (cp_airplay.c). NowPlayingUpdate (5001) gives the playback state for nbt_knob
+AirPlay receiver (airplay/airplay.c). NowPlayingUpdate (5001) gives the playback state for nbt_knob
 (/fs/ram3/nbt-aa-media: 2 playing, 3 paused).
 The instrument cluster's lists: the call's number and name, the signal strength, the
 iPhone's recent calls and favourites, the track playing go to RAM files (see "for the cluster" below), and nbt_knob's
@@ -425,7 +425,7 @@ Three kinds of link (one iap2_run each, several may run at once):
              iPhone's window. Identification with the Bluetooth (17) and wireless CarPlay (24) transports instead of
              USB, no power; the iPhone asks for the Wi-Fi (5702) and gets the board's access point (5703, again
              after DeviceTransportIdentifierNotification 4e0e); CarPlayStartSession carries the Wi-Fi group (1)
-  tunnel     the AirPlay stream 130 (cp_airplay.c) after the iPhone came over Wi-Fi: as wired (marker and SYN from
+  tunnel     the AirPlay stream 130 (airplay/airplay.c) after the iPhone came over Wi-Fi: as wired (marker and SYN from
              us, no acknowledgements), with the wireless identification
 ```
 
@@ -563,7 +563,7 @@ A key of the pair record: the stored one, else a new one that is stored at once.
 
 ### Overview
 
-The iPhone gives its microphone port in the main audio stream's SETUP and takes RTP packets as the audio it sends: 12-byte header (the payload type mic_start is given: 100, cp_airplay.c), big-endian LPCM sealed with ChaCha20-Poly1305 (key "DataStream-Input-Encryption- Key", AAD = header bytes 4..11, nonce = 4 zero bytes + a 64-bit little-endian counter, which follows the tag). Captured as Android Auto's aa_mic does: A2I endpoint /output_multich_0, 22050 Hz, 4 channels (the plain NBT's microphone bus); channels 0 and 1 averaged, resampled to the iPhone's rate, amplified (NBT_MIC_GAIN, default 4). Wireless: the iPhone asks for Opus (mono, 16 / 24 / 48 kHz): each packet is one 20 ms Opus frame (cp_codec.c). /fs/ram3/nbt-aa-mic exists while it runs (nbt_knob: the car's own source is muted meanwhile). Nothing for 1.5 s: closed and opened again. It is the car's hands-free engine natp that holds it, when it opened it first for the call: with libnbt_a2i_shim.so in natp its capture is copied to shared memory (cp_callshm.h) and taken from there whenever it comes; ours otherwise. During a CarPlay call natp's own uplink comes first (cp_callshm.h: echo cancelled against the call's sound, noise reduced, as over Bluetooth; NBT_MIC_HF_GAIN, default 1); MIC_RAW_FLAG: not taken (the shim does not copy it). The CarPlay-only call mode: while its call plan holds the microphone (from the ringing / the telephony stream to the end of the call) our own capture is closed and Siri's scenario not asked for (MIC_HOLD: the router serves a capture bus to its first reader only, and natp's call scenario needs the microphones); the iPhone gets natp's uplink from the call path's /output_mono_3 instead (echo cancelled, noise reduced, at the NAD rate; NBT_MIC_HF_GAIN), and 20 ms of silence whenever nothing came for 40 ms (the iPhone must get a steady stream, or the far end hears nothing). When the plan lets go (MIC_FREE: the call is over, or its path failed and the call plays in the media mix), our own capture opens again.
+The iPhone gives its microphone port in the main audio stream's SETUP and takes RTP packets as the audio it sends: 12-byte header (the payload type mic_start is given: 100, airplay/airplay.c), big-endian LPCM sealed with ChaCha20-Poly1305 (key "DataStream-Input-Encryption- Key", AAD = header bytes 4..11, nonce = 4 zero bytes + a 64-bit little-endian counter, which follows the tag). Captured as Android Auto's aa_mic does: A2I endpoint /output_multich_0, 22050 Hz, 4 channels (the plain NBT's microphone bus); channels 0 and 1 averaged, resampled to the iPhone's rate, amplified (NBT_MIC_GAIN, default 4). Wireless: the iPhone asks for Opus (mono, 16 / 24 / 48 kHz): each packet is one 20 ms Opus frame (cp_codec.c). /fs/ram3/nbt-aa-mic exists while it runs (nbt_knob: the car's own source is muted meanwhile). Nothing for 1.5 s: closed and opened again. It is the car's hands-free engine natp that holds it, when it opened it first for the call: with libnbt_a2i_shim.so in natp its capture is copied to shared memory (cp_callshm.h) and taken from there whenever it comes; ours otherwise. During a CarPlay call natp's own uplink comes first (cp_callshm.h: echo cancelled against the call's sound, noise reduced, as over Bluetooth; NBT_MIC_HF_GAIN, default 1); MIC_RAW_FLAG: not taken (the shim does not copy it). The CarPlay-only call mode: while its call plan holds the microphone (from the ringing / the telephony stream to the end of the call) our own capture is closed and Siri's scenario not asked for (MIC_HOLD: the router serves a capture bus to its first reader only, and natp's call scenario needs the microphones); the iPhone gets natp's uplink from the call path's /output_mono_3 instead (echo cancelled, noise reduced, at the NAD rate; NBT_MIC_HF_GAIN), and 20 ms of silence whenever nothing came for 40 ms (the iPhone must get a steady stream, or the far end hears nothing). When the plan lets go (MIC_FREE: the call is over, or its path failed and the call plays in the media mix), our own capture opens again.
 
 
 ### `mode`
@@ -799,7 +799,7 @@ nbt_carplay: wired CarPlay on the NBT, one iPhone session (started by native_ser
 network (net/ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
   lockdown, iAP2        pairing ("Trust", once), carkit service, identification, authentication with the car's
                         chip, CarPlayStartSession (link/lockdown/lockdown.c, link/iap2/iap2.c)
-  AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (cp_airplay.c)
+  AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (airplay/airplay.c)
   screen (step c)       H.264 into nbt_decoder's FIFO (cp_screen.c)
   audio, microphone     the car's audio manager (cp_audio.c, cp_mic.c)
 keys                  nbt_knob's key lines -> knob / media HID, Siri (cp_input.c)
@@ -892,7 +892,7 @@ IdentificationInformation (1D01) as LIVI / xcertplay wired: identity strings, th
 the multiplexor's pipes must be opened through its own interface's attachment. After the configuration is selected the USB stack reports its interfaces (on the next connection at the latest: the iPhone stays in it until unplugged).
 
 
-## test_airplay_host.c
+## airplay/test_airplay_host.c
 
 
 ### Overview

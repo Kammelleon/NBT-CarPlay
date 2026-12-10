@@ -41,7 +41,7 @@ int file_write(const char* path, const void* data, unsigned n);   /* through nam
 int state_read(const char* name, void* buf, unsigned size);
 int state_write(const char* name, const void* data, unsigned n);
 void flag_set(const char* path, const char* text);   /* a RAM flag file (text may be 0: empty) */
-void airplay_request_ui(const char* url);            /* the iPhone shows that CarPlay app (cp_airplay.c) */
+void airplay_request_ui(const char* url);            /* the iPhone shows that CarPlay app (airplay/airplay.c) */
 void flag_clear(const char* path);
 
 /* the phase: the last step that was reached (it only goes forward; any thread) */
@@ -238,7 +238,7 @@ const char* airplay_public_hex(void);
 int airplay_start(unsigned short port);
 void airplay_hid(unsigned uid, const unsigned char* report, unsigned n);
 void airplay_siri(void);
-void airplay_night_poll(void);                       /* the iPhone's night mode, once a second (cp_airplay.c) */
+void airplay_night_poll(void);                       /* the iPhone's night mode, once a second (airplay/airplay.c) */
 void audio_gain_poll(void);                          /* "Audio gain", live RAM / flash poll (cp_audio.c) */
 void airplay_key_frame(void);
 int airplay_connected(void);            /* the event channel is up */
@@ -280,7 +280,7 @@ void audio_call_state(int on);        /* link/iap2/iap2.c: the iPhone has a call
 void input_media_key(unsigned code);  /* cp_input.c: the media HID now (1 play, 2 pause) */
 void audio_media_pause(void);        /* a pause key: queued media dropped, arriving media ignored until playing again */
 void audio_media_resume(void);       /* a play key: media taken again at once */
-void audio_main_audio_active(void);  /* cp_airplay.c: modesChanged gave MainAudio to the iPhone */
+void audio_main_audio_active(void);  /* airplay/airplay.c: modesChanged gave MainAudio to the iPhone */
 void audio_media_skip(void);         /* next / previous while playing: queued media dropped, arriving media ignored
                                         for the iPhone's audio lead (1 s, or /fs/ram3/nbt-cp-skip-ms) */
 void audio_track_changed(void);      /* link/iap2/iap2.c: NowPlaying reports another track */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * nbt_carplay: the AirPlay receiver CarPlay talks to, after xcertplay (see README.md, cp_airplay.c). */
+ * nbt_carplay: the AirPlay receiver CarPlay talks to, after xcertplay (see README.md, airplay/airplay.c). */
 
 /* Copyright (C) 2026 Valentin Radu */
 #include <math.h>

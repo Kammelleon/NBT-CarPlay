@@ -390,7 +390,7 @@ int main(int argc, char** argv)
     g_opt.aux_source = getenv("NBT_AUX_SOURCE") ? (unsigned)strtoul(getenv("NBT_AUX_SOURCE"), 0, 16) : 0xf3;
     g_opt.knob_invert = getenv("NBT_KNOB_INVERT") && !strcmp(getenv("NBT_KNOB_INVERT"), "1");
     g_opt.right_hand_drive = getenv("NBT_DRIVE_SIDE") && !strcmp(getenv("NBT_DRIVE_SIDE"), "right");
-    /* "Prefer rounded corners": read once per run, so it applies at the next connection (cp_airplay.c, info_plist) */
+    /* "Prefer rounded corners": read once per run, so it applies at the next connection (airplay/airplay.c, info_plist) */
     g_opt.rounded = access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.rounded", F_OK) == 0;
     for (i = 1; i < argc; ++i) {
         const char* a = argv[i];
