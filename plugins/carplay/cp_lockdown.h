@@ -1,7 +1,7 @@
-/* nbt_carplay: lockdown and the carkit service over the USB multiplexor.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: lockdown and the carkit service over the USB multiplexor. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_LOCKDOWN_H
 #define NBT_CARPLAY_LOCKDOWN_H
 
