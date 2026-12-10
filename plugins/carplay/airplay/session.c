@@ -40,6 +40,30 @@ static void session_end(struct session* s)
     flag_clear(RAM3_VOICE);
 }
 
+/* the whole requests in plain, answered and removed; negative: an unreadable one */
+static int serve_requests(struct session* s, unsigned char* plain, unsigned* pn)
+{
+    struct request q;
+    int used;
+    while ((used = parse_request(plain, *pn, &q)) > 0) {
+        struct response a;
+        memset(&a, 0, sizeof(a));
+        if (!strstr(q.path, "/feedback"))
+            say("airplay: <- %s %s (%u bytes)", q.method, q.path, q.body_n);
+        handle(s, &q, &a);
+        if (send_answer(s, &q, &a))
+            break;
+        if (s->mic_pending) {   /* after the SETUP answer, as xcertplay */
+            s->mic_pending = 0;
+            mic_start(&s->mic_to, s->mic_key, s->mic_codec, s->mic_rate, s->mic_channels, MIC_PAYLOAD_TYPE,
+                      s->mic_frames, s->mic_call);
+        }
+        memmove(plain, plain + used, *pn - (unsigned)used);
+        *pn -= (unsigned)used;
+    }
+    return used;
+}
+
 static void* session_thread(void* arg)
 {
     struct session* s = (struct session*)arg;
@@ -54,8 +78,6 @@ static void* session_thread(void* arg)
     ++g_open;
     pthread_mutex_unlock(&airplay_mutex);
     while (!g_stop) {
-        struct request q;
-        int used;
         const int r = net_recv(s->s, s->encrypted ? raw + rn : plain + pn,
                                (int)(s->encrypted ? sizeof(s->raw) - rn : sizeof(s->plain) - pn), 1000);
         if (r == -2)
@@ -72,23 +94,7 @@ static void* session_thread(void* arg)
             }
         } else
             pn += (unsigned)r;
-        while ((used = parse_request(plain, pn, &q)) > 0) {
-            struct response a;
-            memset(&a, 0, sizeof(a));
-            if (!strstr(q.path, "/feedback"))
-                say("airplay: <- %s %s (%u bytes)", q.method, q.path, q.body_n);
-            handle(s, &q, &a);
-            if (send_answer(s, &q, &a))
-                break;
-            if (s->mic_pending) {   /* after the SETUP answer, as xcertplay */
-                s->mic_pending = 0;
-                mic_start(&s->mic_to, s->mic_key, s->mic_codec, s->mic_rate, s->mic_channels, MIC_PAYLOAD_TYPE,
-                          s->mic_frames, s->mic_call);
-            }
-            memmove(plain, plain + used, pn - (unsigned)used);
-            pn -= (unsigned)used;
-        }
-        if (used < 0) {
+        if (serve_requests(s, plain, &pn) < 0) {
             say("airplay: unreadable request");
             break;
         }
