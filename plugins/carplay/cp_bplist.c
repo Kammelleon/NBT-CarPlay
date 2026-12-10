@@ -1,17 +1,7 @@
-/* nbt_carplay: Apple binary property lists (bplist00).
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * Format: "bplist00", the objects, a table of their offsets, a 32-byte trailer {6 unused, offset size, reference
- * size, object count (8), top object (8), offset table start (8)}. Object markers: 08/09 false/true, 1n integer of
- * 2^n bytes (1, 2, 4 unsigned; 8 signed; 16 = 128-bit), 2n real, 4n data, 5n ASCII string, 6n UTF-16BE string, An
- * array, Dn dictionary (keys, then values); n = 15: the count follows as an integer object.
- * As xcertplay's encoder, negative integers are written as reals.
- * Strings outside the BMP (an emoji in an iPhone's name) are UTF-16 surrogate pairs <-> 4-byte UTF-8 both ways; a count
- * larger than the data it describes, and more than BP_MAX_OBJECTS objects (shared references are decoded each time
- * they are used), make the plist unreadable instead of overrunning a buffer or expanding without end (2026-12-03,
- * from the GPL fork of this code, "Modified by OrpheeGT"). Host test: test_bplist_host.c.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: Apple binary property lists (bplist00). */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -199,8 +189,6 @@ void bp_free(struct bp* v)
     free(v);
 }
 
-/* ---- encoding ---- */
-
 struct obj {
     const struct bp* v;   /* or a key: */
     const char* key;
@@ -250,7 +238,7 @@ static unsigned flatten(struct enc* e, const struct bp* v)
             refs[k++] = add_obj(e, 0, v->keys[i]);
     for (i = 0; i < v->n; ++i)
         refs[k++] = flatten(e, v->items[i]);
-    e->o[me].refs = refs;   /* e->o may have moved: indexed again */
+    e->o[me].refs = refs;
     e->o[me].nrefs = count;
     return me;
 }
@@ -471,8 +459,6 @@ fail:
     return 0;
 }
 
-/* ---- decoding ---- */
-
 struct dec {
     const unsigned char* b;
     unsigned n;
@@ -510,8 +496,6 @@ static int count_of(struct dec* d, unsigned low, unsigned* p, unsigned* count)
     if (bytes > 8 || *p + 1 + bytes > d->n)
         return -1;
     {
-        /* a 64-bit count cut to 32 bits made `p + count` wrap (0xFFFFFFFF -> malloc(0) + 4 GB copy);
-         * no count can exceed the data it describes */
         const unsigned long long c = be(d->b + *p + 1, bytes);
         if (c > d->n)
             return -1;
@@ -521,8 +505,6 @@ static int count_of(struct dec* d, unsigned low, unsigned* p, unsigned* count)
     return 0;
 }
 
-/* object(): a UTF-16BE string (marker low nibble `low`, data from p) to UTF-8; a surrogate pair -> 4 bytes (as
- * many as its two units would take) */
 static struct bp* utf16_string(struct dec* d, unsigned p, unsigned low)
 {
     unsigned count, i;
@@ -708,8 +690,6 @@ struct bp* bp_decode(const void* data, unsigned n)
         return 0;
     return object(&d, top, 0);
 }
-
-/* ---- text for the log ---- */
 
 struct pr {
     char* o;
