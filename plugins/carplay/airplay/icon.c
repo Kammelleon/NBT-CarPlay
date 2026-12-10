@@ -43,7 +43,8 @@ struct box {
 
 #define LOGO_PX(lg, xx, yy) get16le((lg)->f + 8 + (yy) * (lg)->stride + 2 * (xx))
 
-/* the first of the files that holds a logo, read into f; its length (-1: none) and in *k its index */
+/* the first file in files that holds a logo, read into f: its length and in *k its index; -1: none, unless the last
+ * file has 0 to 7 bytes: then that length, with *k == count */
 static int read_logo(const char* const* files, unsigned count, unsigned char* f, struct logo* lg, unsigned* k)
 {
     int n = -1;
