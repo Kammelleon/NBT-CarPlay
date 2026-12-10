@@ -46,11 +46,16 @@
 #include <dirent.h>
 
 #include "nbt_journal.h"
+#include "core/contract/ram3_audio.h"
+#include "core/contract/ram3_car.h"
+#include "core/contract/ram3_package.h"
+#include "core/contract/ram3_phone.h"
+#include "core/contract/ram3_screen.h"
 
-#define RUNTIME_DIR "/fs/ram3/nbt-aa-native"
-#define HMI_STATE_FILE "/fs/ram3/nbt-aa-state"
-#define HMI_STEP_FILE "/fs/ram3/nbt-aa-step"
-#define HMI_REQUEST_FILE "/fs/ram3/nbt-aa-request"
+#define RUNTIME_DIR RAM3_RUNTIME
+#define HMI_STATE_FILE RAM3_STATE
+#define HMI_STEP_FILE RAM3_STEP
+#define HMI_REQUEST_FILE RAM3_REQUEST
 /* "Connect automatically" unticked in iDrive's menu (aa_entry_plugin, 2026-11-27): the package's gate-on, looked at
  * before every connection, so the setting applies without a restart */
 #define GATE_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on"
@@ -1077,8 +1082,8 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
  * NBT_DRIVE_SIDE for nbt_carplay (/info rightHandDrive), NBT_DRIVER_POSITION 0 / 1 for the Android Auto core (service
  * discovery field 6, plugins/android-auto/patches/nbt-aad-sdr_builder-driver-position.patch); and to DRIVE_SIDE_FILE ("left" or "right",
  * then "from=..."), where nbt_decoder places its overlays clear of the bar. */
-#define DRIVE_SIDE_FILE "/fs/ram3/nbt-aa-drive-side"
-#define DRIVE_SIDE_CAR "/fs/ram3/nbt-aa-drive-side-car"
+#define DRIVE_SIDE_FILE RAM3_DRIVE_SIDE
+#define DRIVE_SIDE_CAR RAM3_DRIVE_SIDE_CAR
 #define DRIVE_SIDE_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/drive-side"
 static int g_side_env = -1;   /* NBT_DRIVE_SIDE as native_service was started with it (read once: we set it after) */
 
@@ -1151,7 +1156,7 @@ static void drive_side(void)
  * Auto session comes with RECONNECT_FILE (the plugin): the session ends and the phone connects again (see main). CarPlay
  * takes no DPI (user 2026-12-08: Android Auto only). */
 #define DPI_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/interface-dpi"
-#define RECONNECT_FILE "/fs/ram3/nbt-aa-reconnect"
+#define RECONNECT_FILE RAM3_RECONNECT
 static char g_dpi_env[16];   /* NBT_VID_DPI as native_service was started with it (read once: we set it after) */
 
 static void interface_dpi(void)
@@ -1498,8 +1503,8 @@ int main(int argc, char** argv)
      * live AA session (oneplus_native --capture-video) reads. Runs for the whole service life, independent of sessions.
      * nbt_knob needs /opt/sys/lib (libsys_dsi_colibry.so.3 and its dependencies; car 2026-11-07: "Library cannot be found"
      * with the Cinemo library path), so it gets its own library path for the fork. */
-    unlink("/fs/ram3/nbt-aa-bt-off");   /* no CarPlay session yet (see nbt_knob's Bluetooth audio) */
-    unlink("/fs/ram3/nbt-aa-phonecall");   /* no call on the iPhone yet (cp_iap2.c, nbt_knob) */
+    unlink(RAM3_BT_OFF);   /* no CarPlay session yet (see nbt_knob's Bluetooth audio) */
+    unlink(RAM3_PHONECALL);   /* no call on the iPhone yet (cp_iap2.c, nbt_knob) */
     if (!access("nbt_knob", X_OK) && (!mkfifo("input.fifo", 0600) || errno == EEXIST)) {
         char* args[] = {"./nbt_knob", 0};
         /* steering-wheel voice button: a long press starts the Google Assistant while Android Auto is on screen (the
@@ -1599,8 +1604,8 @@ int main(int argc, char** argv)
                 args[na++] = "30";
             }
             args[na] = 0;
-            unlink("/fs/ram3/nbt-aa-media");
-            unlink("/fs/ram3/nbt-aa-nowplaying");   /* an Android Auto session's title (nbt_knob's track list) */
+            unlink(RAM3_MEDIA);
+            unlink(RAM3_NOWPLAYING);   /* an Android Auto session's title (nbt_knob's track list) */
             drive_side();
             setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
             step(type == PHONE_BRIDGE ? "Wireless: starting CarPlay" : "CarPlay: starting");   /* nbt_carplay goes on */
@@ -1614,8 +1619,8 @@ int main(int argc, char** argv)
             }
             report("draining", session);
             end(&carplay);
-            unlink("/fs/ram3/nbt-aa-bt-off");   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
-            unlink("/fs/ram3/nbt-aa-phonecall");
+            unlink(RAM3_BT_OFF);   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
+            unlink(RAM3_PHONECALL);
             /* the run's length, taken where it was before the journal existed: what the journal's reads and writes
              * below take must not turn an early run into a good one */
             ran = ms() - began;
@@ -1778,8 +1783,8 @@ int main(int argc, char** argv)
             {
                 char capname[40];
                 snprintf(capname, sizeof(capname), "capture-%u.log", session);
-                unlink("/fs/ram3/nbt-aa-media"); /* the phone's media state, written anew by this session */
-                unlink("/fs/ram3/nbt-aa-nowplaying"); /* its title, likewise (plugins/android-auto/patches/nbt-aad-aa_session-media-title) */
+                unlink(RAM3_MEDIA); /* the phone's media state, written anew by this session */
+                unlink(RAM3_NOWPLAYING); /* its title, likewise (plugins/android-auto/patches/nbt-aad-aa_session-media-title) */
                 unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
                 interface_dpi();
                 drive_side();
