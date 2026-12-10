@@ -1515,15 +1515,9 @@ static void vol_policy(long long now)
  * second, updated every second (see README.md, Frame rate overlay) */
 static uint8_t g_fps_px[FPS_W * FPS_H];
 
-static void fps_draw(int value, int w, int h)
+/* the frame rate text's coverage, centred in the box, into cov (FPS_W x FPS_H, cleared) */
+static void fps_text_cover(const char* text, uint8_t* cov)
 {
-    char text[32];
-    if (w > 0 && h > 0)
-        snprintf(text, sizeof(text), "%dx%d  %d fps", w, h, value);
-    else
-        snprintf(text, sizeof(text), "%d fps", value);
-    static uint8_t cov[FPS_W * FPS_H];
-    memset(cov, 0, sizeof(cov));
     int x = 0;
     for (const char* t = text; *t; ++t)
         x += panel_glyphs[panel_glyph((unsigned char)*t)].advance;
@@ -1541,6 +1535,18 @@ static void fps_draw(int value, int w, int h)
             }
         x += panel_glyphs[g].advance;
     }
+}
+
+static void fps_draw(int value, int w, int h)
+{
+    char text[32];
+    if (w > 0 && h > 0)
+        snprintf(text, sizeof(text), "%dx%d  %d fps", w, h, value);
+    else
+        snprintf(text, sizeof(text), "%d fps", value);
+    static uint8_t cov[FPS_W * FPS_H];
+    memset(cov, 0, sizeof(cov));
+    fps_text_cover(text, cov);
     for (int row = 0; row < FPS_H; ++row)
         for (int col = 0; col < FPS_W; ++col) {
             const int cover = round_cover(col, row, FPS_W, FPS_H, FPS_RADIUS, 0);
