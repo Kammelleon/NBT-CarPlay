@@ -1,36 +1,4 @@
-/* native_service: the supervisor of Android Auto on the NBT (installed as NbtAndroidAutoRT/native_service).
- *
- * Started by boot.sh in /fs/ram3/nbt-aa-native (RAM). It owns only its own child processes and RAM files; the stock
- * io-nme media service and the HMI are never signalled.
- *
- * What it does, in a loop for as long as it runs:
- *   1. find exactly one phone on USB (find_phone)
- *   2. switch it to Android Open Accessory mode   (oneplus_native --switch-aa <bus> <device>)
- *   3. start the video chain for one session:
- *        fifo_http      serves annexb.fifo (H.264 from the phone) on http://127.0.0.1:18765
- *        decode_runner  plays that URL with the stock Cinemo player into the stock video window
- *        nbt_hwvideo    asks VideoApp (MOST) to show that window in front of iDrive
- *   4. run the Android Auto session                (oneplus_native --capture-video <bus> <device>)
- *   5. when the session ends, stop the chain and start over.
- * nbt_knob (iDrive controller) and accessory_window (keeps the stock USB stack away from the phone) run for the whole
- * service life.
- *
- * Behaviour switches are files in the runtime directory (written by boot.sh / the HMI plugin):
- *   hw.mode     hardware video path (the normal mode today)
- *   center800   phone canvas 800x480 1:1 in the middle of the display      split800  same, at the left edge
- *   anamorph    phone canvas 800x480 stretched 1.6x horizontally ("wide")  res720    1280x720 canvas, cropped
- *   gate.mode   only touch the phone after the HMI page was opened
- *   decoder.mode  with nbt_decoder present (boot.sh: always, unless decoder.off in the package): it decodes and shows
- *               the picture instead of fifo_http + decode_runner + nbt_hwvideo; decoder.60fps = ask the phone for 60 fps
- *               (boot.sh: unless decoder.30fps)
- *   peer.pin    pin the phone's TLS certificate instead of checking the chain
- *   shadow.path, wal.args   old experimental modes (attic branch), not used by the installed package
- *
- * Status for the HMI: status.txt (private) and /fs/ram3/nbt-aa-state (world readable), see report().
- * Logs: the children's logs and native.log in the runtime directory (RAM), kept small by log_guard() and old_logs();
- * sessions.log in the package folder (flash): one line per session start and end, see journal().
- * Exit status: 2 = wrong arguments, not root, runtime directory missing or service already running; otherwise 0.
- */
+/* native_service: the supervisor of Android Auto and CarPlay on the NBT (see README.md) */
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -56,8 +24,7 @@
 #define HMI_STATE_FILE RAM3_STATE
 #define HMI_STEP_FILE RAM3_STEP
 #define HMI_REQUEST_FILE RAM3_REQUEST
-/* "Connect automatically" unticked in iDrive's menu (aa_entry_plugin, 2026-11-27): the package's gate-on, looked at
- * before every connection, so the setting applies without a restart */
+/* the "Connect automatically" switch of iDrive's menu (aa_entry_plugin), read before every connection */
 #define GATE_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on"
 #define CINEMO_LIBRARY_PATH "/opt/mm/lib/cinemo:/opt/mm/lib:/lib:/usr/lib"
 #define SYSTEM_LIBRARY_PATH "/opt/sys/lib:/lib:/usr/lib"
@@ -78,21 +45,8 @@ static long long ms(void)
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-/* ---- session journal on flash ------------------------------------------------------------------------------------ */
-
-/* sessions.log in the package folder (flash): one short line per event, "<seconds since boot> <text>" (nbt_journal.h),
- * so that a session's start and end survive a reset of the head unit; the RAM logs do not. The installer's "Save
- * diagnostic logs" collects it and sessions.log.1.
- * Bounds: a file over 32 KB is renamed to sessions.log.1 before the next line (two files at most), and at most 30
- * lines are written in any minute (the rest is counted, the next written line says how many).
- * Opened, written with one write() and closed for every line: no descriptor of it is open across a fork(), and the
- * rename needs nothing reopened. No fsync(): how long one takes on this flash is not known and the "session N start"
- * line is written on the way to a connection; the disk drivers write delayed data after 2 s (delwri=2 on the head
- * unit), and a session's start is written well before its first picture (GitHub #82: a reset about 6 s after that).
- * How long a line takes to write is NOT measured on the head unit: a write of JOURNAL_SLOW_MS or more is followed by
- * one line with its length, so the logs from cars show it.
- * Every failure is ignored: the journal never stops or ends the service. No phone name, serial number, MAC address or
- * VIN is ever written here. */
+/* sessions.log on flash: one short line per event, opened, written once and closed for every line; every failure is
+ * ignored (see README.md, Session journal) */
 #ifndef JOURNAL_FILE /* a host test writes somewhere else */
 #define JOURNAL_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/sessions.log"
 #endif
@@ -136,27 +90,7 @@ static void journal(const char* format, ...)
     }
 }
 
-/* ---- size guard for the logs in RAM ------------------------------------------------------------------------------ */
-
-/* The runtime directory is a RAM disk shared with the car's own programs, and a program that logs in a loop could fill
- * it. So every log this service gives a child (spawn) and its own native.log (own_log_appends) is opened with O_APPEND
- * and looked at every 5 s (log_guard, from report): one over 128 KB is copied to <name>.1 (the first time: to
- * <name>.head, so a log's beginning is kept) and cut to 0 bytes (open with O_TRUNC, as spawn does). The program that
- * writes it keeps its descriptor and goes on at the new end.
- * NOT verified on the head unit's RAM file system: that an O_APPEND writer really goes on at the new end after the
- * cut. A writer that does not goes on at its old place, and everything before that place is a gap that reads as zero
- * bytes. So once a cut file has been written again its first byte is read: a zero byte means "not appended", and
- * that file is never rotated again (one journal line). A log that simply grows fast begins with text and is cut
- * again and again, which is what the guard is for. The same "never again" after a cut that failed.
- * RAM comes before the log's text: a copy that cannot be written (RAM disk full) does not stop the cut, and at most
- * GUARD_COPY_BYTES are copied, however large the file got between two looks (<name>.head: the log's beginning,
- * <name>.1: its end). What the program writes between the end of the copy and the cut is lost (the copy runs to the
- * file's end, so that is a moment). A first byte that cannot be read decides nothing: the next look asks again.
- * One journal line for a log's first cut, for a cut that took GUARD_SLOW_MS or more and for one whose copy failed or
- * was bounded: GUARD_SAID lines per log at most.
- * A log whose program is gone is left as it is: it cannot grow, and its end stays where it is looked for.
- * Logs of one session, "<kind>-<N>.log": when a session starts, those of sessions older than the last two are deleted
- * with their parts (old_logs). */
+/* every log in the runtime directory is written with O_APPEND and cut when over 128 KB (see README.md, Log guard) */
 #define GUARD_MAX_BYTES 131072
 #define GUARD_COPY_BYTES (4 * GUARD_MAX_BYTES)
 #define GUARD_SLOW_MS 50
@@ -172,8 +106,8 @@ typedef struct {
     unsigned session;   /* its N */
     int head;           /* <name>.head is written: the next copy goes to <name>.1 */
     int off;            /* never rotated again */
-    long long cut_from; /* size at the last cut until the file has been written again and looked at; 0 = no cut open */
-    int said;           /* journal lines about its cuts so far: GUARD_SAID at most, a log cut every 5 s is no news */
+    long long cut_from; // size at the last cut, until looked at again; 0 = none
+    int said;           // journal lines about its cuts, GUARD_SAID at most
 } GuardLog;
 
 static GuardLog g_logs[32];
@@ -249,7 +183,7 @@ static long long guard_copy(const char* from, const char* to, long long skip, lo
     return done;
 }
 
-/* The file's first byte: 1 = a zero byte, 0 = anything else, -1 = it could not be read just now */
+// the file's first byte: 1 = a zero byte, 0 = anything else, -1 = it could not be read now
 static int guard_gap(const char* name)
 {
     char c = 0;
@@ -282,7 +216,7 @@ static void log_guard(void)
         if (e->cut_from && size > 0) {   /* written again since the cut */
             const int gap = guard_gap(e->name);
             if (gap < 0)
-                continue;   /* not readable just now: nothing is decided and nothing cut, the next look asks again */
+                continue;   /* not readable now: nothing is decided, the next look asks again */
             if (gap) {
                 e->off = 1;
                 journal("log guard: %s (%lld bytes) begins with a gap after a cut at %lld, no longer rotated",
@@ -323,13 +257,8 @@ static void log_guard(void)
     }
 }
 
-/* A new session starts: the logs of sessions older than the last two are deleted, with their .1 and .head parts. Only
- * logs this run of the service created (they are in g_logs), by their exact names; no look into the directory.
- * Two kinds of log stay whatever their age:
- *   - the newest of each kind: boot.sh's keep() copies the newest capture-, decoder-, hwvideo-, nbt_decoder- and
- *     carplay- log to flash. An nbt_decoder that outlives its session is covered by this too: decoder_ready starts
- *     another one, with a newer log, only after it has ended.
- *   - one whose program's process group still exists (kill(-group, 0)): somebody may still write it. */
+/* a new session starts: logs of sessions older than the last two go with their parts, except the newest of each kind
+ * and one whose process group still exists (see README.md, Log guard) */
 static void old_logs(unsigned session)
 {
     int i, j;
@@ -354,9 +283,8 @@ static void old_logs(unsigned session)
     }
 }
 
-/* native.log: boot.sh starts the service with ">$R/native.log 2>&1", without O_APPEND, and log_guard may only cut a
- * file that is written with O_APPEND. So stdout and stderr are opened again on it with O_APPEND, each only if it is
- * that very file now (same device and file number), and only then is native.log watched. */
+/* boot.sh starts the service with its output on native.log without O_APPEND; stdout and stderr are opened again on
+ * it with O_APPEND, each only if it is that very file now, because log_guard only cuts an appended file */
 static void own_log_appends(void)
 {
     struct stat f, s;
@@ -375,8 +303,6 @@ static void own_log_appends(void)
     if (fd > 2)
         close(fd);
 }
-
-/* ---- child processes ------------------------------------------------------------------------------------------- */
 
 typedef struct {
     pid_t pid; /* 0 = not running */
@@ -432,9 +358,8 @@ static void end(Child* c)
         c->reaped = 2;
 }
 
-/* For the journal: the wait status of a child that has ended, once: "exit=N" or "signal=N", then "by=self" (it was
- * found ended) or "by=service" (end() ended it: signal=15 is then our own SIGTERM). 0 when there is none: never
- * started, still running, not our child (adopted), waitpid failed, or already written. */
+/* the wait status of a child that has ended, once: "exit=N" or "signal=N", then "by=self" (found ended) or
+ * "by=service" (end() ended it, so signal=15 is our own SIGTERM); 0 when there is none */
 static int status_text(Child* c, char* text, size_t size)
 {
     char st[24];
@@ -475,9 +400,8 @@ static size_t file_tail(const char* path, char* out, size_t n)
 static const char* g_log_dir;          /* both further down, with the programs' logs */
 static int log_kind(const char* name);
 
-/* Journal line for the end of a session's program (nbt_carplay or oneplus_native --capture-video), after end():
- *   session N end kind=K session_ms=T exit=N|signal=N by=self|service [what nbt_carplay's log says after "summary: "]
- * log: that session's log if its last line may be a summary (nbt_carplay), else 0. */
+/* journal line "session N end kind=K session_ms=T exit=N|signal=N by=self|service" plus what nbt_carplay's log says
+ * after "summary: "; log is the session's log when its last line may be a summary, else 0 */
 static void session_end_noted(unsigned session, const char* kind, long long ran_ms, Child* c, const char* log)
 {
     char st[48], tail[NJ_SUMMARY_TAIL], summary[NJ_SUMMARY_MAX];
@@ -497,15 +421,8 @@ static void session_end_noted(unsigned session, const char* kind, long long ran_
     journal("session %u end kind=%s session_ms=%lld %s%s%s", session, kind, ran_ms, st, summary[0] ? " " : "", summary);
 }
 
-/* ---- the programs' logs ------------------------------------------------------------------------------------------
- * Each log starts with one line saying what wrote it (user 2026-12-07: "so we know what we are debugging"): the log's
- * name, the date, the package version and slot (NBT_AA_VERSION / NBT_AA_SLOT, from boot.sh) and the command line.
- * Persistent logging (Advanced > Logging, user 2026-12-07, off by default; boot.sh sets NBT_AA_LOG_DIR to the package's
- * logs folder when it is on): the session programs' logs (LOG_KINDS) go there instead of RAM, written as they happen,
- * so they survive a crash or a sudden restart of the head unit (car 2026-12-07: a graphics driver crash, and the
- * session's logs were gone with the RAM). That folder and the one of the start before (logs.prev, boot.sh) are kept
- * under LOG_LIMIT: before each session log is opened, the oldest session logs go first (never the newest of a kind,
- * which may still be written). About 4 KB a minute per CarPlay session (car 2026-12-03), so the limit is rarely met. */
+/* the programs' logs: each starts with a line saying what wrote it; with persistent logging the session logs go to
+ * NBT_AA_LOG_DIR (see README.md, Logs of the programs) */
 #define LOG_LIMIT (20LL * 1024 * 1024)
 static const char* const LOG_KINDS[] = {"carplay-", "nbt_decoder-", "capture-", "decoder-", "hwvideo-"};
 #define LOG_KIND_COUNT ((int)(sizeof(LOG_KINDS) / sizeof(LOG_KINDS[0])))
@@ -645,12 +562,8 @@ static Child spawn(char* const args[], const char* input, const char* log)
     return c;
 }
 
-/* ---- status for the HMI page ------------------------------------------------------------------------------------ */
-
-/* The private status.txt plus a world-readable copy /fs/ram3/nbt-aa-state ("state=..", "phone=0|1") for the HMI plugin
- * (aa_entry_plugin). Rewritten at least every 2 s while the service runs, so a stale file means "service down".
- * States: waiting_for_phone, several_devices, waiting_for_hmi, connecting, unsupported_device, replug_required,
- *         starting_decoder, running, draining, stopped. */
+/* status.txt (private) and a world-readable copy /fs/ram3/nbt-aa-state for the HMI plugin, rewritten at least every
+ * 2 s while the service runs, so a stale file means the service is down (states: see README.md, Status) */
 static int g_phone_present;
 static int g_phone_kind; /* the found phone: 0 none / several, 1 Android, 2 iPhone (or the CarPlay bridge board) */
 static int g_reboot; /* reboot.required: the picture comes back only after a reboot (decoder_ready) */
@@ -675,9 +588,8 @@ static void report(const char* state, unsigned session)
         rename(HMI_STATE_FILE ".tmp", HMI_STATE_FILE);
     }
     {
-        /* The guard for the logs in RAM runs when a state is reported again (every state is, at least every few
-         * seconds), not when the state changes: around a change the service measures time (how long a run of
-         * nbt_carplay took decides "ended early"), and what a cut takes must not be part of that. */
+        /* the guard runs whenever a state is reported, not when it changes: around a change the service measures
+         * time ("ended early" for nbt_carplay) and a cut must not be part of that */
         const int again = !strcmp(g_last_state, state);
         snprintf(g_last_state, sizeof(g_last_state), "%s", state);
         g_last_report = ms();
@@ -689,9 +601,8 @@ static void report(const char* state, unsigned session)
         unlink(HMI_STEP_FILE);
 }
 
-/* The session's stage for the HMI page (2026-12-07): one line in /fs/ram3/nbt-aa-step, replaced at each stage; the
- * session programs (nbt_carplay, oneplus_native) go on writing it, "ready" once the first picture arrived (the page then
- * shows "Device connected"). Removed when native_service's state leaves the session (report). */
+/* the session's stage for the HMI page: one line in /fs/ram3/nbt-aa-step, replaced at each stage; the session
+ * programs write it, "ready" once the first picture arrived. Removed when the state leaves the session */
 static void step(const char* what)
 {
     FILE* f = fopen(HMI_STEP_FILE ".tmp", "w");
@@ -710,13 +621,9 @@ static void keep_reported(unsigned session)
         report(g_last_state, session);
 }
 
-/* ---- phone detection --------------------------------------------------------------------------------------------- */
 
-/* Generic phone detection (any Android phone, no list): every USB device except
- *   - the head unit's own devices: PEIKER telematics 2239:f004 (vendor 0x2239) is always on bus 0 address 1
- *   - Apple (0x05ac, no Android Auto), hubs (class 0x09), communication/HID/audio/mass-storage/video device classes
- *   - devices that already answered the AOA probe with "not supported" (ignored until they are unplugged)
- * is a candidate. Accessory mode is 18d1:2d00, or 18d1:2d01 with USB debugging on. Exactly one candidate is required. */
+/* phone detection: every USB device that is not the head unit's own, Apple, a hub or of another class, and not
+ * refused by the AOA probe is a candidate; exactly one is required (see README.md, Phone detection) */
 #define USB_VENDOR_PEIKER 0x2239
 #define USB_VENDOR_APPLE 0x05ac
 #define USB_VENDOR_GOOGLE 0x18d1
@@ -730,8 +637,8 @@ static void keep_reported(unsigned session)
 #define USB_VENDOR_LINUX 0x1d6b /* the board's USB gadget 1d6b:0104 */
 #define BRIDGE_PRODUCT 0x0104
 
-/* CarPlay mode (2026-11-23, docs/CARPLAY.md): with nbt_carplay in the runtime directory, decoder mode and no
- * carplay.off, an Apple device is a candidate too; otherwise Apple devices are left alone as before */
+/* CarPlay mode (docs/CARPLAY.md): with nbt_carplay in the runtime directory, decoder mode and no carplay.off, an
+ * Apple device is a candidate too */
 static int g_carplay;
 
 typedef struct {
@@ -858,7 +765,6 @@ static int find_phone(int* bus, int* device)
     return matches == 1 ? result : 0;
 }
 
-/* ---- small helpers ------------------------------------------------------------------------------------------------ */
 
 /* 1 if the file contains token on one of its lines */
 static int log_has(const char* path, const char* token)
@@ -931,20 +837,16 @@ static int split(char* s, char** v, int max)
     return n;
 }
 
-/* center800: nbt_hwvideo hides the iDrive HMI window while Android Auto is in front; make sure it is visible again after
- * nbt_hwvideo ended (also after a crash or SIGKILL of it) */
+/* center800: nbt_hwvideo hides the iDrive HMI window while Android Auto is in front; it is shown again after
+ * nbt_hwvideo ended, also after a crash or SIGKILL of it */
 static void hmi_visible(void)
 {
     int r = system("LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib ./nbt_hwvideo --hmi-visible >/dev/null 2>&1");
     (void)r;
 }
 
-/* nbt_decoder outlives the service (2026-11-24): its car stream can be set up once per boot only. A second
- * nbt_decoder after a service restart got no picture: the window server kept the first stream's window (slog
- * "window 1024 ... already allocated", "buffer increment mismatch"), the car's decoder ran out of surfaces after 41
- * pictures (VideoDecode 0x80110053); without closing the stream first the head unit went down (car, unplug iPhone,
- * restart service, plug in). So the service leaves it running when it stops and the next one takes it over when its
- * arguments are the same: decoder.pid and decoder.argv in the runtime directory. */
+/* nbt_decoder outlives the service: its car stream can be set up once per boot only, so the next service run takes
+ * it over when its arguments are the same (decoder.pid, decoder.argv; see README.md, Decoder kept across runs) */
 static void argv_text(char* const* argv, const char* skip, char* out, size_t size)
 {
     size_t n = 0;
@@ -960,7 +862,8 @@ static void argv_text(char* const* argv, const char* skip, char* out, size_t siz
     }
 }
 
-/* pid is a running nbt_decoder: its command line from "pidin -p <pid> arg" (/proc/<pid>/exefile is not there on the car) */
+/* pid is a running nbt_decoder: its command line from "pidin -p <pid> arg", as /proc/<pid>/exefile is not there on
+ * the car */
 static int is_decoder(pid_t pid)
 {
     char cmd[48], line[256];
@@ -979,7 +882,8 @@ static int is_decoder(pid_t pid)
     return found;
 }
 
-/* at the start: the previous run's nbt_decoder taken over (same arguments) or ended (other arguments, no decoder mode) */
+/* at the start: the previous run's nbt_decoder is taken over (same arguments) or ended (other arguments, no decoder
+ * mode) */
 static void keep_decoder(Child* ndec, char** ndargv, int dmode)
 {
     char want[400], want_cpu[400], had[400];
@@ -1070,18 +974,9 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
     return !access("http.ready", F_OK) && alive(ndec);
 }
 
-/* ---- the car's driving side (2026-12-03, not car-tested) --------------------------------------------------------- */
 
-/* CarPlay's dock and Android Auto's rail are on the driver's side. Decided before every session; the first one found
- * wins:
- *   NBT_DRIVE_SIDE=left|right in native_service's own environment (by hand), the package file drive-side ("left" /
- *   "right", a lasting override), DRIVE_SIDE_CAR ("left" / "right", written by whatever reads it from the car), else
- *   left with a log line.
- * CAR-INPUT(drive-side-source): where the car keeps its driving side is not known yet (vehicle order, coding, a MOST
- * or DSI property: docs/CAR_INPUTS.md), so nothing writes DRIVE_SIDE_CAR yet. The result goes to the children:
- * NBT_DRIVE_SIDE for nbt_carplay (/info rightHandDrive), NBT_DRIVER_POSITION 0 / 1 for the Android Auto core (service
- * discovery field 6, plugins/android-auto/patches/nbt-aad-sdr_builder-driver-position.patch); and to DRIVE_SIDE_FILE ("left" or "right",
- * then "from=..."), where nbt_decoder places its overlays clear of the bar. */
+/* the car's driving side (CarPlay's dock and Android Auto's rail sit on the driver's side), decided before every
+ * session (see README.md, Driving side) */
 #define DRIVE_SIDE_FILE RAM3_DRIVE_SIDE
 #define DRIVE_SIDE_CAR RAM3_DRIVE_SIDE_CAR
 #define DRIVE_SIDE_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/drive-side"
@@ -1147,14 +1042,9 @@ static void drive_side(void)
     }
 }
 
-/* ---- "Android Auto DPI" (Advanced, user 2026-12-08) ------------------------------------------------------------------ */
 
-/* The size of the phone's interface: the density in the service discovery (NBT_VID_DPI for the core, its fields 5 and
- * 9: plugins/android-auto/patches/nbt-aad-sdr_builder-pixel-aspect.patch). Decided before every Android Auto session: the package file
- * interface-dpi (the plugin's gauge, 100 .. 200), else the DPI boot.sh started native_service with (150, 140 in the
- * classic picture mode, or mode.dpi / vid.dpi). The phone takes it only when it connects, so a change during an Android
- * Auto session comes with RECONNECT_FILE (the plugin): the session ends and the phone connects again (see main). CarPlay
- * takes no DPI (user 2026-12-08: Android Auto only). */
+/* the density of the phone's interface in the service discovery, decided before every Android Auto session (see
+ * README.md, Android Auto DPI) */
 #define DPI_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/interface-dpi"
 #define RECONNECT_FILE RAM3_RECONNECT
 static char g_dpi_env[16];   /* NBT_VID_DPI as native_service was started with it (read once: we set it after) */
@@ -1187,16 +1077,15 @@ static void interface_dpi(void)
     }
 }
 
-/* ---- main ------------------------------------------------------------------------------------------------------------ */
 
 int main(int argc, char** argv)
 {
     Child lease = {0, 0, 0, 0};   /* accessory_window: keeps the stock USB stack from claiming the phone */
     Child http = {0, 0, 0, 0};    /* fifo_http (or nbt_live_file in the old shadow mode) */
-    Child decoder = {0, 0, 0, 0}; /* decode_runner -> NmeCmdLine */
+    Child decoder = {0, 0, 0, 0}; // decode_runner (NmeCmdLine)
     Child frames = {0, 0, 0, 0};  /* old modes only: native_frames (PNG) or nbt_wal_present */
     Child capture = {0, 0, 0, 0}; /* oneplus_native --capture-video: the Android Auto session */
-    Child knob = {0, 0, 0, 0};    /* nbt_knob: iDrive controller -> input.fifo */
+    Child knob = {0, 0, 0, 0};    // nbt_knob: iDrive controller to input.fifo
     Child hwv = {0, 0, 0, 0};     /* nbt_hwvideo: shows the video window in front of iDrive */
     Child ndec = {0, 0, 0, 0};    /* decoder mode: nbt_decoder, started once and kept across sessions */
     Child carplay = {0, 0, 0, 0}; /* CarPlay mode: nbt_carplay, one per iPhone session */
@@ -1247,14 +1136,13 @@ int main(int argc, char** argv)
         goto done;
     fcntl(guard, F_SETFD, FD_CLOEXEC);
 
-    /* ---- environment for oneplus_native and the NBT-AAD core (read by the children) ---- */
+    /* environment for oneplus_native and the NBT-AAD core */
     setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
     setenv("NBT_AA_TLS_CERT", RUNTIME_DIR "/cert.pem", 1);
     setenv("NBT_AA_TLS_KEY", RUNTIME_DIR "/key.pem", 1);
     setenv("NBT_AA_TLS_CA", RUNTIME_DIR "/ca.pem", 1);
-    /* Any phone: the phone's certificate must chain to ca.pem = Google Automotive Link root (valid until 2044), the root
-     * behind every Android Auto phone; validity and key usage are still checked. No per-app leaf pin any more (the OnePlus
-     * leaf sha256:893145f5... would break with another phone or an Android Auto app update). peer.pin restores a pin. */
+    /* any phone: its certificate must chain to ca.pem (Google Automotive Link root); peer.pin pins one certificate
+     * instead */
     setenv("NBT_AA_TLS_PEER", "chain", 1);
     {
         FILE* f = fopen("peer.pin", "r");
@@ -1276,9 +1164,8 @@ int main(int argc, char** argv)
     setenv("NBT_SDR_IDENTITY", "1", 1);
     setenv("NBT_CAR_MAKE", "BMW", 1);
     setenv("NBT_CAR_MODEL", "F07", 1);
-    /* Phone canvas 800x480 (NBT_VID_RES=1 in capture). The reference default insets 0,240,0,0 are meant for a 1280x720 canvas
-     * and left the phone only the top 240 rows (vehicle 2026-11-06: picture in the upper half only). 0,180,0,0 leaves
-     * 800x300 = the 8:3 shape of the 1280x480 display, stretched 1.6x both ways. Not overwritten when the caller sets it. */
+    /* phone canvas 800x480 (NBT_VID_RES=1 in capture): insets 0,180,0,0 leave 800x300, the 8:3 shape of the display;
+     * not overwritten when the caller sets it (see README.md, Picture modes) */
     setenv("NBT_VID_INSETS", "0,180,0,0", 0);
     /* pad each H.264 access unit to 8 KB with a filler NAL so the decoder's byte buffers fill quickly (input lag) */
     setenv("NBT_AA_PAD", "8192", 0);
@@ -1287,21 +1174,13 @@ int main(int argc, char** argv)
     g_side_env = side_word(getenv("NBT_DRIVE_SIDE"));
     drive_side();
     snprintf(g_dpi_env, sizeof(g_dpi_env), "%s", getenv("NBT_VID_DPI") ? getenv("NBT_VID_DPI") : "");
-    /* Android Auto sound in the car (2026-11-18, aa_media_out.hpp): the media channel (9) is offered to the phone, its
-     * sound goes into io-amp input input_multich_0, which plays as main source f3, iDrive's Online Entertainment 1
-     * (since 2026-12-06, user, OrpheeGT's finding: 8 channels at 44.1 kHz; f6 with input_stereo_1 until then, which cars
-     * with rear-seat screens refuse, GitHub issue #73; the car accepted f3 on 2026-11-18). The same for CarPlay
-     * (nbt_carplay). nbt_knob treats f3 as the Android Auto audio source (play / NAV in Android Auto switch to it,
-     * leaving it pauses the phone) and leaves iDrive's AUX alone; choosing it in iDrive (cars with Online Entertainment
-     * coded have its row in Multimedia) brings the picture up (NBT_AUX_OPENS_AA). The file media-jack in
-     * the runtime directory brings back the cable setup: no media channel (the phone plays on its own jack), the
-     * Android Auto source is AUX (bb) and choosing AUX opens Android Auto, as before. */
+    /* Android Auto sound: media channel 9 goes to io-amp input_multich_0, main source f3 (Online Entertainment 1);
+     * the file media-jack restores the cable setup (see README.md, Audio) */
     if (access("media-jack", F_OK) != 0) {
         setenv("NBT_SDR_DROP", "2,4", 1); /* services not offered to the phone (see NBT-AAD sdr_builder) */
         setenv("NBT_AA_MEDIA_OUT", "input_multich_0", 0);
-        /* keep channel 8 a GUIDANCE sink (car 2026-11-18: the NBT-AAD SDR builder retypes it to SYSTEM_AUDIO in its
-         * Bluetooth audio mode, "nav prompts over Bluetooth"; without Bluetooth audio the phone then spoke the
-         * navigation prompts on its own speaker) */
+        /* keep channel 8 a GUIDANCE sink: the NBT-AAD SDR builder retypes it to SYSTEM_AUDIO in its Bluetooth audio
+         * mode, and without Bluetooth audio the phone then spoke navigation prompts on its own speaker */
         setenv("NBT_GUIDANCE_BT", "0", 1);
         /* prompts while another source plays: input_stereo_3 over connection b8 (nbt_knob builds it); file prompts-off
          * = only on Android Auto's own source */
@@ -1314,16 +1193,14 @@ int main(int argc, char** argv)
         unsetenv("NBT_AA_MEDIA_OUT");
         unsetenv("NBT_AA_PROMPT_OUT");
     }
-    /* 15 s of silence before the session counts as dead (was 5; car 2026-11-17 and 2026-11-19: sessions ended after 5 s
-     * without anything from the phone, while it had not crashed and its USB link stayed up). The phone pings once a
-     * second, so silence is never normal; a short stall now freezes the picture instead of ending the session. A real
-     * unplug still ends it at once (the USB transfer fails). */
+    /* 15 s of silence before the session counts as dead: the phone pings every second, yet gaps of 5 s ended
+     * sessions while its USB link stayed up */
     setenv("NBT_RX_TIMEOUT_S", "15", 1);
 
-    /* ---- mode switches (files in the runtime directory) ---- */
-    /* Old experimental mode: if shadow.path names a file under /fs/usb0/, nbt_live_file shadows that file with the live
-     * H.264 stream so the STOCK USB video player plays it (attic branch: experiments/usb-file-overlay). In that mode fifo_http,
-     * native_frames and decode_runner are not started. Without shadow.path nothing changes. */
+    /* mode switches are files in the runtime directory (see README.md, Mode files) */
+
+    /* old experimental mode: shadow.path names a file under /fs/usb0/ that nbt_live_file shadows with the live H.264
+     * for the stock USB player; fifo_http, native_frames and decode_runner are not started (attic branch) */
     shadow[0] = 0;
     {
         FILE* f = fopen("shadow.path", "r");
@@ -1339,8 +1216,8 @@ int main(int argc, char** argv)
         }
     }
     live = shadow[0] != 0;
-    /* Old experimental mode: if wal.args exists, nbt_wal_present (decoded picture as a WAL sprite in front of the HMI,
-     * arguments from that file, may be empty) replaces native_frames (attic branch: experiments/wal-overlay; crashed the car). */
+    /* old experimental mode: wal.args present means nbt_wal_present (decoded picture as a WAL sprite, arguments from
+     * that file) replaces native_frames (attic branch) */
     walargs[0] = 0;
     {
         FILE* f = fopen("wal.args", "r");
@@ -1359,23 +1236,21 @@ int main(int argc, char** argv)
         split(walargs, wargv + 1, 15);
     }
     gate = access("gate.mode", F_OK) == 0;
-    /* Hardware video mode (hw.mode, car-proven path 2026-11-07): the decoder renders into the stock video window
-     * (decode_runner "screen"), nbt_hwvideo asks VideoApp for the video connection and shows it in front of iDrive.
-     * No YUV FIFO, no RGBA conversion, no WAL sprites. Takes precedence over wal.args. */
+    /* hardware video mode (hw.mode): the decoder renders into the stock video window, nbt_hwvideo asks VideoApp to
+     * show it in front of iDrive; takes precedence over wal.args */
     hw = access("hw.mode", F_OK) == 0 && access("nbt_hwvideo", X_OK) == 0;
-    /* res720 (hardware mode only): the phone sends 1280x720 and draws into rows 0..479 (1280x480, the display shape);
-     * the decoder crops these rows. Sharper vertically than 800x300; the capture stays 800x480. */
+    /* res720 (hardware mode only): the phone sends 1280x720 and draws into rows 0..479, the decoder crops these
+     * rows; the capture stays 800x480 */
     res720 = hw && access("res720", F_OK) == 0;
     if (res720) {
         setenv("NBT_VID_RES", "2", 1);
         setenv("NBT_VID_INSETS", "0,240,0,0", 1);
     }
-    /* center800 (hardware mode only, wins over res720; user request 2026-11-08): the phone draws the whole 800x480 canvas,
-     * shown 1:1 in the middle of the 1280x480 display (black bars of 240 px left and right). No scaling at all: as sharp as
-     * the video path allows (the capture is 800x480 anyway), instead of 800x300 stretched 1.6x both ways. */
+    /* center800 (hardware mode only, wins over res720): the whole 800x480 canvas 1:1 in the middle of the 1280x480
+     * display, black bars of 240 px left and right */
     center = hw && access("center800", F_OK) == 0;
-    /* split800 (user idea 2026-11-08): same 1:1 picture at the LEFT edge (0..799); iDrive stays visible on the right
-     * 480 px, exactly where its own split screen (480x480 windows) sits. This is the "16:9" mode of the HMI page. */
+    /* split800: the same 1:1 picture at the left edge (0..799); iDrive stays visible on the right 480 px, where its
+     * split screen sits (the "16:9" mode of the HMI page) */
     right = hw && !center && access("split800", F_OK) == 0;
     if (right)
         center = 1;
@@ -1384,10 +1259,8 @@ int main(int argc, char** argv)
         setenv("NBT_VID_RES", "1", 1);
         setenv("NBT_VID_INSETS", "0,0,0,0", 1);
     }
-    /* anamorph (hardware mode only, user idea 2026-11-08): the phone is told that the pixels are 1.6x wider than tall
-     * (VideoConfig pixel_aspect_ratio_e4 = 16000) and draws its whole 800x480 canvas squeezed horizontally; the GPU
-     * stretches 800 -> 1280 only horizontally, so the picture fills the display with 480 instead of 300 rows.
-     * This is the "wide" mode of the HMI page. */
+    /* anamorph (hardware mode only): the phone is told pixels are 1.6x wider than tall (pixel_aspect_ratio_e4 =
+     * 16000) and the GPU stretches 800 to 1280 horizontally only (the "wide" mode of the HMI page) */
     ana = hw && !center && access("anamorph", F_OK) == 0;
     if (ana) {
         res720 = 0;
@@ -1395,17 +1268,11 @@ int main(int argc, char** argv)
         setenv("NBT_VID_INSETS", "0,0,0,0", 1);
         setenv("NBT_VID_PAR", "16000", 0);
     }
-    /* decoder mode (optional, 2026-11-18): the picture is decoded and shown by nbt_decoder (apps/decoder:
-     * FFmpeg H.264 on the CPU, shown through the car's INvVideo in iDrive's EARLYVIDEO window). Replaces fifo_http +
-     * Cinemo (decode_runner) + nbt_hwvideo for each session; the window hides itself while /fs/ram3/nbt-aa-hidden
-     * exists. Whole 800x480 canvas: full width (anamorph, stretched to 1280x480) or, with split800, 1:1 in an 800x480
-     * window (--size 800x480) so iDrive's split screen stays visible on the right. center800 is not offered here.
-     * decoder.60fps: ask the phone for 60 fps (NBT_VID_FPS) and configure the car's stream for 60 (--fps 60). decoder.args: extra
-     * arguments for nbt_decoder (one line, after ours). */
+    /* decoder mode (optional): nbt_decoder decodes and shows the picture in iDrive's EARLYVIDEO window instead of
+     * fifo_http, decode_runner and nbt_hwvideo (see README.md, Decoder mode) */
     dmode = hw && access("decoder.mode", F_OK) == 0 && access("nbt_decoder", X_OK) == 0;
-    /* NBT_AA_BG_FOCUS=1 (decoder mode, user 2026-11-25): while the page is not on screen no video is decoded. Android
-     * Auto: the phone gets video focus NATIVE and pauses its video (aa_video_capture.cpp); CarPlay: nbt_carplay drops
-     * the frames (cp_screen.c). Back on screen both send a fresh key frame. decoder.bgvideo = keep decoding, as before. */
+    /* NBT_AA_BG_FOCUS=1 (decoder mode): no video is decoded while the page is not on screen and both phones send a
+     * fresh key frame when it returns; decoder.bgvideo keeps decoding (see README.md, Decoder mode) */
     if (dmode && access("decoder.bgvideo", F_OK) != 0)
         setenv("NBT_AA_BG_FOCUS", "1", 1);
     else
@@ -1414,9 +1281,8 @@ int main(int argc, char** argv)
         int n = 0;
         const int gsplit = right;
         const int want60 = access("decoder.60fps", F_OK) == 0;
-        /* decoder.720 (full screen, default since 2026-11-23: nbt-aa-boot.sh writes it unless $P/decoder.800): the phone draws a 1280x720 canvas with its interface in the top
-         * 480 rows (inset 0,240,0,0, as NBT-AAD's own default for this panel) and nbt_decoder shows those rows 1:1:
-         * sharp, instead of 800x480 stretched 1.6x horizontally. 2.4x the pixels to decode on the CPU. */
+        /* decoder.720 (full screen, the default unless decoder.800 exists): the phone draws a 1280x720 canvas with
+         * its interface in the top 480 rows (inset 0,240,0,0) and nbt_decoder shows those rows 1:1 */
         const int sharp = !gsplit && access("decoder.720", F_OK) == 0;
         dmode_sharp = sharp;
         dmode_want60 = want60;
@@ -1443,8 +1309,8 @@ int main(int argc, char** argv)
             ndargv[n++] = "--rows";
             ndargv[n++] = "480";
         }
-        /* decoder.hw (test 2026-11-22): the car's own hardware H.264 decoder; decoder.hwfail (written by nbt_decoder
-         * when it gave up on it) turns it off until the next boot */
+        /* decoder.hw: the car's own hardware H.264 decoder; decoder.hwfail (written by nbt_decoder when it gave up)
+         * turns it off until the next boot */
         if (access("decoder.hw", F_OK) == 0) {
             if (access("decoder.hwfail", F_OK) == 0)
                 printf("[native] decoder.hw: off until the next boot (decoder.hwfail)\n");
@@ -1478,7 +1344,7 @@ int main(int argc, char** argv)
         printf("[native] CarPlay mode: an iPhone starts nbt_carplay\n");
     journal("mode decoder=%d carplay=%d", dmode, g_carplay);
 
-    /* ---- processes that run for the whole service life ---- */
+    /* processes that run for the whole service life */
     if (live) {
         char* args[] = {"./nbt_live_file", "--path", shadow, "--fifo", "annexb.fifo", "--ready", "http.ready",
                         "--seconds", "0", 0};
@@ -1499,30 +1365,22 @@ int main(int argc, char** argv)
     usleep(500000);
     if (!alive(&lease))
         goto done;
-    /* Optional iDrive controller (nbt_knob present): observe-only MOST client, writes key lines into input.fifo, which the
-     * live AA session (oneplus_native --capture-video) reads. Runs for the whole service life, independent of sessions.
-     * nbt_knob needs /opt/sys/lib (libsys_dsi_colibry.so.3 and its dependencies; car 2026-11-07: "Library cannot be found"
-     * with the Cinemo library path), so it gets its own library path for the fork. */
+    /* nbt_knob (optional): observe-only MOST client that writes key lines into input.fifo for the session; it needs
+     * /opt/sys/lib (libsys_dsi_colibry.so.3), so it gets its own library path for the fork */
     unlink(RAM3_BT_OFF);   /* no CarPlay session yet (see nbt_knob's Bluetooth audio) */
     unlink(RAM3_PHONECALL);   /* no call on the iPhone yet (cp_iap2.c, nbt_knob) */
     if (!access("nbt_knob", X_OK) && (!mkfifo("input.fifo", 0600) || errno == EEXIST)) {
         char* args[] = {"./nbt_knob", 0};
-        /* steering-wheel voice button: a long press starts the Google Assistant while Android Auto is on screen (the
-         * car's microphone goes to the phone, aa_mic); a short press stays with BMW's voice control.
-         * NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too. */
+        /* steering-wheel voice button: a long press starts the Google Assistant while Android Auto is on screen, a
+         * short press stays with BMW's voice control; NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too */
         setenv("NBT_PTT_ASSISTANT", "1", 0);
         setenv("LD_LIBRARY_PATH", SYSTEM_LIBRARY_PATH, 1);
         knob = spawn(args, 0, "knob.log");
         setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
     }
 
-    /* decoder mode at boot (car 2026-11-18): with the phone already plugged in, nbt_decoder started ~19 s after boot
-     * (our plugin starts the service as soon as iDrive loads it) showed its first pictures from 23 s on, and from
-     * ~26 s every upload waited 3 s (VideoFrame 0x800f0053) for good. At 26 s iDrive logs "MARKER HMIReady" and its
-     * navigation guidance viewer attaches its views; started after that (phone plugged in later) it works. So right
-     * after boot the phone is not touched until "MARKER HMIReady" is in the system log, plus decoder.delay seconds
-     * (default 2). Later starts (mode change, service restart) do not wait: after 90 s of uptime the check is
-     * skipped, and the wait ends at 60 s of uptime at the latest. */
+    /* right after boot the phone is not touched until "MARKER HMIReady" is in the system log, plus decoder.delay
+     * seconds, because a decoder started earlier never gets stable uploads (see README.md, Decoder mode at boot) */
     if (dmode && ms() < 90000) {
         long grace = 2;
         FILE* f = fopen("decoder.delay", "r");
@@ -1543,10 +1401,9 @@ int main(int argc, char** argv)
         }
     }
 
-    /* ---- one Android Auto session per loop pass ---- */
     while (!stopping && alive(&lease)) {
-        /* Optional HMI gate (file gate.mode in the runtime directory): the phone is only touched after the Android Auto
-         * page in the HMI was opened, which creates /fs/ram3/nbt-aa-request (see apps/hmi-plugin/aa_entry_plugin.cpp). */
+        /* optional HMI gate (gate.mode): the phone is only touched after the Android Auto page was opened, which
+         * creates the request file (apps/hmi-plugin/aa_entry_plugin.cpp) */
         if ((gate || access(GATE_FILE, F_OK) == 0) && access(HMI_REQUEST_FILE, F_OK)) {
             find_phone(&bus, &device);
             report("waiting_for_hmi", session);
@@ -1570,9 +1427,8 @@ int main(int argc, char** argv)
             continue;
         }
         absent_since = 0;
-        /* An iPhone (CarPlay mode): nbt_carplay does everything itself (USB configuration, pairing, iAP2, AirPlay)
-         * and writes the picture into annexb.fifo for nbt_decoder, as oneplus_native does; it ends when the iPhone is
-         * unplugged or the session fails. Three short runs in a row: the iPhone is left alone until it is unplugged. */
+        /* an iPhone: nbt_carplay does everything itself (USB, pairing, iAP2, AirPlay) and writes the picture into
+         * annexb.fifo; after three short runs in a row the iPhone is left alone until it is unplugged */
         if (type == PHONE_CARPLAY || type == PHONE_BRIDGE) {
             char* args[8];
             int na = 0;
@@ -1621,8 +1477,8 @@ int main(int argc, char** argv)
             end(&carplay);
             unlink(RAM3_BT_OFF);   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
             unlink(RAM3_PHONECALL);
-            /* the run's length, taken where it was before the journal existed: what the journal's reads and writes
-             * below take must not turn an early run into a good one */
+            /* the run's length is taken before the journal's reads and writes, which must not turn an early run into
+             * a good one */
             ran = ms() - began;
             session_end_noted(session, kind, ran, &carplay, cpname);
             noted(&ndec, "nbt_decoder");   /* if it ended under the session */
@@ -1631,8 +1487,7 @@ int main(int argc, char** argv)
                     sleep(2);
                 continue;
             }
-            /* diagnostic: every run's length and what the count below does with it (a run under 60 s counts as early
-             * whatever ended it) */
+            /* every run's length and what the count below does with it; a run under 60 s counts as early */
             printf("[native] nbt_carplay session %u ended after %lld ms (early runs so far: %d)\n", session,
                    ran, ran >= 60000 ? 0 : carplay_failures + 1);
             if (ran >= 60000)
@@ -1654,9 +1509,8 @@ int main(int argc, char** argv)
                 sleep(2);
             continue;
         }
-        /* The last attempt failed (user 2026-11-12: after "Restart Android Auto" the phone often did not come back until
-         * it was replugged): reset its USB port, the software version of pulling the cable, and try again. "Reconnect the
-         * phone" only after 3 resets in a row; a real unplug (> 10 s) or a good session starts the count again. */
+        /* after a failed attempt the phone's USB port is reset (like pulling the cable) and tried again; "Reconnect
+         * the phone" only after 3 resets in a row; a real unplug (> 10 s) or a good session restarts the count */
         if (attempts > 0) {
             if (resets >= 3) {
                 report("replug_required", session);
@@ -1671,7 +1525,7 @@ int main(int argc, char** argv)
             continue;
         }
 
-        /* step 2: switch a normal-mode phone to accessory mode; it then reappears as 18d1:2d00/2d01 */
+        /* switch a normal-mode phone to accessory mode; it then reappears as 18d1:2d00/2d01 */
         if (type == PHONE_NORMAL) {
             Child sw;
             char* args[] = {"./oneplus_native", "--switch-aa", bus_text, device_text, 0};
@@ -1688,7 +1542,7 @@ int main(int argc, char** argv)
             end(&sw);
             if (stopping)
                 break;
-            /* no AOA answer at all: not an Android phone (USB stick, other device): leave it alone until it is unplugged */
+            /* no AOA answer: not an Android phone (USB stick, other device), left alone until it is unplugged */
             if (!log_has("switch.log", "AOA_PROTOCOL_OK")) {
                 ignore_dev(bus, device, found_v, found_p);
                 report("unsupported_device", session);
@@ -1702,7 +1556,7 @@ int main(int argc, char** argv)
             }
         }
 
-        /* step 3: the video chain for this session */
+        /* the video chain for this session */
         report("connecting", session);
         ++attempts;
         ++session;
@@ -1727,10 +1581,8 @@ int main(int argc, char** argv)
         else
             unsetenv("NBT_AOA_PRODUCT");
         if (dmode) {
-            /* nbt_decoder reads the FIFO itself and creates http.ready when it waits for a writer. It is started once
-             * and kept for the following sessions (a closed FIFO only ends that session's stream): car
-             * 2026-11-18/19, starting and killing it for every session froze the whole iDrive display when the phone
-             * was plugged in again (once "NO SIGNAL" and an iDrive restart). Started again only if it ended. */
+            /* nbt_decoder reads the FIFO itself and creates http.ready when it waits for a writer; it is started
+             * once and kept, because starting and killing it per session froze the iDrive display */
             decoder_ready(&ndec, ndargv, session);
         } else if (!live) {
             unlink("http.ready");
@@ -1774,7 +1626,7 @@ int main(int argc, char** argv)
             }
         }
 
-        /* step 4: the Android Auto session itself (old live mode: nbt_live_file, kept in 'http', runs all the time) */
+        /* the Android Auto session itself (old live mode: nbt_live_file, kept in 'http', runs all the time) */
         if (!stopping && (dmode ? (!access("http.ready", F_OK) && alive(&ndec))
                               : live ? alive(&http) : (!access("http.ready", F_OK) && alive(&decoder) && alive(&http)))) {
             char* args[] = {"./oneplus_native", "--capture-video", bus_text, device_text, 0};
@@ -1784,7 +1636,7 @@ int main(int argc, char** argv)
                 char capname[40];
                 snprintf(capname, sizeof(capname), "capture-%u.log", session);
                 unlink(RAM3_MEDIA); /* the phone's media state, written anew by this session */
-                unlink(RAM3_NOWPLAYING); /* its title, likewise (plugins/android-auto/patches/nbt-aad-aa_session-media-title) */
+                unlink(RAM3_NOWPLAYING); // its title, likewise
                 unlink(RECONNECT_FILE);   /* first: a change after this goes with a new request */
                 interface_dpi();
                 drive_side();
@@ -1807,15 +1659,13 @@ int main(int argc, char** argv)
                         break;
                     }
                 }
-                /* a session that ran for a minute was a good one: its end is not a failed attempt (review 2026-11-09:
-                 * the counter was only reset by unplugging, so the third normal session end of a drive showed
-                 * "replug the phone") */
+                /* a session that ran for a minute is a good one: its end does not count as a failed attempt */
                 if (ms() - began >= 60000)
                     attempts = resets = 0;
             }
         }
 
-        /* step 5: tear the chain down (video window first, so iDrive is visible again) */
+        /* tear the chain down, video window first, so iDrive is visible again */
         report("draining", session);
         end(&hwv);
         if (center)
@@ -1854,9 +1704,8 @@ int main(int argc, char** argv)
         noted(&decoder, "decode_runner");
         noted(&frames, wal ? "nbt_wal_present" : "native_frames");
         noted(&ndec, "nbt_decoder");
-        /* A new DPI (reconnect): not a failed attempt. The phone, still in accessory mode at the same address, gets the
-         * USB reset (the software version of pulling the cable): it comes back in normal mode, step 2 switches it and the
-         * next session gives it the new DPI. A device that left by itself (a wireless adapter) comes back alone. */
+        /* a new DPI (reconnect) is no failed attempt: the phone, still in accessory mode, gets a USB reset, returns
+         * in normal mode and the next session uses the new DPI; a device that left by itself returns alone */
         if (reconnect) {
             int b2 = -1, d2 = -1;
             reconnect = 0;
@@ -1866,10 +1715,8 @@ int main(int argc, char** argv)
             else
                 printf("[native] reconnect: the device left the bus by itself, no USB reset\n");
         }
-        /* The device left the bus by itself (gone, back in normal mode or at another address): not a stuck phone, so
-         * no USB reset and no "Reconnect the phone" (car 2026-11-24: a wireless Android Auto adapter drops off and
-         * comes back on its own while it connects the phone; our resets on top of that only delayed it). The reset
-         * stays for a phone that still sits there in accessory mode after a failed session. */
+        /* a device that left the bus by itself (a wireless adapter drops off and comes back while it connects the
+         * phone) is not a stuck phone: no USB reset and no "Reconnect the phone" */
         if (attempts > 0) {
             int b2 = -1, d2 = -1;
             if (find_phone(&b2, &d2) != PHONE_ACCESSORY || b2 != sess_bus || d2 != sess_device) {
