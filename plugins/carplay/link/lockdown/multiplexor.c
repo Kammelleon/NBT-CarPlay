@@ -39,6 +39,29 @@ int mux_send(unsigned protocol, const unsigned char* payload, unsigned n)
     return mux_send_raw(f, 16 + n);
 }
 
+/* a whole frame from what was received: 1 = into f, 0 = not complete yet, -1 = a bad length */
+static int frame_from_buffer(unsigned char* f, unsigned* n)
+{
+    if (g_mux.rxn >= 8) {
+        const unsigned len = get32(g_mux.rx + 4);
+        if (len < 8 || len > sizeof(g_mux.rx)) {
+            say("mux: bad frame length %u", len);
+            cp_fail(CP_R_MUX_BAD_DATA);
+            return -1;
+        }
+        if (g_mux.rxn >= len) {
+            memcpy(f, g_mux.rx, len);
+            *n = len;
+            memmove(g_mux.rx, g_mux.rx + len, g_mux.rxn - len);
+            g_mux.rxn -= len;
+            if (len >= 16)
+                g_mux.ack = get16(f + 12);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* one whole frame into f within ms: 1 = a frame, 0 = none, -1 = failed */
 int mux_frame(unsigned char* f, unsigned* n, unsigned ms)
 {
@@ -48,23 +71,9 @@ int mux_frame(unsigned char* f, unsigned* n, unsigned ms)
         unsigned actual = 0;
         long long left;
         int rc;
-        if (g_mux.rxn >= 8) {
-            const unsigned len = get32(g_mux.rx + 4);
-            if (len < 8 || len > sizeof(g_mux.rx)) {
-                say("mux: bad frame length %u", len);
-                cp_fail(CP_R_MUX_BAD_DATA);
-                return -1;
-            }
-            if (g_mux.rxn >= len) {
-                memcpy(f, g_mux.rx, len);
-                *n = len;
-                memmove(g_mux.rx, g_mux.rx + len, g_mux.rxn - len);
-                g_mux.rxn -= len;
-                if (len >= 16)
-                    g_mux.ack = get16(f + 12);
-                return 1;
-            }
-        }
+        const int got = frame_from_buffer(f, n);
+        if (got)
+            return got;
         left = until - ms_now();
         if (left <= 0)
             return 0;
