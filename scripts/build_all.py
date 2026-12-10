@@ -268,6 +268,9 @@ def install_on_car(host, password, force=False, dry_run=False, slot=None):
 
 def build(compare, jobs=None):
     """Stage everything in build/qnx-build-<time>/work and compile it there; returns build/qnx-build-<time>."""
+    ratchet = ROOT / "tools/check/ratchet.py"
+    if ratchet.exists() and subprocess.run([sys.executable, str(ratchet)]).returncode:
+        sys.exit("the code rules got worse (docs/CODE-RULES.md); fix the files listed above")
     run_id = "qnx-build-" + time.strftime("%Y%m%dT%H%M%S")
     out = ROOT / "build" / run_id
     work = out / "work"
