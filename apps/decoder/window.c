@@ -34,7 +34,12 @@ static int session_running(long long now)
         struct stat st;
         if (stat(STATE_FILE, &st) == 0 && time(0) - st.st_mtime <= 5) {
             char text[200] = "";
-            read_small(STATE_FILE, text, sizeof(text));
+            const int fd = open(STATE_FILE, O_RDONLY);
+            if (fd >= 0) {
+                const ssize_t n = read(fd, text, sizeof(text) - 1);
+                text[n > 0 ? n : 0] = 0;
+                close(fd);
+            }
             running = strstr(text, "state=running") != 0;
         }
         if (running) {

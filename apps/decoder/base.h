@@ -16,7 +16,6 @@ long long now_us(void);
 long long now_ms(void);
 void decoder_say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 long read_number(const char* path, long fallback);
-void read_small(const char* path, char* buf, size_t size);
 void touch_file(const char* path);
 
 #endif

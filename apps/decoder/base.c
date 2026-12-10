@@ -41,17 +41,6 @@ long read_number(const char* path, long fallback)
     return v;
 }
 
-/* the start of a small file as a string into buf, which the caller has emptied; left so without the file */
-void read_small(const char* path, char* buf, size_t size)
-{
-    const int fd = open(path, O_RDONLY);
-    if (fd >= 0) {
-        const ssize_t n = read(fd, buf, size - 1);
-        buf[n > 0 ? n : 0] = 0;
-        close(fd);
-    }
-}
-
 /* an empty file at path, created or emptied */
 void touch_file(const char* path)
 {
