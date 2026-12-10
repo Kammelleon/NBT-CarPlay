@@ -33,5 +33,6 @@ extern AA_HIDDEN bool g_callUp,g_callOverAa;
 class Entry;
 AA_HIDDEN void csBack(Entry* e,long long now,const char* why);
 AA_HIDDEN void callScreenStep(Entry* e,long long now,bool running);
+AA_HIDDEN void callPoll(Entry* e,bool running);
 }
 #endif
