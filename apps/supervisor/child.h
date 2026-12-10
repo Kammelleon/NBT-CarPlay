@@ -4,6 +4,10 @@
 
 #include <sys/types.h>
 
+#define CINEMO_LIBRARY_PATH "/opt/mm/lib/cinemo:/opt/mm/lib:/lib:/usr/lib"
+#define SYSTEM_LIBRARY_PATH "/opt/sys/lib:/lib:/usr/lib"
+#define DECODER_LIBRARY_PATH "/proc/boot:/lib:/usr/lib:/opt/sys/lib"
+
 typedef struct {
     pid_t pid; /* 0 = not running */
     int status;
