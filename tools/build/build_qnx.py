@@ -393,6 +393,7 @@ CARPLAY = [
     ("plugins/carplay/screen/screen", "cp-cp_screen"),
     ("plugins/carplay/screen/output", "cp-cp_screen-1"),
     ("plugins/carplay/screen/stream", "cp-cp_screen-2"),
+    ("plugins/carplay/screen/stream_frame", "cp-cp_screen-3"),
     ("plugins/carplay/audio/audio", "cp-cp_audio"),
     ("plugins/carplay/audio/queue", "cp-cp_audio-1"),
     ("plugins/carplay/audio/media", "cp-cp_audio-2"),

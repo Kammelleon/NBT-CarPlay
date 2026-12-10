@@ -7,10 +7,9 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include "plugins/carplay/carplay.h"
-#include "plugins/carplay/screen/annexb.h"
-#include "plugins/carplay/airplay/crypto/crypto.h"
 #include "core/contract/ram3_screen.h"
 #include "plugins/carplay/screen/stream_state.h"
+#include "plugins/carplay/screen/stream_frame.h"
 
 static int read_all(int s, unsigned char* b, unsigned n)
 {
@@ -36,135 +35,134 @@ static int read_all(int s, unsigned char* b, unsigned n)
     return 0;
 }
 
-void* screen_thread(void* arg)
+static int wait_for_phone(void)
 {
-    unsigned char head[128];
-    unsigned char *body = 0, *plain = 0, *out = 0;
-    unsigned cap = 0;
-    unsigned long long counter = 0, bytes = 0, last_frames = 0;
-    long long last = ms_now(), first = 0, last_frame = ms_now(), asked = 0;
-    int heartbeats = 0;
     struct net_addr peer;
     int c = -1;
-    static const unsigned char aud[6] = {0, 0, 0, 1, 0x09, 0xf0};
-    (void)arg;
     while (!g_closing && !g_stop) {
         c = net_accept(g_listen, &peer, 1000);
         if (c >= 0 || c == -1)
             break;
     }
-    if (c < 0)
-        return 0;
+    return c;
+}
+
+static void set_conn(int c)
+{
     pthread_mutex_lock(&screen_mutex);
     g_conn = c;
     pthread_mutex_unlock(&screen_mutex);
-    say("screen: the iPhone connected");
+}
+
+static int grow_buffers(struct frame_buffers* fb, unsigned size)
+{
+    if (size + 64 > fb->cap) {
+        fb->cap = size + 65536;
+        free(fb->body);
+        free(fb->plain);
+        free(fb->out);
+        fb->body = (unsigned char*)malloc(fb->cap);
+        fb->plain = (unsigned char*)malloc(fb->cap);
+        fb->out = (unsigned char*)malloc(fb->cap * 2);
+        if (!fb->body || !fb->plain || !fb->out)
+            return -1;
+    }
+    return 0;
+}
+
+static void ask_key_frames(struct stream_stats* st, unsigned op)
+{
+    if (g_wait_key && ms_now() - g_key_asked >= 1000) {
+        g_key_asked = ms_now();
+        airplay_key_frame();
+    }
+    if (op != 0 && !g_paused && ms_now() - st->last_frame >= 3000 && ms_now() - st->asked >= 3000) {
+        st->asked = ms_now();   /* a still screen: a key frame keeps nbt_decoder's window */
+        airplay_key_frame();
+    }
+}
+
+static void other_message(unsigned op, const unsigned char* body, unsigned size, int* heartbeats)
+{
+    if (op == 1)
+        config(body, size);
+    else if (op != 2 || !(*heartbeats)++)
+        say("screen: message type %u (%u bytes) ignored%s", op, size, op == 2 ? " (comes every second)" : "");
+}
+
+/* -1: the stream ends */
+static int read_message(int c, unsigned char* head, unsigned head_n, struct frame_buffers* fb, unsigned* size)
+{
+    if (read_all(c, head, head_n))
+        return -1;
+    *size = get32le(head);
     g_last_message = ms_now();
+    if (*size > 8 * 1024 * 1024) {
+        say("screen: message of %u bytes: stopping", *size);
+        return -1;
+    }
+    if (grow_buffers(fb, *size))
+        return -1;
+    if (*size && read_all(c, fb->body, *size))
+        return -1;
+    return 0;
+}
+
+static void stream_frames(int c, struct frame_buffers* fb, struct stream_stats* st)
+{
+    unsigned char head[128];
     while (!g_closing && !g_stop) {
         unsigned size, op;
-        if (read_all(c, head, sizeof(head)))
+        enum frame_step step;
+        if (read_message(c, head, sizeof(head), fb, &size))
             break;
-        size = get32le(head);
         op = head[4];
-        g_last_message = ms_now();
-        if (size > 8 * 1024 * 1024) {
-            say("screen: message of %u bytes: stopping", size);
-            break;
-        }
-        if (size + 64 > cap) {
-            cap = size + 65536;
-            free(body);
-            free(plain);
-            free(out);
-            body = (unsigned char*)malloc(cap);
-            plain = (unsigned char*)malloc(cap);
-            out = (unsigned char*)malloc(cap * 2);
-            if (!body || !plain || !out)
-                break;
-        }
-        if (size && read_all(c, body, size))
-            break;
         screen_paused();
-        if (g_wait_key && ms_now() - g_key_asked >= 1000) {
-            g_key_asked = ms_now();
-            airplay_key_frame();
-        }
-        if (op != 0 && !g_paused && ms_now() - last_frame >= 3000 && ms_now() - asked >= 3000) {
-            asked = ms_now();   /* a still screen: a key frame keeps nbt_decoder's window */
-            airplay_key_frame();
-        }
-        if (op == 1) {
-            config(body, size);
-            continue;
-        }
+        ask_key_frames(st, op);
         if (op != 0) {
-            if (op != 2 || !heartbeats++)
-                say("screen: message type %u (%u bytes) ignored%s", op, size, op == 2 ? " (comes every second)" : "");
+            other_message(op, fb->body, size, &st->heartbeats);
             continue;
         }
-        last_frame = ms_now();
+        st->last_frame = ms_now();
         if (g_paused) {   /* not decrypted: only the nonce counter goes on */
             if (size >= 16)
-                ++counter;
+                ++st->counter;
             continue;
         }
-        {
-            unsigned char nonce[12];
-            const unsigned char* frame = body;
-            unsigned fn = size, on;
-            int key;
-            if (size >= 16) {
-                nonce_counter(nonce, counter++);
-                if (aead_open(g_key, nonce, head, sizeof(head), body, size, plain)) {
-                    say("screen: frame %llu not authentic: stopping", counter - 1);
-                    break;
-                }
-                frame = plain;
-                fn = size - 16;
-            }
-            on = annexb_convert(frame, fn, g_nal_len, out, cap * 2, &key);   /* out has cap * 2 bytes */
-            if (g_wait_key && !key)
-                continue;
-            if (g_wait_key) {
-                g_wait_key = 0;
-                say("screen: key frame: decoding again");
-            }
-            if (key && g_params_n)
-                fifo_write(g_params, g_params_n);
-            if (on)
-                fifo_write(out, on);
-            fifo_write(aud, sizeof(aud));
-            ++g_frames;
-            ++g_frames_run;
-            bytes += on;
-            if (!first) {
-                first = ms_now();
-                say("screen: first frame (%u bytes, %s)", on, key ? "key frame" : "not a key frame");
-                cp_phase(PH_VIDEO);
-                cp_step(STEP_READY, "ready");
-            }
-        }
-        if (ms_now() - last >= 10000) {
-            say("screen: %llu frames (%.1f/s), %.1f Mbit/s", g_frames,
-                (double)(g_frames - last_frames) * 1000.0 / (double)(ms_now() - last),
-                (double)bytes * 8 / 1000.0 / (double)(ms_now() - last));
-            last = ms_now();
-            last_frames = g_frames;
-            bytes = 0;
-        }
+        step = stream_frame(head, sizeof(head), size, fb, st);
+        if (step == FRAME_STOP)
+            break;
+        if (step == FRAME_SKIP)
+            continue;
+        stream_rate(st);
         if (g_opt.stop_after == STOP_VIDEO && g_frames >= 60)
             cp_reached(STOP_VIDEO);
     }
+}
+
+void* screen_thread(void* arg)
+{
+    struct frame_buffers fb = {0, 0, 0, 0};
+    struct stream_stats st = {0, 0, 0, 0, 0, 0, 0, 0};
+    int c;
+    (void)arg;
+    st.last = ms_now();
+    st.last_frame = ms_now();
+    c = wait_for_phone();
+    if (c < 0)
+        return 0;
+    set_conn(c);
+    say("screen: the iPhone connected");
+    g_last_message = ms_now();
+    stream_frames(c, &fb, &st);
     /* diagnostic: by whom (nothing tells the supervisor when the stream ends by itself while the sound goes on) */
     say("screen: stream ended after %llu frames (%s)", g_frames,
         g_closing ? "closed by us" : g_stop ? "the program is ending" : "by itself: read error, end of data or a bad message");
     g_last_message = 0;
-    free(body);
-    free(plain);
-    free(out);
-    pthread_mutex_lock(&screen_mutex);
-    g_conn = -1;
-    pthread_mutex_unlock(&screen_mutex);
+    free(fb.body);
+    free(fb.plain);
+    free(fb.out);
+    set_conn(-1);
     net_close(c);
     return 0;
 }
