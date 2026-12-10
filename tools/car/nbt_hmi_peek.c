@@ -33,6 +33,8 @@
 #include <sys/procfs.h>
 #include <time.h>
 #include <unistd.h>
+#include "core/contract/ram3_car.h"
+#include "core/contract/ram3_screen.h"
 
 #define RETURN_APP 0x98bf47cu
 
@@ -222,8 +224,8 @@ int main(int argc, char** argv)
             if (have && v[i] != last[i])
                 changed = 1;
         }
-        small_file("/fs/ram3/nbt-aa-pdc", pdc, sizeof(pdc));
-        hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0 ? 'y' : 'n';
+        small_file(RAM3_PDC, pdc, sizeof(pdc));
+        hidden = access(RAM3_HIDDEN, F_OK) == 0 ? 'y' : 'n';
         if (strcmp(pdc, lastpdc) || hidden != lasthidden)
             changed = 1;
         if (changed) {
