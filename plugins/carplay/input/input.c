@@ -70,6 +70,7 @@ static void tilt_key(unsigned code)
 /* a pressed media key (85, 126, 127, 87, 88): its HID usage, then the car's own player */
 static void media_key(unsigned code)
 {
+    audio_key_ms = ms_now();   /* the driver's media key: no more play after a call (audio/audio.c) */
     switch (code) {
     case 85:
         media(3);
@@ -212,8 +213,6 @@ static void line(const char* l)
     }
     if (sscanf(l, "K %u %d", &code, &value) != 2)
         return;
-    if (value && (code == 85 || code == 126 || code == 127 || code == 87 || code == 88))
-        audio_key_ms = ms_now();   /* the driver's media key: no more play after a call (audio/audio.c) */
     key(code, value);
 }
 
