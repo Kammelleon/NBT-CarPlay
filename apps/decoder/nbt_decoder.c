@@ -44,11 +44,6 @@ static int callback_nothing(void) { return 0; }
 static void* g_callback_methods[32];
 static struct { void** methods; } g_callback = {g_callback_methods};
 
-struct decoder_options g_opt = {0, 0, 1280, 480, 30, 0, 5000, 50, 0, 0, 0};
-
-/* rows of a decoded picture that are shown */
-int shown_rows(int height) { return g_opt.rows && height > g_opt.rows ? g_opt.rows : height; }
-
 volatile sig_atomic_t g_quit;
 
 struct car_video g_car;
@@ -2352,48 +2347,6 @@ static int kd_main(int argc, const char* const* argv)
     (void)argc;
     (void)argv;
     _exit(run());
-}
-
-int usage(void)
-{
-    fprintf(stderr,
-            "usage: nbt_decoder --input FIFO [--ready FILE] [--size WxH] [--fps 30|60] [--rows N] [--hw] [--hw-scale]\n"
-            "       nbt_decoder --bench FILE\n");
-    return 2;
-}
-
-/* the options into g_opt; usage()'s result for a wrong one, else 0 */
-int parse_options(int argc, char** argv)
-{
-    for (int i = 1; i < argc; ++i) {
-        const char* a = argv[i];
-        const char* value = i + 1 < argc ? argv[i + 1] : 0;
-        if (!strcmp(a, "--input") && value)
-            g_opt.input = argv[++i];
-        else if (!strcmp(a, "--ready") && value)
-            g_opt.ready = argv[++i];
-        else if (!strcmp(a, "--bench") && value) {
-            g_opt.input = argv[++i];
-            g_opt.bench = 1;
-        } else if (!strcmp(a, "--size") && value) {
-            if (sscanf(argv[++i], "%dx%d", &g_opt.width, &g_opt.height) != 2 || g_opt.width <= 0 || g_opt.height <= 0)
-                return usage();
-        } else if (!strcmp(a, "--hw")) {
-            g_opt.hw = 1;
-        } else if (!strcmp(a, "--hw-scale")) {
-            g_opt.hwscale = 1;
-        } else if (!strcmp(a, "--rows") && value) {
-            g_opt.rows = atoi(argv[++i]);
-            if (g_opt.rows < 2)
-                return usage();
-        } else if (!strcmp(a, "--fps") && value) {
-            g_opt.fps = atoi(argv[++i]);
-            if (g_opt.fps != 30 && g_opt.fps != 60)
-                return usage();
-        } else
-            return usage();
-    }
-    return 0;
 }
 
 /* g_box.posted on CLOCK_MONOTONIC, as nbt_carplay's cond_init_mono() (plugins/carplay/util/util.h), which runs on
