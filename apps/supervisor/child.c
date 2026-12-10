@@ -38,7 +38,7 @@ int alive(Child* c)
 }
 
 /* stop a child and its whole process group: SIGTERM, up to 5 s grace, then SIGKILL */
-void end(Child* c)
+void child_end(Child* c)
 {
     long long until;
     if (!alive(c))

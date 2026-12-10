@@ -48,6 +48,6 @@ void reset_phone(int bus, int device, int type, int n)
     limit = ms() + 10000;
     while (alive(&c) && ms() < limit)
         usleep(100000);
-    end(&c);
+    child_end(&c);
     unsetenv("NBT_RESET_AOA");
 }

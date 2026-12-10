@@ -18,24 +18,24 @@ static void android_teardown(Service* s)
 {
     /* tear the chain down, video window first, so iDrive is visible again */
     report("draining", s->session);
-    end(&s->hwv);
+    child_end(&s->hwv);
     if (s->center)
         hmi_visible();
-    end(&s->capture);
+    child_end(&s->capture);
     if (!s->live)
-        end(&s->http);
+        child_end(&s->http);
     {
         long long limit = ms() + 3000;
         while (alive(&s->decoder) && ms() < limit)
             usleep(20000);
     }
-    end(&s->decoder);
+    child_end(&s->decoder);
     {
         long long limit = ms() + 2000;
         while (alive(&s->frames) && ms() < limit)
             usleep(20000);
     }
-    end(&s->frames);
+    child_end(&s->frames);
     drain(s->guard);
     if (!s->live && !s->dmode)
         unlink("http.ready");

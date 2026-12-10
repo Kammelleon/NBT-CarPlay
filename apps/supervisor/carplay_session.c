@@ -75,7 +75,7 @@ static long long carplay_run(Service* s)
         keep_reported(s->session);
     }
     report("draining", s->session);
-    end(&s->carplay);
+    child_end(&s->carplay);
     unlink(RAM3_BT_OFF);   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
     unlink(RAM3_PHONECALL);
     /* the run's length is taken before the journal's reads and writes, which must not turn an early run into

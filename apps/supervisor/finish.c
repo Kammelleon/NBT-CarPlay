@@ -13,21 +13,21 @@
 /* every program ended except a kept nbt_decoder, the FIFOs and the lock gone, the last state and journal lines */
 void finish(Service* s)
 {
-    end(&s->carplay);
+    child_end(&s->carplay);
     /* nbt_decoder stays for the next service run (keep_decoder) */
     if (s->dmode && alive(&s->ndec))
         s->kept = 1;
     else
-        end(&s->ndec);
-    end(&s->hwv);
+        child_end(&s->ndec);
+    child_end(&s->hwv);
     if (s->center)
         hmi_visible();
-    end(&s->capture);
-    end(&s->http);
-    end(&s->decoder);
-    end(&s->frames);
-    end(&s->knob);
-    end(&s->lease);
+    child_end(&s->capture);
+    child_end(&s->http);
+    child_end(&s->decoder);
+    child_end(&s->frames);
+    child_end(&s->knob);
+    child_end(&s->lease);
     unlink("input.fifo");
     if (s->guard >= 0) {
         drain(s->guard);

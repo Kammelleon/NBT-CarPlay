@@ -84,7 +84,7 @@ void keep_decoder(Child* ndec, char** ndargv, int dmode)
         }
         printf("[native] nbt_decoder %d ended (%s): the picture may need a reboot\n", pid,
                dmode ? "other arguments" : "no decoder mode");
-        end(ndec);
+        child_end(ndec);
     }
     unlink("decoder.pid");
     unlink("decoder.argv");

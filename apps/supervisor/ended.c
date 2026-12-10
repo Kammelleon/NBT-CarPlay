@@ -13,7 +13,7 @@
 #include "apps/supervisor/program_logs.h"
 
 /* the wait status of a child that has ended, once: "exit=N" or "signal=N", then "by=self" (found ended) or
- * "by=service" (end() ended it, so signal=15 is our own SIGTERM); 0 when there is none */
+ * "by=service" (child_end() ended it, so signal=15 is our own SIGTERM); 0 when there is none */
 static int status_text(Child* c, char* text, size_t size)
 {
     char st[24];

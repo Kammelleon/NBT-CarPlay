@@ -16,7 +16,7 @@ typedef struct {
 } Child;
 
 int alive(Child* c);
-void end(Child* c);
+void child_end(Child* c);
 Child child_spawn(char* const args[], const char* input, const char* log);
 Child spawn_with_libraries(const char* path, char* const args[], const char* log);
 

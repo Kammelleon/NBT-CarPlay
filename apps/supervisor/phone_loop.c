@@ -78,7 +78,7 @@ static int switch_to_accessory(Service* s)
     sw = child_spawn(args, 0, "switch.log");
     while (!stopping && alive(&sw))
         usleep(100000);
-    end(&sw);
+    child_end(&sw);
     if (stopping)
         return LOOP_STOP;
     /* no AOA answer: not an Android phone (USB stick, other device), left alone until it is unplugged */
