@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-only
 
 Without arguments it checks apps/, plugins/, core/ and platform/. Exit code 1 when any rule is broken.
 """
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -30,7 +31,7 @@ BANNED = [
     (re.compile(r"\b(this function|here we)\b", re.I), "comment retells the code"),
 ]
 STRINGS = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
-INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
+INCLUDE = re.compile(r'^\s*#\s*include\s*(?:"([^"]+)"|<([^>]+)>)')
 OPENS_SCOPE = re.compile(r"^\s*(namespace\b|extern\s+\"C\")")
 OPENS_TYPE = re.compile(r"^\s*(typedef\s+)?(struct|class|enum|union)\b|=\s*\{?\s*$")
 
@@ -43,6 +44,15 @@ def layer_of(rel):
 def module_of(rel):
     parts = rel.split("/")
     return "/".join(parts[:-1])
+
+
+def include_target(line):
+    """The normalised target of an include line to check: every "x", and <x> when it names a layer."""
+    match = INCLUDE.match(line)
+    if not match:
+        return None
+    target = posixpath.normpath(match.group(1) or match.group(2))
+    return target if match.group(1) or layer_of(target) else None
 
 
 def check_include(rel, target, report):
@@ -155,9 +165,9 @@ def check_file(path):
     for n, line in enumerate(lines, 1):
         if len(line) > LIMITS["line"]:
             report("line of %d columns" % len(line), n)
-        match = INCLUDE.match(line)
-        if match and layer_of(rel):
-            check_include(rel, match.group(1), lambda what: report(what, n))
+        target = include_target(line)
+        if target and layer_of(rel):
+            check_include(rel, target, lambda what: report(what, n))
     check_comments(lines, report)
     check_ram3(rel, lines, report)
     check_functions(lines, report)

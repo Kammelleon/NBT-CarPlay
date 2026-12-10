@@ -27,6 +27,8 @@ CLEAN = {
     "apps/knob/knob.hpp": '#include "platform/most-dsi/most/client.hpp"\n',
     "apps/cluster/part_x.inc": "// SPDX-License-Identifier: GPL-3.0-only\n// part of x.cpp's translation unit\n\n"
                                "namespace {\nint f()\n{\n    return 1;\n}\n}  // namespace\n",
+    "apps/reset/contract.c": '#include "core/base/../contract/ram3_audio.h"\n#include <time.h>\n'
+                             "#include <mbedtls/ssl.h>\n",
 }
 
 BROKEN = {
@@ -51,6 +53,9 @@ BROKEN = {
     "core/a/ram3.c": ('int x = open("/fs/ram3/nbt-aa-hidden", 0);\n', "/fs/ram3 path outside core/contract"),
     "core/a/retell.c": ("/* this function opens the pipe */\nint x;\n", "comment retells the code"),
     "apps/reset/x.c": ('#include "core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
+    "apps/reset/angle.c": ("#include <core/base/clock.h>\n", "GPL program includes PolyForm core/base"),
+    "apps/reset/nospace.c": ('#include"core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
+    "apps/reset/dots.c": ('#include "core/contract/../base/clock.h"\n', "GPL program includes PolyForm core/base"),
 }
 
 
