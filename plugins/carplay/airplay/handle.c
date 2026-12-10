@@ -61,22 +61,46 @@ void handle_command(struct session* s, const struct bp* body)
     }
 }
 
+static void handle_setup(struct session* s, const struct request* q, struct response* a)
+{
+    struct bp* d = bp_decode(q->body, q->body_n);
+    const struct bp* streams = bp_get(d, "streams");
+    if (!d) {
+        a->status = 400;
+        return;
+    }
+    log_plist("SETUP", d);
+    if (streams && streams->type == BP_ARRAY)
+        setup_streams(s, streams, a);
+    else
+        setup_session(s, d, a);
+    bp_free(d);
+}
+
+static void answer_info(struct response* a)
+{
+    struct bp* info = info_plist();
+    say("airplay: /info (%ux%u, view %ux%u, %u fps, %s-hand drive)", g_opt.width, g_opt.height, g_opt.width,
+        g_opt.view_height > 0 && g_opt.view_height <= g_opt.height ? g_opt.view_height : g_opt.height, g_opt.fps,
+        g_opt.right_hand_drive ? "right" : "left");
+    plist_answer(a, info);
+}
+
+static void answer_feedback(struct response* a)
+{
+    struct bp *d = bp_dict(), *streams = bp_set(d, "streams", bp_array());
+    audio_feedback(streams, ntp_now());
+    if (streams->n)
+        plist_answer(a, d);
+    else
+        bp_free(d);
+}
+
 void handle(struct session* s, const struct request* q, struct response* a)
 {
     a->status = 200;
     if (!strcmp(q->method, "SETUP")) {
-        struct bp* d = bp_decode(q->body, q->body_n);
-        const struct bp* streams = bp_get(d, "streams");
-        if (!d) {
-            a->status = 400;
-            return;
-        }
-        log_plist("SETUP", d);
-        if (streams && streams->type == BP_ARRAY)
-            setup_streams(s, streams, a);
-        else
-            setup_session(s, d, a);
-        bp_free(d);
+        handle_setup(s, q, a);
         return;
     }
     if (!strcmp(q->method, "RECORD")) {
@@ -103,11 +127,7 @@ void handle(struct session* s, const struct request* q, struct response* a)
         return;
     }
     if (strstr(q->path, "/info")) {
-        struct bp* info = info_plist();
-        say("airplay: /info (%ux%u, view %ux%u, %u fps, %s-hand drive)", g_opt.width, g_opt.height, g_opt.width,
-            g_opt.view_height > 0 && g_opt.view_height <= g_opt.height ? g_opt.view_height : g_opt.height, g_opt.fps,
-            g_opt.right_hand_drive ? "right" : "left");
-        plist_answer(a, info);
+        answer_info(a);
         return;
     }
     if (!strcmp(q->method, "POST") && strstr(q->path, "/command")) {
@@ -117,12 +137,7 @@ void handle(struct session* s, const struct request* q, struct response* a)
         return;
     }
     if (!strcmp(q->method, "POST") && strstr(q->path, "/feedback")) {
-        struct bp *d = bp_dict(), *streams = bp_set(d, "streams", bp_array());
-        audio_feedback(streams, ntp_now());
-        if (streams->n)
-            plist_answer(a, d);
-        else
-            bp_free(d);
+        answer_feedback(a);
         return;
     }
     say("airplay: %s %s (%u bytes): answered 200", q->method, q->path, q->body_n);
