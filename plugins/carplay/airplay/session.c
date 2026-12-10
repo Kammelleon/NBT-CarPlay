@@ -40,7 +40,8 @@ static void session_end(struct session* s)
     flag_clear(RAM3_VOICE);
 }
 
-/* the whole requests in plain, answered and removed; negative: an unreadable one */
+/* answers and removes the whole requests in plain; 0: no whole one left, negative: an unreadable one,
+ * positive: an answer not sent, its request still in plain */
 static int serve_requests(struct session* s, unsigned char* plain, unsigned* pn)
 {
     struct request q;
