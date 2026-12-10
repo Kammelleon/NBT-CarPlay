@@ -118,12 +118,17 @@
 // knob.log: every line begins with the time since the head unit started (log_stamp.hpp). Off for --trace (those lines
 // carry their own time) and for --probe.
 #include "log_stamp.hpp"
+#include "core/contract/ram3_audio.h"
+#include "core/contract/ram3_car.h"
+#include "core/contract/ram3_package.h"
+#include "core/contract/ram3_phone.h"
+#include "core/contract/ram3_screen.h"
 #define printf stamped
 
 namespace {
 volatile sig_atomic_t g_stop = 0;
 void onSignal(int) { g_stop = 1; }
-const char* g_fifo = "/fs/ram3/nbt-aa-native/input.fifo";
+const char* g_fifo = RAM3_INPUT_FIFO;
 int g_fd = -1;
 pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 unsigned g_sent = 0, g_dropped = 0;
@@ -173,7 +178,7 @@ int g_ctrlProto = 0;      // 1: C10 turns, C20 keys; 2: C46 turns, C47 / C4F key
 
 bool sessionRunning();
 // the Android Auto picture is on screen AND a phone session runs (NAV's audio action)
-bool aaActive() { return access("/fs/ram3/nbt-aa-hidden", F_OK) != 0 && sessionRunning(); }
+bool aaActive() { return access(RAM3_HIDDEN, F_OK) != 0 && sessionRunning(); }
 
 void onC20(const nbt::most::View& m, void*) {
     if (m.len < 7) return;
@@ -336,22 +341,22 @@ void onWheel(const nbt::most::View& m, void*) {
         if (now - last < 500) return;
         last = now;
         if (telCall) {   // the HMI plugin's call screen state decides what to do with iDrive's jump (CallScreen)
-            if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs("6\n", f); fclose(f); }
+            if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { fputs("6\n", f); fclose(f); }
             printf("[Wheel] phone button during the iPhone's call (answer / end over CarPlay)\n");
             return;
         }
         if (listPhone) {
             g_phoneListPressed = true;   // the list on the release
-            if (access("/fs/ram3/nbt-aa-hidden", F_OK) != 0)
-                if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs("5\n", f); fclose(f); }
+            if (access(RAM3_HIDDEN, F_OK) != 0)
+                if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { fputs("5\n", f); fclose(f); }
             printf("[Wheel] phone button, no call: the cluster's phone list\n");
             return;
         }
     }
     if (m.fkt == 0x400 && m.len >= 1 && m.data[0] == 1 && (g_cpOnly || telCall) &&
-        access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
-        if (access("/fs/ram3/nbt-aa-phone-back", F_OK) != 0) {
-            if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { if (telCall) fputs("2\n", f); fclose(f); }
+        access(RAM3_HIDDEN, F_OK) != 0) {
+        if (access(RAM3_PHONE_BACK, F_OK) != 0) {
+            if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { if (telCall) fputs("2\n", f); fclose(f); }
             printf("[Wheel] phone button, call only over CarPlay: back to CarPlay after iDrive's %s\n",
                    telCall ? "Telephone menu" : "Bluetooth page");
         }
@@ -424,7 +429,7 @@ pthread_mutex_t g_auxMx = PTHREAD_MUTEX_INITIALIZER;
 
 bool sessionRunning() {
     char buf[160];
-    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
+    FILE* f = fopen(RAM3_STATE, "r");
     if (!f) return false;
     const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
@@ -435,7 +440,7 @@ bool sessionRunning() {
 // the session is CarPlay's (native_service's kind= line)
 bool carPlaySession() {
     char buf[160];
-    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
+    FILE* f = fopen(RAM3_STATE, "r");
     if (!f) return false;
     const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
@@ -444,7 +449,7 @@ bool carPlaySession() {
 }
 
 int mediaState() {   // 2 = playing, 3 = paused, 0 = unknown
-    FILE* f = fopen("/fs/ram3/nbt-aa-media", "r");
+    FILE* f = fopen(RAM3_MEDIA, "r");
     if (!f) return 0;
     int st = 0;
     if (fscanf(f, "%d", &st) != 1) st = 0;
@@ -488,8 +493,8 @@ unsigned connectionCmd(nbt::most::Client& most, unsigned fkt, unsigned conn) {
 // 2026-12-06) shares io-amp input_multich_0 with Music Collection (HDD) / CD / USB, so the sound writer only opens
 // input_multich_0 while f3 is active or kOutWant exists. Asking for f3 touches kOutWant and waits for kOutOpen (at most
 // 3 s) before sending 053, then clears kOutWant once C03 confirms f3 (or leaves f3 / times out).
-const char* const kOutOpen = "/fs/ram3/nbt-aa-out-open";
-const char* const kOutWant = "/fs/ram3/nbt-aa-out-want";
+const char* const kOutOpen = RAM3_OUT_OPEN;
+const char* const kOutWant = RAM3_OUT_WANT;
 pthread_mutex_t g_outWantMx = PTHREAD_MUTEX_INITIALIZER;
 long long g_auxPendingSince = 0;
 long long g_outWantSince = 0;
@@ -556,9 +561,9 @@ bool requestSourceNow(nbt::most::Client& most, unsigned source) {
 // creates kPromptReq; nbt_knob then builds connection b8 (the browser: interrupting, mutes the main source, plays
 // input_stereo_3; car-tested with nbt_key + nbt_a2i_beep), writes kPromptReady when 100E has built it and removes it
 // (054) once kPromptReq is gone. kSourceFile tells the session the current main source.
-const char* const kSourceFile = "/fs/ram3/nbt-aa-source";
-const char* const kPromptReq = "/fs/ram3/nbt-aa-prompt";
-const char* const kPromptReady = "/fs/ram3/nbt-aa-prompt-ready";
+const char* const kSourceFile = RAM3_SOURCE;
+const char* const kPromptReq = RAM3_PROMPT;
+const char* const kPromptReady = RAM3_PROMPT_READY;
 unsigned g_promptConn = 0xB8;      // NBT_PROMPT_CONN (0 = off)
 bool g_promptBuilt = false;        // our b8 is up or requested
 unsigned g_promptHandle = 0;       // handle of our b8 build
@@ -568,8 +573,8 @@ long long g_promptNext = 0;
 // kVoice; aa_mic creates kMicOpen while the microphone is open), while another source plays (radio, Bluetooth, ...),
 // b8 is built as for a prompt: the main source is muted, so the Assistant hears the driver and its answer is heard,
 // however long listening, thinking and answering take. Not on Android Auto's own source: the phone handles its music.
-const char* const kVoice = "/fs/ram3/nbt-aa-voice";
-const char* const kMicOpen = "/fs/ram3/nbt-aa-mic";
+const char* const kVoice = RAM3_VOICE;
+const char* const kMicOpen = RAM3_MIC;
 bool g_voiceMute = false;
 
 void promptRouteIfNeeded(nbt::most::Client& most) {
@@ -664,13 +669,13 @@ uint8_t g_btUserAddr[6];              // under g_btMx: the driver's choice seen 
 unsigned g_btUserSel = 0;
 bool g_btUserNew = false;
 long long g_btEnsureAt = 0, g_btEnsureAskMs = 0;   // main thread: btEnsureIfNeeded
-const char* const kBtOff = "/fs/ram3/nbt-aa-bt-off";
+const char* const kBtOff = RAM3_BT_OFF;
 const char* const kBtRestore = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/bt-audio-restore";
 bool g_btAudio = true;
 unsigned g_btSelOff = 0x01, g_btSelOn = 0x03;
 // the CarPlay-only call mode for this boot: /fs/ram3/nbt-cp-bt-mode "off" (boot.sh, from "Maintain Bluetooth")
 bool g_telMode = false;
-const char* const kBtMode = "/fs/ram3/nbt-cp-bt-mode";
+const char* const kBtMode = RAM3_CP_BT_MODE;
 bool telModeOff() {
     char b[8] = "";
     FILE* f = fopen(kBtMode, "r");
@@ -733,7 +738,7 @@ bool g_btDiscDone = false;
 // CBD_Address there, read 2026-12-03), "Maintain Bluetooth" unticked only: written to kBtOwn for nbt_carplay, which
 // adds it to /info's bluetoothIDs. Car 2026-12-03: the iPhone stayed connected to the car's Bluetooth; it only knew
 // the bridge board's address as this CarPlay car's, so to the iPhone the car's own Bluetooth was another device.
-const char* const kBtOwn = "/fs/ram3/nbt-bt-own-addr";
+const char* const kBtOwn = RAM3_BT_OWN_ADDR;
 // the same, kept in the package (car 2026-12-03: some boots the iPhone left the car's Bluetooth, some not; CarPlay's
 // /info can come before 204C answers, so the address is kept from the first answer on and boot.sh-independent:
 // nbt_carplay reads the RAM file, else this one). Rewritten only when it differs.
@@ -1157,8 +1162,8 @@ void btEnsureIfNeeded(nbt::most::Client& most) {
 // eCall 015, telematics 048 / 065, A4A / voice interaction 1e0 / 1e6 / 1ec. Also never while the iPhone reports a call
 // (kPhoneCall: from ringing / dialling on), and removed as soon as it does, before 093 / 090 appear. Not car-tested.
 // NBT_SIRI_PREPRO=0 off.
-const char* const kSiriMicWant = "/fs/ram3/nbt-cp-siri-mic-want";
-const char* const kSiriMicOk = "/fs/ram3/nbt-cp-siri-mic-ok";
+const char* const kSiriMicWant = RAM3_CP_SIRI_MIC_WANT;
+const char* const kSiriMicOk = RAM3_CP_SIRI_MIC_OK;
 const char* const kSiriScenario = "AmxServerRecognition";
 bool g_siriPrepro = true;
 volatile bool g_bmwMicBusy = false;   // MOST thread writes: a telephone connection in the table
@@ -1172,7 +1177,7 @@ bool isBmwMicConnection(unsigned id) {   // a telephone, eCall, telematics or vo
     }
 }
 // The iPhone's call state (nbt_carplay from iAP2: from ringing / dialling to the end, over CarPlay or Bluetooth).
-const char* const kPhoneCall = "/fs/ram3/nbt-aa-phonecall";
+const char* const kPhoneCall = RAM3_PHONECALL;
 // No automatic play while the iPhone has a call (car 2026-12-03, user: CarPlay's music played during a call). In the
 // CarPlay-only call mode a call whose path failed plays in CarPlay's media mix, so the source goes to CarPlay's for it
 // (callSourceIfNeeded); arriving there, the back-on-AUX resume sent PLAY_PAUSE and the iPhone started its music in the
@@ -1207,7 +1212,7 @@ const char* const kTelToCp = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/tel-to-carpl
 //     HMIControl GraphicalContext, see g_scr), then BACK (back to where the driver was) and the show request; no change
 //     by then (a slow jump, or no screen information): the show request at once, and a later jump is the first case.
 // Replaces the 1.2 s wait (TEL with our page hidden) and the 4 s re-take of the focus (NAV). Not car-tested.
-const char* const kRedirect = "/fs/ram3/nbt-aa-redirect";   // "<key> front|hidden": for the plugin
+const char* const kRedirect = RAM3_REDIRECT;   // "<key> front|hidden": for the plugin
 struct RedirectState { bool active; const char* key; long long t0, backAt; unsigned changes0, s0; bool backSent; };
 RedirectState g_rd = {false, "", 0, 0, 0, 0, false};   // under g_scrMx
 pthread_mutex_t g_scrMx = PTHREAD_MUTEX_INITIALIZER;
@@ -1268,10 +1273,10 @@ void screenIfNeeded(nbt::most::Client& most) {
 // callback thread: a redirected key (see above); false = not redirected (no session)
 bool redirectKey(const char* key, unsigned aaKey) {
     if (!sessionRunning()) return false;
-    const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
+    const bool hidden = access(RAM3_HIDDEN, F_OK) == 0;
     const bool cp = carPlaySession();
     if (cp && aaKey == nbt::AAK_TEL) {
-        if (FILE* f = fopen("/fs/ram3/nbt-cp-ui", "w")) { fputs("phone\n", f); fclose(f); }
+        if (FILE* f = fopen(RAM3_CP_UI, "w")) { fputs("phone\n", f); fclose(f); }
     } else {
         wheelKeyLine(aaKey, 1, "REDIRECT");
         wheelKeyLine(aaKey, 0, "REDIRECT");
@@ -1313,16 +1318,16 @@ void redirectIfNeeded(nbt::most::Client& most) {
         sendHmiKey(most, 0x02, "BACK");
     }
     if (show) {
-        if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) { fputs("redirect", s); fclose(s); }
+        if (FILE* s = fopen(RAM3_SHOW, "w")) { fputs("redirect", s); fclose(s); }
         printf("[Redirect] to the front (show request) after %lld ms%s\n", age,
                back ? (returned ? ", iDrive back on its screen" : ", 0.6 s after BACK") : (jumped ? "" : ", no jump seen"));
     }
 }
 bool telPhoneApp(const char* key) {
     if (!g_telMode || !sessionRunning() || !carPlaySession()) return false;
-    const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
-    if (FILE* f = fopen("/fs/ram3/nbt-cp-ui", "w")) { fputs("phone\n", f); fclose(f); }
-    if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
+    const bool hidden = access(RAM3_HIDDEN, F_OK) == 0;
+    if (FILE* f = fopen(RAM3_CP_UI, "w")) { fputs("phone\n", f); fclose(f); }
+    if (FILE* f = fopen(RAM3_PHONE_BACK, "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
     printf("[Tel] %s: CarPlay's Phone app (not iDrive's Telephone menu), %s\n", key,
            hidden ? "CarPlay to the front" : "BACK after iDrive's jump");
     return true;
@@ -1444,8 +1449,8 @@ void siriMicIfNeeded() {
 // again until the line changes.
 // Our own 093 / 090 (from our focus request until the connection leaves the table after our release) are no call of
 // the car's own: not in callState (/fs/ram3/nbt-aa-call), not "interrupting".
-const char* const kTelWant = "/fs/ram3/nbt-cp-tel-want";
-const char* const kTelHave = "/fs/ram3/nbt-cp-tel-have";
+const char* const kTelWant = RAM3_CP_TEL_WANT;
+const char* const kTelHave = RAM3_CP_TEL_HAVE;
 nbt::DsiClient g_am;
 pthread_mutex_t g_amMx = PTHREAD_MUTEX_INITIALIZER;
 enum { AM_REG_HEADER, AM_REG_PAYLOAD, AM_REG_NONE };
@@ -1475,8 +1480,8 @@ uint32_t le32(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | 
 //   093 / 090 excepted: see TelFocus::ours) = everything down at once, nothing up while it lasts; kTelForeign holds its
 //   id for nbt_carplay (its plan goes down too), kTelHave says "blocked".
 // - the kill switch NBT_CP_TEL=0 (main: g_telMode).
-const char* const kTelHeld = "/fs/ram3/nbt-cp-tel-held";
-const char* const kTelForeign = "/fs/ram3/nbt-cp-tel-foreign";
+const char* const kTelHeld = RAM3_CP_TEL_HELD;
+const char* const kTelForeign = RAM3_CP_TEL_FOREIGN;
 volatile unsigned g_telForeign = 0;     // MOST thread: the first foreign telephone connection in the table (0 none)
 
 void onAmAttached(nbt::DsiClient*, void*) { printf("[Tel] audio manager (DMMAudioManagement) attached\n"); }
@@ -1850,7 +1855,7 @@ void callOver() {
     g_callActive = false;
     g_callGoneMs = 0;
     g_callCpCheckMs = 0;
-    unlink("/fs/ram3/nbt-aa-call");
+    unlink(RAM3_CALL);
     const int st = mediaState();
     if (g_callPaused) {
         g_callPaused = false;
@@ -1883,7 +1888,7 @@ void callState(int call, bool other) {
     g_callActive = true;
     g_callGoneMs = 0;
     // the HMI plugin sends iDrive's call screen back while Android Auto was on screen (aa_entry_plugin, kCall)
-    if (FILE* cf = fopen("/fs/ram3/nbt-aa-call", "w")) fclose(cf);
+    if (FILE* cf = fopen(RAM3_CALL, "w")) fclose(cf);
     const int st = mediaState();
     if (carPlaySession()) {   // the iPhone's own call or another phone's: decided in 1.5 s (callIfNeeded)
         g_callCpCheckMs = nowMs() + 1500;
@@ -1974,7 +1979,7 @@ void telStatusIfNeeded(nbt::most::Client& most) {
         return;
     }
     if (now >= g_telPollNext && now - g_telAskMs >= 3000 && sessionRunning() && access(kTelToCp, F_OK) == 0 &&
-        access("/fs/ram3/nbt-aa-hmi-down", F_OK) != 0) {
+        access(RAM3_HMI_DOWN, F_OK) != 0) {
         g_telPollNext = now + 10000;
         for (uint8_t inst = 1; inst <= 2; ++inst) {
             nbt::most::Msg m;
@@ -2031,7 +2036,7 @@ void callSourceIfNeeded(nbt::most::Client& most) {
     const bool phone = access(kPhoneCall, F_OK) == 0 && sessionRunning();
     if (phone && !g_phoneSeen) { telAsk(most); g_phoneSinceMs = now; }   // a new call: ask the car's telephone
     g_phoneSeen = phone;
-    const bool cpOnly = phone && telCpOnly() == 1 && access("/fs/ram3/nbt-aa-call", F_OK) != 0;
+    const bool cpOnly = phone && telCpOnly() == 1 && access(RAM3_CALL, F_OK) != 0;
     if (cpOnly != g_cpOnly) printf("[Call] call only over CarPlay: %s\n", cpOnly ? "yes" : "no");
     g_cpOnly = cpOnly;
     if (cpOnly && !g_callSwitched) {
@@ -2185,7 +2190,7 @@ void onSource(const nbt::most::View& m, void*) {
     // NBT_AUX_OPENS_AA=0 off.
     if (g_auxOpensAa && prevMain >= 0 && prevMain != (int)g_auxSource && s == (int)g_auxSource &&
         nowMs() - g_ourSourceRequestMs > 3000 && sessionRunning()) {
-        if (FILE* f = fopen("/fs/ram3/nbt-aa-show", "w")) fclose(f);
+        if (FILE* f = fopen(RAM3_SHOW, "w")) fclose(f);
         printf("[Source] AUX chosen in iDrive: Android Auto to the front (show request)\n");
     }
     if (!g_auxPause || prev == -1) return;                // -1: the first status after start, nothing changed
@@ -2235,7 +2240,7 @@ nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
 
 unsigned g_auxButton = 7, g_aaButton = 8;
 long long g_favNextCheck = 0;
-const char* const kFavDone = "/fs/ram3/nbt-aa-fav-done";                          // the first session of this boot
+const char* const kFavDone = RAM3_FAV_DONE;                          // the first session of this boot
 // "Connect automatically" unticked in the menu (2026-11-27, replaces "Start at boot" / start-at-boot.off): the session
 // only starts after the driver opened our page, which then is on screen already
 const char* const kFavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on";
@@ -2249,7 +2254,7 @@ const char* const kFavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/gate-on";
 //     CarPlay's / Android Auto's and the phone plays, exactly what "Play audio from ..." does (kListen, listenIfNeeded:
 //     never a pause). Not while a call is up (iDrive's, nbt-aa-call, or the iPhone's own, kPhoneCall).
 //   - NBT_AUX_FAVORITE (by hand, off by default): favourite button N, as before.
-const char* const kSessionDone = "/fs/ram3/nbt-aa-session-done";
+const char* const kSessionDone = RAM3_SESSION_DONE;
 const char* const kOpenOnConnect = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/open-on-connect";
 const char* const kResumeOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/resume-off";
 
@@ -2346,7 +2351,7 @@ void restoreSourceIfNeeded(nbt::most::Client& most) {
 // The cluster also sends them to iDrive's notification registrations; the route sees those copies too. A Get from our
 // own device every 30 s keeps them fresh (the cluster answers us and iDrive's registrations alike, as on the car).
 // Latest values go to /fs/ram3/nbt-aa-tripkombi (key=value lines) whenever one changes. NBT_TRIP=0 off.
-const char* const kTripKombi = "/fs/ram3/nbt-aa-tripkombi";
+const char* const kTripKombi = RAM3_TRIPKOMBI;
 pthread_mutex_t g_tripMx = PTHREAD_MUTEX_INITIALIZER;
 int g_tripStartH = -1, g_tripStartM = -1, g_tripHours = -1, g_tripMin = -1, g_tripKm = -1, g_tripCons = -1, g_tripSpeed = -1;
 bool g_tripDirty = false;
@@ -2385,7 +2390,7 @@ void onTripStatus(const nbt::most::View& m, void*) {
 // Each C08 -> one line in /fs/ram3/nbt-aa-volume for nbt_decoder's volume popup: "<n> <level> <max> <muted> <type>"
 // (n counts up; type 1 entertainment, 2 telephone, 0x100 + the kind byte for others). Muted: the level 0 within 1 s after the mute key, until a level above 0 (level 0 from turning down is
 // not muted). Not in a --trace copy.
-const char* const kVolumeFile = "/fs/ram3/nbt-aa-volume";
+const char* const kVolumeFile = RAM3_VOLUME;
 long long g_muteKeyAt = -100000;
 long long g_volKeyAt = -100000;
 long long g_volKnobHeldAt = -100000;
@@ -2475,8 +2480,8 @@ void tripIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();
     // Poll KOMBI (0x0101) only while CarPlay / Android Auto is on screen, the trip overlay is enabled, and the HMI
     // plugin is up; unconditional MOST Get polling while idle / locked can keep KOMBI and the MOST ring awake.
-    if (now >= g_tripNextGet && aaActive() && access("/fs/ram3/nbt-aa-panel-off", F_OK) != 0 &&
-        access("/fs/ram3/nbt-aa-hmi-down", F_OK) != 0) {
+    if (now >= g_tripNextGet && aaActive() && access(RAM3_PANEL_OFF, F_OK) != 0 &&
+        access(RAM3_HMI_DOWN, F_OK) != 0) {
         g_tripNextGet = now + 30000;
         static const uint16_t fkts[] = { 0x509, 0x510, 0x511 };
         for (size_t i = 0; i < 3; ++i) {
@@ -2494,18 +2499,18 @@ void tripIfNeeded(nbt::most::Client& most) {
     const int n = snprintf(buf, sizeof(buf), "start=%d:%02d\nhours=%d\nminutes=%d\nkm=%d\ncons=%d\nspeed=%d\n", g_tripStartH,
                            g_tripStartM < 0 ? 0 : g_tripStartM, g_tripHours, g_tripMin, g_tripKm, g_tripCons, g_tripSpeed);
     pthread_mutex_unlock(&g_tripMx);
-    const int fd = open("/fs/ram3/nbt-aa-tripkombi.new", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    const int fd = open(RAM3_TRIPKOMBI ".new", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return;
     const bool ok = write(fd, buf, (size_t)n) == n;
     close(fd);
-    if (ok) rename("/fs/ram3/nbt-aa-tripkombi.new", kTripKombi);
+    if (ok) rename(RAM3_TRIPKOMBI ".new", kTripKombi);
 }
 
 // "Listen to audio" in the menu (HMI plugin, 2026-11-27): /fs/ram3/nbt-aa-listen -> the source to Android Auto's /
 // CarPlay's and the phone's music playing (no pause: unlike NAV, the item only ever starts it). The plugin ticks the
 // item from kSourceFile and kAuxSourceFile.
-const char* const kListen = "/fs/ram3/nbt-aa-listen";
-const char* const kAuxSourceFile = "/fs/ram3/nbt-aa-auxsource";
+const char* const kListen = RAM3_LISTEN;
+const char* const kAuxSourceFile = RAM3_AUXSOURCE;
 void listenIfNeeded(nbt::most::Client& most) {
     if (unlink(kListen) != 0) return;
     if (!sessionRunning()) { printf("[Knob] listen: no session\n"); return; }
@@ -2538,7 +2543,7 @@ bool g_playingWhenLeft = false;
 void resumeBackIfNeeded(nbt::most::Client& most) {
     const bool running = sessionRunning();
     if (!running) { g_wasVisible = false; g_playingWhenLeft = false; return; }
-    const bool visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+    const bool visible = access(RAM3_HIDDEN, F_OK) != 0;
     if (visible == g_wasVisible) return;
     g_wasVisible = visible;
     const long long now = nowMs();
@@ -2601,7 +2606,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     if (now < g_favNextCheck) return;
     g_favNextCheck = now + 200;                     // native_service writes "running" as soon as a session starts
     char buf[160];
-    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
+    FILE* f = fopen(RAM3_STATE, "r");
     if (!f) return;
     const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
@@ -2625,7 +2630,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     // window got stuck for good (picture up at 22.8, 31.5, 32.0, 33.3 s after boot: stuck; 34.3 s: worked; opened by
     // hand later: always worked). With decoder.mode the show waits until the head unit
     // has run for decoder.showdelay seconds (default 40); the session itself starts as early as before.
-    if (access("/fs/ram3/nbt-aa-native/decoder.mode", F_OK) == 0) {
+    if (access(RAM3_DECODER_MODE, F_OK) == 0) {
         static long long minUp = -1;
         if (minUp < 0) {
             minUp = 40;
@@ -2659,7 +2664,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         if (g_aaButton) usleep(1500000);                          // let iDrive switch the source first
     }
     if (access(kResumeOff, F_OK) == 0) printf("[Knob] session start: Resume playback unticked\n");
-    else if (access("/fs/ram3/nbt-aa-call", F_OK) == 0 || access(kPhoneCall, F_OK) == 0)
+    else if (access(RAM3_CALL, F_OK) == 0 || access(kPhoneCall, F_OK) == 0)
         printf("[Knob] session start: a call is up, no Resume playback\n");
     else if (FILE* l = fopen(kListen, "w")) {   // listenIfNeeded: our source, then play
         fclose(l);
@@ -2667,7 +2672,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     }
     if (access(kFavOff, F_OK) == 0) { printf("[Knob] session start: manual connection, our page is open already\n"); return; }
     if (g_aaButton && (mode == 2 || (mode == 1 && firstThisBoot))) {
-        if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) fclose(s);   // the HMI plugin shows the picture (see the header)
+        if (FILE* s = fopen(RAM3_SHOW, "w")) fclose(s);   // the HMI plugin shows the picture (see the header)
         printf("[Knob] session start: Android Auto to the front (show request)\n");
     }
 }
@@ -2716,11 +2721,11 @@ long long g_backOutDownMs = 0;
 
 void leaveForIdrive(uint8_t bit, const char* name) {   // with g_backMx held
     g_rekeyBit = bit; g_rekeyName = name; g_rekeyAt = nowMs();
-    int fd = open("/fs/ram3/nbt-aa-leave", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fd = open(RAM3_LEAVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
-    fd = open("/fs/ram3/nbt-aa-hidden", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    fd = open(RAM3_HIDDEN, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
-    fd = open("/fs/ram3/nbt-aa-tuikey", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    fd = open(RAM3_TUIKEY, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
 }
 
@@ -2735,13 +2740,13 @@ void tuiKeysIfNeeded(nbt::most::Client& most) {
     } else if (g_backOutHeld && nowMs() - g_backOutDownMs >= (long long)g_backLongMs) {
         g_backOutHeld = false;
         pthread_mutex_unlock(&g_backMx);
-        if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) {   // "back": also without a session (user 2026-12-06)
+        if (FILE* s = fopen(RAM3_SHOW, "w")) {   // "back": also without a session (user 2026-12-06)
             fputs("back", s);
             fclose(s);
         }
         printf("[Knob] BACK held %u ms: Android Auto to the front (show request)\n", g_backLongMs);
     } else pthread_mutex_unlock(&g_backMx);
-    if (unlink("/fs/ram3/nbt-aa-rekey") == 0) {
+    if (unlink(RAM3_REKEY) == 0) {
         pthread_mutex_lock(&g_backMx);
         const bool fresh = g_rekeyBit && nowMs() - g_rekeyAt < 3000;
         if (fresh) g_rekeyReady = true; else g_rekeyBit = 0;
@@ -2766,7 +2771,7 @@ void tuiKeysIfNeeded(nbt::most::Client& most) {
 // plugin lets it through the full screen page, then it goes to iDrive: iDrive's menu); with "BMW to favourite 8"
 // (Advanced, bmw-to-fav8) favourite button 8, whatever the driver has put there. Not car-tested.
 void oemIfNeeded(nbt::most::Client& most) {
-    if (unlink("/fs/ram3/nbt-aa-oem") != 0) return;
+    if (unlink(RAM3_OEM) != 0) return;
     if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/bmw-to-fav8", F_OK) == 0) {
         const uint16_t dst = g_hmiDev, src = g_hmiSrc;
         if (!dst || !src) { printf("[Knob] car icon: favourite 8, but the HMI's address is not known yet\n"); return; }
@@ -2848,7 +2853,7 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
             pthread_mutex_unlock(&g_backMx);
             return;
         }
-        const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
+        const bool hidden = access(RAM3_HIDDEN, F_OK) == 0;
         // "Hold BACK button to open CarPlay / Android Auto" (user 2026-12-06): with or without a session (without one the
         // page shows its status); the plugin has no menu entry any more, so this is the driver's way in
         const bool mayShow = ev.down && !ev.cancel && hidden &&
@@ -2912,12 +2917,12 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     }
     // a hard key that stays with iDrive (MENU, OPTION, COM, MEDIA, NAV, MAP: keycode 0) while Android Auto is on
     // screen: tell the HMI page (aa_entry_plugin) that the driver wants iDrive, so it does not pull the page back
-    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
-        int fd = open("/fs/ram3/nbt-aa-leave", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && access(RAM3_HIDDEN, F_OK) != 0) {
+        int fd = open(RAM3_LEAVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
         // and hide the picture at once: the plugin only reacts to a focus CHANGE of its hold state, which does not come
         // when the state had already lost the focus (car 2026-11-07: MENU without effect after a while)
-        fd = open("/fs/ram3/nbt-aa-hidden", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        fd = open(RAM3_HIDDEN, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
         if (!strcmp(ev.what, "MENU")) {   // the full screen page keeps MENU from iDrive: sent again on its release
             pthread_mutex_lock(&g_backMx);
@@ -2931,12 +2936,12 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     // the same key while the picture is hidden (car 2026-11-18): a show request may still be pending in the HMI plugin
     // (its retry after an ignored focus event), which must not pull Android Auto back over the iDrive screen chosen now
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel) {
-        int fd = open("/fs/ram3/nbt-aa-leave", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        int fd = open(RAM3_LEAVE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) close(fd);
     }
     if (!ev.keycode) return;
     const bool release = ev.kind == 1 && !ev.down;
-    if (!release && access("/fs/ram3/nbt-aa-hidden", F_OK) == 0) {
+    if (!release && access(RAM3_HIDDEN, F_OK) == 0) {
         printf("[Knob] %s ignored: Android Auto page not on screen\n", ev.what);
         return;
     }
@@ -3191,7 +3196,7 @@ void extend() {
 // the phone's signal bars: the iPhone's signal strength (nbt_carplay, 0..5)
 kombi::Info phone(kombi::Info i) {
     std::string s;
-    if (readText("/fs/ram3/nbt-cp-signal", s) && !s.empty()) g_signal = atoi(s.c_str());
+    if (readText(RAM3_CP_SIGNAL, s) && !s.empty()) g_signal = atoi(s.c_str());
     i.phone = 1;
     i.signal = (uint16_t)(g_signal < 0 ? 0 : g_signal);
     return i;
@@ -3199,7 +3204,7 @@ kombi::Info phone(kombi::Info i) {
 
 // --- phone ---
 void phoneList(bool favs) {
-    const char* const path = favs ? "/fs/ram3/nbt-cp-favourites" : "/fs/ram3/nbt-cp-recents";
+    const char* const path = favs ? RAM3_CP_FAVOURITES : RAM3_CP_RECENTS;
     std::string s;
     const bool have = readText(path, s);
     begin(favs ? kFavs : kRecents, phone(kombi::phoneListInfo()), kTimeoutMs);
@@ -3252,15 +3257,15 @@ void endedList() {
 }
 // a command for the iPhone (nbt_carplay, cp_iap2.c)
 void command(const std::string& c) {
-    touchFile("/fs/ram3/nbt-cp-cmd.new", (c + "\n").c_str());
-    rename("/fs/ram3/nbt-cp-cmd.new", "/fs/ram3/nbt-cp-cmd");
+    touchFile(RAM3_CP_CMD ".new", (c + "\n").c_str());
+    rename(RAM3_CP_CMD ".new", RAM3_CP_CMD);
     printf("[Cluster] to the iPhone: %s\n", c.c_str());
 }
 
 // --- track ---
 // the track playing: nbt_carplay's file with CarPlay, the Android Auto session's (plugins/android-auto/patches/nbt-aad-aa_session-media-
 // title.patch, the phone's media metadata) otherwise; the same lines (title, artist, queue position)
-const char* nowFile() { return carPlaySession() ? "/fs/ram3/nbt-cp-nowplaying" : "/fs/ram3/nbt-aa-nowplaying"; }
+const char* nowFile() { return carPlaySession() ? RAM3_CP_NOWPLAYING : RAM3_NOWPLAYING; }
 std::string nowTitle() {
     std::string s;
     readText(nowFile(), s);
@@ -3273,7 +3278,7 @@ std::string shownTitle() { return (mediaState() == 3 ? "|| " : "") + nowTitle();
 // a track list can be shown: a session runs and its title comes (CarPlay always; Android Auto once the phone has sent
 // a title: before that, and with a phone that sends none, the roller keeps its keys)
 bool trackList() {
-    return sessionRunning() && (carPlaySession() || access("/fs/ram3/nbt-aa-nowplaying", F_OK) == 0);
+    return sessionRunning() && (carPlaySession() || access(RAM3_NOWPLAYING, F_OK) == 0);
 }
 // the track list: the cluster draws symbol 01 (top) as next, 02 (bottom) as previous (car 2026-12-03, user); 10 s
 // (user: a track change can take a while over the network)
@@ -3294,41 +3299,41 @@ void mediaKey(unsigned key, const char* what) {
 // --- overlay menu ---
 // the overlay's mode now: 0 Trip (small, page 1), 1 Vehicle (small, page 2), 2 Hidden, 3 Large (nbt_decoder's files)
 int overlayMode() {
-    if (access("/fs/ram3/nbt-aa-panel-off", F_OK) == 0) return 2;
+    if (access(RAM3_PANEL_OFF, F_OK) == 0) return 2;
     std::string s;
     if (readText(rt("decoder.panelsize").c_str(), s) && !s.compare(0, 4, "full")) return 3;
-    return access("/fs/ram3/nbt-aa-panel-page2", F_OK) == 0 ? 1 : 0;
+    return access(RAM3_PANEL_PAGE2, F_OK) == 0 ? 1 : 0;
 }
 // switches the overlay and keeps it for the next session: panel-at-start ("Show info overlay"), decoder.panelsize
 // ("Use large info overlay"), decoder.panelpage2 (the small box starts on its second page, nbt_decoder)
 void overlaySet(int mode) {
     static const char* const names[] = { "Trip", "Vehicle", "Hidden", "Large" };
     if (mode == 2) {
-        touchFile("/fs/ram3/nbt-aa-panel-off", 0);
+        touchFile(RAM3_PANEL_OFF, 0);
         unlink(rt("panel-at-start").c_str());
     } else {
         if (mode == 3) touchFile(rt("decoder.panelsize").c_str(), "full\n");
         else {
             unlink(rt("decoder.panelsize").c_str());
             if (mode == 1) {
-                touchFile("/fs/ram3/nbt-aa-panel-page2", 0);
+                touchFile(RAM3_PANEL_PAGE2, 0);
                 touchFile(rt("decoder.panelpage2").c_str(), 0);
             } else {
-                unlink("/fs/ram3/nbt-aa-panel-page2");
+                unlink(RAM3_PANEL_PAGE2);
                 unlink(rt("decoder.panelpage2").c_str());
             }
         }
         touchFile(rt("panel-at-start").c_str(), 0);
-        unlink("/fs/ram3/nbt-aa-panel-off");
+        unlink(RAM3_PANEL_OFF);
     }
     printf("[Cluster] overlay: %s (kept for the next session)\n", names[mode]);
 }
 void menuList(unsigned focus) {
     begin(kMenu, kombi::stationListInfo(), kTimeoutMs);
     std::string avg = "Start average";   // the texts: user 2026-12-03
-    if (access("/fs/ram3/nbt-aa-avgspeed", F_OK) == 0) {
+    if (access(RAM3_AVGSPEED, F_OK) == 0) {
         std::string v;   // nbt_decoder: the average so far, once a second ("--" before the first second)
-        readText("/fs/ram3/nbt-aa-avgspeed-now", v);
+        readText(RAM3_AVGSPEED_NOW, v);
         v = split(v, '\n')[0];
         char b[16] = "--";
         if (!v.empty() && v[0] != '-') snprintf(b, sizeof(b), "%.0f", atof(v.c_str()));
@@ -3363,7 +3368,7 @@ void act(nbt::most::Client& most, const std::string& a) {
     else if (a == "next") mediaKey(87, "CLUSTER_NEXT");
     else if (a == "playpause") mediaKey(g_wheelPush, "CLUSTER_PLAY_PAUSE");
     else if (a == "avg") {
-        const char* const file = "/fs/ram3/nbt-aa-avgspeed";
+        const char* const file = RAM3_AVGSPEED;
         if (unlink(file) == 0) printf("[Cluster] average speed off\n");
         else {
             char b[32];
@@ -3456,7 +3461,7 @@ void callPoll(nbt::most::Client& most) {
     std::string s;
     Call c;
     c.st = c.dir = 0;
-    if (readText("/fs/ram3/nbt-cp-call", s)) {
+    if (readText(RAM3_CP_CALL, s)) {
         const std::vector<std::string> l = split(s, '\n');
         if (sscanf(l[0].c_str(), "%d %d", &c.st, &c.dir) != 2) c.st = c.dir = 0;
         if (l.size() > 1) c.number = l[1];
@@ -3591,9 +3596,9 @@ int main(int argc, char** argv) {
         }
         else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atol(argv[++i]);
         else if (!strcmp(argv[i], "--fifo") && i + 1 < argc) g_fifo = argv[++i];
-        else { fprintf(stderr, "usage: %s --probe | [--seconds N] [--fifo /fs/ram3/...]\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s --probe | [--seconds N] [--fifo " RAM3_ROOT "/...]\n", argv[0]); return 2; }
     }
-    if (strncmp(g_fifo, "/fs/ram3/", 9) || strstr(g_fifo, "..") || seconds < 0) return 2;
+    if (strncmp(g_fifo, RAM3_ROOT "/", 9) || strstr(g_fifo, "..") || seconds < 0) return 2;
     setvbuf(stdout, NULL, _IOLBF, 0);
     g_stamp = !trace;
     signal(SIGTERM, onSignal);
@@ -3712,7 +3717,7 @@ int main(int argc, char** argv) {
     unlink(kSourceFile);
     unlink(kOutWant);
     if (!trace) if (FILE* f = fopen(kAuxSourceFile, "w")) { fprintf(f, "%04x\n", g_auxSource); fclose(f); }
-    if (!trace) unlink("/fs/ram3/nbt-aa-call");
+    if (!trace) unlink(RAM3_CALL);
     if (trace && !most.setTap(&onTap, NULL)) return 3;
     // iDrive's current screen, for the redirected keys (see g_scr)
     if (!trace && (!most.addRoute(0xCF, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onScrStatus, NULL) ||
@@ -3764,10 +3769,10 @@ int main(int argc, char** argv) {
         // its sensor bit in hex (01 MENU)
         if (!trace) {
             char kb[8] = "";
-            if (FILE* kf = fopen("/fs/ram3/nbt-aa-hmi-key", "r")) {
+            if (FILE* kf = fopen(RAM3_HMI_KEY, "r")) {
                 if (!fgets(kb, sizeof(kb), kf)) kb[0] = 0;
                 fclose(kf);
-                unlink("/fs/ram3/nbt-aa-hmi-key");
+                unlink(RAM3_HMI_KEY);
                 const unsigned bit = (unsigned)strtoul(kb, 0, 16) & 0x7F;
                 if (bit) sendHmiKey(most, (uint8_t)bit, bit == 0x02 ? "BACK" : bit == 0x01 ? "MENU" : "key");
             }
