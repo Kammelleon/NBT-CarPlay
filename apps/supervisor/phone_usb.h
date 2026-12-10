@@ -17,6 +17,11 @@
 #define USB_VENDOR_LINUX 0x1d6b /* the board's USB gadget 1d6b:0104 */
 #define BRIDGE_PRODUCT 0x0104
 
+typedef struct {
+    int bus, addr;
+    unsigned v, p; /* USB vendor and product id */
+} UsbDev;
+
 extern unsigned found_v, found_p;
 
 #endif

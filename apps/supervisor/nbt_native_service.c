@@ -18,6 +18,7 @@
 #include "apps/supervisor/android_usb.h"
 #include "apps/supervisor/car_config.h"
 #include "apps/supervisor/phone_usb.h"
+#include "apps/supervisor/phone_ignored.h"
 #include "apps/supervisor/decoder.h"
 #include "apps/supervisor/stop.h"
 #include "apps/supervisor/log_guard.h"
@@ -47,32 +48,6 @@ static void stopped(int signal_number)
 /* CarPlay mode (docs/CARPLAY.md): with nbt_carplay in the runtime directory, decoder mode and no carplay.off, an
  * Apple device is a candidate too */
 static int g_carplay;
-
-typedef struct {
-    int bus, addr;
-    unsigned v, p; /* USB vendor and product id */
-} UsbDev;
-
-static UsbDev g_ignored[8];
-static int g_ignored_n;
-
-static int ignored(const UsbDev* u)
-{
-    int i;
-    for (i = 0; i < g_ignored_n; ++i)
-        if (g_ignored[i].bus == u->bus && g_ignored[i].addr == u->addr && g_ignored[i].v == u->v &&
-            g_ignored[i].p == u->p)
-            return 1;
-    return 0;
-}
-
-static void ignore_dev(int bus, int addr, unsigned v, unsigned p)
-{
-    if (g_ignored_n < 8) {
-        UsbDev u = {bus, addr, v, p};
-        g_ignored[g_ignored_n++] = u;
-    }
-}
 
 unsigned found_v, found_p; /* vendor/product of the last normal-mode candidate (for NBT_PHONE_ID) */
 static unsigned found_aoa;        /* product id of the last accessory-mode device (0x2d00 or 0x2d01) */
@@ -111,23 +86,6 @@ static int usb_devices(FILE* f, UsbDev* dev, unsigned* cls)
         }
     }
     return n;
-}
-
-/* forget ignored devices that are gone */
-static void forget_gone(const UsbDev* dev, int n)
-{
-    int i, j;
-    for (i = 0; i < g_ignored_n;) {
-        int seen = 0;
-        for (j = 0; j < n; ++j)
-            if (dev[j].bus == g_ignored[i].bus && dev[j].addr == g_ignored[i].addr && dev[j].v == g_ignored[i].v &&
-                dev[j].p == g_ignored[i].p)
-                seen = 1;
-        if (seen)
-            ++i;
-        else
-            g_ignored[i] = g_ignored[--g_ignored_n];
-    }
 }
 
 /* what a device with device class c is for the service; PHONE_NONE when it is no candidate */
