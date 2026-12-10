@@ -1,7 +1,10 @@
    51 apps/cluster/nbt_cluster.cpp
    25 apps/decoder/nbt_decoder.c
     3 apps/decoder/nbt_panel_font.h
-   91 apps/hmi-plugin/aa_entry_plugin.cpp
+    4 apps/hmi-plugin/aa_entry_plugin.cpp
+    2 apps/hmi-plugin/oe_hooks_state.cpp
+    3 apps/hmi-plugin/oe_plugin_ids.cpp
+   17 apps/hmi-plugin/oe_takeover.cpp
     1 apps/knob/kombi_list.hpp
    67 apps/knob/nbt_knob.cpp
     7 apps/knob/test_kombi_list_host.cpp
