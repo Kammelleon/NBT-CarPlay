@@ -20,7 +20,7 @@ end up in another module once their bodies are read.
 | Stage | What | Proof | Car run |
 |---|---|---|---|
 | 0 | Preparation: valinet merged, rule checker, same-build proof | done | no |
-| 1 | Dead code and one-off scripts to the `attic` branch | programs identical | no |
+| 1 | Unused code and scripts to the `attic` branch | programs identical (done) | no |
 | 2 | Moves only, into the new tree | programs identical | no |
 | 3 | One list of `/fs/ram3` names in `core/contract/` | programs identical | no |
 | 4 | Comments and documentation by the rules | programs identical | no |
@@ -108,14 +108,22 @@ Open: `nbt_decode_runner.c`, `nbt_fifo_http.c`, `accessory_window.c` and `knob/n
 belong to the video path used before `nbt_decoder`. Either `apps/legacy-video/`, or out of the package once it is
 shown that `boot.sh` no longer starts them.
 
-### 3.4. To the `attic` branch (stage 1)
+### 3.4. On the `attic` branch (stage 1, done)
 
-No build script and no package uses them:
+The `attic` branch keeps the tree as it was before stage 1. Removed from this branch, since no build script,
+package or live script uses them:
 
-- in `src/android_auto/`: `nbt_aa_ipod.c`, `nbt_ipod_tap.c`, `nbt_aa_wms.c`, `nbt_bt_inject.c`, `nbt_a2i_play.c`,
-  `audio/nbt_a2i_beep.c`, `connection_inventory.c`, `usb_inventory.c`, `tls_capabilities.c`;
-- `src/hello_nbt.c`, `src/idrive/check_plugin.c`;
+- the old Bluetooth sound path: `src/android_auto/nbt_a2i_play.c`, `nbt_aa_wms.c`, `nbt_ipod_tap.c`, `nbt_aa_ipod.c`,
+  `nbt_bt_inject.c`, `config/mfl.map` and their scripts (`nbt-aa-iap.sh`, `nbt-aa-bt-inject.sh`,
+  `Start-NbtBtInjectTest.ps1`, `Start-NbtBtIpodTest.ps1`, `Restore-NbtAaInstall.ps1`, `car-btipod-test.sh`,
+  `car-bt-inject-test.sh`, `car-iap-fake.sh`, `car-wms-tap.sh`);
+- `scripts/Update-NbtAaPackage.ps1`, which writes into the package folder without slots;
+- `src/idrive/check_plugin.c`;
 - all of `experiments/` (60 files).
+
+Kept, because something still uses them: `audio/nbt_a2i_beep.c` (built as a test program), `src/hello_nbt.c` (the
+`Makefile` and `docs/DEVELOPMENT.md`), `usb_inventory.c`, `connection_inventory.c` and `tls_capabilities.c`
+(`scripts/Test-AndroidAutoCore.py`). They are sorted in stage 2 with the scripts.
 
 `nbt_key.cpp` and `nbt_hmi_peek.c` are built but are diagnostic tools: `tools/car/`.
 
