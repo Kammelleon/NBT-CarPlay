@@ -68,7 +68,7 @@ void start_knob(Service* s)
         /* steering-wheel voice button: a long press starts the Google Assistant while Android Auto is on screen, a
          * short press stays with BMW's voice control; NBT_PTT_ASSISTANT=0 leaves the long press to iDrive too */
         setenv("NBT_PTT_ASSISTANT", "1", 0);
-        s->knob = spawn_with_libraries(SYSTEM_LIBRARY_PATH, args, "knob.log");
+        spawn_with_libraries(&s->knob, SYSTEM_LIBRARY_PATH, args, "knob.log");
     }
 }
 

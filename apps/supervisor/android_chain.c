@@ -65,7 +65,7 @@ static void start_hwvideo(Service* s)
                     s->right ? "0,0,800,480" : "240,0,800,480", s->right ? "--keep-hmi" : 0, 0};
     char hwname[40];
     snprintf(hwname, sizeof(hwname), "hwvideo-%u.log", s->session);
-    s->hwv = spawn_with_libraries(SYSTEM_LIBRARY_PATH, args, hwname);
+    spawn_with_libraries(&s->hwv, SYSTEM_LIBRARY_PATH, args, hwname);
 }
 
 /* the old video chain: fifo_http, the frame writer and decode_runner, nbt_hwvideo in hardware mode */

@@ -103,12 +103,10 @@ Child child_spawn(char* const args[], const char* input, const char* log)
     return c;
 }
 
-/* child_spawn with LD_LIBRARY_PATH set to path for the fork, and set back to the Cinemo path after it */
-Child spawn_with_libraries(const char* path, char* const args[], const char* log)
+/* child_spawn into *c with LD_LIBRARY_PATH set to path for the fork, set back to the Cinemo path after *c is set */
+void spawn_with_libraries(Child* c, const char* path, char* const args[], const char* log)
 {
-    Child c;
     setenv("LD_LIBRARY_PATH", path, 1);
-    c = child_spawn(args, 0, log);
+    *c = child_spawn(args, 0, log);
     setenv("LD_LIBRARY_PATH", CINEMO_LIBRARY_PATH, 1);
-    return c;
 }
