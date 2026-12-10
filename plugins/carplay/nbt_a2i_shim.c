@@ -1,21 +1,7 @@
-/* libnbt_a2i_shim.so: the CarPlay call's sound into the car's own call audio.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * Loaded into the car's hands-free engine natp in place of liba2i_client.so (boot.sh links it as
- * /opt/speech/lib/liba2i_client.so, first in natp's LD_LIBRARY_PATH, before the starter launches natp). Every
- * A2I_Client_* function goes on to the car's library (/opt/sys/lib/liba2i_client.so, loaded from a copy whose SONAME
- * is changed so the run-time linker does not take it for this one). One change: while nbt_carplay has a CarPlay
- * telephony stream (cp_callshm.h, fresh within 300 ms), channel 2 of the buffers natp writes to input_stereo_4 (the
- * downlink to the amplifier, the call connection's sound) carries that stream instead of natp's own (silent: the
- * iPhone's call audio goes over CarPlay, not Bluetooth); channel 1 (natp's Bluetooth uplink) is left as natp wrote it.
- * When natp writes nothing there, a feeder thread plays it with natp's handle. Everything else, the car's
- * own calls and voice dialogs, passes untouched. natp's microphone capture (/output_multich_0) is also copied to shared
- * memory for nbt_carplay (cp_callshm.h); during the CarPlay call its sound also goes into the capture's Bluetooth
- * downlink channel (natp's echo canceller), and natp's Bluetooth uplink is copied for nbt_carplay (cp_callshm.h).
- * Log: /fs/ram3/nbt-a2i-shim.log.
- * NBT_A2I_SHIM_TARGET: another endpoint than input_stereo_4.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * libnbt_a2i_shim.so: the CarPlay call's sound into the car's own call audio. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -68,8 +54,6 @@ static void lg(const char* fmt, ...)
     }
 }
 
-/* ---- the car's library ---- */
-
 typedef int (*open_fn)(void**, const struct a2i_config*);
 typedef int (*close_fn)(void**);
 typedef int (*write_fn)(void*, const void*, size_t, uint32_t);
@@ -81,7 +65,7 @@ static write_fn r_write;
 static buffer_fn r_buffer;
 static handle_fn r_notification, r_start, r_stop;
 
-/* The other functions go on unchanged, whatever their arguments: a jump through the pointer (i386, PIC). */
+/* the other functions go on unchanged, whatever their arguments: a jump through the pointer (i386, PIC) */
 #define TRAMP(n)                                                                                                     \
     void* r_##n __attribute__((visibility("hidden"), used));                                                         \
     __asm__(".text\n\t.globl " #n "\n\t.type " #n ", @function\n" #n ":\n\t"                                         \
@@ -101,7 +85,7 @@ TRAMP(A2I_Client_Out_Pause)
 TRAMP(A2I_Client_Out_Resume)
 TRAMP(A2I_Client_SetVerbose)
 
-/* The car's library, from a copy with another SONAME (else the run-time linker may hand back this library). */
+/* the car's library, from a copy with another SONAME (else the run-time linker may hand back this library) */
 static void* load_real(void)
 {
     void* h = 0;
@@ -194,8 +178,6 @@ __attribute__((constructor)) static void shim_start(void)
     init();
 }
 
-/* ---- natp's outputs to the target ---- */
-
 struct out {
     void* h;
     unsigned rate, channels, bps;
@@ -204,14 +186,14 @@ struct out {
     long long changed_ms, next_log;
     int injecting;
     unsigned long long writes, injected, underruns, resyncs;
-    /* natp's calls on it (car 2026-12-01: no Out_Write at all; the buffer from GetBuffer goes to the car without it):
-     * the buffer natp got last is filled at its next call, after natp wrote it and before the library takes it */
+    /* natp's calls on it: the buffer natp got last is filled at its next call, after natp wrote it and before the
+     * library takes it */
     void* pending;
     size_t pending_size;
     unsigned long long buffers, notifications, starts, stops;
     long long natp_ms;   /* natp's last call on it */
-    /* natp opens it for the call but writes nothing when the call's sound does not come over Bluetooth (car
-     * 2026-12-01: no GetBuffer / Out_Write / Start at all): then the feeder thread plays it with natp's handle */
+    /* natp opens it for the call but writes nothing when the call's sound does not come over Bluetooth: then the
+     * feeder thread plays it with natp's handle */
     int busy, closing, feeding, primed, we_started;
     long long last_feed;
     unsigned long long fed;
@@ -261,8 +243,8 @@ static int fresh(struct out* o, long long now)
     return fresh_at(&o->last_w, &o->changed_ms, now);
 }
 
-/* the next sample of the call's ring at another rate: between two samples, linear (car 2026-12-01: taking the nearest
- * one hissed); LEAD_FRAMES behind the newest, caught up when further than MAX_LAG */
+/* the next sample of the call's ring at another rate: between two samples, linear; LEAD_FRAMES behind the newest,
+ * caught up when further than MAX_LAG */
 static short ring_next(const struct callshm* cs, uint32_t w, uint32_t* rpos, unsigned* acc, unsigned rate,
                        unsigned long long* underruns, unsigned long long* resyncs)
 {
@@ -343,10 +325,6 @@ static void inject(struct out* o, void* buf, size_t size, int natp)
     frames = (unsigned)(size / (2u * o->channels));
     if (natp && o->channels >= 2 && !mic_raw(now))   /* natp's uplink (channel 1), copied before anything is written */
         up_copy(s, frames, o->channels, o->rate, now);
-    /* The call's sound goes into channel 2 only, the downlink to the amplifier (natp.cfg). Channel 1 is the Bluetooth
-     * uplink, to the phone's Bluetooth link: in natp's own buffers it stays as natp wrote it; in the feeder's buffers
-     * (natp writes nothing) it is silence. Until 2026-12-03 both channels carried the call's sound. A target with one
-     * channel (NBT_A2I_SHIM_TARGET) gets it in that channel. */
     for (i = 0; i < frames; ++i) {
         const short v = ring_next(cs, w, &o->rpos, &o->acc, o->rate, &o->underruns, &o->resyncs);
         if (o->channels < 2) {
@@ -360,8 +338,6 @@ static void inject(struct out* o, void* buf, size_t size, int natp)
     }
     o->injected += frames;
 }
-
-/* ---- natp's microphone capture, copied for nbt_carplay ---- */
 
 static void* g_mic_h;
 static unsigned g_mic_ch, g_mic_rate, g_mic_bps;
@@ -459,9 +435,6 @@ static void up_copy(const short* s, unsigned frames, unsigned channels, unsigned
     }
 }
 
-/* The CarPlay call's sound into the Bluetooth downlink channel of natp's capture (natp.cfg: device channel 4, Rec_1),
- * as the Bluetooth call's would be there: natp's echo canceller takes the far end from it. Only into a buffer that
- * can be written (checked once per open: a pipe's byte read back into it fails with EFAULT, not a fault, if not). */
 static struct {
     uint32_t rpos, last_w;
     unsigned acc;
@@ -612,9 +585,6 @@ int A2I_Client_Stop(void* h)
     return r_stop ? r_stop(h) : -1;
 }
 
-/* One step of the feeder for o (called with g_m held, returns with it held): while the CarPlay call's sound is fresh
- * and natp has not touched the handle for 500 ms, buffers of that sound go to the input with natp's handle, as
- * nbt_a2i_beep does it (GetBuffer, fill, Out_Write; Start after the second for this cookie). Returns 1 if it wrote. */
 static int feed(struct out* o)
 {
     const long long now = now_ms();
