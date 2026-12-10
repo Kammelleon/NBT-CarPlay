@@ -419,7 +419,7 @@ to 120 x 120 at each start), a plain round icon.
 ## usb-stick
 
 **Unknown:** where the NBT mounts a USB stick and whether it is mounted by the time iDrive creates our plugin. The
-loader (`src/idrive/aa_loader.c`) looks for `disable_aacp.txt` in `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a
+loader (`apps/hmi-loader/aa_loader.c`) looks for `disable_aacp.txt` in `/fs/usb0` and `/fs/usb1` (`/fs/usb0` is where a
 stick's video file was played from, 2026-11-06) when iDrive creates the plugin, and only then.
 
 **In the car,** with a FAT32 stick that has a file `disable_aacp.txt` at its root, plugged in, and iDrive restarted

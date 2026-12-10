@@ -3,7 +3,7 @@
 # Started by the HMI plugin (libNbtAndroidAutoMain.so) as soon as the HMI created it, and again when the page is opened
 # while the service is not running. The plugin runs the boot.sh of the slot it was loaded from (user 2026-12-06:
 # NbtAndroidAutoRT/slot-a or slot-b, each a complete version; the loader libNbtAndroidAuto.so picks one, see
-# src/idrive/aa_loader.c): the programs come from this script's own folder ($S), the settings from the package folder
+# apps/hmi-loader/aa_loader.c): the programs come from this script's own folder ($S), the settings from the package folder
 # ($P), shared by both slots. By hand: sh /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a/boot.sh
 # Hardware video path (VideoApp, car-proven 2026-11-07), iDrive controller (nbt_knob), RAM only at runtime.
 # Disable everything: touch /var/opt/hmi/data/rw/NbtAndroidAutoRT/disabled (the loader then loads no plugin either)
@@ -17,7 +17,7 @@ echo "=== boot.sh `date` (programs from $S)"
 # of each program's log too (NBT_AA_VERSION, NBT_AA_SLOT below)
 V=`sed 1q $S/version 2>/dev/null`
 echo "version ${V:-unknown} (${S##*/})"
-# The USB stick that switches the package off is the loader's business since the slots (src/idrive/aa_loader.c): it reads
+# The USB stick that switches the package off is the loader's business since the slots (apps/hmi-loader/aa_loader.c): it reads
 # the stick before any plugin is loaded and writes "disabled", which this script obeys below.
 # Start history (2026-12-08), once per start of the head unit (/fs/ram3 is empty then): when the start before began,
 # when it was last seen and in which state, from the file "alive" that the loop at the end rewrites (after 0, 15 and

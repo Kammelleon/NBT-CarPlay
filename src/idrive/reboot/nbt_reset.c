@@ -14,7 +14,7 @@
  * is nothing to find (user 2026-12-07: no search, no stored address, no fallback). Not car-tested.
  *
  * Right before the reset (2026-12-06, user): the running slot's "unproven" mark goes (/fs/ram3/nbt-aa-slot/unproven,
- * through the loader's link, see src/idrive/aa_loader.c). A reboot of ours is no crash: without this, a reboot within
+ * through the loader's link, see apps/hmi-loader/aa_loader.c). A reboot of ours is no crash: without this, a reboot within
  * 2 minutes of iDrive's start would leave the mark, and the loader would take the slot for broken.
  *
  * Exit code: 0 reset accepted (or -n: connected), 1 diagnostic server not reachable, 2 reset refused, 3 no answer.

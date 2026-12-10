@@ -8,7 +8,7 @@
 # file "good" exists, and the 60 s wait of the hands-free library check is left out. ln, pidin and touch are stand-ins
 # (ln and pidin only note their call). One run of the cut-out = one run of boot.sh; an emptied ram3 folder = a new start
 # of the head unit. "goes on" = the script got to the point where it starts the service.
-# The USB stick that switches the package off is not here any more: the loader reads it (src/idrive/aa_loader.c).
+# The USB stick that switches the package off is not here any more: the loader reads it (apps/hmi-loader/aa_loader.c).
 # It proves the logic in a POSIX shell. It does not prove anything about the head unit.
 set -e
 SH=${1:-sh}

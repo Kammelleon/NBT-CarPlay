@@ -79,7 +79,7 @@ LOADER_IMPORTS = {"access", "close", "dlopen", "dlsym", "open", "pathmgr_symlink
 
 
 def loader_command(qcc, output):
-    """qcc arguments for src/idrive/aa_loader.c (run in src/idrive)."""
+    """qcc arguments for apps/hmi-loader/aa_loader.c (run in its folder)."""
     return [qcc, "-V4.4.2,gcc_ntox86", "-O2", "-Wall", "-Wextra", "-shared", "-fPIC", "-nostdlib", "aa_loader.c",
             "-o", output]
 
@@ -472,9 +472,9 @@ def compile_all(b, work, out, hmi_libs):
     b.must([b.qcc, "-V4.4.2,gcc_ntox86_cpp-ne", "-O2", "-Wall", "-Wextra", "-shared", "-fPIC", "-fno-exceptions",
             "-fno-rtti", "-Wl,-z,defs", "aa_entry_plugin.cpp", "-o", o("libNbtAndroidAutoMain.so"),
             "-L" + hmi_libs.as_posix(), "-lAppFramework.A", "-lCoreFramework.A"], w / "apps/hmi-plugin")
-    # the loader (src/idrive/aa_loader.c): no library at all, no start files; its few functions come from the libc
+    # the loader (apps/hmi-loader/aa_loader.c): no library at all, no start files; its few functions come from the libc
     # iDrive runs on
-    b.must(loader_command(b.qcc, o("libNbtAndroidAuto.so")), w / "src/idrive")
+    b.must(loader_command(b.qcc, o("libNbtAndroidAuto.so")), w / "apps/hmi-loader")
     check_loader(out / "libNbtAndroidAuto.so")
 
     b.section("nbt_reset (Reboot: UDS 11 01 to the head unit's own diagnostic server)")

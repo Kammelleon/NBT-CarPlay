@@ -52,7 +52,7 @@ FILES = [
      SLOT + '/NbtAndroidAuto_ALL_Texts.zip', '644'),
     (ENTRY / 'NbtAndroidAuto' / 'NbtAndroidAuto_ALL_Images.zip', 'slot/NbtAndroidAuto_ALL_Images.zip',
      SLOT + '/NbtAndroidAuto_ALL_Images.zip', '644'),
-    # Plugins/NbtAndroidAuto: the loader (src/idrive/aa_loader.c) and the manifest only
+    # Plugins/NbtAndroidAuto: the loader (apps/hmi-loader/aa_loader.c) and the manifest only
     (ENTRY / 'NbtAndroidAuto' / 'libNbtAndroidAuto.so', 'plugin/libNbtAndroidAuto.so', PLUGIN + '/libNbtAndroidAuto.so', '755'),
     (ENTRY / 'NbtAndroidAuto' / 'NbtAndroidAuto.manifest', 'plugin/NbtAndroidAuto.manifest',
      PLUGIN + '/NbtAndroidAuto.manifest', '644'),
