@@ -42,20 +42,20 @@
     2 plugins/carplay/cp_input.c
     5 plugins/carplay/cp_lockdown.c
     4 plugins/carplay/cp_mic.c
-    1 plugins/carplay/cp_ncm.c
-    1 plugins/carplay/cp_net_lwip.c
-    1 plugins/carplay/cp_net_posix.c
     3 plugins/carplay/cp_screen.c
     5 plugins/carplay/cp_tel.c
-    1 plugins/carplay/lwip_port/arch/cc.h
-    3 plugins/carplay/lwip_port/sys_arch.c
     4 plugins/carplay/nbt_a2i_shim.c
     6 plugins/carplay/nbt_carplay.c
    13 plugins/carplay/nbt_carplay_probe.c
+    1 plugins/carplay/net/lwip.c
+    1 plugins/carplay/net/lwip_port/arch/cc.h
+    3 plugins/carplay/net/lwip_port/sys_arch.c
+    1 plugins/carplay/net/ncm.c
+    1 plugins/carplay/net/posix.c
+    3 plugins/carplay/net/test_ncm_host.c
     7 plugins/carplay/test_annexb_host.c
    11 plugins/carplay/test_audio_rate_host.c
     1 plugins/carplay/test_callplan_host.c
-    3 plugins/carplay/test_ncm_host.c
     8 plugins/carplay/usb/usb.c
     4 plugins/carplay/util/test_util_host.c
     1 plugins/carplay/util/util.c

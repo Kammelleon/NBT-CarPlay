@@ -576,7 +576,7 @@ A call: natp first. So for a call our capture opens only after up to 1.5 s witho
 Siri (not a call): natp's noise-reduced microphone if nbt_knob gets handsfreed's AmxServerRecognition scenario for it. We ask with SIRI_MIC_WANT and wait up to 0.8 s for SIRI_MIC_OK; our raw capture must not open first (one reader per bus: natp's scenario would get nothing).
 
 
-## cp_ncm.c
+## net/ncm.c
 
 
 ### Overview
@@ -596,7 +596,7 @@ lwIP -> queue: one frame in one NTB16 block
 queue -> USB, in order. The slot being sent stays out of link_output's reach until it is done.
 
 
-## cp_net_lwip.c
+## net/lwip.c
 
 
 ### Overview
@@ -735,7 +735,7 @@ one transfer (the pipe's status in p->status): out = data sent; in = up to n byt
 
 ### Near `#ifndef SAY_SITES`
 
-The repeat limit. Three lines on the NCM receive path (cp_ncm.c: overflow, bytes outside a block, block length) and the failed audio write (cp_audio.c) are printed once per transfer or per 20 ms for as long as their fault lasts, and the log is a file on the RAM disk. A call site is its format string (the pointer): it may print SAY_BURST lines at once and then one a second; a line over that is counted, and the site's next printed line ends with " (+N more)". The burst is there because many sites print several different lines within the same second (one per USB interface, one per iAP2 message). A fixed table, no memory taken; a site that finds the table full is not limited. Kept under g_log, which every line takes anyway: no further lock, and a counted line leaves it sooner than a printed one.
+The repeat limit. Three lines on the NCM receive path (net/ncm.c: overflow, bytes outside a block, block length) and the failed audio write (cp_audio.c) are printed once per transfer or per 20 ms for as long as their fault lasts, and the log is a file on the RAM disk. A call site is its format string (the pointer): it may print SAY_BURST lines at once and then one a second; a line over that is counted, and the site's next printed line ends with " (+N more)". The burst is there because many sites print several different lines within the same second (one per USB interface, one per iAP2 message). A fixed table, no memory taken; a site that finds the table full is not limited. Kept under g_log, which every line takes anyway: no further lock, and a counted line leaves it sooner than a printed one.
 
 
 ### Near `if (result > 0 && !g_cp_result)`
@@ -796,7 +796,7 @@ nbt_carplay: wired CarPlay on the NBT, one iPhone session (started by native_ser
 
 ```
   USB (usb/usb.c)        the iPhone's CarPlay configuration: multiplexor + NCM
-network (cp_ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
+network (net/ncm.c)    NCM <-> lwIP, IPv6 link-local (step a)
   lockdown, iAP2        pairing ("Trust", once), carkit service, identification, authentication with the car's
                         chip, CarPlayStartSession (cp_lockdown.c, cp_iap2.c)
   AirPlay (step b)      the iPhone connects to port 7000: pairing, auth-setup, streams (cp_airplay.c)
@@ -983,7 +983,7 @@ release), and that turns, the push and BACK send what they did.
 ```
 
 
-## test_ncm_host.c
+## net/test_ncm_host.c
 
 
 ### Overview

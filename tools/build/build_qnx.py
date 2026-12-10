@@ -342,8 +342,8 @@ CARPLAY = [
     ("plugins/carplay/usb/usb", "cp-cp_usb"),
     ("plugins/carplay/cp_lockdown", "cp-cp_lockdown"),
     ("plugins/carplay/cp_iap2", "cp-cp_iap2"),
-    ("plugins/carplay/cp_ncm", "cp-cp_ncm"),
-    ("plugins/carplay/cp_net_lwip", "cp-cp_net_lwip"),
+    ("plugins/carplay/net/ncm", "cp-cp_ncm"),
+    ("plugins/carplay/net/lwip", "cp-cp_net_lwip"),
     ("plugins/carplay/cp_bplist", "cp-cp_bplist"),
     ("plugins/carplay/cp_crypto", "cp-cp_crypto"),
     ("plugins/carplay/cp_airplay", "cp-cp_airplay"),
@@ -354,7 +354,7 @@ CARPLAY = [
     ("plugins/carplay/cp_input", "cp-cp_input"),
     ("plugins/carplay/cp_tel", "cp-cp_tel"),
     ("plugins/carplay/cp_callplan", "cp-cp_callplan"),
-    ("plugins/carplay/lwip_port/sys_arch", "cp-sys_arch"),
+    ("plugins/carplay/net/lwip_port/sys_arch", "cp-sys_arch"),
 ]
 
 
@@ -363,7 +363,7 @@ def carplay(b, tlsinc, tlslibs):
     objects = w / "carplay-obj"
     objects.mkdir(exist_ok=True)
     lw = w / "lwip" / "src"
-    inc = ["-I" + p.as_posix() for p in (w / "plugins/carplay", w / "plugins/carplay/lwip_port", lw / "include",
+    inc = ["-I" + p.as_posix() for p in (w / "plugins/carplay", w / "plugins/carplay/net/lwip_port", lw / "include",
                                          w / "monocypher/src", w / "monocypher/src/optional", w / "opus/include",
                                          w / "faad2/include", w)] + tlsinc
     jobs = []

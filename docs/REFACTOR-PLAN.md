@@ -107,7 +107,7 @@ The tables give the target of stage 5. Stage 2 moved whole files, names unchange
 | `cp.h` (345 lines, shared) | split into the modules' headers |
 | `plugins/carplay/util/util.c`, `plugins/carplay/util/util.h` | `core/base/` (the shared part) and `util/` |
 | `cp_usb.*` | `usb/` |
-| `cp_ncm.c`, `cp_net_lwip.c`, `cp_net_posix.c`, `lwip_port/` | `net/` |
+| `plugins/carplay/net/ncm.c`, `plugins/carplay/net/lwip.c`, `plugins/carplay/net/posix.c`, `lwip_port/` | `net/` |
 | `cp_lockdown.*`, `cp_acp.c` | `link/lockdown/`, `link/acp/` |
 | `cp_iap2.c` (1320) | `link/iap2/`: session, messages, media, calls, route guidance |
 | `cp_airplay.c` (2212) | `airplay/`: pairing, session, streams |
