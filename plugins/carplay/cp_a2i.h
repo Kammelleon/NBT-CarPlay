@@ -1,12 +1,7 @@
-/* nbt_carplay: the NBT's audio manager client library (/opt/sys/lib/liba2i_client.so), loaded at run time.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * What is known of it (car tests 2026-11-07..20, see docs/ANDROID-AUTO.md): A2I_Client_Open(&handle, &config) with a
- * 76-byte configuration, then for output: GetBuffer, fill, Out_Write (the stream starts on the second write with the
- * "legacy" cookie), GetNotification = 0 when the next buffer is wanted; for input (microphone): Start, then
- * GetNotification = 0 when a buffer is filled, GetBuffer; Stop, Close.
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the NBT's audio manager client library (/opt/sys/lib/liba2i_client.so) */
+
+/* Copyright (C) 2026 Valentin Radu */
 #ifndef NBT_CARPLAY_A2I_H
 #define NBT_CARPLAY_A2I_H
 
