@@ -343,6 +343,8 @@ LWIP = ["core/init.c", "core/def.c", "core/inet_chksum.c", "core/ip.c", "core/me
         "core/ipv6/ethip6.c", "core/ipv6/icmp6.c", "core/ipv6/inet6.c", "core/ipv6/ip6.c", "core/ipv6/ip6_addr.c",
         "core/ipv6/ip6_frag.c", "core/ipv6/mld6.c", "core/ipv6/nd6.c", "api/api_lib.c", "api/api_msg.c", "api/err.c",
         "api/netbuf.c", "api/sockets.c", "api/tcpip.c", "netif/ethernet.c"]
+# the iDrive plugin's sources (apps/hmi-plugin), compiled and linked in one qcc command
+PLUGIN = ["aa_entry_plugin.cpp"]
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
     ("plugins/carplay/main", "cp-nbt_carplay"),
@@ -580,7 +582,7 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("HMI plugin: the real plugin libNbtAndroidAutoMain.so (in a slot) and its loader libNbtAndroidAuto.so")
     b.must([b.qcc, "-V4.4.2,gcc_ntox86_cpp-ne", "-O2", "-Wall", "-Wextra", "-shared", "-fPIC", "-fno-exceptions",
-            "-fno-rtti", "-Wl,-z,defs", top, "aa_entry_plugin.cpp", "-o", o("libNbtAndroidAutoMain.so"),
+            "-fno-rtti", "-Wl,-z,defs", top, *PLUGIN, "-o", o("libNbtAndroidAutoMain.so"),
             "-L" + hmi_libs.as_posix(), "-lAppFramework.A", "-lCoreFramework.A"], w / "apps/hmi-plugin")
     # the loader (apps/hmi-loader/aa_loader.c): no library at all, no start files; its few functions come from the libc
     # iDrive runs on
