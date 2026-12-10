@@ -1,17 +1,4 @@
-/* fifo_http: single-client loopback HTTP server that streams H.264 from a FIFO.
- *
- * The stock Cinemo player (started by decode_runner) cannot read a FIFO directly, but it can play an HTTP URL. This
- * program bridges the two: it waits for exactly one client on 127.0.0.1:18765, answers its request with an endless
- * "video/h264" response and then copies everything that arrives in the FIFO to that client.
- *
- * Usage: fifo_http <h264 fifo> <ready file>
- *   <ready file> is created (must not exist yet) once the client is connected, so the service knows the player is
- *   reading.
- *
- * Exit codes: 0 = stopped normally, 2 = bad arguments or setup error, 3 = client error.
- * Buffering is bounded: data is read in 64 KiB chunks and a send that cannot make progress for 2 s ends the stream
- * (backpressure instead of unbounded memory).
- */
+/* single-client loopback HTTP server that streams H.264 from a FIFO; see README.md, "fifo_http" */
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <netinet/in.h>
@@ -33,7 +20,7 @@ static void stopped(int signal_number)
     stop = 1;
 }
 
-/* Send all n bytes; returns 1 on success, 0 if the client is gone or stalls for 2 s, or we are stopping. */
+/* sends all n bytes; 1 on success, 0 if the client is gone, stalls for 2 s or we are stopping */
 static int send_all(int fd, const char* data, unsigned n)
 {
     while (n && !stop) {
@@ -119,7 +106,7 @@ int main(int argc, char** argv)
         close(ready);
     }
 
-    /* copy FIFO -> client until stopped or the client goes away */
+    /* copy the FIFO to the client until stopped or the client goes away */
     while (!stop) {
         fd_set set;
         struct timeval timeout = {0, 200000};

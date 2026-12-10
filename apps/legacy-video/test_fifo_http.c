@@ -1,13 +1,4 @@
-/* test_fifo_http: VM test of fifo_http with a stand-in for the player (no Cinemo needed).
- *
- * Run in an empty directory that contains ./fifo_http:   ./test_fifo_http
- * A feeder thread plays the session: it writes a codec config and then padded pictures (20 per second) into the FIFO and
- * writes a new config whenever fifo_http asks for a resync (file http.resync), as native_service + the session do.
- * The main thread plays the player:
- *   1. reads, then does not read for 4 s, then reads again   -> the connection must survive (it died after 2 s before)
- *   2. closes and connects again                             -> the new connection must begin with the codec config
- *   3. closes for good                                       -> fifo_http must end by itself (reconnect time-out)
- */
+/* VM test of fifo_http with a stand-in for the player; see README.md, "Tests" */
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -82,7 +73,7 @@ static int connect_player(void)
     return fd;
 }
 
-/* read n bytes; the first up to 200 are kept in head. Returns the number read. */
+/* reads n bytes, keeps the first 200 in head; the result is the number read */
 static int take(int fd, int n, unsigned char* head, int* head_n)
 {
     unsigned char b[4096];
