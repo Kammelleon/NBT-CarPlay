@@ -72,7 +72,7 @@ Parts of this project are taken from or based on NBT-AAD by nanaisu,
 
 - `platform/most-dsi/` (MOST/DSI client, CCS controller decoding)
 - `plugins/android-auto/aa_cryptor.hpp`, `plugins/android-auto/aa_cryptor_mbedtls.cpp`
-- `src/android_auto/accessory_window.c`, `plugins/android-auto/oneplus_aoa.c`, `plugins/android-auto/tls_usb_probe.cpp`
+- `apps/legacy-video/accessory_window.c`, `plugins/android-auto/oneplus_aoa.c`, `plugins/android-auto/tls_usb_probe.cpp`
 - the Android Auto protocol core (`aa_session`, `sdr_builder`, `audio_acks`, `crash_handler`), which is built from the
   upstream repository at commit `41975f2` plus `scripts/aa_session_overlay.py` and [plugins/android-auto/patches/](plugins/android-auto/patches/) (both are
   modifications of NBT-AAD under the same license) and is contained in the `oneplus_native` binary
@@ -144,7 +144,7 @@ below:
 - the installer `installer/nbt_aa_installer.py` (this project's version: restart through the gateway, versions in
   the log, restart guard)
 - `apps/cluster/nbt_cluster.cpp` (the navigation in the instrument cluster, with roundabouts and lanes)
-- `src/android_auto/h264_sps_timing.hpp`, `test_fifo_http.c`, the car test scripts `scripts/car-*.sh` and
+- `apps/legacy-video/h264_sps_timing.hpp`, `test_fifo_http.c`, the car test scripts `scripts/car-*.sh` and
   `scripts/Install-NbtDecoderBeta.ps1`
 - the sound path of the versions 2026.11.24.2 to 2026.11.28 (the phone as a Bluetooth music device with title and
   cover), no longer in this branch but kept on the `attic` branch under the same licence:

@@ -91,7 +91,7 @@ def main():
         collect("src/" + name + ".cpp")
     files["LICENSE.md"] = (reference / "LICENSE.md").read_bytes()
     for path in ["plugins/android-auto/usb_inventory.c", "plugins/android-auto/tls_capabilities.c",
-                 "plugins/android-auto/connection_inventory.c", "src/android_auto/accessory_window.c",
+                 "plugins/android-auto/connection_inventory.c", "apps/legacy-video/accessory_window.c",
                  "plugins/android-auto/oneplus_aoa.c"]:
         files["diagnostics/" + Path(path).name] = (ROOT / path).read_bytes()
 

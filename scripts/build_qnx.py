@@ -427,10 +427,11 @@ def compile_all(b, work, out, hmi_libs):
                  "-o", o("oneplus_native")), aa)
 
     b.section("native_service, decode_runner, fifo_http, accessory_window")
+    video = w / "apps" / "legacy-video"
     b.must_all([(b.cc("-O2", "-Wall", "-Wextra", "nbt_native_service.c", "-o", o("native_service")), a),
-                (b.cc("-O2", "-Wall", "-Wextra", "nbt_decode_runner.c", "-o", o("decode_runner")), a),
-                (b.cc("-Wall", "-Wextra", "nbt_fifo_http.c", "-lsocket", "-o", o("fifo_http")), a),  # no -O
-                (b.cc("-Wall", "-Wextra", "accessory_window.c", "-o", o("accessory_window")), a)])
+                (b.cc("-O2", "-Wall", "-Wextra", "nbt_decode_runner.c", "-o", o("decode_runner")), video),
+                (b.cc("-Wall", "-Wextra", "nbt_fifo_http.c", "-lsocket", "-o", o("fifo_http")), video),  # no -O
+                (b.cc("-Wall", "-Wextra", "accessory_window.c", "-o", o("accessory_window")), video)])
 
     b.section("nbt_knob, nbt_hwvideo, nbt_cluster (MOST/DSI)")
     knob = a / "knob"
@@ -439,7 +440,7 @@ def compile_all(b, work, out, hmi_libs):
     mdinc = "-I" + md.as_posix()
     b.must_all([(b.cxx(mdinc, "nbt_knob.cpp", *ref, (md / "car/ccs_input.cpp").as_posix(), "-o", o("nbt_knob")),
                  w / "apps" / "knob"),
-                (b.cxx(mdinc, "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), knob),
+                (b.cxx(mdinc, "nbt_hwvideo.cpp", *ref, "-o", o("nbt_hwvideo")), video),
                 (b.cxx(mdinc, "nbt_cluster.cpp", *ref, "-o", o("nbt_cluster"), "-lm"), w / "apps" / "cluster"),
                 (b.cxx(mdinc, "nbt_key.cpp", *ref, "-o", o("nbt_key")), knob)])
 
