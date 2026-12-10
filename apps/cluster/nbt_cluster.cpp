@@ -31,6 +31,8 @@
 #include <unistd.h>
 #include <string>
 #include <vector>
+#include "core/contract/ram3_package.h"
+#include "core/contract/ram3_screen.h"
 
 namespace {
 volatile sig_atomic_t g_stop = 0;
@@ -52,8 +54,8 @@ const uint8_t kColour = 0x02;                        // white in the palette tes
 const uint8_t kLaneGrey = 0x0e;                      // grey in the palette test (lanes not to take)
 const uint8_t kLaneLine = 0x03;                      // lane outlines
 const uint8_t kLine = 0x06;                          // outline width (219): 0x16 was far too thick (car 2026-11-08)
-const char* const kNav = "/fs/ram3/nbt-aa-native/nav.state";
-const char* const kAaState = "/fs/ram3/nbt-aa-state";
+const char* const kNav = RAM3_NAV_STATE;
+const char* const kAaState = RAM3_STATE;
 
 nbt::most::Client g_most;
 
