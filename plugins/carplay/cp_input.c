@@ -1,24 +1,7 @@
-/* nbt_carplay: the iDrive controller and the steering wheel keys to CarPlay.
- * SPDX-License-Identifier: GPL-3.0-only
- * Copyright (C) 2026 Valentin Radu
- *
- * nbt_knob writes one line per event into input.fifo, as for Android Auto: "R 65536 <delta>" (turn) and
- * "K <Android key code> <1 down | 0 up>". Here they become HID reports over AirPlay's event connection:
- *   turn -> knob wheel (one report per step, then a rest report); NBT_KNOB_INVERT / --knob-invert turns it around
- *   tilt up / down / left / right (19-22) -> knob y -127 / +127, x -127 / +127 for TILT_MS, then rest (a nudge)
- *   push (23) -> knob select held while pressed; BACK (4) -> knob back; HOME (3) -> knob home
- *   media keys: PLAY_PAUSE 85, PLAY 126, PAUSE 127, NEXT 87, PREVIOUS 88 -> the media HID (1 play, 2 pause,
- *   3 play/pause, 4 next, 5 previous; then 0); wireless, a pause while music plays also drops the queued music and
- *   ignores what still comes until the iPhone plays again (cp_audio.c), so it stops when pressed; next / previous
- *   likewise for the iPhone's audio lead
- *   voice (84, the long press of the steering wheel button) -> Siri
- *   phone button (79, HEADSETHOOK; Android Auto drops it) -> the telephony HID (then 0): hook switch while a call
- *   rings or is held (answer / resume), drop while one is dialled or active (end); without a call nothing.
- *   Not while the car's own telephone has the call (nbt_knob: /fs/ram3/nbt-aa-call while its call connection is up):
- *   then iDrive answers / ends it over Bluetooth on the same button (car 2026-12-01: a call answered or made over
- *   CarPlay went to CarPlay, whose microphone the car's telephone holds during its call: no sound after ~4 s, no
- *   microphone; answered or made in iDrive, the call stays on Bluetooth and works)
- */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * nbt_carplay: the iDrive controller and the steering wheel keys to CarPlay. */
+
+/* Copyright (C) 2026 Valentin Radu */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -31,14 +14,6 @@
 
 static int g_select, g_back, g_home;
 
-/* A tilt is the knob at the end of its travel for a moment. X and Y are absolute axes of -127..127
- * (KNOB_DESCRIPTOR), and iOS takes the middle tenth of such an axis as rest (IOHIDFamily, IOHIDEventDriver.cpp:
- * kDefaultPreferredAxisRemovalPercentage, -12..12 here), so a value of 1 never leaves the middle.
- * TILT_MS: the end of the axis for 80 ms, then rest, is the pattern reported as working in a car (the public
- * st1ng/nbtevo-carplay-advanced, src/pinch.c, an NBT Evo with the same X / Y descriptor: +-1 "moved nothing" there);
- * why 80 ms and not less is not said there. Car, 2026-12-08 (F11, iPhone 15, iOS 27.2): the focus moves in all four
- * directions. The wait is in the thread that reads input.fifo, so a key right after a tilt is sent up to 80 ms
- * later; tilts come from a hand, a few a second. */
 enum { TILT = 127, TILT_MS = 80 };
 
 static void knob(int x, int y, int wheel)
@@ -189,8 +164,8 @@ static void line(const char* l)
             say("input: phone button, call %d: the car's telephone has it, iDrive answers / ends it", g_call_status);
         else if (value) {
             const int st = g_call_status;
-            /* car 2026-11-27: the hook switch answers a ringing call and resumes a held one, but on an active call
-             * it sometimes ended it and sometimes put it on hold; Drop ends it (and cancels a call being dialled) */
+            /* the hook switch answers a ringing call and resumes a held one, but on an active call it sometimes ended
+             * it and sometimes put it on hold; Drop ends it (and cancels a call being dialled) */
             if (st == 2 || st == 5) {
                 say("input: phone button, call %d: hook switch", st);
                 phone(1);
@@ -206,9 +181,6 @@ static void line(const char* l)
     }
 }
 
-/* A line longer than the buffer (nbt_knob's are under 50 bytes) is skipped up to its end and the lines after it are
- * read as usual (2026-12-03; before, its start was dropped and its tail read as a line of its own), as the GPL fork of
- * this code ("Modified by OrpheeGT") skips an oversized message of its link instead of ending. */
 static void* input_thread(void* arg)
 {
     char buf[512];
