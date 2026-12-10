@@ -8,8 +8,6 @@
 #include "apps/decoder/options.h"
 #include "apps/decoder/car.h"
 
-void* nv_method(void* obj, int index) { return (*(void***)obj)[index]; }
-
 struct car_video g_car;
 
 int car_open(void)

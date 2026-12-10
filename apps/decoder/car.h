@@ -59,7 +59,7 @@ struct car_video {
     unsigned long window;
 };
 
-void* nv_method(void* obj, int index);
+static inline void* nv_method(void* obj, int index) { return (*(void***)obj)[index]; }
 extern struct car_video g_car;
 int car_open(void);
 int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const struct rect* source,
