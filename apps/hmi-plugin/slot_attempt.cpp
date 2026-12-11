@@ -33,6 +33,16 @@ void readAttempt(const char* path, char (&attempt)[kAttemptSize]) {
     }
 }
 
+// fsync of any file on the power-safe file system commits a snapshot: renames and unlinks before it are kept
+bool commitNames() {
+    char path[160];
+    slotPath(kSlotMark, path, sizeof(path));
+    const int fd = open(path, O_WRONLY);
+    if (fd < 0) return false;
+    const bool synced = fsync(fd) == 0;
+    return close(fd) == 0 && synced;
+}
+
 bool writeKeyoff(const char* path) {
     char tmp[168];
     slotPath("keyoff.tmp", tmp, sizeof(tmp));
@@ -41,7 +51,7 @@ bool writeKeyoff(const char* path) {
     const ssize_t size = strlen(g_attempt);
     const bool written = write(fd, g_attempt, size) == size && fsync(fd) == 0;
     const bool closed = close(fd) == 0;
-    if (written && closed && rename(tmp, path) == 0) return true;
+    if (written && closed && rename(tmp, path) == 0) return commitNames();
     unlink(tmp);
     return false;
 }
@@ -63,7 +73,7 @@ void* keyoffWorker(void*) {
             if (present) {
                 plog("key off seen: keyoff written", writeKeyoff(path));
             } else {
-                plog("key on again: keyoff removed", unlink(path) == 0);
+                plog("key on again: keyoff removed", unlink(path) == 0 && commitNames());
             }
         }
         pthread_mutex_unlock(&g_fileLock);
