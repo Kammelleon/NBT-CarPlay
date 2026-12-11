@@ -26,7 +26,7 @@ end up in another module once their bodies are read.
 | 3 | One list of `/fs/ram3` names in `core/contract/` | programs identical (done) | no |
 | 4 | Comments and documentation by the rules | programs identical (done) | no |
 | 5 | Splitting the programs into modules, one program at a time | host tests, emulator, stand-ins, then a drive | yes |
-| 6 | CarPlay and Android Auto code out of the shared programs | as stage 5 | yes |
+| 6 | CarPlay and Android Auto code out of the shared programs: the supervisor's sessions to `plugins/*/launch/` and their modules to `core/supervisor/`, nbt_knob's CarPlay-only call mode to `plugins/carplay/knob/` and its headers to `core/knob/`; the iDrive plugin stays as it is | programs identical (done) | no |
 
 "Programs identical" means `python tools/build/prove_same_build.py BASE NEW [MORE ...]` reports no difference: every
 built file is the same byte for byte, has the same machine code where only a path compiled into it changed, or is a
