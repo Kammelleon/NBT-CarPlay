@@ -46,12 +46,22 @@ static int matches(const char *text, int size, const char *expected)
     return 1;
 }
 
+/* fsync on the power-safe file system commits a snapshot, so the rename itself survives a reset */
+static int syncName(const char *path)
+{
+    int fd = open(path, O_WRONLY), ok;
+    if (fd < 0) return 0;
+    ok = fsync(fd) == 0;
+    return close(fd) == 0 && ok;
+}
+
 static int writeFile(const char *path, const char *data, int durable)
 {
     char tmp[144], actual[48];
     put(put(tmp, path), ".tmp");
     if (writeSmall(tmp, data, durable) && rename(tmp, path) == 0) {
-        if (!durable || matches(actual, readSmall(path, actual, sizeof(actual)), data)) return 1;
+        if (!durable) return 1;
+        if (syncName(path) && matches(actual, readSmall(path, actual, sizeof(actual)), data)) return 1;
     }
     unlink(tmp);
     return 0;
