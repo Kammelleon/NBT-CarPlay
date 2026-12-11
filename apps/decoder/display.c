@@ -50,8 +50,8 @@ void display_resume(void)
     pthread_mutex_unlock(&g_box.lock);
 }
 
-/* up to repeat_ms for a new picture; 1 when the last one is due again. On the clock g_box.posted waits on (main()):
- * the car sets its calendar clock while it runs, which ends a wait against it far too early or too late */
+/* up to repeat_ms for a new picture; 1 when the last one is due again. Holds g_box.lock on entry and return (the wait
+ * releases it); on g_box.posted's clock (main()), as the car sets its calendar clock while it runs */
 static int display_wait_repeat(void)
 {
     struct timespec until;
