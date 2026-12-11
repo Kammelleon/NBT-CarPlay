@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// slot selection, ignition retries and attempt records for the loader
+// slot selection, strike accounting and ignition forgiveness
 
 #define MAIN "libNbtAndroidAutoMain.so"
-#define MARK "unproven"
-#define ATTEMPT_SIZE 48
 
 static void slotPath(char *out, char slot, const char *name)
 {
@@ -26,63 +24,72 @@ static char selected(void)
     return 'a';
 }
 
-static int attemptValid(const char *text, int size)
+static int readState(const char *path, struct SlotRecord *state)
 {
-    int i;
-    if (size < 2 || size >= ATTEMPT_SIZE - 1 || text[size - 1] != '\n') return 0;
-    for (i = 0; i < size - 1; ++i)
-        if (!text[i] || text[i] == '\n' || text[i] == '\r') return 0;
-    return 1;
+    char text[SLOT_TEXT_SIZE + 1];
+    return slotRecordParse(text, readSmall(path, text, sizeof(text)), state);
 }
 
-static int claimRetry(char slot, const char *mark)
+static int writeState(const char *path, const struct SlotRecord *state)
 {
-    char path[128], attempt[ATTEMPT_SIZE], keyoff[ATTEMPT_SIZE];
-    if (!attemptValid(attempt, readSmall(mark, attempt, sizeof(attempt)))) return 0;
-    slotPath(path, slot, "retry");
+    char text[SLOT_TEXT_SIZE];
+    slotRecordText(text, state);
+    return writeFile(path, text, 1);
+}
+
+static int eligible(char slot, struct SlotRecord *state)
+{
+    char path[128], keyoff[SLOT_ID_SIZE + 2];
+    slotPath(path, slot, SLOT_INSTALLING);
     if (exists(path)) return 0;
-    slotPath(path, slot, "keyoff");
-    if (!matches(keyoff, readSmall(path, keyoff, sizeof(keyoff)), attempt)) return 0;
-    slotPath(path, slot, "retry");
-    return writeFile(path, "", 1);
-}
-
-static int eligible(char slot)
-{
-    char path[128];
+    slotPath(path, slot, SLOT_MARK);
+    if (exists(path)) return 0;
     slotPath(path, slot, MAIN);
     if (!exists(path)) return 0;
-    slotPath(path, slot, "installing");
-    if (exists(path)) return 0;
-    slotPath(path, slot, MARK);
-    return !exists(path) || claimRetry(slot, path);
+    slotPath(path, slot, SLOT_STATE);
+    if (!readState(path, state)) {
+        if (exists(path)) return 0;
+        put(state->id, "-");
+        state->proven = state->strikes = state->spent = 0;
+    }
+    if (state->strikes && !state->spent) {
+        slotPath(path, slot, SLOT_KEYOFF);
+        slotForgiveKeyoff(state, keyoff, readSmall(path, keyoff, sizeof(keyoff)));
+    }
+    return slotHasRoom(state);
 }
 
-static void restoreMark(void)
+static void chargeRestart(void)
 {
-    char path[128], record[2 + ATTEMPT_SIZE];
-    int size = readSmall(RAM3_LOADED, record, sizeof(record));
-    if (size < 2 || (record[0] != 'a' && record[0] != 'b') || record[1] != ' ') return;
-    if (!attemptValid(record + 2, size - 2)) return;
-    slotPath(path, record[0], "keyoff");
-    unlink(path);
-    slotPath(path, record[0], MARK);
-    writeFile(path, record + 2, 1);
+    char path[128], record[SLOT_LOADED_SIZE], id[SLOT_ID_SIZE];
+    struct SlotRecord state;
+    char slot = slotLoadedParse(record, readSmall(RAM3_LOADED, record, sizeof(record)), id);
+    if (!slot) return;
+    slotPath(path, slot, SLOT_KEYOFF);
+    int removed = unlink(path) == 0;
+    slotPath(path, slot, SLOT_STATE);
+    if (readState(path, &state) && slotIdEqual(state.id, id) && state.strikes == 0) {
+        state.strikes = 1;
+        writeState(path, &state);
+    } else if (removed) {
+        syncName(path);
+    }
 }
 
-static int startAttempt(char slot)
+static int startAttempt(char slot, struct SlotRecord *state)
 {
-    char path[128], record[2 + ATTEMPT_SIZE], *p;
-    record[0] = slot;
-    record[1] = ' ';
-    p = decimal(record + 2, (unsigned long)time(0));
+    char path[128], record[SLOT_LOADED_SIZE], *p;
+    p = decimal(state->id, (unsigned long)time(0));
     *p++ = '-';
     p = decimal(p, (unsigned long)getpid());
-    *p++ = '\n';
     *p = 0;
-    slotPath(path, slot, MARK);
-    if (!writeFile(path, record + 2, 1)) return 0;
-    slotPath(path, slot, "keyoff");
-    unlink(path);
+    ++state->strikes;
+    slotPath(path, slot, SLOT_STATE);
+    if (!writeState(path, state)) return 0;
+    slotPath(path, slot, SLOT_KEYOFF);
+    if (unlink(path) != 0 && exists(path)) return 0;
+    record[0] = slot;
+    record[1] = ' ';
+    put(put(record + 2, state->id), "\n");
     return writeSmall(RAM3_LOADED, record, 0);
 }

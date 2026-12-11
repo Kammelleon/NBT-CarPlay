@@ -23,7 +23,7 @@
 #ifndef RAM3_SLOT_INFO
 #define RAM3_SLOT_INFO "/fs/ram3/nbt-aa-slot-info"
 #endif
-/* Slot and attempt id of the loader's latest load in this boot. Written by the loader, read by it. */
+/* Slot and attempt id of the latest load. Read by the loader, plugin and reset utility. */
 #ifndef RAM3_LOADED
 #define RAM3_LOADED "/fs/ram3/nbt-aa-loaded"
 #endif

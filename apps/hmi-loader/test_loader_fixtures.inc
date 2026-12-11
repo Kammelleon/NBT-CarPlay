@@ -52,7 +52,7 @@ static void fresh(void)
 
 static void reset(void)
 {
-    const char *const files[] = {MAIN, MARK, "keyoff", "retry", "installing", "unproven.tmp", "retry.tmp"};
+    const char *const files[] = {MAIN, SLOT_STATE, SLOT_MARK, SLOT_KEYOFF, SLOT_INSTALLING, SLOT_STATE ".tmp"};
     char path[128];
     fresh();
     unlink(USB0_DISABLE);
@@ -78,38 +78,41 @@ static int has(char slot, const char *name)
     return exists(path);
 }
 
-static int markMatches(char slot, const char *expected)
+static char loadedId(char *id)
 {
-    char path[128], actual[ATTEMPT_SIZE];
-    slotPath(path, slot, MARK);
-    return matches(actual, readSmall(path, actual, sizeof(actual)), expected);
+    char record[SLOT_LOADED_SIZE];
+    return slotLoadedParse(record, readSmall(RAM3_LOADED, record, sizeof(record)), id);
 }
 
-static void recordId(char slot, char *out)
+static struct SlotRecord checkState(char slot, int proven, int strikes, int spent)
 {
-    char record[2 + ATTEMPT_SIZE];
-    int n = readSmall(RAM3_LOADED, record, sizeof(record));
-    assert(n > 2 && record[0] == slot && record[1] == ' ' && attemptValid(record + 2, n - 2));
-    strcpy(out, record + 2);
+    char path[128];
+    struct SlotRecord state;
+    slotPath(path, slot, SLOT_STATE);
+    assert(readState(path, &state));
+    assert(state.proven == proven && state.strikes == strikes && state.spent == spent);
+    return state;
 }
 
 static void keyOff(char slot)
 {
-    char id[ATTEMPT_SIZE];
-    recordId(slot, id);
-    writeSlot(slot, "keyoff", id);
+    char id[SLOT_ID_SIZE], text[SLOT_ID_SIZE + 1];
+    assert(loadedId(id) == slot);
+    put(put(text, id), "\n");
+    writeSlot(slot, SLOT_KEYOFF, text);
 }
 
 static void prove(char slot)
 {
-    char id[ATTEMPT_SIZE], path[128];
-    recordId(slot, id);
-    assert(markMatches(slot, id));
-    slotPath(path, slot, MARK);
-    assert(unlink(path) == 0);
-    slotPath(path, slot, "keyoff");
-    unlink(path);
-    slotPath(path, slot, "retry");
+    struct SlotRecord state;
+    char path[128], id[SLOT_ID_SIZE];
+    assert(loadedId(id) == slot);
+    slotPath(path, slot, SLOT_STATE);
+    assert(readState(path, &state) && slotIdEqual(state.id, id));
+    state.proven = 1;
+    state.strikes = state.spent = 0;
+    assert(writeState(path, &state));
+    slotPath(path, slot, SLOT_KEYOFF);
     unlink(path);
 }
 
@@ -118,12 +121,12 @@ static void drive(char slot, int repeat)
     void *result = pluginAppInfo.create(&appMarker, "test", 0, 0);
     assert(result == (slot ? &appMarker : 0));
     if (repeat) {
-        char before[ATTEMPT_SIZE], after[ATTEMPT_SIZE];
-        recordId(slot, before);
+        char before[SLOT_ID_SIZE], after[SLOT_ID_SIZE];
+        assert(loadedId(before) == slot);
         prove(slot);
         assert(pluginAppInfo.create(&appMarker, "test", 0, 0) == result);
-        recordId(slot, after);
-        assert(strcmp(before, after) == 0 && !has(slot, MARK));
+        assert(loadedId(after) == slot && strcmp(before, after) == 0);
+        checkState(slot, 1, 0, 0);
     }
     assert(linked == slot && links == !!slot && unlinks == !!slot && opens == !!slot);
     assert(creates == !!slot + repeat);
@@ -140,7 +143,6 @@ static void boot(char slot, int repeat)
     int status;
     assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
-
 static void cold(char slot)
 {
     fresh();

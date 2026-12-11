@@ -46,6 +46,7 @@ static void *fakeDlsym(void *, const char *);
 
 #include "apps/hmi-loader/test_loader_fixtures.inc"
 #include "apps/hmi-loader/test_loader_cases.inc"
+#include "apps/hmi-loader/test_loader_limits.inc"
 
 static int runCase(const char *name, void (*scenario)(void))
 {
@@ -76,19 +77,25 @@ int main(void)
         void (*scenario)(void);
     } cases[] = {
         {"1. clean slot", clean},
-        {"2. proven slot", proven},
-        {"3. fallback after a crash", fallback},
-        {"4. both slots crash", bothCrash},
-        {"5. one ignition-off retry", retryOnce},
-        {"6. repeated ignition-off", repeatedKeyOff},
-        {"7. proof restores the retry", provenRetry},
-        {"8. iDrive restarts in the same boot", sameBoot},
+        {"2. proven slot survives one early crash and clears strikes at proof", proven},
+        {"3. proven slot falls back after two crashes", provenFallback},
+        {"4. unproven slot falls back after one crash", fallback},
+        {"5. both unproven slots crash", bothCrash},
+        {"6. only one key-off allowance", repeatedKeyOff},
+        {"7. proof restores the allowance", provenRetry},
+        {"8. same-boot restart charges once and removes key-off", sameBoot},
         {"9. create repeats in one process", repeatCreate},
         {"10. install in progress", installing},
-        {"11. legacy empty mark", legacy},
-        {"12. unwritable mark", unwritable},
-        {"13. USB disable file", usbDisabled},
-        {"14. worst-case load counts", worstCase},
+        {"11. legacy veto", legacy},
+        {"12. corrupt state", corrupt},
+        {"13. unreadable state", unreadable},
+        {"14. unwritable state", unwritable},
+        {"15. USB disable file", usbDisabled},
+        {"16. planned reboot refunds only its own charge", refund},
+        {"17. both proven: 4 bad boots", bothProven},
+        {"18. both proven with key-off: 6 bad boots", bothProvenKeyoff},
+        {"19. proven and unproven: 3 bad boots", mixed},
+        {"20. proven and unproven with key-off: 5 bad boots", mixedKeyoff},
     };
     int failed = 0;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)

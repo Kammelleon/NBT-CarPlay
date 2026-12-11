@@ -12,6 +12,8 @@
 #include <sys/pathmgr.h>
 #endif
 #include "core/contract/ram3_package.h"
+#include "core/contract/slot_record.h"
+#include "platform/small-file/small-file.h"
 
 #ifndef RT
 #define RT "/var/opt/hmi/data/rw/NbtAndroidAutoRT/"
@@ -48,24 +50,24 @@ static void info(char running, char sel)
 static void *create(void *dispatcher, const char *name, const void *parameters, const void *configuration)
 {
     char path[128], sel, run;
+    struct SlotRecord state;
     void *library, *app;
     if (exists(USB0_DISABLE) || exists(USB1_DISABLE) || exists(RT "disabled")) { info(0, 0); return 0; }
     if (g_real) return g_real->create(dispatcher, name, parameters, configuration);
 
     sel = selected();
     if (exists(RAM3_LOADED)) {
-        restoreMark();
+        chargeRestart();
         info(0, sel);
         return 0;
     }
-    run = eligible(sel) ? sel : eligible(other(sel)) ? other(sel) : 0;
+    run = eligible(sel, &state) ? sel : eligible(other(sel), &state) ? other(sel) : 0;
     if (!run) { info(0, sel); return 0; }
 
     slotPath(path, run, "");
     path[length(path) - 1] = 0;
     pathmgr_unlink(RAM3_SLOT);
-    if (pathmgr_symlink(path, RAM3_SLOT) != 0) return 0;
-    if (!startAttempt(run)) { info(0, sel); return 0; }
+    if (pathmgr_symlink(path, RAM3_SLOT) != 0 || !startAttempt(run, &state)) { info(0, sel); return 0; }
 
     info(run, sel);
     slotPath(path, run, MAIN);
