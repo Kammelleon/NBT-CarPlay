@@ -27,6 +27,7 @@ template<int I> bool onTrip(void*,const bmw::BasicString<unsigned short>& v){
 bool (*const kTripFns[kTrips])(void*,const bmw::BasicString<unsigned short>&)={&onTrip<0>,&onTrip<1>,&onTrip<2>,
     &onTrip<3>,&onTrip<4>,&onTrip<5>,&onTrip<6>,&onTrip<7>};
 void CdsSubscribe::unsubscribe() {
+    stopTorque();
     if(!app||!registered)return;
     registered=false;
     bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),
@@ -41,6 +42,11 @@ void CdsSubscribe::unsubscribe() {
     for(int i=0;i<kTrips;++i){
         bmw::BasicString<char> t(kTripNames[i]);
         app->cdsRemovePropertyChangedEventHandler(t);
+    }
+    if(torque){
+        torque=false;
+        bmw::BasicString<char> name(kTorqueName);
+        app->cdsRemovePropertyChangedEventHandler(name);
     }
     if(ctxLog){   // ours, as the others
         ctxLog=false;

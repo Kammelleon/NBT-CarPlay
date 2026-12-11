@@ -6,6 +6,12 @@
 #include <stddef.h>
 namespace hmi_plugin {
 AA_HIDDEN void cdsText(const bmw::BasicString<unsigned short>& v,char* out,size_t size);
+AA_HIDDEN const unsigned short* cdsData(const bmw::BasicString<unsigned short>& v);
+const char kTorqueName[] = "engine.torque";
+const char kTorqueWanted[] = "/var/opt/hmi/data/rw/Plugins/BoostAndTorque/armed";
+AA_HIDDEN void startTorque(bmw::PluginApp* app);
+AA_HIDDEN void stopTorque();
+AA_HIDDEN bool onTorque(void* app,const bmw::BasicString<unsigned short>& v);
 AA_HIDDEN bool onGear(void*,const bmw::BasicString<unsigned short>& v);
 AA_HIDDEN bool onHeadlights(void*,const bmw::BasicString<unsigned short>& v);
 extern AA_HIDDEN bool g_pdcFromAa;
@@ -31,7 +37,8 @@ public:
     bmw::PluginApp* app;
     bool registered;
     bool ctxLog;   // the log-only handler for hmi.graphicalContext is registered
-    CdsSubscribe():app(0),registered(false),ctxLog(false) {}
+    bool torque;   // engine.torque is subscribed
+    CdsSubscribe():app(0),registered(false),ctxLog(false),torque(false) {}
     void run();
     void unsubscribe();
 };

@@ -39,6 +39,15 @@ void CdsSubscribe::run() {
         bmw::CdsDelegate dt={app,kTripFns[i]};
         app->cdsAddPropertyChangedEventHandler(t,0,dt);
     }
+    // only for the boost and torque page: without it installed nothing new is subscribed
+    torque=access(kTorqueWanted,F_OK)==0;
+    if(torque){
+        const unsigned torqueIntervalMs = 100;
+        bmw::BasicString<char> name(kTorqueName);
+        bmw::CdsDelegate torqueDelegate = {app,&onTorque};
+        app->cdsAddPropertyChangedEventHandler(name,torqueIntervalMs,torqueDelegate);
+    }
+    plog("CDS engine.torque subscribed",torque?1:0);
     // diagnostic, log only (see onGraphicalContext); the file ctx-log.off in the package's folder leaves it out
     if(access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/ctx-log.off",F_OK)!=0){
         bmw::BasicString<char> gc("hmi.graphicalContext");
@@ -115,6 +124,7 @@ bmw::IPluginApp* startEntry(bmw::PluginApp* app) {
     plog("app start at create",app->start()?1:0);
     app->post(&g_oeStart,200);   // OE takeover runs off the plugin-load thread, so HmiMain3D and boot.sh start at once
     entry.target.active=true;app->post(&entry.target,5000);   // show requests (Start at boot) before the page is opened
+    startTorque(app);
     g_cds.registered=false;g_cds.app=app;app->post(&g_cds,3000);
     startThreads();
     return reinterpret_cast<bmw::IPluginApp*>(app);

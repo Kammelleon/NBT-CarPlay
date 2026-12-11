@@ -29,9 +29,13 @@ void powerValue(const char* name,const char* file,const bmw::BasicString<unsigne
 }
 long long g_pdcOffMs=-100000; // when it last went off over Android Auto
 }
+const unsigned short* cdsData(const bmw::BasicString<unsigned short>& v) {
+    // data_ points to the UTF-16 text
+    return *reinterpret_cast<const unsigned short* const*>(&v);
+}
 // CDS properties driving.gear and sensors.PDCStatus, and the early start() (README.md, Early start, Car data)
 void cdsText(const bmw::BasicString<unsigned short>& v,char* out,size_t size) {
-    const unsigned short* p=*reinterpret_cast<const unsigned short* const*>(&v);   // data_ = the UTF-16 text itself
+    const unsigned short* p=cdsData(v);
     size_t n=0;
     while(p&&p[n]&&n<size-1){out[n]=p[n]<0x80?(char)p[n]:'?';++n;}
     out[n]=0;

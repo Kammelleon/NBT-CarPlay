@@ -11,6 +11,8 @@
 #define RAM3_HEADLIGHTS "/fs/ram3/nbt-aa-headlights"
 /* Trip values from CDS (range, tank, temperatures), name and JSON per line. */
 #define RAM3_TRIP "/fs/ram3/nbt-aa-trip"
+/* CDS engine.torque from the plugin: sequence, monotonic ms and signed Nm. */
+#define RAM3_TORQUE "/fs/ram3/nbt-aa-torque"
 /* Trip values from the cluster, written by knob. */
 #define RAM3_TRIPKOMBI "/fs/ram3/nbt-aa-tripkombi"
 /* A short average speed runs; its start time in ms. Set by knob. */
