@@ -11,12 +11,14 @@ What it changes on the head unit (and nothing else):
   /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/  the loader libNbtAndroidAuto.so and the manifest: iDrive loads the
                                                 loader, which loads the plugin of a slot (apps/hmi-loader/aa_loader.c)
 An install goes into one slot, by default the one not running, so the running version stays as the fallback.
-The --slot a|b option or the window's Slot field can choose another slot. The "installing" lock keeps the loader
-out while the installer writes the slot and clears its runtime marks. The installer then removes the lock and
-selects the completed slot. Every file is written as
+The --slot a|b option or the window's Slot field can choose another slot. The installer sets "installing" and
+the legacy "unproven" veto before writing. It removes "state", "keyoff", "retry" and "unproven" before releasing
+"installing" and selecting the completed slot. The running slot can get a refund for its current attempt.
+Every file is written as
 <name>.tmp, read back and compared byte by byte, and only then renamed into place. The loader and the manifest change
 together: written into NbtAndroidAutoRT/plugin.new and swapped in with two renames. Uninstall removes exactly these
-two directories. In memory only (gone at the next reboot): the loader's link /fs/ram3/nbt-aa-slot, boot.sh's link of
+two directories and the loader's link, info and attempt record in RAM. In memory only (gone at the next reboot):
+the loader's link /fs/ram3/nbt-aa-slot, boot.sh's link of
 the CarPlay call library for natp (/opt/speech/lib/liba2i_client.so), /fs/ram3, /dev/shmem.
 
 Before anything changes on the head unit the user confirms the safety warnings and the disclaimer: in the window on its
@@ -57,8 +59,10 @@ PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
 SLOT_FILE = RT_DIR + '/slot'                    # "a" / "b": the slot the loader starts
 SLOT_INFO = '/fs/ram3/nbt-aa-slot-info'         # the loader, this boot: running=a|b|none|disabled
 SLOT_LINK = '/fs/ram3/nbt-aa-slot'              # the loader's link to the running slot
+SLOT_LOADED = '/fs/ram3/nbt-aa-loaded'
 SLOT_MARK = 'unproven'
 SLOT_LOCK = 'installing'
+SLOT_RECORDS = ('state', 'keyoff', 'retry', SLOT_MARK)
 
 # --------------------------------------------------------------------------------------------------------------------
 # The safety net (user 2026-12-07, after the slot cleanup ran rm -rf on <slot>/. and <slot>/..): every command is
@@ -94,7 +98,9 @@ def simple_commands(command):
 
 def refused(command, root=''):
     """Why command must not be sent, or None."""
-    allowed = [RT_DIR, PLUGIN_DIR, SLOT_LINK, SLOT_INFO] + ([root + RT_DIR, root + PLUGIN_DIR] if root else [])
+    allowed = [RT_DIR, PLUGIN_DIR, SLOT_LINK, SLOT_INFO, SLOT_LOADED]
+    if root:
+        allowed.extend((root + RT_DIR, root + PLUGIN_DIR))
     try:
         commands = simple_commands(command)
     except ValueError as exc:
@@ -543,7 +549,7 @@ def slot_state(nbt, root=''):
     if not root:
         _, out, _ = nbt.run("cat '%s'" % SLOT_INFO, check=False)
         for line in out.decode('ascii', 'replace').splitlines():
-            if line.startswith('running=') and line[8:9] in ('a', 'b'):
+            if line in ('running=a', 'running=b'):
                 running = line[8]
     _, out, _ = nbt.run("cat '%s'" % (root + SLOT_FILE), check=False)
     selected = 'b' if out.decode('ascii', 'replace').strip().lower().startswith('b') else 'a'
@@ -631,7 +637,7 @@ def install(nbt, log, root='', force=False, slot=None):
     log('  %d of %d files unchanged, not written again' % (skipped, len(rest)))
     # files of an older version that this package does not have (boot.sh would still start a program it finds)
     keep = {e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')}
-    keep.update((SLOT_LOCK, SLOT_MARK, 'keyoff', 'retry', 'version'))
+    keep.update((SLOT_LOCK, 'version', *SLOT_RECORDS))
     for name in listing(nbt, slot_dir):
         if name not in keep:
             log('  remove %s (not in this package)' % name)
@@ -639,7 +645,7 @@ def install(nbt, log, root='', force=False, slot=None):
     # the package version alone (user 2026-12-07: the commit says more than the install date); About shows it
     nbt.put(('%s\n' % manifest.get('version', '?')).encode('ascii'), slot_dir + '/version', '644')
     # the runtime marks must be cleared before the loader can start the completed slot
-    nbt.run("rm -f '%s/%s' '%s/keyoff' '%s/retry'" % (slot_dir, SLOT_MARK, slot_dir, slot_dir))
+    nbt.run('rm -f ' + ' '.join("'%s/%s'" % (slot_dir, name) for name in SLOT_RECORDS))
     nbt.run("rm -f '%s/%s'" % (slot_dir, SLOT_LOCK))
     nbt.put((target + '\n').encode('ascii'), root + SLOT_FILE, '644')
     log(tr('slot_done') % target.upper())
@@ -649,10 +655,8 @@ def install(nbt, log, root='', force=False, slot=None):
     #    itself: gone now that the loader is in place (settings and logs stay)
     moved = sorted({e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {'VERSION'})
     nbt.run("cd '%s' && rm -f %s" % (root + RT_DIR, ' '.join("'%s'" % n for n in moved)), check=False)
-    # the running slot: this install and the reboot after it are no crash (as nbt_reset does before its reset)
-    # read again: an iDrive restart during the install re-arms the mark and leaves no slot running
     if not root and slot_state(nbt, root)[0]:
-        nbt.run("rm -f '%s/%s'" % (SLOT_LINK, SLOT_MARK), check=False)
+        nbt.run("LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib '%s/nbt_reset' --refund-slot" % slot_dir, check=False)
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
     nbt.run("rm -f '%s/disabled'" % (root + RT_DIR))
@@ -682,7 +686,7 @@ def uninstall(nbt, log, root=''):
         nbt.run('slay -f -Q -s TERM nbt_cluster', check=False)     # hides its cluster graphics on exit
         time.sleep(3)
     if not root:
-        nbt.run("rm -f '%s' '%s'" % (SLOT_LINK, SLOT_INFO), check=False)   # the loader's, in RAM
+        nbt.run("rm -f '%s' '%s' '%s'" % (SLOT_LINK, SLOT_INFO, SLOT_LOADED), check=False)
     for directory in (PLUGIN_DIR, RT_DIR):
         nbt.run("rm -r '%s'" % (root + directory), check=False)
         still = nbt.run("test -e '%s'" % (root + directory), check=False)[0] == 0
@@ -980,8 +984,8 @@ def reset_from_laptop(host, log, kind=1, timeout=5.0):
 
 
 def ssh_reset(nbt, log):
-    """Reboot through nbt_reset on the head unit (UDS 11 01 to 127.0.0.1:6801, also clears the running slot's
-    unproven mark). Returns True on success, False if nbt_reset is not installed yet (exit 127)."""
+    """Reboot through nbt_reset on the head unit (UDS 11 01 to 127.0.0.1:6801, with a running-slot attempt refund).
+    Returns True on success, False if nbt_reset is not installed yet (exit 127)."""
     log(tr('rebooting'))
     transport = nbt.client.get_transport()
     channel = transport.open_session(timeout=20)
@@ -1007,9 +1011,8 @@ def ssh_reset(nbt, log):
 
 
 def reboot(nbt, log, host=DEFAULT_HOST):
-    """Reboot the head unit. Preferred: nbt_reset on the head unit over SSH (talks to 127.0.0.1:6801 and clears the
-    running slot's unproven mark). Fallback when nbt is None or nbt_reset is not installed yet: direct HSFZ UDS 11 01
-    over ENET through the car's gateway."""
+    """Reboot over SSH with nbt_reset and its running-slot attempt refund. Fall back to HSFZ UDS 11 01 over ENET
+    through the car's gateway when nbt is None or nbt_reset is unavailable."""
     if nbt is not None:
         if ssh_reset(nbt, log):
             log(tr('rebooted'))
