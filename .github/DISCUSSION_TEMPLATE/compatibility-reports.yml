@@ -60,7 +60,7 @@ body:
     validations:
       required: true
 
-  - type: input
+  - type: textarea
     id: phone
     attributes:
       label: Phone model and OS version
