@@ -12,10 +12,6 @@ const long long kCallMenuAfterMs=2500;
 // the phone button during a call only over CarPlay: iDrive opens its Bluetooth connections page; after 1.2 s without
 // the focus MENU and the show request follow (README.md, PHONE and TEL)
 const char* const kPhoneBack=RAM3_PHONE_BACK;
-extern AA_HIDDEN long long g_phoneBackAtMs;
-// TEL and PHONE jumps of iDrive in the CarPlay-only call mode (README.md, PHONE and TEL)
-extern AA_HIDDEN long long g_phoneJumpFromMs,g_phoneJumpVerifyAtMs;
-extern AA_HIDDEN bool g_phoneJumpDone;
 // last PHONE / TEL press with CarPlay in front ("5"): a call starting within 3 s of it started in CarPlay
 extern AA_HIDDEN long long g_phoneCpPressMs;
 // one state per iPhone call in the CarPlay-only call mode (README.md, Call screen state)

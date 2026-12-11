@@ -7,9 +7,6 @@
 #include <string.h>
 #include <unistd.h>
 namespace hmi_plugin {
-long long g_phoneBackAtMs=0;
-long long g_phoneJumpFromMs=0,g_phoneJumpVerifyAtMs=0;
-bool g_phoneJumpDone=false;
 long long g_phoneCpPressMs=-100000;
 CallScreen g_cs={false,false,false,false,0,0,0,0,0,0,0};
 long long g_backKeyAtMs=0,g_ownBackMs=-100000;

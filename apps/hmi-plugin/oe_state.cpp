@@ -33,13 +33,9 @@ bool g_oeHooked=false;
 bool g_oeAppMgrHooked=false;
 bool g_oeRegistered=false;
 int g_oeAppliedTitleKind=-1;         // -1 = not yet applied; 0 = Any, 1 = Android Auto, 2 = Apple CarPlay
-bool g_oeGiveUp=false;
-int g_oeRetries=0;
-long long g_oeNextTryMs=0;
 volatile int g_oeLeaveBack=0;
 long long g_oeLeaveBackAtMs=0;
 long long g_oeSrcChangeMs=0;   // last audio source change on tHMI_Main (guards oeHookRequestBestState)
-int g_oeMacroSavedHold=0;
 int g_oeAudioCmdSlot=-1;
 unsigned long g_oeGetAudioCmdFn=0;
 unsigned long g_oeGetAudioDevFn=0,g_oeGetActiveSrcFn=0,g_oeIsMmSrcFn=0;

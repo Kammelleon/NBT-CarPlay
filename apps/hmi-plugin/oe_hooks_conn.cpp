@@ -14,6 +14,9 @@
 #include <sys/mman.h>
 #include <sys/procfs.h>
 namespace hmi_plugin {
+namespace {
+int g_oeMacroSavedHold=0;
+}
 // syncs the Multimedia row's checkmark on HmiMain3D's own thread when CDevConnectionMaster reports an audio source
 // change (README.md, Checkmark of the Multimedia row)
 static void oeHookOnConnSync(void* selfSel,const char* why){

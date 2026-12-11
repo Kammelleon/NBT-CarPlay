@@ -12,6 +12,11 @@
 #include <sys/mman.h>
 #include <sys/procfs.h>
 namespace hmi_plugin {
+namespace {
+bool g_oeGiveUp=false;
+int g_oeRetries=0;
+long long g_oeNextTryMs=0;
+}
 void oeRestoreVtables(){
     pthread_mutex_lock(&g_oeMu);
     if(g_oeHooked||g_oeAppMgrHooked){

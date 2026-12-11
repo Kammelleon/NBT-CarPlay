@@ -9,6 +9,10 @@
 #include <unistd.h>
 namespace hmi_plugin {
 namespace {
+long long g_phoneBackAtMs=0;
+long long g_phoneJumpFromMs=0,g_phoneJumpVerifyAtMs=0;
+bool g_phoneJumpDone=false;
+
 void tpCallUp(Entry* e,long long now,bool running) {
     const bool up=access(kCall,F_OK)==0;
     if(up!=g_callUp){
