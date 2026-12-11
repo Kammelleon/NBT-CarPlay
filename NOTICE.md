@@ -147,6 +147,9 @@ below:
 - the installer `installer/nbt_aa_installer.py` (this project's version: restart through the gateway, versions in
   the log, restart guard)
 - `apps/cluster/` (the navigation in the instrument cluster, with roundabouts and lanes)
+- the Raspberry Pi 3 A+ variant of the wireless CarPlay bridge: `tools/wireless-bridge/raspberry-pi-3a-plus/`
+  (adapted from Valentin Radu's Radxa files; `nbt-gadget.sh` keeps his copyright line) and
+  `tools/wireless-bridge/README.md`
 - `apps/legacy-video/h264_sps_timing.hpp`, `test_fifo_http.c`, the car test scripts `tools/car/car-*.sh` and
   `tools/car/Install-NbtDecoderBeta.ps1`
 - the sound path of the versions 2026.11.24.2 to 2026.11.28 (the phone as a Bluetooth music device with title and

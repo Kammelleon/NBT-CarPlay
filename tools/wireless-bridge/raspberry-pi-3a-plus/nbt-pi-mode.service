@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[Unit]
+Description=Select home Wi-Fi or the NBT CarPlay access point
+Requires=nbt-gadget.service NetworkManager.service
+After=nbt-gadget.service NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/sbin/nbt-pi-mode.sh watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -45,6 +45,9 @@ iPhone --Wi-Fi (board's access point)--> br0 bridge --usb0 (NCM)--> nbt_carplay'
 
 ## Setting up the board
 
+This section is for the Radxa ZERO 3W. For a Raspberry Pi 3 A+, see
+[tools/wireless-bridge/raspberry-pi-3a-plus/](../tools/wireless-bridge/raspberry-pi-3a-plus/README.md).
+
 Tested with the stock image `radxa-zero3_bookworm_kde_b1.output_512.img.xz` (Radxa OS, Debian 12 bookworm, kernel
 6.1.84; user `rock`, password `rock`). The board needs no internet: the only package missing from the image is
 `avahi-utils`, copied over as a file
