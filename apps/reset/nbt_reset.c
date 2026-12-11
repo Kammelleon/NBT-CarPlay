@@ -12,12 +12,14 @@
 
 static int refundRunningSlot(void)
 {
-    const char *path = RAM3_SLOT "/" SLOT_STATE;
+    const char *path = RAM3_SLOT "/" SLOT_STATE, *mark = RAM3_SLOT "/" SLOT_MARK;
     char text[SLOT_TEXT_SIZE + 1], id[SLOT_ID_SIZE];
     struct SlotRecord state;
     int running = slotRunningParse(text, readSmall(RAM3_SLOT_INFO, text, sizeof(text)));
-    if (!running || slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), id) != running) return 0;
-    if (exists(RAM3_SLOT "/" SLOT_INSTALLING)) return 0;
+    if (!running || exists(RAM3_SLOT "/" SLOT_INSTALLING)) return 0;
+    /* an older loader's empty mark would veto the slot after this planned restart */
+    if (readSmall(mark, text, sizeof(text)) == 0 && unlink(mark) == 0) syncName(RAM3_SLOT "/version");
+    if (slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), id) != running) return 0;
     if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state) || !slotRefund(&state, id)) return 0;
     slotRecordText(text, &state);
     if (!writeFile(path, text, 1)) return -1;

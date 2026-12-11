@@ -31,8 +31,9 @@ UDS `11 01` (hardReset), the same request as Tool32's `STEUERGERAETE_RESET`. No 
 Right before the reset, nbt_reset reads the running slot from `/fs/ram3/nbt-aa-slot-info` and the attempt ID from
 `/fs/ram3/nbt-aa-loaded`. If both refer to the same running slot and its `state` still holds that ID and a
 strike, nbt_reset durably subtracts one strike and sets the attempt ID to `-`. That consumes the refund and prevents
-a matching key-off from forgiving an earlier strike. The installer uses `nbt_reset --refund-slot` to apply the
-same rule without sending a reset.
+a matching key-off from forgiving an earlier strike. An older loader's empty `unproven`
+in the running slot is removed as well, since it would block the slot after this planned restart. The installer
+uses `nbt_reset --refund-slot` to apply the same rules without sending a reset.
 
 Exit code: 0 reset accepted, 1 diagnostic server not reachable, 2 reset refused, 3 no answer. Log:
 `/fs/ram3/nbt-reboot.log` (nbt_reset's output), the plugin's decisions in `/fs/ram3/nbt-aa-plugin.log`.
