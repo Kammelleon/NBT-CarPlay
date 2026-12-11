@@ -90,18 +90,24 @@ def check_include(rel, target, report):
     if LAYERS.index(other) < LAYERS.index(own):
         report("include goes up a layer: %s" % target)
     if any(rel.startswith(g) for g in GPL_PROGRAMS) and not any(rel.startswith(p) for p in POLYFORM_IN_GPL):
-        for prefix in POLYFORM_CORE:
+        for prefix in POLYFORM_CORE + POLYFORM_IN_GPL:
             if target.startswith(prefix):
-                report("GPL program includes PolyForm %s: %s" % (prefix.rstrip("/"), target))
+                if prefix == "core/knob/":
+                    report("GPL program depends on PolyForm nbt_knob code in core/knob: %s" % target)
+                else:
+                    report("GPL program includes PolyForm %s: %s" % (prefix.rstrip("/"), target))
     if own == other == "plugins" and rel.split("/")[1] != target.split("/")[1]:
         report("a plugin includes another plugin: %s" % target)
     folder = module_of(target)
     outside = not module_of(rel).startswith(folder)
-    shared = any(folder.startswith(s) for s in SHARED_CORE) or any(target.startswith(f) for f in FOREIGN)
+    shared = (any(folder == s or folder.startswith(s + "/") for s in SHARED_CORE)
+              or any(target.startswith(f) for f in FOREIGN))
     app_parts = module_of(rel).split("/")
     plugin_part = folder.split("/")[2:]
-    app_interface = (own == "apps" and other == "plugins"
-                     and (plugin_part == ["launch"] or (len(app_parts) > 1 and plugin_part == [app_parts[1]])))
+    app_interface = (
+        own == "apps" and other == "plugins" and len(app_parts) > 1
+        and (plugin_part == [app_parts[1]] or (app_parts[1] == "supervisor" and plugin_part == ["launch"]))
+    )
     if outside and not shared and not app_interface and Path(target).stem != folder.split("/")[-1]:
         report("private header of another module: %s" % target)
     if own == other == "core" and outside and not shared:
