@@ -5,6 +5,7 @@
 
 #define SLOT_STATE "state"
 #define SLOT_MARK "unproven"
+#define SLOT_PROVEN "proven"
 #define SLOT_KEYOFF "keyoff"
 #define SLOT_RETRY "retry"
 #define SLOT_INSTALLING "installing"
@@ -94,7 +95,7 @@ static inline void slotRecordText(char *text, const struct SlotRecord *state)
 
 static inline int slotRefund(struct SlotRecord *state, const char *id)
 {
-    if (!state->strikes || !slotIdEqual(state->id, id)) return 0;
+    if (state->proven || !state->strikes || !slotIdEqual(state->id, id)) return 0;
     --state->strikes;
     state->id[0] = '-';
     state->id[1] = 0;
@@ -122,7 +123,7 @@ static inline void slotOlderProof(struct SlotRecord *state, int marked)
 
 static inline int slotHasRoom(const struct SlotRecord *state)
 {
-    return state->strikes < (state->proven ? 2 : 1);
+    return state->proven || state->strikes < 1;
 }
 
 #endif

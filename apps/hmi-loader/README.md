@@ -12,30 +12,25 @@ the real plugin `libNbtAndroidAutoMain.so`, its XML and texts, `boot.sh` and the
 
 1. A USB stick with `disable_aacp.txt` or the file `NbtAndroidAutoRT/disabled` disables the plugin.
 2. If a new iDrive process starts after a load in this boot, BMW runs alone for the rest of the boot. The loader
-   removes that attempt's `keyoff` and restores one strike and the mark if proof had cleared its charge. Repeated
-   starts add no further strikes. A repeated create call in the original process goes to the plugin already loaded there.
+   removes `keyoff` for the unproven attempt so the crash cannot be forgiven. A repeated create call in the original
+   process goes to the plugin already loaded there.
 3. On a fresh boot the loader tries the selected slot, then the other slot. A slot needs its plugin library and
-   must have no `installing` lock and no empty `unproven` file, the veto of an installer or an older loader. Its
-   `state` file holds the attempt ID, proof flag,
-   strike count and whether the key-off allowance is spent, as `<attempt ID> <0|1> <0..2> <0|1>` followed by a
-   newline. A missing file starts fresh. An unreadable or malformed record blocks that slot. A plugin older than
-   the record writes no proof and removes `unproven` after two minutes, so a charged attempt whose `unproven` is
-   gone counts as proven. An `unproven` with the ID of another attempt changes nothing.
-4. A matching `keyoff` file can forgive one strike per slot between proofs. With that allowance applied, a slot
-   can load with fewer than one strike before its first proof, or fewer than two after proof. If both slots keep
-   failing before proof, two proven slots get four bad boots, or six with key-off. With one proven and one
-   unproven slot the limits are three and five. The next boot runs BMW alone.
+   must have no `installing` lock and no empty `unproven` file. Its `state` file holds the attempt ID, proof flag,
+   strike count and whether the key-off allowance is spent, as `<attempt ID> <0|1> <0..2> <0|1>` and a newline.
+   An unreadable or malformed record blocks that slot. A slot is proven if the proof flag is set, the `proven`
+   file exists, or an older plugin removed a charged attempt's `unproven` mark.
+4. An unproven slot can load with zero strikes. A matching `keyoff` can forgive one strike per install or About
+   selection. If neither slot can load, BMW runs alone. A proven slot can load regardless of its strike count.
 5. The loader links `/fs/ram3/nbt-aa-slot` to the chosen slot for the manifest's XML, texts and images. Before
-   loading the plugin it first commits what it read differently from `state` (an older plugin's proof, a forgiven
-   strike), then durably writes the new attempt ID to `unproven`, then replaces `state` with that ID, the
-   charged strike and the allowance. If either write fails, BMW runs alone. It then removes the old `keyoff` and
-   publishes the slot and ID in `/fs/ram3/nbt-aa-loaded`.
+   loading an unproven slot, it commits any forgiveness, then durably writes the new attempt ID to `unproven`
+   and records the charge in `state`. If a write fails, BMW runs alone. It then removes the old `keyoff`.
+   A proven slot needs no flash writes. Every load publishes a fresh attempt ID and slot in `/fs/ram3/nbt-aa-loaded`.
 6. The loader records `running=` and `selected=` in `/fs/ram3/nbt-aa-slot-info`. Fallback keeps the selection.
    If an install took the slot's `installing` lock meanwhile, it reports no running slot and loads nothing.
    The loader passes create and destroy calls to the plugin when it loads.
-7. After two minutes the plugin keeps its attempt ID, marks the slot proven, clears the strikes, restores the
-   allowance and then removes `unproven`. An install or a successful About selection makes that slot fresh and unproven. A planned reboot can
-   refund only the current running attempt's own strike.
+7. After two minutes the plugin marks the slot proven in `state`, clears the strike, resets the key-off allowance
+   and removes `unproven` and `keyoff`. An install or About selection clears the proof. A planned reboot can
+   refund the running unproven attempt's own strike.
 
 ## The USB stick
 

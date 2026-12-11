@@ -33,71 +33,50 @@ static void failedBoot(const char *failing)
 static void emptyMark(void)
 {
     writeSlot('a', SLOT_MARK, "");
+    writeSlot('a', SLOT_PROVEN, "");
     boot(0, 0);
     assert(!has('a', SLOT_STATE));
 }
 
 static void staleMark(void)
 {
-    writeSlot('a', SLOT_STATE, "- 1 1 0\n");
+    writeSlot('a', SLOT_STATE, "1-2 0 1 0\n");
     writeSlot('a', SLOT_MARK, "123-456\n");
     writeSlot('a', SLOT_KEYOFF, "123-456\n");
+    cold(0);
+    checkSlotText('a', SLOT_STATE, "1-2 0 1 0\n");
+    writeSlot('a', SLOT_STATE, "- 0 0 0\n");
     cold('a');
-    checkState('a', 1, 2, 0);
+    checkState('a', 0, 1, 0);
 }
 
 static void attemptMark(void)
 {
     char id[SLOT_ID_SIZE], marked[SLOT_ID_SIZE];
-    writeSlot('a', SLOT_STATE, "- 1 0 0\n");
     boot('a', 0);
     markId('a', marked);
     assert(loadedId(id) == 'a' && slotIdEqual(id, marked));
-    failedBoot(RT "slot-a/" SLOT_MARK ".tmp");
-    markId('a', id);
-    assert(slotIdEqual(id, marked));
-    checkState('a', 1, 1, 0);
+    assert(slotIdEqual(checkState('a', 0, 1, 0).id, id));
 }
 
-static void interruptedProof(void)
+static void interruptedForgiveness(void)
 {
     boot('a', 0);
-    olderProof('a');
-    failedBoot(RT "slot-a/" SLOT_STATE ".tmp");
-    checkState('a', 0, 1, 0);
+    keyOff('a');
     failedBoot(RT "slot-a/" SLOT_MARK ".tmp");
-    checkState('a', 1, 0, 0);
+    checkState('a', 0, 0, 1);
     cold('a');
-    checkState('a', 1, 1, 0);
+    checkState('a', 0, 1, 1);
 }
 
 static void olderPlugin(void)
 {
     boot('a', 0);
     olderProof('a');
+    readOnlySlots = 1;
     cold('a');
-    checkState('a', 1, 1, 0);
-    olderProof('a');
-    cold('a');
-    checkState('a', 1, 1, 0);
-    cold('a');
-    checkState('a', 1, 2, 0);
-    cold(0);
-    olderProof('a');
-    cold('a');
-    checkState('a', 1, 1, 0);
-}
-
-static void interruptedCharge(void)
-{
-    boot('a', 0);
-    olderProof('a');
-    failOpen = RT "slot-a/" SLOT_MARK ".tmp";
-    boot(0, 0);
-    failOpen = 0;
-    checkState('a', 1, 0, 0);
-    cold('a');
-    checkState('a', 1, 1, 0);
+    checkState('a', 0, 1, 0);
+    assert(!has('a', SLOT_MARK));
 }
 
 static void lockedAtLoad(void)
@@ -105,23 +84,20 @@ static void lockedAtLoad(void)
     lockAtLink = 1;
     failedBoot(0);
     lockAtLink = 0;
+    assert(!has('a', SLOT_STATE) && !exists(RAM3_LOADED));
     char text[48];
     assert(matches(text, readSmall(RAM3_SLOT_INFO, text, sizeof(text)), "running=none\nselected=a\n"));
 }
 
 static void olderSameBoot(void)
 {
-    char id[SLOT_ID_SIZE], marked[SLOT_ID_SIZE];
+    char id[SLOT_ID_SIZE];
     boot('a', 0);
     assert(loadedId(id) == 'a');
     olderProof('a');
+    readOnlySlots = 1;
     boot(0, 0);
-    checkState('a', 1, 1, 0);
-    markId('a', marked);
-    assert(slotIdEqual(id, marked));
     boot(0, 0);
-    checkState('a', 1, 1, 0);
     cold('a');
-    checkState('a', 1, 2, 0);
-    cold(0);
+    assert(slotIdEqual(checkState('a', 0, 1, 0).id, id) && !has('a', SLOT_MARK));
 }

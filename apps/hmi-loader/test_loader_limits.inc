@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// host checks for failures before loading, refunds and boot limits
+// host checks for loader failures, refunds and proven fallbacks
 
 static void refund(void)
 {
     char path[128], id[SLOT_ID_SIZE];
-    writeSlot('a', SLOT_STATE, "- 1 1 0\n");
     cold('a');
     assert(loadedId(id) == 'a');
-    struct SlotRecord state = checkState('a', 1, 2, 0);
+    struct SlotRecord state = checkState('a', 0, 1, 0);
     assert(!slotRefund(&state, "1-0"));
+    state.proven = 1;
+    assert(!slotRefund(&state, id));
+    state.proven = 0;
     assert(slotRefund(&state, id));
     assert(!slotRefund(&state, id));
     slotPath(path, 'a', SLOT_STATE);
     assert(writeState(path, &state));
-    checkState('a', 1, 1, 0);
+    checkState('a', 0, 0, 0);
     keyOff('a');
     cold('a');
-    checkState('a', 1, 2, 0);
+    checkState('a', 0, 1, 0);
     cold(0);
 }
 
@@ -46,21 +48,38 @@ static void usbDisabled(void)
     assert(!exists(RAM3_LOADED) && !has('a', SLOT_STATE));
 }
 
-static void checkLimit(int bProven, int keyoff, const char *order)
+static void oldTwoStrike(void)
 {
-    reset();
-    writeSlot('a', MAIN, "");
-    writeSlot('b', MAIN, "");
-    writeSlot('a', SLOT_STATE, "- 1 0 0\n");
-    if (bProven) writeSlot('b', SLOT_STATE, "- 1 0 0\n");
-    for (const char *p = order; *p; ++p) {
-        cold(*p);
-        if (keyoff) keyOff(*p);
-    }
-    cold(0);
+    writeSlot('a', SLOT_STATE, "1-2 1 2 0\n");
+    writeSlot('a', SLOT_MARK, "1-2\n");
+    readOnlySlots = 1;
+    cold('a');
+    boot(0, 0);
+    checkSlotText('a', SLOT_STATE, "1-2 1 2 0\n");
+    checkSlotText('a', SLOT_MARK, "1-2\n");
 }
 
-static void bothProven(void) { checkLimit(1, 0, "aabb"); }
-static void bothProvenKeyoff(void) { checkLimit(1, 1, "aaabbb"); }
-static void mixed(void) { checkLimit(0, 0, "aab"); }
-static void mixedKeyoff(void) { checkLimit(0, 1, "aaabb"); }
+static void provenFallback(void)
+{
+    char text[48];
+    writeSlot('a', SLOT_STATE, "1-2 0 1 0\n");
+    writeSlot('a', SLOT_MARK, "1-2\n");
+    writeSlot('b', MAIN, "");
+    writeSlot('b', SLOT_PROVEN, "");
+    readOnlySlots = 1;
+    cold('b');
+    assert(matches(text, readSmall(RAM3_SLOT_INFO, text, sizeof(text)), "running=b\nselected=a\n"));
+    assert(!has('b', SLOT_STATE));
+}
+
+static void markerOverridesStrike(void)
+{
+    writeSlot('a', SLOT_PROVEN, "");
+    writeSlot('a', SLOT_STATE, "1-2 0 1 0\n");
+    writeSlot('a', SLOT_MARK, "1-2\n");
+    readOnlySlots = 1;
+    cold('a');
+    boot(0, 0);
+    checkSlotText('a', SLOT_STATE, "1-2 0 1 0\n");
+    checkSlotText('a', SLOT_MARK, "1-2\n");
+}

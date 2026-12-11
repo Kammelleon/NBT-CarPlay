@@ -53,7 +53,7 @@ static void fresh(void)
 
 static void reset(void)
 {
-    const char *const files[] = {MAIN, SLOT_STATE, SLOT_MARK, SLOT_KEYOFF, SLOT_INSTALLING,
+    const char *const files[] = {MAIN, SLOT_STATE, SLOT_MARK, SLOT_PROVEN, SLOT_KEYOFF, SLOT_INSTALLING,
                                  SLOT_STATE ".tmp", SLOT_MARK ".tmp"};
     char path[128];
     fresh();

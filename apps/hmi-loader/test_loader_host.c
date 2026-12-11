@@ -9,6 +9,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #define RT "rt/"
 #define RAM3_SLOT "link"
@@ -18,9 +19,12 @@
 #define USB1_DISABLE "usb1-disable"
 
 static const char *failOpen;
+static int readOnlySlots;
 
 static int fakeOpen(const char *path, int flags, ...)
 {
+    assert(!readOnlySlots || strncmp(path, RT, sizeof(RT) - 1) != 0 ||
+           !(flags & (O_WRONLY | O_RDWR | O_CREAT | O_TRUNC)));
     if (failOpen && strcmp(path, failOpen) == 0) return -1;
     if (!(flags & O_CREAT)) return open(path, flags);
     va_list args;
@@ -30,6 +34,12 @@ static int fakeOpen(const char *path, int flags, ...)
     return open(path, flags, mode);
 }
 
+static int fakeUnlink(const char *path)
+{
+    assert(!readOnlySlots || strncmp(path, RT, sizeof(RT) - 1) != 0);
+    return unlink(path);
+}
+
 static int pathmgr_symlink(const char *, const char *);
 static int pathmgr_unlink(const char *);
 static void *fakeDlopen(const char *, int);
@@ -37,10 +47,12 @@ static void *fakeDlsym(void *, const char *);
 
 #include <dlfcn.h>
 #define open fakeOpen
+#define unlink fakeUnlink
 #define dlopen fakeDlopen
 #define dlsym fakeDlsym
 #include "apps/hmi-loader/aa_loader.c"
 #undef open
+#undef unlink
 #undef dlopen
 #undef dlsym
 
@@ -78,13 +90,13 @@ int main(void)
         void (*scenario)(void);
     } cases[] = {
         {"1. clean slot", clean},
-        {"2. proven slot survives one early crash and clears strikes at proof", proven},
-        {"3. proven slot falls back after two crashes", provenFallback},
+        {"2. record proof survives repeated boots and restarts without flash writes", proven},
+        {"3. a proven file alone makes a slot trusted", provenFile},
         {"4. unproven slot falls back after one crash", fallback},
         {"5. both unproven slots crash", bothCrash},
         {"6. only one key-off allowance", repeatedKeyOff},
-        {"7. proof restores the allowance", provenRetry},
-        {"8. same-boot restart charges once and removes key-off", sameBoot},
+        {"7. proof clears a spent allowance and remains valid after a restart", provenRetry},
+        {"8. same-boot restart removes unproven key-off forgiveness", sameBoot},
         {"9. create repeats in one process", repeatCreate},
         {"10. install in progress", installing},
         {"11. empty mark is a veto", emptyMark},
@@ -93,17 +105,15 @@ int main(void)
         {"14. unwritable state", unwritable},
         {"15. USB disable file", usbDisabled},
         {"16. planned reboot refunds only its own charge", refund},
-        {"17. both proven: 4 bad boots", bothProven},
-        {"18. both proven with key-off: 6 bad boots", bothProvenKeyoff},
-        {"19. proven and unproven: 3 bad boots", mixed},
-        {"20. proven and unproven with key-off: 5 bad boots", mixedKeyoff},
+        {"17. a two-strike proven record is trusted as written", oldTwoStrike},
+        {"18. a proven fallback leaves the selection unchanged", provenFallback},
+        {"19. a legacy proof marker overrides an unproven strike", markerOverridesStrike},
+        {"20. an already-forgiven strike stays forgiven if writing the mark fails", interruptedForgiveness},
         {"21. every attempt is marked before its charge", attemptMark},
         {"22. a mark of another attempt neither vetoes nor proves", staleMark},
         {"23. older plugin proves by removing the mark", olderPlugin},
         {"24. same-boot restart after an older plugin's proof", olderSameBoot},
-        {"25. a proof read from an older plugin survives failed writes", interruptedProof},
-        {"26. an older plugin's proof survives a failed same-boot charge", interruptedCharge},
-        {"27. an install lock taken during the load stops it", lockedAtLoad},
+        {"25. an install lock taken during the load stops it", lockedAtLoad},
     };
     int failed = 0;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)

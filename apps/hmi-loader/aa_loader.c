@@ -57,7 +57,7 @@ static void *create(void *dispatcher, const char *name, const void *parameters, 
 
     sel = selected();
     if (exists(RAM3_LOADED)) {
-        chargeRestart();
+        discardCrashKeyoff();
         info(0, sel);
         return 0;
     }
@@ -67,10 +67,11 @@ static void *create(void *dispatcher, const char *name, const void *parameters, 
     slotPath(path, run, "");
     path[length(path) - 1] = 0;
     pathmgr_unlink(RAM3_SLOT);
-    if (pathmgr_symlink(path, RAM3_SLOT) != 0 || !startAttempt(run, &state)) { info(0, sel); return 0; }
+    if (pathmgr_symlink(path, RAM3_SLOT) != 0) { info(0, sel); return 0; }
+    slotPath(path, run, SLOT_INSTALLING);
+    if (exists(path) || !startAttempt(run, &state)) { info(0, sel); return 0; }
 
     info(run, sel);
-    slotPath(path, run, SLOT_INSTALLING);
     if (exists(path)) { info(0, sel); return 0; }
     slotPath(path, run, MAIN);
     library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
