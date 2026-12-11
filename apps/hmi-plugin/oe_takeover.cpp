@@ -17,6 +17,12 @@
 #include <sys/mman.h>
 #include <sys/procfs.h>
 namespace hmi_plugin {
+namespace {
+unsigned long g_oeSelVt=0,g_oeSelTi=0;
+unsigned long g_oeSvcVt=0,g_oeSvcTi=0;
+long g_oeSelEnd=-1;
+int g_oeAudioCmdSlot=-1;
+}
 static int oeResolve(){
     if(g_oeSelVt&&g_oeSvcVt&&g_oeBtnVt&&g_oeAdd&&g_oeRowVis&&g_oeRowVisCmd&&g_oeSetVal&&
        g_oeSelBase>=0&&g_oeSelProvOff>=0&&g_oeSvcBspOff>=0&&g_oeSvcProvOff>=0&&g_oeSvcCtxOff>=0&&g_oeCmdId>=0)

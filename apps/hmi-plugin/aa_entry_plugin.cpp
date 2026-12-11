@@ -66,6 +66,7 @@ void CdsSubscribe::run() {
 }
 }
 namespace {
+int g_sysHandlerObject=0;   // a null delegate object makes the HMI skip the handler
 CdsSubscribe g_cds;
 }
 namespace hmi_plugin {

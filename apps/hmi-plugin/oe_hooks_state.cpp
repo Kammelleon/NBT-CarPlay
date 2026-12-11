@@ -16,6 +16,9 @@
 #include <sys/procfs.h>
 #include <sys/stat.h>
 namespace hmi_plugin {
+namespace {
+long long g_oeLeaveBackAtMs=0;
+}
 void oeHookRequestBestStateBsp(void* selfBsp,unsigned userParam,int requestFocus,int forceStateChange){
     oeHookRequestBestState((char*)selfBsp-g_oeSvcBspOff,userParam,requestFocus,forceStateChange);
 }

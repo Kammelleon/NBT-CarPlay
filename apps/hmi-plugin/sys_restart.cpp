@@ -61,7 +61,6 @@ void SysPoll::run() {
     sysShow(rc==2?kTxtSysRefused:rc==3?kTxtSysNoAnswer:kTxtSysNoGateway);
     g_sysLastRun=-100000;                                          // failed: a new attempt is allowed at once
 }
-int g_sysHandlerObject=0;   // a null delegate object makes the HMI skip the handler
 bool sysAskFocus(void*,const bmw::Parcel& p) {
     bool focused=false;p.readBool(focused);
     if(focused){g_sysAsk=mono_s();g_pendingSlot=0;plog("system restart page focus",1);}

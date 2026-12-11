@@ -17,12 +17,10 @@ sigjmp_buf g_oeJump;
 void oeSegvGuard(int) { siglongjmp(g_oeJump,1); }
 pthread_mutex_t g_oeMu=PTHREAD_MUTEX_INITIALIZER;
 // resolved build-independent symbols, RTTI offsets, live heap objects, and replacement vtables
-unsigned long g_oeSelVt=0,g_oeSelTi=0;
-unsigned long g_oeSvcVt=0,g_oeSvcTi=0;
 unsigned long g_oeBtnVt=0,g_oeBtnTi=0;
 unsigned long g_oeAppMgrVt=0;
 unsigned long g_oeAdd=0,g_oeRowVis=0,g_oeRowVisCmd=0,g_oeSetVal=0;
-long g_oeSelBase=-1,g_oeSelEnd=-1,g_oeSelProvOff=-1,g_oeSelConnOff=-1,g_oeSelCtxOff=-1;
+long g_oeSelBase=-1,g_oeSelProvOff=-1,g_oeSelConnOff=-1,g_oeSelCtxOff=-1;
 long g_oeSvcBspOff=-1,g_oeSvcProvOff=-1,g_oeSvcCtxOff=-1;
 int g_oeCmdId=-1;
 
@@ -34,9 +32,7 @@ bool g_oeAppMgrHooked=false;
 bool g_oeRegistered=false;
 int g_oeAppliedTitleKind=-1;         // -1 = not yet applied; 0 = Any, 1 = Android Auto, 2 = Apple CarPlay
 volatile int g_oeLeaveBack=0;
-long long g_oeLeaveBackAtMs=0;
 long long g_oeSrcChangeMs=0;   // last audio source change on tHMI_Main (guards oeHookRequestBestState)
-int g_oeAudioCmdSlot=-1;
 unsigned long g_oeGetAudioCmdFn=0;
 unsigned long g_oeGetAudioDevFn=0,g_oeGetActiveSrcFn=0,g_oeIsMmSrcFn=0;
 

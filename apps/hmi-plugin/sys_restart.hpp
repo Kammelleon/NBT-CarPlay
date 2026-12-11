@@ -20,7 +20,6 @@ extern AA_HIDDEN SysPoll g_sysPoll;
 extern AA_HIDDEN bmw::PluginApp* g_sysApp;
 extern AA_HIDDEN char g_aboutSlot;
 extern AA_HIDDEN char g_pendingSlot;
-extern AA_HIDDEN int g_sysHandlerObject;
 AA_HIDDEN bool sysAskFocus(void*,const bmw::Parcel& p);
 AA_HIDDEN bool slotAskFocus(void*,const bmw::Parcel& p);
 AA_HIDDEN bool sysGoFocus(void*,const bmw::Parcel& p);
