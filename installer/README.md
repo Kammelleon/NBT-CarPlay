@@ -63,8 +63,9 @@ A new version has to run 2 minutes once. If its first start does not get that fa
 down), it is taken for broken and not started again: the other slot is started instead, or nothing when that one is
 empty or broken too. About shows it. One start cut short by turning the ignition off is forgiven. After its first 2
 minutes the version is trusted and no later start is checked, until it is installed again or chosen again in About,
-which also gives a broken slot another try. Reboots through the page, the installer and `nbt_reset` do not count;
-resetting the head unit by hand within the first 2 minutes does.
+which also gives a broken slot another try. A reboot through the page or through `nbt_reset` (also the installer's,
+when it is logged in) does not count; a reset by hand or through the gateway within the first 2 minutes does. An
+older version of valinet's that writes no proof is checked again at every start.
 
 If iDrive does not come up properly, a **USB stick** (FAT32) switches this project off without a laptop: put a file
 named `disable_aacp.txt` at its root (its content does not matter; Windows Explorer, when it hides extensions, shows it

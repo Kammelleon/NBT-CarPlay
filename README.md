@@ -126,7 +126,7 @@ The installer only writes to its own two folders, checks every file it copies an
 into the slot that is not running, so the one you are running stays. You can switch between them on the About page (OPTION on the CarPlay /
 Android Auto page, then Settings > About); the other version starts after a reboot. If a new version crashes before
 it has run for 2 minutes once, it is skipped from then on and the other one starts instead; after those first 2
-minutes it is trusted. If iDrive does not come up properly, a USB stick with a `disable_aacp.txt` file on it switches
+minutes it is trusted (an older version of valinet's that writes no proof is checked at every start). If iDrive does not come up properly, a USB stick with a `disable_aacp.txt` file on it switches
 the whole thing off ([details](installer/README.md#slots-and-the-usb-stick)).
 
 ## Reporting problems
