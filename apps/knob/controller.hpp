@@ -3,7 +3,7 @@
 // nbt_knob: the iDrive controller's addresses, counter and hard key messages
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 struct E5Msg { bool valid; uint16_t src, dst, fkt; uint8_t inst, op, len, d[8]; };

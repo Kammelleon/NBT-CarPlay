@@ -2,8 +2,9 @@
 
 // Host test for log_stamp.hpp: the time goes in front of every line and nowhere else
 
-// g++ -Wall -Wextra -I../.. -o test_log_stamp_host test_log_stamp_host.cpp log_stamp.cpp && ./test_log_stamp_host
-#include "apps/knob/log_stamp.hpp"
+// g++ -Wall -Wextra -I. -o test_log_stamp_host core/knob/test_log_stamp_host.cpp core/knob/log_stamp.cpp &&
+// ./test_log_stamp_host
+#include "core/knob/log_stamp.hpp"
 #include <string>
 
 static int g_bad = 0;

@@ -2,8 +2,8 @@
 
 // nbt_knob: the Bluetooth unit (FBlock 54): selection requests, its answers and the car's own address
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
 #include "apps/knob/controller.hpp"
 #include "core/base/clock.h"
 #define printf stamped

@@ -3,7 +3,7 @@
 // nbt_knob: the phone session's state
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 bool aaActive();

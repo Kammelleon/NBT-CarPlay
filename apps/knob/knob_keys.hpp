@@ -3,7 +3,7 @@
 // nbt_knob: the controller's keys, turns and tilts
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 void onKnob(const nbt::car::CcsEvent& ev, void*);

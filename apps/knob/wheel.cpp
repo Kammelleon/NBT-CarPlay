@@ -2,15 +2,15 @@
 
 // nbt_knob: steering wheel keys: the roller, its push, the phone button; the radio panel's skip keys
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/call.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/controller.hpp"
-#include "apps/knob/session.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/session.hpp"
+#include "core/knob/source.hpp"
 #include "apps/knob/voice.hpp"
 #include "apps/knob/volume.hpp"
-#include "apps/knob/wheel.hpp"
+#include "core/knob/wheel.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

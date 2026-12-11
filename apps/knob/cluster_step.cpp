@@ -2,11 +2,11 @@
 
 // nbt_knob: the instrument cluster's lists: the iPhone's call, the HMI's notifications, the main step
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/call.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/fifo.hpp"
-#include "apps/knob/session.hpp"
+#include "core/knob/session.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

@@ -2,8 +2,8 @@
 
 // nbt_knob: the phone session's state, as native_service and the phone report it
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/session.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/session.hpp"
 #define printf stamped
 
 namespace knob {

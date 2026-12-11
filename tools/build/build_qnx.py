@@ -41,7 +41,7 @@ KNOB_SOURCES = ["main.cpp", "globals.cpp", "start_routes.cpp", "start_clients.cp
                 "tel_focus.cpp", "tel_mode.cpp", "voice.cpp", "car_phone.cpp", "call_source.cpp", "favourites.cpp",
                 "source_restore.cpp", "trip.cpp", "volume.cpp", "playback.cpp", "hmi_keys.cpp", "knob_keys.cpp",
                 "knob_back.cpp", "trace.cpp", "cluster_state.cpp", "cluster_show.cpp", "cluster_menu.cpp",
-                "cluster_input.cpp", "cluster_step.cpp", "log_stamp.cpp", "../../core/base/clock.c"]
+                "cluster_input.cpp", "cluster_step.cpp", "../../core/knob/log_stamp.cpp", "../../core/base/clock.c"]
 
 
 def host_dir(sdp=None):

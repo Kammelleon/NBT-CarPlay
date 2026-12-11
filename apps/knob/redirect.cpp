@@ -2,13 +2,13 @@
 
 // nbt_knob: MEDIA, TEL and NAV redirected to the phone's own app, and iDrive's current screen
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
 #include "apps/knob/controller.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/hmi_keys.hpp"
 #include "apps/knob/redirect.hpp"
-#include "apps/knob/session.hpp"
+#include "core/knob/session.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

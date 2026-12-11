@@ -3,7 +3,7 @@
 // nbt_knob: the voice button
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 extern bool g_voicePaused;

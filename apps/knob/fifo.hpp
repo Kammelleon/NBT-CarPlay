@@ -3,7 +3,7 @@
 // nbt_knob: the FIFO to the phone session and the stop flag
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 extern volatile sig_atomic_t g_stop;

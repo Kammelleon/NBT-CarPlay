@@ -3,7 +3,7 @@
 // nbt_knob: the instrument cluster's lists
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 namespace kl {

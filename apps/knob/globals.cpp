@@ -2,10 +2,10 @@
 
 // nbt_knob: every namespace-scope object with a constructor or destructor, in one file so their order stays fixed
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
 #include "apps/knob/cluster.hpp"
-#include "apps/knob/handsfree.hpp"
+#include "core/knob/handsfree.hpp"
 #include "apps/knob/tel.hpp"
 
 namespace knob {

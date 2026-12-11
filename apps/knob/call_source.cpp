@@ -2,13 +2,13 @@
 
 // nbt_knob: a call only over CarPlay: the source goes to CarPlay's for it and back
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
-#include "apps/knob/call.hpp"
-#include "apps/knob/session.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
+#include "core/knob/call.hpp"
+#include "core/knob/session.hpp"
+#include "core/knob/source.hpp"
 #include "apps/knob/tel.hpp"
-#include "apps/knob/wheel.hpp"
+#include "core/knob/wheel.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

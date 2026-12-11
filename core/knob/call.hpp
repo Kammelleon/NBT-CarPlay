@@ -3,7 +3,7 @@
 // nbt_knob: calls: the pause over the phone's music, the car's telephone, the source for a call over CarPlay
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 extern const char* const kPhoneCall;

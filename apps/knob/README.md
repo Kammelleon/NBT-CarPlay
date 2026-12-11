@@ -3,7 +3,7 @@
 The `nbt_knob` program and its helpers: the rotary knob and button input, the instrument cluster and the Bluetooth
 audio and phone parts of the head unit.
 
-## Cluster lists (kombi_list.hpp)
+## Cluster lists (core/knob/kombi_list.hpp)
 
 The instrument cluster is the MOST function block CA "KombiMiscFkts", instance 00, device 0101. iDrive's HMI sends it
 the steering wheel's phone list, the call screens, the radio's station list and the track skip list. The layouts are
@@ -35,7 +35,7 @@ C01 KIListInfo (14 bytes): `[list id][format][phone][signal u16][00 x6][e3][e4][
 
 Closing a list: an empty C02, a C03 of zeros and a C01 with format 00 (the signal stays), each with a new list id.
 
-## Log time stamp (log_stamp.hpp, log_stamp.cpp)
+## Log time stamp (core/knob/log_stamp.hpp, core/knob/log_stamp.cpp)
 
 The time in front of every log line is the time since the head unit started (CLOCK_MONOTONIC). It is written like the
 CarPlay session log writes it (seconds in five digits, then milliseconds), so a key press can be put next to a line of
@@ -599,7 +599,7 @@ sight. A device without the FBlock answers with an error, nothing else.
 
 ### Cluster lists: behaviour
 
-`nbt_knob` sends the cluster (device 0101, FBlock CA) lists of its own in the HMI's format (`kombi_list.hpp`). It all
+`nbt_knob` sends the cluster (device 0101, FBlock CA) lists of its own in the HMI's format (`core/knob/kombi_list.hpp`). It all
 runs on the main thread (`kl::step`, every loop round); the MOST callbacks only queue the steering wheel's events
 (`kl::event`) and note the HMI's lists (`onKombi`).
 

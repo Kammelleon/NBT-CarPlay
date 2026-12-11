@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Valentin Radu
 
-// The instrument cluster lists (phone, call, station and track skip lists); layouts in README.md, Cluster lists
+// The instrument cluster lists (phone, call, station and track skip lists)
+// layouts in apps/knob/README.md, Cluster lists
 
 #pragma once
 #include <stdint.h>

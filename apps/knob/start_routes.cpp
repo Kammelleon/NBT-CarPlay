@@ -2,19 +2,19 @@
 
 // nbt_knob: the start: the process, the MOST routes and the telephone settings
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
+#include "core/knob/call.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/controller.hpp"
 #include "apps/knob/favourites.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/hmi_keys.hpp"
 #include "apps/knob/prompt.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/source.hpp"
 #include "apps/knob/trip.hpp"
 #include "apps/knob/volume.hpp"
-#include "apps/knob/wheel.hpp"
+#include "core/knob/wheel.hpp"
 #include "apps/knob/startup.hpp"
 #define printf stamped
 

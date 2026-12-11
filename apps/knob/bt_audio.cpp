@@ -2,9 +2,9 @@
 
 // nbt_knob: the phone's Bluetooth audio off during a CarPlay session and on again after it
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
+#include "core/knob/call.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

@@ -2,8 +2,8 @@
 
 // nbt_knob: the volume popup from the audio master's status and the driver's volume keys
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/handsfree.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/handsfree.hpp"
 #include "apps/knob/trip.hpp"
 #include "apps/knob/volume.hpp"
 #include "core/base/clock.h"

@@ -2,8 +2,8 @@
 
 // nbt_knob: the CarPlay-only call mode's step in the main loop
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/handsfree.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/handsfree.hpp"
 #include "apps/knob/tel.hpp"
 #include "core/base/clock.h"
 #define printf stamped

@@ -2,12 +2,12 @@
 
 // nbt_knob: the instrument cluster's lists: the roller's turns and push, the PHONE key
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/call.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/redirect.hpp"
-#include "apps/knob/session.hpp"
-#include "apps/knob/wheel.hpp"
+#include "core/knob/session.hpp"
+#include "core/knob/wheel.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

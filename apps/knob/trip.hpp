@@ -3,7 +3,7 @@
 // nbt_knob: the trip computer from the cluster
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 extern bool g_trip;

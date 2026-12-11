@@ -2,7 +2,7 @@
 
 // nbt_knob: --trace, --notify and --probe
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/trace.hpp"
 #define printf stamped
 

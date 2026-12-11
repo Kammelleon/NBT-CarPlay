@@ -2,8 +2,8 @@
 
 // nbt_knob: Bluetooth addresses and selections kept in files, and the unit's device list
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
 #define printf stamped
 
 namespace knob {

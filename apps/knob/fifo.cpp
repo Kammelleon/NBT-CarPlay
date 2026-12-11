@@ -2,7 +2,7 @@
 
 // nbt_knob: key lines into the phone session's FIFO and the stop flag
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/fifo.hpp"
 #define printf stamped
 

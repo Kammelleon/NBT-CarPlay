@@ -2,7 +2,7 @@
 
 // nbt_knob: the instrument cluster's lists: the event queue, the HMI's own lists and file helpers
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/fifo.hpp"
 #include "core/base/clock.h"

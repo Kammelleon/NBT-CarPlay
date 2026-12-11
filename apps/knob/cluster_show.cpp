@@ -2,7 +2,7 @@
 
 // nbt_knob: the instrument cluster's lists: sending and closing a list, the phone and call lists
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/cluster.hpp"
 #include "core/base/clock.h"
 #define printf stamped

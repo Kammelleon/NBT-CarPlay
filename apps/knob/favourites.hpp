@@ -3,7 +3,7 @@
 // nbt_knob: a session that starts
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 extern unsigned g_auxButton;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The time in front of every line the program prints to its log; see README.md, Log time stamp
+// The time in front of every line the program prints to its log; see apps/knob/README.md, Log time stamp
 
-#include "apps/knob/log_stamp.hpp"
+#include "core/knob/log_stamp.hpp"
 
 bool g_stamp = false;
 static pthread_mutex_t g_stampMx = PTHREAD_MUTEX_INITIALIZER;

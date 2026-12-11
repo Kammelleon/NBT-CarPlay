@@ -2,10 +2,10 @@
 
 // nbt_knob: the instrument cluster's lists: the track list and the overlay menu
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/cluster.hpp"
 #include "apps/knob/fifo.hpp"
-#include "apps/knob/session.hpp"
+#include "core/knob/session.hpp"
 #define printf stamped
 
 namespace knob {

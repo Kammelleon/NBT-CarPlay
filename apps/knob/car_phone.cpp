@@ -2,9 +2,9 @@
 
 // nbt_knob: is a phone connected to the car's telephone (FBlock 50)
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/call.hpp"
-#include "apps/knob/session.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/call.hpp"
+#include "core/knob/session.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

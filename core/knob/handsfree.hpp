@@ -3,7 +3,7 @@
 // nbt_knob: handsfreed's audio scenarios
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 extern const char* const kSiriMicOk;

@@ -106,7 +106,7 @@ They contain no code from NBT-AAD:
   `tools/test/carplay_wireless_test.py`
 - the wireless CarPlay bridge board: everything in `tools/wireless-bridge/`, `docs/WIRELESS-BRIDGE.md`
 - `docs/DECODER.md`, `docs/FORK-CHANGES.md`, `docs/WORKFLOW.md`, `docs/SSH-ACCESS-SERIAL.md`, `docs/WIRELESS.md`
-- `apps/knob/kombi_list.hpp` with its host test `test_kombi_list_host.cpp` (the instrument cluster's list
+- `core/knob/kombi_list.hpp` with its host test `core/knob/test_kombi_list_host.cpp` (the instrument cluster's list
   messages), `tools/car/nbt_hmi_peek.c`, `apps/boot/nbt-a2i-shim.sh`, and every other file that carries
   `SPDX-License-Identifier: GPL-3.0-only` with his copyright line
 - `tools/build/build-ffmpeg-qnx.sh` (the FFmpeg build for a QNX VM, as used until 2026-11-29)

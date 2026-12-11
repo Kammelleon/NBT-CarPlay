@@ -2,9 +2,9 @@
 
 // nbt_knob: BTDConnectAs and BTDDisconnectAs, and the connect when no phone is the car's telephone
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
+#include "core/knob/call.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

@@ -2,9 +2,9 @@
 
 // nbt_knob: source switch requests and connection commands to the source master 100E
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/fifo.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/source.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

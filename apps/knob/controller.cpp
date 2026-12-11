@@ -2,7 +2,7 @@
 
 // nbt_knob: the iDrive controller's messages: who sends keys, its counter, our own hard key messages
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/controller.hpp"
 #include "core/base/clock.h"
 #define printf stamped

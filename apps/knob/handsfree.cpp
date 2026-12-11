@@ -2,9 +2,9 @@
 
 // nbt_knob: handsfreed's audio scenarios: Siri's noise-reduced microphone
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/call.hpp"
-#include "apps/knob/handsfree.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/call.hpp"
+#include "core/knob/handsfree.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

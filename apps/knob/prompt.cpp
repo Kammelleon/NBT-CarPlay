@@ -2,10 +2,10 @@
 
 // nbt_knob: Android Auto prompts and the Google Assistant over another source (connection b8)
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/prompt.hpp"
-#include "apps/knob/session.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/session.hpp"
+#include "core/knob/source.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

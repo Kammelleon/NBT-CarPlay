@@ -2,13 +2,13 @@
 
 // nbt_knob: the source master's connection table: the main source, the pause on leaving and the play on return
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/call.hpp"
 #include "apps/knob/fifo.hpp"
-#include "apps/knob/handsfree.hpp"
+#include "core/knob/handsfree.hpp"
 #include "apps/knob/prompt.hpp"
-#include "apps/knob/session.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/session.hpp"
+#include "core/knob/source.hpp"
 #include "apps/knob/tel.hpp"
 #include "apps/knob/voice.hpp"
 #include "core/base/clock.h"

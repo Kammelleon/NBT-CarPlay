@@ -2,11 +2,11 @@
 
 // nbt_knob: Listen to audio, and Resume playback when coming back
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/call.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/call.hpp"
 #include "apps/knob/fifo.hpp"
-#include "apps/knob/session.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/session.hpp"
+#include "core/knob/source.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

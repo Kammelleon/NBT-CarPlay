@@ -3,7 +3,7 @@
 // nbt_knob: the start, the main loop's steps and the end, called from main
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 unsigned wheelKey(const char* name, unsigned dflt);

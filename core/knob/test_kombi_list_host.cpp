@@ -3,8 +3,8 @@
 
 // Host test of kombi_list.hpp: the lists it builds against the HMI's own messages from a car trace
 
-// g++ -std=c++11 -Wall -I../.. test_kombi_list_host.cpp -o /tmp/tk && /tmp/tk
-#include "apps/knob/kombi_list.hpp"
+// g++ -std=c++11 -Wall -I. core/knob/test_kombi_list_host.cpp -o /tmp/tk && /tmp/tk
+#include "core/knob/kombi_list.hpp"
 #include <stdio.h>
 #include <string.h>
 

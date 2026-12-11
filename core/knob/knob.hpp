@@ -4,7 +4,7 @@
 
 #pragma once
 #include "platform/most-dsi/most/client.hpp"
-#include "apps/knob/kombi_list.hpp"
+#include "core/knob/kombi_list.hpp"
 #include "platform/most-dsi/car/ccs_config.hpp"
 #include "platform/most-dsi/car/ccs_input.hpp"
 #include <dlfcn.h>
@@ -19,7 +19,7 @@
 #include <unistd.h>
 #include <string>
 #include <vector>
-#include "apps/knob/log_stamp.hpp"
+#include "core/knob/log_stamp.hpp"
 #include "core/contract/ram3_audio.h"
 #include "core/contract/ram3_car.h"
 #include "core/contract/ram3_package.h"

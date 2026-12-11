@@ -3,7 +3,7 @@
 // nbt_knob: the volume popup
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 void onWheelVolume(const nbt::most::View& m);

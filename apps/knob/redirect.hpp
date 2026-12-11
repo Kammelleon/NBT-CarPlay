@@ -3,7 +3,7 @@
 // nbt_knob: keys redirected to the phone's own app, and iDrive's current screen
 
 #pragma once
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 
 namespace knob {
 void onScrInfo(uint32_t id, const uint8_t* p, uint32_t len, void*);

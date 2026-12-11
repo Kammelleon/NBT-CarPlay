@@ -2,12 +2,12 @@
 
 // nbt_knob: the start: Bluetooth, the DSI clients and the files a run before left
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
-#include "apps/knob/handsfree.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
+#include "core/knob/handsfree.hpp"
 #include "apps/knob/prompt.hpp"
 #include "apps/knob/redirect.hpp"
-#include "apps/knob/source.hpp"
+#include "core/knob/source.hpp"
 #include "apps/knob/tel.hpp"
 #include "apps/knob/trace.hpp"
 #include "apps/knob/startup.hpp"

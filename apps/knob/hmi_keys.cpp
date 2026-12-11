@@ -2,7 +2,7 @@
 
 // nbt_knob: hard keys for iDrive: BACK and MENU held, the car icon, our own key messages
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/controller.hpp"
 #include "apps/knob/favourites.hpp"
 #include "apps/knob/hmi_keys.hpp"

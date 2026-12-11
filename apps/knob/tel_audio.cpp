@@ -2,7 +2,7 @@
 
 // nbt_knob: the CarPlay-only call mode: the audio manager and the ring and call focus requests
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/tel.hpp"
 #define printf stamped
 

@@ -2,12 +2,12 @@
 
 // nbt_knob: the controller's BACK key: to the phone, to iDrive, or Android Auto to the front
 
-#include "apps/knob/knob.hpp"
+#include "core/knob/knob.hpp"
 #include "apps/knob/controller.hpp"
 #include "apps/knob/fifo.hpp"
 #include "apps/knob/hmi_keys.hpp"
 #include "apps/knob/knob_keys.hpp"
-#include "apps/knob/session.hpp"
+#include "core/knob/session.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

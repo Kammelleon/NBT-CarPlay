@@ -7,10 +7,7 @@
     2 apps/hmi-plugin/oe_hooks_state.cpp
     3 apps/hmi-plugin/oe_plugin_ids.cpp
    17 apps/hmi-plugin/oe_takeover.cpp
-    1 apps/knob/kombi_list.hpp
    67 apps/knob/nbt_knob.cpp
-    7 apps/knob/test_kombi_list_host.cpp
-    4 apps/knob/test_log_stamp_host.cpp
     2 apps/legacy-video/accessory_window.c
     2 apps/legacy-video/h264_sps_timing.hpp
     2 apps/legacy-video/nbt_decode_runner.c
@@ -23,6 +20,9 @@
     5 apps/supervisor/nbt_native_service.c
     8 apps/supervisor/test_native_guard_host.c
    15 apps/supervisor/test_native_journal_host.c
+    1 core/knob/kombi_list.hpp
+    7 core/knob/test_kombi_list_host.cpp
+    4 core/knob/test_log_stamp_host.cpp
     7 plugins/android-auto/aa_cryptor_mbedtls.cpp
     8 plugins/android-auto/aa_media_out.cpp
     5 plugins/android-auto/aa_mic.cpp

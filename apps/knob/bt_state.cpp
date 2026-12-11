@@ -2,8 +2,8 @@
 
 // nbt_knob: Bluetooth audio for the iPhone while CarPlay runs: the shared state
 
-#include "apps/knob/knob.hpp"
-#include "apps/knob/bluetooth.hpp"
+#include "core/knob/knob.hpp"
+#include "core/knob/bluetooth.hpp"
 #define printf stamped
 
 namespace knob {
