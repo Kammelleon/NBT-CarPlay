@@ -1,10 +1,11 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* an Android phone on USB: its answer to the accessory switch and the USB reset */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-#include "apps/supervisor/android_usb.h"
+#include "plugins/android-auto/launch/android_usb.h"
 #include "core/supervisor/child.h"
 #include "core/base/clock.h"
 #include "core/supervisor/phone_usb.h"

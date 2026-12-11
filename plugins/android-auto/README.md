@@ -99,6 +99,8 @@ stereo-linked two-band loudness maximizer works:
 Every +3 dB step from 0 to +24 dB then raises the perceived loudness cleanly, without intermodulation of bass on
 vocals. The table of linear factors is 10^(dB/20) times 4096.
 
+[`launch/`](launch/README.md) contains the supervisor's Android Auto launch code (PolyForm-Noncommercial-1.0.0).
+
 ## Video capture and live session (aa_video_capture.cpp)
 
 The file runs one Android Auto session (the NBT-AAD core, `nbt::AASession`) over the USB accessory link of the phone and

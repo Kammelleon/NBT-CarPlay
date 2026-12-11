@@ -522,10 +522,14 @@ def build(work, out, hmi_libs, log_path, jobs=None):
 SUPERVISOR_SOURCES = ("nbt_native_service.c", "../../core/base/clock.c", "../../core/supervisor/journal.c",
                       "../../core/supervisor/log_guard.c", "../../core/supervisor/program_logs.c",
                       "../../core/supervisor/child.c", "../../core/supervisor/ended.c",
-                      "../../core/supervisor/status.c", "android_usb.c", "../../core/supervisor/decoder.c",
+                      "../../core/supervisor/status.c", "../../plugins/android-auto/launch/android_usb.c",
+                      "../../core/supervisor/decoder.c",
                       "../../core/supervisor/car_config.c", "log_copy.c", "log_cut.c",
                       "../../core/supervisor/phone_ignored.c", "../../core/supervisor/phone_usb.c", "words.c",
-                      "android_chain.c", "android_capture.c", "android_session.c", "carplay_session.c", "phone_loop.c",
+                      "../../plugins/android-auto/launch/android_chain.c",
+                      "../../plugins/android-auto/launch/android_capture.c",
+                      "../../plugins/android-auto/launch/android_session.c",
+                      "../../plugins/carplay/launch/carplay_session.c", "phone_loop.c",
                       "decoder_mode.c", "modes.c", "environment.c", "startup.c", "finish.c")
 
 

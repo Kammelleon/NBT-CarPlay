@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the Android Auto session itself: oneplus_native --capture-video until it ends */
 #ifndef NBT_SUPERVISOR_ANDROID_CAPTURE_H
 #define NBT_SUPERVISOR_ANDROID_CAPTURE_H

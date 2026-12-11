@@ -50,6 +50,7 @@ start of the program -> PH_VIDEO
 
 from the session's loop in the main thread: "stuck: phase=<PHASE> for <n> s" when the phase is 30 s old and no frame came, then once a minute. Only a log line: nothing is ended
 
+[`launch/`](launch/README.md) contains the supervisor's CarPlay launch code (PolyForm-Noncommercial-1.0.0).
 
 ## calls/a2i/a2i.h
 

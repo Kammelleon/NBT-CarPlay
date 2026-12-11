@@ -1,8 +1,9 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the Android Auto session itself: oneplus_native --capture-video until it ends */
 #include <stdio.h>
 #include <unistd.h>
 
-#include "apps/supervisor/android_capture.h"
+#include "plugins/android-auto/launch/android_capture.h"
 #include "core/supervisor/car_config.h"
 #include "core/supervisor/child.h"
 #include "core/base/clock.h"

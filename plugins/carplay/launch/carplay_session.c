@@ -1,9 +1,10 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* a CarPlay session: nbt_decoder ready, nbt_carplay until it ends, the count of early runs */
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
-#include "apps/supervisor/carplay_session.h"
+#include "plugins/carplay/launch/carplay_session.h"
 #include "core/supervisor/car_config.h"
 #include "core/supervisor/child.h"
 #include "core/base/clock.h"

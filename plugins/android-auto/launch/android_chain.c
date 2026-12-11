@@ -1,9 +1,10 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the start of an Android Auto session and its video chain */
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
-#include "apps/supervisor/android_chain.h"
+#include "plugins/android-auto/launch/android_chain.h"
 #include "core/supervisor/child.h"
 #include "core/base/clock.h"
 #include "core/supervisor/journal.h"

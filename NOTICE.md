@@ -100,7 +100,8 @@ They contain no code from NBT-AAD:
   generator `tools/build/gen_panel_font.py`
 - `apps/reset/nbt_reset.c`, `apps/reset/hsfz.h`
 - `apps/boot/nbt-gpu-watch.sh` (records iDrive's graphics hang)
-- the CarPlay work: everything in `plugins/carplay/` (`nbt_carplay`, its parts and host tests, `lwip_port/`, the probe),
+- the CarPlay work: everything in `plugins/carplay/` except `plugins/carplay/launch/` (the supervisor's CarPlay start,
+  PolyForm-Noncommercial-1.0.0), including `nbt_carplay`, its parts and host tests, `lwip_port/` and the probe,
   `docs/CARPLAY.md`, `tools/build/mbedtls_empty_name.py`, `tools/build/carplay_deps.py`, `tools/test/carplay_test.py`,
   `tools/test/carplay_wireless_test.py`
 - the wireless CarPlay bridge board: everything in `tools/wireless-bridge/`, `docs/WIRELESS-BRIDGE.md`

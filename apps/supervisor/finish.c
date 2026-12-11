@@ -3,7 +3,7 @@
 #include <unistd.h>
 
 #include "apps/supervisor/finish.h"
-#include "apps/supervisor/android_chain.h"
+#include "plugins/android-auto/launch/android_chain.h"
 #include "core/supervisor/child.h"
 #include "core/supervisor/ended.h"
 #include "core/supervisor/journal.h"
