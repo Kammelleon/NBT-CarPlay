@@ -7,16 +7,22 @@
 #include <unistd.h>
 #include "apps/reset/hsfz.h"
 #include "core/contract/ram3_package.h"
+#include "core/contract/slot_record.h"
+#include "platform/small-file/small-file.h"
 
-/* a slot is running only when the loader says so; after an iDrive restart the link still names the failed slot */
-static int slotRunning(void)
+static int refundRunningSlot(void)
 {
-    char line[32] = "";
-    FILE *f = fopen(RAM3_SLOT_INFO, "r");
-    if (!f) return 0;
-    if (!fgets(line, sizeof(line), f)) line[0] = 0;
-    fclose(f);
-    return strncmp(line, "running=a", 9) == 0 || strncmp(line, "running=b", 9) == 0;
+    const char *path = RAM3_SLOT "/" SLOT_STATE;
+    char text[SLOT_TEXT_SIZE + 1], id[SLOT_ID_SIZE];
+    struct SlotRecord state;
+    int running = slotRunningParse(text, readSmall(RAM3_SLOT_INFO, text, sizeof(text)));
+    if (!running || slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), id) != running) return 0;
+    if (exists(RAM3_SLOT "/" SLOT_INSTALLING)) return 0;
+    if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state) || !slotRefund(&state, id)) return 0;
+    slotRecordText(text, &state);
+    if (!writeFile(path, text, 1)) return -1;
+    puts("the running slot's attempt refunded");
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -26,6 +32,7 @@ int main(int argc, char **argv)
     char err[96];
     int s, r, test = argc > 1 && strcmp(argv[1], "-n") == 0;
 
+    if (argc > 1 && strcmp(argv[1], "--refund-slot") == 0) return refundRunningSlot() != 0;
     s = hsfz_connect(HSFZ_HOST, HSFZ_PORT, 2000, err, sizeof(err));
     if (s < 0) {
         printf("diagnostic server %s:%d: %s\n", HSFZ_HOST, HSFZ_PORT, err);
@@ -34,7 +41,7 @@ int main(int argc, char **argv)
     printf("diagnostic server %s:%d: connected\n", HSFZ_HOST, HSFZ_PORT);
     fflush(stdout);
     if (test) { printf("no reset sent (-n)\n"); return 0; }
-    if (slotRunning() && unlink(RAM3_SLOT "/unproven") == 0) printf("the running slot's mark removed\n");
+    if (refundRunningSlot() != 0) fprintf(stderr, "could not commit the running slot's refund\n");
 
     r = hsfz_request(s, req, sizeof(req), resp, sizeof(resp), 5000, stdout);
     if (r >= 2 && resp[0] == 0x51 && resp[1] == 0x01) { printf("reset accepted (51 01), rebooting\n"); return 0; }

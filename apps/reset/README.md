@@ -28,8 +28,11 @@ Advanced > **Reboot** -> "Reboot head unit now?" -> **Yes** (pages 33 / 34 of `a
 `apps/hmi-plugin/aa_entry_plugin.cpp`), also About's "Reboot and use slot B" and the installer after an install. It sends
 UDS `11 01` (hardReset), the same request as Tool32's `STEUERGERAETE_RESET`. No HMI process is stopped.
 
-Right before the reset, nbt_reset removes the running slot's "unproven" mark (`/fs/ram3/nbt-aa-slot/unproven`): a reboot of ours is no crash, so the loader must not take the slot for broken. It does so only while `/fs/ram3/nbt-aa-slot-info` says `running=a` or `running=b`: after an iDrive restart the link still names the slot that failed. It is in each slot's
-folder (`/fs/ram3/nbt-aa-slot/nbt_reset` for the running one).
+Right before the reset, nbt_reset reads the running slot from `/fs/ram3/nbt-aa-slot-info` and the attempt ID from
+`/fs/ram3/nbt-aa-loaded`. If both refer to the same running slot and its `state` still holds that ID and a
+strike, nbt_reset durably subtracts one strike and sets the attempt ID to `-`. That consumes the refund and prevents
+a matching key-off from forgiving an earlier strike. The installer uses `nbt_reset --refund-slot` to apply the
+same rule without sending a reset.
 
 Exit code: 0 reset accepted, 1 diagnostic server not reachable, 2 reset refused, 3 no answer. Log:
 `/fs/ram3/nbt-reboot.log` (nbt_reset's output), the plugin's decisions in `/fs/ram3/nbt-aa-plugin.log`.
