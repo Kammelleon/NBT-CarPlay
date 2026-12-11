@@ -10,10 +10,10 @@ What it changes on the head unit (and nothing else):
                                                 plugin, its XML and texts, boot.sh, the programs, the certificates)
   /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/  the loader libNbtAndroidAuto.so and the manifest: iDrive loads the
                                                 loader, which loads the plugin of a slot (apps/hmi-loader/aa_loader.c)
-Slots (user 2026-12-06): an install goes into one slot, by default the one not running, so the running version stays
-as the fallback; --slot a|b (or the window's Slot field) chooses. The slot's "unproven" mark is set first, then the
-files are written, then the mark is removed and the slot file names the slot: the loader never starts a half-written
-slot, and a slot whose start did not run 2 minutes (a crash) is not started again. Every file is written as
+An install goes into one slot, by default the one not running, so the running version stays as the fallback.
+The --slot a|b option or the window's Slot field can choose another slot. The "installing" lock keeps the loader
+out while the installer writes the slot and clears its runtime marks. The installer then removes the lock and
+selects the completed slot. Every file is written as
 <name>.tmp, read back and compared byte by byte, and only then renamed into place. The loader and the manifest change
 together: written into NbtAndroidAutoRT/plugin.new and swapped in with two renames. Uninstall removes exactly these
 two directories. In memory only (gone at the next reboot): the loader's link /fs/ram3/nbt-aa-slot, boot.sh's link of
@@ -58,6 +58,7 @@ SLOT_FILE = RT_DIR + '/slot'                    # "a" / "b": the slot the loader
 SLOT_INFO = '/fs/ram3/nbt-aa-slot-info'         # the loader, this boot: running=a|b|none|disabled
 SLOT_LINK = '/fs/ram3/nbt-aa-slot'              # the loader's link to the running slot
 SLOT_MARK = 'unproven'
+SLOT_LOCK = 'installing'
 
 # --------------------------------------------------------------------------------------------------------------------
 # The safety net (user 2026-12-07, after the slot cleanup ran rm -rf on <slot>/. and <slot>/..): every command is
@@ -622,22 +623,24 @@ def install(nbt, log, root='', force=False, slot=None):
     for entry in manifest['files']:
         entry = dict(entry, path=root + entry['target'].replace('{slot}', '%s/slot-%s' % (RT_DIR, target)))
         (plugin if entry['path'].startswith(root + PLUGIN_DIR + '/') else rest).append(entry)
-    # 1. the mark first: from here until the slot is complete, the loader does not start it
-    nbt.run("mkdir -p '%s' && touch '%s/%s'" % (slot_dir, slot_dir, SLOT_MARK))
+    # the loader skips the slot while the installing lock is present
+    nbt.run("mkdir -p '%s' && touch '%s/%s'" % (slot_dir, slot_dir, SLOT_LOCK))
     for directory in sorted({e['path'].rsplit('/', 1)[0] for e in rest}):
         nbt.run("mkdir -p '%s'" % directory)     # every target directory exists before the first write
     skipped = write_files(nbt, log, rest, force)
     log('  %d of %d files unchanged, not written again' % (skipped, len(rest)))
     # files of an older version that this package does not have (boot.sh would still start a program it finds)
-    keep = {e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {SLOT_MARK, 'version'}
+    keep = {e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')}
+    keep.update((SLOT_LOCK, SLOT_MARK, 'keyoff', 'retry', 'version'))
     for name in listing(nbt, slot_dir):
         if name not in keep:
             log('  remove %s (not in this package)' % name)
             nbt.run("rm -rf '%s/%s'" % (slot_dir, name), check=False)
     # the package version alone (user 2026-12-07: the commit says more than the install date); About shows it
     nbt.put(('%s\n' % manifest.get('version', '?')).encode('ascii'), slot_dir + '/version', '644')
-    # 2. complete: the mark goes, then the slot file names the slot (the last step of the slot)
-    nbt.run("rm -f '%s/%s'" % (slot_dir, SLOT_MARK))
+    # the runtime marks must be cleared before the loader can start the completed slot
+    nbt.run("rm -f '%s/%s' '%s/keyoff' '%s/retry'" % (slot_dir, SLOT_MARK, slot_dir, slot_dir))
+    nbt.run("rm -f '%s/%s'" % (slot_dir, SLOT_LOCK))
     nbt.put((target + '\n').encode('ascii'), root + SLOT_FILE, '644')
     log(tr('slot_done') % target.upper())
     # 3. the loader and the manifest (unchanged after the first install with slots)
