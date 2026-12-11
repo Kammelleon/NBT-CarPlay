@@ -125,7 +125,9 @@ void slotProve() {
     char path[160], current[kAttemptSize];
     slotPath(kSlotMark, path, sizeof(path));
     readAttempt(path, current);
-    bool removed = strcmp(current, g_attempt) == 0 && (g_attempt[0] || slotLegacyMark(path)) && unlink(path) == 0;
+    // an install into this slot clears the marks itself, and an older loader honours only the mark meanwhile
+    bool removed = !slotHas(g_slot, "installing") && strcmp(current, g_attempt) == 0 &&
+                   (g_attempt[0] || slotLegacyMark(path)) && unlink(path) == 0;
     if (removed) {
         pthread_mutex_lock(&g_stateLock);
         g_attempt[0] = 0;
