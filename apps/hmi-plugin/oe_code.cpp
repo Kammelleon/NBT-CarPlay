@@ -1,15 +1,6 @@
 // the takeover's reading of machine code: command ids from traces, thunks, vtable copies
 #include "apps/hmi-plugin/oe.hpp"
-#include <errno.h>
-#include <fcntl.h>
-#include <pthread.h>
-#include <setjmp.h>
-#include <signal.h>
-#include <stdio.h>
 #include <string.h>
-#include <unistd.h>
-#include <sys/mman.h>
-#include <sys/procfs.h>
 namespace hmi_plugin {
 // extract the first %d pushed before a unique OTF trace format string "[CMultimediaActivitySelection::%s] ...(%d..."
 int oeCmdIdByTrace(const OeMap* m,int n,const char* fmt,int* sites){

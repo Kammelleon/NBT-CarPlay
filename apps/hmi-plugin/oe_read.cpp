@@ -1,15 +1,5 @@
 // the takeover's reading of live HmiMain3D objects: classes, table models, id maps, strings
 #include "apps/hmi-plugin/oe.hpp"
-#include <errno.h>
-#include <fcntl.h>
-#include <pthread.h>
-#include <setjmp.h>
-#include <signal.h>
-#include <stdio.h>
-#include <string.h>
-#include <unistd.h>
-#include <sys/mman.h>
-#include <sys/procfs.h>
 namespace hmi_plugin {
 unsigned long oeClassTi(const OeMap* m,int n,unsigned long x){
     if(!oeInMaps(m,n,x,0)||!oeInMaps(m,n,x+3,0))return 0;

@@ -1,16 +1,11 @@
 // the takeover's retries until the HMI is ready, and the vtables put back by destroy()
 #include "apps/hmi-plugin/oe.hpp"
 #include "apps/hmi-plugin/log.hpp"
-#include <errno.h>
-#include <fcntl.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
-#include <sys/mman.h>
-#include <sys/procfs.h>
 namespace hmi_plugin {
 namespace {
 bool g_oeGiveUp=false;

@@ -1,15 +1,7 @@
 // the Online Entertainment takeover's state: what it found, the hooked objects and vtables
 #include "apps/hmi-plugin/oe.hpp"
-#include <errno.h>
-#include <fcntl.h>
 #include <pthread.h>
 #include <setjmp.h>
-#include <signal.h>
-#include <stdio.h>
-#include <string.h>
-#include <unistd.h>
-#include <sys/mman.h>
-#include <sys/procfs.h>
 namespace hmi_plugin {
 // takes over BMW's Online Entertainment row in Multimedia (command id 4, audio source f3) as "CarPlay / Android Auto"
 // by swapping vtable pointers in heap objects (README.md, Online Entertainment takeover)
