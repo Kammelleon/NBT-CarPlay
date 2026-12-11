@@ -73,8 +73,9 @@ static void sameBoot(void)
     writeSlot('b', MAIN, "");
     boot('a', 0);
     recordId('a', id);
+    keyOff('a');
     boot(0, 0);
-    assert(markMatches('a', id));
+    assert(markMatches('a', id) && !has('a', "keyoff"));
     prove('a');
     boot(0, 0);
     assert(markMatches('a', id));

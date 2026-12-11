@@ -64,10 +64,10 @@ static void restoreMark(void)
     int size = readSmall(RAM3_LOADED, record, sizeof(record));
     if (size < 2 || (record[0] != 'a' && record[0] != 'b') || record[1] != ' ') return;
     if (!attemptValid(record + 2, size - 2)) return;
-    slotPath(path, record[0], MARK);
-    writeFile(path, record + 2, 1);
     slotPath(path, record[0], "keyoff");
     unlink(path);
+    slotPath(path, record[0], MARK);
+    writeFile(path, record + 2, 1);
 }
 
 static int startAttempt(char slot)
