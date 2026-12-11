@@ -13,7 +13,7 @@ What it changes on the head unit (and nothing else):
 An install goes into one slot, by default the one not running, so the running version stays as the fallback.
 The --slot a|b option or the window's Slot field can choose another slot. The installer sets "installing" and
 the legacy "unproven" veto before writing. It removes "state", "keyoff", "retry" and "unproven" before releasing
-"installing" and selecting the completed slot. The running slot can get a refund for its current attempt.
+"installing" and selecting the completed slot. The reboot through nbt_reset refunds the running slot's attempt.
 Every file is written as
 <name>.tmp, read back and compared byte by byte, and only then renamed into place. The loader and the manifest change
 together: written into NbtAndroidAutoRT/plugin.new and swapped in with two renames. Uninstall removes exactly these
@@ -655,8 +655,6 @@ def install(nbt, log, root='', force=False, slot=None):
     #    itself: gone now that the loader is in place (settings and logs stay)
     moved = sorted({e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {'VERSION'})
     nbt.run("cd '%s' && rm -f %s" % (root + RT_DIR, ' '.join("'%s'" % n for n in moved)), check=False)
-    if not root and slot_state(nbt, root)[0]:
-        nbt.run("LD_LIBRARY_PATH=/opt/sys/lib:/lib:/usr/lib '%s/nbt_reset' --refund-slot" % slot_dir, check=False)
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
     nbt.run("rm -f '%s/disabled'" % (root + RT_DIR))
