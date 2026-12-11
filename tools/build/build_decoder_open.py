@@ -222,8 +222,9 @@ def main():
         ffmpeg_qnx.yasm = lambda: args.yasm
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
+    suffixes = (".c", ".h", ".inc") if layout == "split" else (".c", ".h")
     for item in files:
-        if item.suffix in (".c", ".h", ".inc"):
+        if item.suffix in suffixes:
             stage.add("apps/decoder/" + item.name, text(item))
     contract = tree / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
