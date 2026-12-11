@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the service's state for the HMI: status.txt, the state file and the session's stage */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -6,8 +7,8 @@
 #include <string.h>
 
 #include "core/base/clock.h"
-#include "apps/supervisor/log_guard.h"
-#include "apps/supervisor/status.h"
+#include "core/supervisor/log_guard.h"
+#include "core/supervisor/status.h"
 
 #define HMI_STEP_FILE RAM3_STEP
 

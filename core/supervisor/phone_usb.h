@@ -1,9 +1,10 @@
-/* the phone on USB (see README.md, Phone detection) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+/* the phone on USB (see apps/supervisor/README.md, Phone detection) */
 #ifndef NBT_SUPERVISOR_PHONE_USB_H
 #define NBT_SUPERVISOR_PHONE_USB_H
 
 /* phone detection: every USB device that is not the head unit's own, Apple, a hub or of another class, and not
- * refused by the AOA probe is a candidate; exactly one is required (see README.md, Phone detection) */
+ * refused by the AOA probe is a candidate; exactly one is required (see apps/supervisor/README.md, Phone detection) */
 #define USB_VENDOR_PEIKER 0x2239
 #define USB_VENDOR_APPLE 0x05ac
 #define USB_VENDOR_GOOGLE 0x18d1

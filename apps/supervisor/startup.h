@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_STARTUP_H
 #define NBT_SUPERVISOR_STARTUP_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 int open_fifos(Service* s);
 int start_live_file(Service* s);

@@ -1,4 +1,5 @@
-/* journal lines: the rate limit and the line format (see README.md, Session journal) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+/* journal lines: the rate limit and the line format (see apps/supervisor/README.md, Session journal) */
 #ifndef NBT_JOURNAL_LINE_H
 #define NBT_JOURNAL_LINE_H
 

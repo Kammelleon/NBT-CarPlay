@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the programs' logs: where each goes, the line it starts with and the limit of the persistent folder */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -8,10 +9,10 @@
 #include <string.h>
 #include <time.h>
 
-#include "apps/supervisor/program_logs.h"
+#include "core/supervisor/program_logs.h"
 
 /* the programs' logs: each starts with a line saying what wrote it; with persistent logging the session logs go to
- * NBT_AA_LOG_DIR (see README.md, Logs of the programs) */
+ * NBT_AA_LOG_DIR (see apps/supervisor/README.md, Logs of the programs) */
 #define LOG_LIMIT (20LL * 1024 * 1024)
 static const char* const LOG_KINDS[] = {"carplay-", "nbt_decoder-", "capture-", "decoder-", "hwvideo-"};
 #define LOG_KIND_COUNT ((int)(sizeof(LOG_KINDS) / sizeof(LOG_KINDS[0])))

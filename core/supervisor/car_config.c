@@ -1,14 +1,15 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the driving side and the Android Auto DPI, decided before every session */
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "apps/supervisor/car_config.h"
+#include "core/supervisor/car_config.h"
 #include "core/contract/ram3_car.h"
 
 /* the car's driving side (CarPlay's dock and Android Auto's rail sit on the driver's side), decided before every
- * session (see README.md, Driving side) */
+ * session (see apps/supervisor/README.md, Driving side) */
 #define DRIVE_SIDE_FILE RAM3_DRIVE_SIDE
 #define DRIVE_SIDE_CAR RAM3_DRIVE_SIDE_CAR
 #define DRIVE_SIDE_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/drive-side"

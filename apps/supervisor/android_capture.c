@@ -3,11 +3,11 @@
 #include <unistd.h>
 
 #include "apps/supervisor/android_capture.h"
-#include "apps/supervisor/car_config.h"
-#include "apps/supervisor/child.h"
+#include "core/supervisor/car_config.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/status.h"
+#include "core/supervisor/stop.h"
 #include "core/contract/ram3_audio.h"
 
 /* oneplus_native --capture-video: the Android Auto session */

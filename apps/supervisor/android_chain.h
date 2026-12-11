@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_ANDROID_CHAIN_H
 #define NBT_SUPERVISOR_ANDROID_CHAIN_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void fifo_drain(int fd);
 void hmi_visible(void);

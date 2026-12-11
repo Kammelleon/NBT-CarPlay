@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_MODES_H
 #define NBT_SUPERVISOR_MODES_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void read_shadow(Service* s);
 void read_wal(Service* s);

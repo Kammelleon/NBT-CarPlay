@@ -22,8 +22,8 @@
 #error GUARD_EVERY_MS must be 0: the test looks at the logs without waiting
 #endif
 #include "core/base/clock.c"
-#include "apps/supervisor/journal.c"
-#include "apps/supervisor/log_guard.c"
+#include "core/supervisor/journal.c"
+#include "core/supervisor/log_guard.c"
 #include "apps/supervisor/log_copy.c"
 #include "apps/supervisor/log_cut.c"
 

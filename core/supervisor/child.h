@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the programs the supervisor starts */
 #ifndef NBT_SUPERVISOR_CHILD_H
 #define NBT_SUPERVISOR_CHILD_H

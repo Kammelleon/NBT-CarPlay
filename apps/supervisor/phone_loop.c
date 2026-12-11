@@ -7,13 +7,13 @@
 #include "apps/supervisor/android_session.h"
 #include "apps/supervisor/android_usb.h"
 #include "apps/supervisor/carplay_session.h"
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/phone_ignored.h"
-#include "apps/supervisor/phone_usb.h"
-#include "apps/supervisor/runtime.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/phone_ignored.h"
+#include "core/supervisor/phone_usb.h"
+#include "core/supervisor/runtime.h"
+#include "core/supervisor/status.h"
+#include "core/supervisor/stop.h"
 
 /* optional HMI gate (gate.mode): the phone is only touched after the Android Auto page was opened, which
  * creates the request file (apps/hmi-plugin/aa_entry_plugin.cpp) */

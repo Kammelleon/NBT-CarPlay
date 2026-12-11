@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_ANDROID_CAPTURE_H
 #define NBT_SUPERVISOR_ANDROID_CAPTURE_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void android_capture(Service* s);
 

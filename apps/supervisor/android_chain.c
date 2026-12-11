@@ -4,15 +4,15 @@
 #include <unistd.h>
 
 #include "apps/supervisor/android_chain.h"
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/journal.h"
-#include "apps/supervisor/log_guard.h"
-#include "apps/supervisor/phone_usb.h"
-#include "apps/supervisor/decoder.h"
-#include "apps/supervisor/runtime.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/journal.h"
+#include "core/supervisor/log_guard.h"
+#include "core/supervisor/phone_usb.h"
+#include "core/supervisor/decoder.h"
+#include "core/supervisor/runtime.h"
+#include "core/supervisor/status.h"
+#include "core/supervisor/stop.h"
 
 /* read and discard everything currently in a non-blocking descriptor */
 void fifo_drain(int fd)

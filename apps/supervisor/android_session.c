@@ -7,12 +7,12 @@
 #include "apps/supervisor/android_capture.h"
 #include "apps/supervisor/android_chain.h"
 #include "apps/supervisor/android_usb.h"
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/ended.h"
-#include "apps/supervisor/phone_usb.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/ended.h"
+#include "core/supervisor/phone_usb.h"
+#include "core/supervisor/status.h"
+#include "core/supervisor/stop.h"
 
 static void android_teardown(Service* s)
 {

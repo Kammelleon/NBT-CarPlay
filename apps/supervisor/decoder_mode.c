@@ -4,10 +4,10 @@
 #include <unistd.h>
 
 #include "apps/supervisor/decoder_mode.h"
-#include "apps/supervisor/decoder.h"
-#include "apps/supervisor/journal.h"
-#include "apps/supervisor/phone_usb.h"
-#include "apps/supervisor/status.h"
+#include "core/supervisor/decoder.h"
+#include "core/supervisor/journal.h"
+#include "core/supervisor/phone_usb.h"
+#include "core/supervisor/status.h"
 #include "apps/supervisor/words.h"
 
 /* decoder.args: one line of extra arguments for nbt_decoder, after n of the service's own */

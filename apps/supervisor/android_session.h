@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_ANDROID_SESSION_H
 #define NBT_SUPERVISOR_ANDROID_SESSION_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void android_session(Service* s);
 

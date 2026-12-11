@@ -7,10 +7,10 @@
 #include <unistd.h>
 
 #include "apps/supervisor/startup.h"
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/status.h"
+#include "core/supervisor/stop.h"
 #include "core/contract/ram3_phone.h"
 
 /* the FIFOs and the reader kept open on raw.fifo; -1 = the service cannot run */

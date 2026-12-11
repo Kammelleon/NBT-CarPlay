@@ -10,15 +10,15 @@
 #include "apps/supervisor/decoder_mode.h"
 #include "apps/supervisor/environment.h"
 #include "apps/supervisor/finish.h"
-#include "apps/supervisor/journal.h"
-#include "apps/supervisor/log_guard.h"
+#include "core/supervisor/journal.h"
+#include "core/supervisor/log_guard.h"
 #include "apps/supervisor/modes.h"
 #include "apps/supervisor/phone_loop.h"
-#include "apps/supervisor/program_logs.h"
-#include "apps/supervisor/runtime.h"
-#include "apps/supervisor/service.h"
+#include "core/supervisor/program_logs.h"
+#include "core/supervisor/runtime.h"
+#include "core/supervisor/service.h"
 #include "apps/supervisor/startup.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/stop.h"
 
 volatile sig_atomic_t stopping;
 

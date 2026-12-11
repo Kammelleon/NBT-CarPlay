@@ -8,10 +8,10 @@
 #include <stdio.h>
 
 #include "core/base/clock.h"
-#include "apps/supervisor/journal.h"
+#include "core/supervisor/journal.h"
 #include "apps/supervisor/log_copy.h"
 #include "apps/supervisor/log_cut.h"
-#include "apps/supervisor/log_guard.h"
+#include "core/supervisor/log_guard.h"
 
 /* a log that was cut and has been written again: 1 when nothing more is done with it in this look */
 static int guard_after_cut(GuardLog* e, long long size)

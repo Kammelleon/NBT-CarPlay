@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the runtime directory, the plugin's request file and the switch of automatic connection */
 #ifndef NBT_SUPERVISOR_RUNTIME_H
 #define NBT_SUPERVISOR_RUNTIME_H

@@ -1,5 +1,6 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* devices left alone until they are unplugged */
-#include "apps/supervisor/phone_ignored.h"
+#include "core/supervisor/phone_ignored.h"
 
 static UsbDev g_ignored[8];
 static int g_ignored_n;

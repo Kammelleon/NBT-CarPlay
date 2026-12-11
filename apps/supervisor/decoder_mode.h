@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_DECODER_MODE_H
 #define NBT_SUPERVISOR_DECODER_MODE_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void decoder_mode(Service* s);
 void decoder_and_carplay(Service* s);

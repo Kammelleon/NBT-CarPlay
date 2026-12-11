@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* nbt_decoder: kept across service runs, started once and kept across sessions */
 #include <sys/types.h>
 #include <fcntl.h>
@@ -7,12 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/decoder.h"
-#include "apps/supervisor/ended.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/decoder.h"
+#include "core/supervisor/ended.h"
+#include "core/supervisor/status.h"
+#include "core/supervisor/stop.h"
 
 /* nbt_decoder outlives the service: its car stream can be set up once per boot only, so the next service run takes
  * it over when its arguments are the same (decoder.pid, decoder.argv; see README.md, Decoder kept across runs) */

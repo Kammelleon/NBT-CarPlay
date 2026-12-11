@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the session journal: sessions.log on flash */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -7,11 +8,11 @@
 #include <stdio.h>
 
 #include "core/base/clock.h"
-#include "apps/supervisor/journal.h"
-#include "apps/supervisor/journal_line.h"
+#include "core/supervisor/journal.h"
+#include "core/supervisor/journal_line.h"
 
 /* sessions.log on flash: one short line per event, opened, written once and closed for every line; every failure is
- * ignored (see README.md, Session journal) */
+ * ignored (see apps/supervisor/README.md, Session journal) */
 #ifndef JOURNAL_FILE /* a host test writes somewhere else */
 #define JOURNAL_FILE "/var/opt/hmi/data/rw/NbtAndroidAutoRT/sessions.log"
 #endif

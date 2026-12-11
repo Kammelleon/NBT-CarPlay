@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the logs the size guard watches: entries, old session logs and native.log */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -8,9 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "apps/supervisor/journal.h"
-#include "apps/supervisor/journal_logs.h"
-#include "apps/supervisor/log_guard.h"
+#include "core/supervisor/journal.h"
+#include "core/supervisor/journal_logs.h"
+#include "core/supervisor/log_guard.h"
 
 GuardLog g_logs[32];
 
@@ -46,7 +47,7 @@ void guard_add(const char* name, pid_t group)
 }
 
 /* a new session starts: logs of sessions older than the last two go with their parts, except the newest of each kind
- * and one whose process group still exists (see README.md, Log guard) */
+ * and one whose process group still exists (see apps/supervisor/README.md, Log guard) */
 void old_logs(unsigned session)
 {
     int i, j;

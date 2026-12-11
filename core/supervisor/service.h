@@ -1,8 +1,9 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* what main keeps for the whole run: its programs, the counts of the phone loop and the mode switches */
 #ifndef NBT_SUPERVISOR_SERVICE_H
 #define NBT_SUPERVISOR_SERVICE_H
 
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 
 typedef struct {
     Child lease;   /* accessory_window: keeps the stock USB stack from claiming the phone */

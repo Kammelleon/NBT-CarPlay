@@ -1,4 +1,5 @@
-/* the programs' logs (see README.md, Logs of the programs) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+/* the programs' logs (see apps/supervisor/README.md, Logs of the programs) */
 #ifndef NBT_SUPERVISOR_PROGRAM_LOGS_H
 #define NBT_SUPERVISOR_PROGRAM_LOGS_H
 

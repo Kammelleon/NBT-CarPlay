@@ -1,4 +1,5 @@
-/* the end of a session in the journal: wait status and summary text (see README.md, Session journal) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+/* the end of a session in the journal: wait status and summary text (see apps/supervisor/README.md, Session journal) */
 #ifndef NBT_JOURNAL_END_H
 #define NBT_JOURNAL_END_H
 
@@ -22,7 +23,7 @@ static void nj_status(char* out, size_t size, int exited, int code, int signaled
 }
 
 /* the text after "summary: " of the last summary line of nbt_carplay in tail, only when it has the expected words;
- * returns its length, 0 and out = "" otherwise (see README.md, Session journal) */
+ * returns its length, 0 and out = "" otherwise (see apps/supervisor/README.md, Session journal) */
 static int nj_summary_word(const char* w, size_t len, int index)
 {
     size_t i = 0, eq;

@@ -2,8 +2,8 @@
 #ifndef NBT_JOURNAL_H
 #define NBT_JOURNAL_H
 
-#include "apps/supervisor/journal_line.h"
-#include "apps/supervisor/journal_end.h"
-#include "apps/supervisor/journal_logs.h"
+#include "core/supervisor/journal_line.h"
+#include "core/supervisor/journal_end.h"
+#include "core/supervisor/journal_logs.h"
 
 #endif

@@ -5,9 +5,9 @@
 #include <unistd.h>
 
 #include "apps/supervisor/environment.h"
-#include "apps/supervisor/car_config.h"
-#include "apps/supervisor/child.h"
-#include "apps/supervisor/runtime.h"
+#include "core/supervisor/car_config.h"
+#include "core/supervisor/child.h"
+#include "core/supervisor/runtime.h"
 #include "apps/supervisor/words.h"
 
 /* peer.pin ("sha256:" and 64 hex digits) pins the phone's certificate in place of the chain to ca.pem */

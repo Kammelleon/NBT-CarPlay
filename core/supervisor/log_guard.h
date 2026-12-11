@@ -1,4 +1,5 @@
-/* the logs the size guard watches (see README.md, Log guard) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+/* the logs the size guard watches (see apps/supervisor/README.md, Log guard) */
 #ifndef NBT_SUPERVISOR_LOG_GUARD_H
 #define NBT_SUPERVISOR_LOG_GUARD_H
 

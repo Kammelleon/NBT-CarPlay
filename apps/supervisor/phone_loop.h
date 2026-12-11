@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_PHONE_LOOP_H
 #define NBT_SUPERVISOR_PHONE_LOOP_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void phone_loop(Service* s);
 

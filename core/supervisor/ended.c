@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* journal lines for programs and sessions that ended */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -6,11 +7,11 @@
 #include <unistd.h>
 #include <stdio.h>
 
-#include "apps/supervisor/child.h"
-#include "apps/supervisor/ended.h"
-#include "apps/supervisor/journal.h"
-#include "apps/supervisor/journal_end.h"
-#include "apps/supervisor/program_logs.h"
+#include "core/supervisor/child.h"
+#include "core/supervisor/ended.h"
+#include "core/supervisor/journal.h"
+#include "core/supervisor/journal_end.h"
+#include "core/supervisor/program_logs.h"
 
 /* the wait status of a child that has ended, once: "exit=N" or "signal=N", then "by=self" (found ended) or
  * "by=service" (child_end() ended it, so signal=15 is our own SIGTERM); 0 when there is none */

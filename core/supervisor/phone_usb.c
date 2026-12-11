@@ -1,9 +1,10 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the phone on USB: the one candidate among the devices the usb tool lists */
 #include <stdio.h>
 
-#include "apps/supervisor/phone_ignored.h"
-#include "apps/supervisor/phone_usb.h"
-#include "apps/supervisor/status.h"
+#include "core/supervisor/phone_ignored.h"
+#include "core/supervisor/phone_usb.h"
+#include "core/supervisor/status.h"
 
 /* CarPlay mode (docs/CARPLAY.md): with nbt_carplay in the runtime directory, decoder mode and no carplay.off, an
  * Apple device is a candidate too */

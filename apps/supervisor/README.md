@@ -14,10 +14,10 @@ journal and log guard are in `nbt_journal.h`; PC tests are `test_native_journal_
 | `carplay_session.c` | a CarPlay session and the count of early runs |
 | `android_chain.c`, `android_capture.c`, `android_session.c` | an Android Auto session: video chain, capture, teardown |
 | `finish.c` | the end of a run |
-| `child.c`, `ended.c`, `decoder.c` | starting and ending child programs, their end in the journal, the kept nbt_decoder |
-| `phone_usb.c`, `phone_ignored.c`, `android_usb.c` | finding the phone on USB, devices left alone, the USB reset |
-| `status.c`, `journal.c`, `log_guard.c`, `log_cut.c`, `log_copy.c`, `program_logs.c` | state for the HMI, journal, logs |
-| `car_config.c`, `words.c` | drive side and DPI, mode-file lines (the millisecond clock is `core/base/clock.c`) |
+| `core/supervisor/child.c`, `core/supervisor/ended.c`, `core/supervisor/decoder.c` | starting and ending child programs, their end in the journal, the kept nbt_decoder |
+| `core/supervisor/phone_usb.c`, `core/supervisor/phone_ignored.c`, `android_usb.c` | finding the phone on USB, devices left alone, the USB reset |
+| `core/supervisor/status.c`, `core/supervisor/journal.c`, `core/supervisor/log_guard.c`, `log_cut.c`, `log_copy.c`, `core/supervisor/program_logs.c` | state for the HMI, journal, logs |
+| `core/supervisor/car_config.c`, `words.c` | drive side and DPI, mode-file lines (the millisecond clock is `core/base/clock.c`) |
 
 ## What the service does
 

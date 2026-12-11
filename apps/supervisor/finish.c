@@ -4,11 +4,11 @@
 
 #include "apps/supervisor/finish.h"
 #include "apps/supervisor/android_chain.h"
-#include "apps/supervisor/child.h"
-#include "apps/supervisor/ended.h"
-#include "apps/supervisor/journal.h"
-#include "apps/supervisor/status.h"
-#include "apps/supervisor/stop.h"
+#include "core/supervisor/child.h"
+#include "core/supervisor/ended.h"
+#include "core/supervisor/journal.h"
+#include "core/supervisor/status.h"
+#include "core/supervisor/stop.h"
 
 /* every program ended except a kept nbt_decoder, the FIFOs and the lock gone, the last state and journal lines */
 void service_finish(Service* s)

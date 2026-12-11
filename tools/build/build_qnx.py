@@ -518,12 +518,15 @@ def build(work, out, hmi_libs, log_path, jobs=None):
             b.pool.shutdown()
 
 
-# native_service, compiled in apps/supervisor
-SUPERVISOR_SOURCES = ("nbt_native_service.c", "../../core/base/clock.c", "journal.c", "log_guard.c", "program_logs.c",
-                      "child.c", "ended.c", "status.c", "android_usb.c", "decoder.c", "car_config.c", "log_copy.c",
-                      "log_cut.c", "phone_ignored.c", "phone_usb.c", "words.c", "android_chain.c", "android_capture.c",
-                      "android_session.c", "carplay_session.c", "phone_loop.c", "decoder_mode.c", "modes.c",
-                      "environment.c", "startup.c", "finish.c")
+# native_service, compiled from apps/supervisor with shared sources in core
+SUPERVISOR_SOURCES = ("nbt_native_service.c", "../../core/base/clock.c", "../../core/supervisor/journal.c",
+                      "../../core/supervisor/log_guard.c", "../../core/supervisor/program_logs.c",
+                      "../../core/supervisor/child.c", "../../core/supervisor/ended.c",
+                      "../../core/supervisor/status.c", "android_usb.c", "../../core/supervisor/decoder.c",
+                      "../../core/supervisor/car_config.c", "log_copy.c", "log_cut.c",
+                      "../../core/supervisor/phone_ignored.c", "../../core/supervisor/phone_usb.c", "words.c",
+                      "android_chain.c", "android_capture.c", "android_session.c", "carplay_session.c", "phone_loop.c",
+                      "decoder_mode.c", "modes.c", "environment.c", "startup.c", "finish.c")
 
 
 def compile_all(b, work, out, hmi_libs):

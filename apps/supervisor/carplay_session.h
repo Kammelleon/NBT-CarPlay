@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_CARPLAY_SESSION_H
 #define NBT_SUPERVISOR_CARPLAY_SESSION_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void carplay_session(Service* s);
 

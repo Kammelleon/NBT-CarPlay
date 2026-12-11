@@ -2,7 +2,7 @@
 #ifndef NBT_SUPERVISOR_FINISH_H
 #define NBT_SUPERVISOR_FINISH_H
 
-#include "apps/supervisor/service.h"
+#include "core/supervisor/service.h"
 
 void service_finish(Service* s);
 

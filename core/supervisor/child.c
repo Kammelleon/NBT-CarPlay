@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* the programs the supervisor starts: start, look and stop */
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -8,10 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/log_guard.h"
-#include "apps/supervisor/program_logs.h"
+#include "core/supervisor/log_guard.h"
+#include "core/supervisor/program_logs.h"
 
 /* 1 while the child runs; reaps it (pid = 0) once it has ended */
 int child_alive(Child* c)

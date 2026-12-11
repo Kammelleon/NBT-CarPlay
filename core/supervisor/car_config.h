@@ -1,4 +1,5 @@
-/* the driving side and the Android Auto DPI (see README.md, Driving side and Android Auto DPI) */
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
+/* the driving side and the Android Auto DPI (see apps/supervisor/README.md, Driving side) */
 #ifndef NBT_SUPERVISOR_CAR_CONFIG_H
 #define NBT_SUPERVISOR_CAR_CONFIG_H
 

@@ -5,9 +5,9 @@
 #include <unistd.h>
 
 #include "apps/supervisor/android_usb.h"
-#include "apps/supervisor/child.h"
+#include "core/supervisor/child.h"
 #include "core/base/clock.h"
-#include "apps/supervisor/phone_usb.h"
+#include "core/supervisor/phone_usb.h"
 
 /* 1 if the file contains token on one of its lines */
 int android_log_has(const char* path, const char* token)
