@@ -15,27 +15,23 @@ static char g_refunded[SLOT_TEXT_SIZE + 1];
 static int refundRunningSlot(void)
 {
     const char *path = RAM3_SLOT "/" SLOT_STATE, *mark = RAM3_SLOT "/" SLOT_MARK;
-    char text[SLOT_TEXT_SIZE + 1], id[SLOT_ID_SIZE];
+    char text[SLOT_TEXT_SIZE + 1], record[SLOT_TEXT_SIZE + 1], id[SLOT_ID_SIZE];
     struct SlotRecord state;
     int running = slotRunningParse(text, readSmall(RAM3_SLOT_INFO, text, sizeof(text)));
     if (!running || exists(RAM3_SLOT "/" SLOT_INSTALLING)) return 0;
     /* an older loader's empty mark would veto the slot after this planned restart */
     if (readSmall(mark, text, sizeof(text)) == 0 && unlink(mark) == 0) syncName(RAM3_SLOT "/version");
-    if (slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), id) != running) return 0;
-    if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state)) return 0;
-    strcpy(g_refunded, text);
-    /* an older plugin's proof is a removed mark: committed here, nothing to refund */
-    slotOlderProof(&state, exists(mark));
-    if (state.strikes == 0 && !strcmp(state.id, id)) {
-        int changed;
-        slotRecordText(text, &state);
-        changed = strcmp(text, g_refunded) != 0;
-        g_refunded[0] = 0;
-        return changed && !writeFile(path, text, 1) ? -1 : 0;
+    if (exists(RAM3_SLOT "/" SLOT_PROVEN)) return 0;
+    int valid = slotRecordParse(record, readSmall(path, record, sizeof(record)), &state);
+    if (valid) {
+        slotOlderProof(&state, exists(mark));
+        if (state.proven) return 0;
     }
-    if (!slotRefund(&state, id)) { g_refunded[0] = 0; return 0; }
+    if (slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), id) != running) return 0;
+    if (!valid || !slotRefund(&state, id)) return 0;
     slotRecordText(text, &state);
-    if (!writeFile(path, text, 1)) { g_refunded[0] = 0; return -1; }
+    if (!writeFile(path, text, 1)) return -1;
+    strcpy(g_refunded, record);
     puts("the running slot's attempt refunded");
     return 0;
 }

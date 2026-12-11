@@ -29,12 +29,10 @@ Advanced > **Reboot** -> "Reboot head unit now?" -> **Yes** (pages 33 / 34 of `a
 UDS `11 01` (hardReset), the same request as Tool32's `STEUERGERAETE_RESET`. No HMI process is stopped.
 
 Right before the reset, nbt_reset reads the running slot from `/fs/ram3/nbt-aa-slot-info` and the attempt ID from
-`/fs/ram3/nbt-aa-loaded`. If both refer to the same running slot and its `state` still holds that ID and a
-strike, nbt_reset durably subtracts one strike and sets the attempt ID to `-`. That consumes the refund and prevents
-a matching key-off from forgiving an earlier strike. A running attempt whose
-`unproven` is already gone was proven by an older plugin: nbt_reset commits that proof and refunds nothing. If the
-head unit does not confirm the reset, the record is written back as it was. An older loader's empty `unproven` in
-the running slot is removed as well, since it would block the slot after this planned restart.
+`/fs/ram3/nbt-aa-loaded`. If the running slot is unproven and its `state` holds that ID and a strike, nbt_reset
+durably subtracts one strike and sets the attempt ID to `-`. If the head unit does not confirm the reset,
+nbt_reset restores the original record. It also clears an older loader's empty `unproven` in the running slot.
+Slots with proof in `state`, a `proven` file, or proof from an older plugin need no flash writes.
 
 Exit code: 0 reset accepted, 1 diagnostic server not reachable, 2 reset refused, 3 no answer. Log:
 `/fs/ram3/nbt-reboot.log` (nbt_reset's output), the plugin's decisions in `/fs/ram3/nbt-aa-plugin.log`.
