@@ -16,8 +16,9 @@ volatile int g_sub_live, g_sub_failed;
 
 static unsigned long g_turn;
 
-/* a picture handed to the car (VideoRenderFrame's result r) counted for the statistics */
-static void present_count(int r, int repeat, long long dt)
+/* a picture handed to the car (VideoRenderFrame's result r) counted for the statistics; sample_us is what the caller
+ * timed: VideoRenderFrame for a hardware surface, VideoFrame for a CPU picture */
+static void present_count(int r, int repeat, long long sample_us)
 {
     if (r < 0 && g_sub_live)
         g_sub_failed = 1;
@@ -30,9 +31,9 @@ static void present_count(int r, int repeat, long long dt)
         ++g_stat.shown;
         ++g_fps_shown;
     }
-    g_stat.upload_us += dt;
-    if (dt > g_stat.upload_max)
-        g_stat.upload_max = dt;
+    g_stat.upload_us += sample_us;
+    if (sample_us > g_stat.upload_max)
+        g_stat.upload_max = sample_us;
     pthread_mutex_unlock(&g_box.lock);
 }
 
