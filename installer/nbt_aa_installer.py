@@ -623,8 +623,8 @@ def install(nbt, log, root='', force=False, slot=None):
     for entry in manifest['files']:
         entry = dict(entry, path=root + entry['target'].replace('{slot}', '%s/slot-%s' % (RT_DIR, target)))
         (plugin if entry['path'].startswith(root + PLUGIN_DIR + '/') else rest).append(entry)
-    # the loader skips the slot while the installing lock is present
-    nbt.run("mkdir -p '%s' && touch '%s/%s'" % (slot_dir, slot_dir, SLOT_LOCK))
+    # the loader skips the slot while the installing lock is present; an older loader honours only the mark
+    nbt.run("mkdir -p '%s' && touch '%s/%s' '%s/%s'" % (slot_dir, slot_dir, SLOT_LOCK, slot_dir, SLOT_MARK))
     for directory in sorted({e['path'].rsplit('/', 1)[0] for e in rest}):
         nbt.run("mkdir -p '%s'" % directory)     # every target directory exists before the first write
     skipped = write_files(nbt, log, rest, force)
