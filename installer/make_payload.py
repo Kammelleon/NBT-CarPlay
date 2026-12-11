@@ -6,7 +6,8 @@ The payload contains binaries and the head-unit TLS identity; it is not committe
 release builds. Slots (user 2026-12-06): the files of one version (the real plugin libNbtAndroidAutoMain.so, its XML and
 texts, boot.sh and the programs) are in slot/ and have the target {slot}/<name>, which the installer puts into
 NbtAndroidAutoRT/slot-a or slot-b; plugin/ holds only the loader libNbtAndroidAuto.so and the manifest, the files of
-Plugins/NbtAndroidAuto; rt/ the files shared by both slots (CarPlay's car icon). Rebuild libNbtAndroidAuto.so in the QNX VM after any change to apps/hmi-plugin/aa_entry_plugin.cpp first.
+Plugins/NbtAndroidAuto; rt/ the files shared by both slots (CarPlay's car icon).
+Rebuild libNbtAndroidAuto.so in the QNX VM after any change to the sources of apps/hmi-plugin first.
 --built takes the programs and plugin files from a tools/build/build_all.py run instead of the developer's build folders,
 plus nbt_reset (Advanced > Reboot);
 the PEM files (public NBT-AAD head-unit identity) then come from --pem-dir (default: slot/ of an existing payload, rt/
@@ -57,6 +58,19 @@ FILES = [
     (ENTRY / 'NbtAndroidAuto' / 'NbtAndroidAuto.manifest', 'plugin/NbtAndroidAuto.manifest',
      PLUGIN + '/NbtAndroidAuto.manifest', '644'),
 ]
+
+
+def plugin_sources():
+    """the plugin's sources (tools/build/build_qnx.py PLUGIN) and the headers beside them"""
+    sys.path.insert(0, str(REPO / 'tools' / 'build'))
+    import build_qnx
+    folder = REPO / 'apps' / 'hmi-plugin'
+    return [folder / name for name in build_qnx.PLUGIN] + sorted(folder.glob('*.hpp'))
+
+
+def plugin_newer_sources(plugin_bin):
+    """the names of the plugin sources changed after plugin_bin was built"""
+    return [p.name for p in plugin_sources() if p.stat().st_mtime > plugin_bin.stat().st_mtime]
 
 
 def built_files(built, pem_dir):
@@ -121,10 +135,10 @@ def main():
                 pems[name] = source.read_bytes()
     else:
         files, pems = FILES, {}
-        plugin_src = REPO / 'apps' / 'hmi-plugin' / 'aa_entry_plugin.cpp'
         plugin_bin = ENTRY / 'NbtAndroidAuto' / 'libNbtAndroidAutoMain.so'
-        if plugin_bin.stat().st_mtime < plugin_src.stat().st_mtime:
-            sys.exit('libNbtAndroidAutoMain.so is older than aa_entry_plugin.cpp: rebuild it in the QNX VM first.')
+        newer = plugin_newer_sources(plugin_bin)
+        if newer:
+            sys.exit('libNbtAndroidAutoMain.so is older than %s: rebuild it in the QNX VM first.' % ', '.join(newer))
     if not args.decoder and args.built:
         args.decoder = args.built.resolve() / 'programs' / 'nbt_decoder'
     if args.decoder and args.decoder.is_file():

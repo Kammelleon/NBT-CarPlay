@@ -3,7 +3,10 @@
     2 apps/decoder/panel_compose.inc
     1 apps/decoder/panel_open.inc
     1 apps/decoder/vol_policy.inc
-   91 apps/hmi-plugin/aa_entry_plugin.cpp
+    4 apps/hmi-plugin/aa_entry_plugin.cpp
+    2 apps/hmi-plugin/oe_hooks_state.cpp
+    3 apps/hmi-plugin/oe_plugin_ids.cpp
+   17 apps/hmi-plugin/oe_takeover.cpp
     1 apps/knob/kombi_list.hpp
    67 apps/knob/nbt_knob.cpp
     7 apps/knob/test_kombi_list_host.cpp

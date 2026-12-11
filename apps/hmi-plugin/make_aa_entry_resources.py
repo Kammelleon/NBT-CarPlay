@@ -1,6 +1,6 @@
 """Build the local NbtAndroidAuto plugin package (XML, manifest, text/image zips). Never installs anything.
 Usage: python make_aa_entry_resources.py <output-dir>   (libNbtAndroidAuto.so is built separately in the QNX VM)
-Text ids 2..9 are the status lines (50..56: the settings pages; checkbox texts are in the XML) the plugin switches between (aa_entry_plugin.cpp kTxt*)."""
+Text ids 2..9 are the status lines (50..56: the settings pages; checkbox texts are in the XML) the plugin switches between (ids.hpp kTxt*)."""
 from pathlib import Path
 import shutil
 import sys
@@ -80,7 +80,7 @@ GERMAN = {
     69: 'Einstellungen.',
     79: 'Einstellungen.',
     # Advanced (2026-12-06): the note, the selection rows (by the choice), the TEL and voice rows (by the phone), the
-    # selection pages' titles (aa_entry_plugin.cpp kChoices, kTxtTel*, kTxtVoice*)
+    # selection pages' titles (settings.hpp kChoices, kTxtTel*, kTxtVoice*)
     80: 'Optionen mit * gelten nach Neustart (unten)',
     81: 'Bei Verbindung oeffnen: Nie',
     82: 'Bei Verbindung oeffnen: Beim Start',
@@ -221,7 +221,7 @@ ENGLISH = {
     163: '* Applies after a reboot',
 }
 # The forwarded buttons' row in Advanced (user 2026-12-06; renamed 2026-12-08): 113 + mask, mask 1 MEDIA, 2 TEL,
-# 4 NAV (aa_entry_plugin.cpp kTxtRedirectFirst); its page's header on two grey lines, 121 and 122
+# 4 NAV (ids.hpp kTxtRedirectFirst); its page's header on two grey lines, 121 and 122
 REDIRECT_FIRST = 113
 for texts, row, none, question in (
         (ENGLISH, 'Forward to CarPlay / Android Auto: %s', 'None',
@@ -233,13 +233,13 @@ for texts, row, none, question in (
         texts[REDIRECT_FIRST + mask] = row % (', '.join(keys) if keys else none)
     texts[121], texts[122] = question
 # "Android Auto DPI" (Advanced, user 2026-12-08): the gauge's text by its value, 100 .. 200 in 10 DPI steps
-# (aa_entry_plugin.cpp kDpi: DPI_FIRST + step)
+# (settings.hpp kDpi: DPI_FIRST + step)
 DPI_FIRST = 164
 for texts, row in ((ENGLISH, 'Android Auto DPI: %d'), (GERMAN, 'Android Auto DPI: %d')):
     for i in range(11):
         texts[DPI_FIRST + i] = row % (100 + 10 * i)
 # "Audio gain" (Advanced, user 2026-12-08): the gauge's text by its value, -24 .. +24 dB in 3 dB steps
-# (aa_entry_plugin.cpp kGain: GAIN_FIRST + step; 175 .. 191, 183 = 0 dB)
+# (settings.hpp kGain: GAIN_FIRST + step; 175 .. 191, 183 = 0 dB)
 GAIN_FIRST = 175
 for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
     for i in range(17):
@@ -247,7 +247,7 @@ for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
         texts[GAIN_FIRST + i] = '%s: %s dB' % (prefix, '0' if db == 0 else '%+d' % db)
 # The status lines once more for the full-screen page (state 13, iDrive's TerminalUI type; user 2026-12-04): there an
 # element of iDrive's covers the line's start, so these copies start with HOLD_PAD spaces. Ids HOLD_FIRST.. in the
-# order of HOLD_STATUS; the plugin maps them the same way (aa_entry_plugin.cpp, kHoldPadFirst).
+# order of HOLD_STATUS; the plugin maps them the same way (ids.hpp, kHoldPadFirst).
 HOLD_PAD = 30   # 20 until 2026-12-04 (car: "Device connected" lost its "Devi")
 HOLD_FIRST = 70
 HOLD_STATUS = (2, 3, 4, 5, 6, 7, 8, 9, 46)

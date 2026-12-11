@@ -359,6 +359,13 @@ DECODER_HEADERS = (
     "overlay.h", "panel.h", "window.h",
 )
 
+# the iDrive plugin's sources (apps/hmi-plugin), compiled and linked in one qcc command
+PLUGIN = ["aa_entry_plugin.cpp", "log.cpp", "slot.cpp", "settings.cpp", "status.cpp",
+          "service.cpp", "cds_values.cpp", "cds_trip.cpp", "call_screen.cpp", "sys_restart.cpp",
+          "entry_hold.cpp", "entry_status.cpp", "entry_pages.cpp", "entry_actions.cpp", "entry_buttons.cpp",
+          "oe_state.cpp", "oe_scan.cpp", "oe_rtti.cpp", "oe_code.cpp", "oe_read.cpp",
+          "oe_label.cpp", "oe_hooks_conn.cpp", "oe_hooks_state.cpp", "oe_deferred.cpp", "runnables.cpp",
+          "target_poll.cpp", "call_poll.cpp", "entry_models.cpp", "oe_plugin_ids.cpp", "oe_takeover.cpp"]
 # (source without .c, object name); the object names fix the link order, which sorts them by name
 CARPLAY = [
     ("plugins/carplay/main", "cp-nbt_carplay"),
@@ -597,7 +604,7 @@ def compile_all(b, work, out, hmi_libs):
 
     b.section("HMI plugin: the real plugin libNbtAndroidAutoMain.so (in a slot) and its loader libNbtAndroidAuto.so")
     b.must([b.qcc, "-V4.4.2,gcc_ntox86_cpp-ne", "-O2", "-Wall", "-Wextra", "-shared", "-fPIC", "-fno-exceptions",
-            "-fno-rtti", "-Wl,-z,defs", top, "aa_entry_plugin.cpp", "-o", o("libNbtAndroidAutoMain.so"),
+            "-fno-rtti", "-Wl,-z,defs", top, *PLUGIN, "-o", o("libNbtAndroidAutoMain.so"),
             "-L" + hmi_libs.as_posix(), "-lAppFramework.A", "-lCoreFramework.A"], w / "apps/hmi-plugin")
     # the loader (apps/hmi-loader/aa_loader.c): no library at all, no start files; its few functions come from the libc
     # iDrive runs on
