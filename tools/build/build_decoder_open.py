@@ -169,13 +169,8 @@ class Builder:
         return [True] * len(results)
 
 
-def decoder_sources(layout, names):
-    """the .c files to compile of a decoder folder holding names: nbt_decoder.c (single), or build_qnx.DECODER,
-    DECODER_PARTS and DECODER_HEADERS (split); all of them required."""
-    if layout == "single":
-        if "nbt_decoder.c" not in names:
-            raise SystemExit("the decoder folder lacks nbt_decoder.c")
-        return ["nbt_decoder.c"]
+def decoder_sources(names):
+    """Return build_qnx.DECODER sources. The split layout also requires DECODER_PARTS and DECODER_HEADERS."""
     listed = ["%s.c" % name for name in build_qnx.DECODER]
     wanted = listed + ["%s.inc" % name for name in build_qnx.DECODER_PARTS] + list(build_qnx.DECODER_HEADERS)
     missing = [name for name in wanted if name not in names]
@@ -210,19 +205,23 @@ def main():
         source = args.source.resolve() / "apps" / "decoder"
         if not source.is_dir():
             source = args.source.resolve() / "src" / "android_auto" / "decoder"
-        names = {item.name for item in source.iterdir() if item.is_file()}
-        sources = decoder_sources("split", names)
+        split_files = [item for item in sorted(source.iterdir()) if item.is_file()]
+        sources = decoder_sources({item.name for item in split_files})
     else:
         sources = ["nbt_decoder.c"]
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
-    source = args.source.resolve() / "apps" / "decoder"
-    if not source.is_dir():   # a tree from before the new layout
-        source = args.source.resolve() / "src" / "android_auto" / "decoder"
-    suffixes = (".c", ".h", ".inc") if layout == "split" else (".c", ".h")
-    for item in sorted(source.iterdir()):
-        if item.is_file() and item.suffix in suffixes:
-            stage.add("apps/decoder/" + item.name, text(item))
+    if layout == "split":
+        for item in split_files:
+            if item.suffix in (".c", ".h", ".inc"):
+                stage.add("apps/decoder/" + item.name, text(item))
+    else:
+        source = args.source.resolve() / "apps" / "decoder"
+        if not source.is_dir():   # a tree from before the new layout
+            source = args.source.resolve() / "src" / "android_auto" / "decoder"
+        for item in sorted(source.iterdir()):
+            if item.is_file() and item.suffix in (".c", ".h"):
+                stage.add("apps/decoder/" + item.name, text(item))
     contract = args.source.resolve() / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
         stage.add("core/contract/" + item.name, text(item))
