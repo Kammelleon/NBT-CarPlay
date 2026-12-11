@@ -23,6 +23,7 @@ struct picture_box {
     struct picture pic[3];
     int writing, newest, showing, fresh;
     int pause_req, paused, clear_have;
+    volatile int have;
     pthread_mutex_t lock;
     pthread_cond_t posted;
     pthread_cond_t state;
@@ -35,6 +36,7 @@ extern int g_fps_w, g_fps_h;
 void display_pause(void);
 void display_resume(void);
 void display_stop(void);
+void* display_thread(void* arg);
 void post_picture(int w, int h);
 
 #endif

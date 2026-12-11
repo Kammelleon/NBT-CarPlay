@@ -9,6 +9,7 @@
 #include "apps/decoder/base.h"
 #include "apps/decoder/options.h"
 #include "apps/decoder/car.h"
+#include "apps/decoder/notice_ui.h"
 #include "apps/decoder/display.h"
 #include "apps/decoder/hw.h"
 #include "apps/decoder/overlay.h"
@@ -47,6 +48,7 @@ static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
     void* nv = g_car.nv;
     uint32_t* const seq_slot = (uint32_t*)((uint8_t*)g_car.stream + CVIDEO_SEQ_AT);
 
+    const int ui = ui_lock();
     display_pause();
     hw_forget_surfaces();
 
@@ -63,6 +65,7 @@ static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
         g_car.ready = 0;
         g_hw.active = 0;
         display_resume();
+        ui_unlock(ui);
         return -1;
     }
     sub_mixer(w, h, g_car.buf_w, g_car.out_h);
@@ -73,6 +76,7 @@ static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
     panel_open();
     g_hw.reconf_first = 1;
     display_resume();
+    ui_unlock(ui);
     decoder_say("hw: stream reconfigured to %dx%d (buffers %dx%d, src 0x%08x, dst 0x%08x, seq %u restored)", w, h,
                 g_car.buf_w, g_car.out_h, rs, rd, (unsigned)*seq_slot);
     return 0;

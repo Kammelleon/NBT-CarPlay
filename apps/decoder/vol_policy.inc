@@ -101,6 +101,8 @@ static void vol_policy(long long now)
                     muted != g_vol.muted || type != g_vol.type) {
                     vol_draw(level, max, muted, type);
                     sub_put(vol_x(), vol_y(), VOL_W, VOL_H, g_vol_px);
+                    if (g_notice_started)
+                        notice_on_top();
                 }
                 g_vol.level = level;
                 g_vol.max = max;
@@ -116,6 +118,8 @@ static void vol_policy(long long now)
         sub_put(vol_x(), vol_y(), VOL_W, VOL_H, 0);
         g_sub.vol_in = 0;
         g_vol.fade = 0;
+        if (g_notice_started)
+            notice_on_top();
     } else if (g_sub.vol_in && now >= g_vol.until) {   /* fading: each step its alpha scaled down */
         const int step = 1 + (int)((now - g_vol.until) * VOL_FADE_STEPS / VOL_FADE_MS);   /* 1 .. VOL_FADE_STEPS */
         if (step != g_vol.fade && step < VOL_FADE_STEPS) {
@@ -126,6 +130,8 @@ static void vol_policy(long long now)
                 g_vol_faded[i] = a ? (uint8_t)(a << 4 | (g_vol_px[i] & 15)) : 0;
             }
             sub_put(vol_x(), vol_y(), VOL_W, VOL_H, g_vol_faded);
+            if (g_notice_started)
+                notice_on_top();
         }
     }
 }

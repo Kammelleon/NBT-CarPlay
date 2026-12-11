@@ -13,6 +13,11 @@ its parts, one topic each (`car_*` the car's video library, `hw*` the hardware d
 `picture.c` the stream, `subpicture.c`, `mixer.c` and `panel_values.c` the overlays' frame, mixer and data files),
 sharing the private headers beside them.
 
+During a new version's stability check, the decoder loads the slot's `nbt_notice.font` and shows a red countdown over the
+phone picture or iDrive, followed by a green confirmation. On a full-size display, a black boot picture provides the
+stream for the iDrive notice before a phone connects. Reverse and the parking assistant suspend the notice over iDrive.
+See the stability notice section in `docs/DECODER.md` for the file format, rendering, and timing.
+
 ## Usage
 
 ```

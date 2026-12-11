@@ -18,8 +18,7 @@ enum { NV_SUB_CONFIGURE = 21, NV_SUB_PALETTE = 22, NV_SUB_FRAME = 23, NV_SUB_ABO
  * it into VideoRenderFrame's mixer (set by OnSubPictureFrame, cleared by OnSubPictureAbort); read for the log only */
 enum { SUB_SURFACE_AT = 0x114, SUB_FLAG_AT = 0x1a8 };
 
-/* The subpicture's palette (16 entries, one for everything in it): 0 = transparent (its colour unused), 1..9 = the
- * trip box, from its background to its text colour (sub_box), 10..15 = the volume popup's own colours (vol_draw). */
+/* palette entry 0 holds the notice text; entries 1..9 hold the trip box and 10..15 the volume popup */
 enum { SUB_BOX_FIRST = 1, SUB_BOX_STEPS = 9 };
 enum { VOL_DARK = 10, VOL_LIGHT, VOL_EDGE, VOL_TRACK, VOL_CREAM, VOL_PALE };
 
@@ -33,6 +32,7 @@ struct subpicture_state {
     int box_in;   /* the box is in the frame */
     int vol_in;   /* the volume popup is in the frame */
     int fps_in;   /* the frame rate overlay is in the frame */
+    int notice_in;
     int live;     /* the frame is in the mixer (uploaded, not aborted) */
     int upload;   /* the frame changed */
 };

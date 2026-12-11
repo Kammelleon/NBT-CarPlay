@@ -13,6 +13,7 @@
 #include "apps/decoder/base.h"
 #include "apps/decoder/options.h"
 #include "apps/decoder/car.h"
+#include "apps/decoder/notice_ui.h"
 #include "apps/decoder/window.h"
 #include "apps/decoder/overlay.h"
 
@@ -93,7 +94,7 @@ static int car_value(const char* path)
 
 /* 2: reverse engaged within 1 s, 1: parking assistant on, 0: neither; our picture must stop at once, because the
  * window server asserts and resets the unit without 0.25 s of silence before the camera's stream (docs/DECODER.md) */
-static int camera_coming(long long now)
+int camera_coming(long long now)
 {
     static long long read_at, reverse_until;
     static int gear = -1, pdc = -1;
@@ -112,36 +113,4 @@ static int camera_coming(long long now)
     return now < reverse_until ? 2 : pdc == PDC_ON;
 }
 
-void window_policy(void)
-{
-    const long long now = decoder_now_ms();
-    const int camera = camera_coming(now);   /* 2: reverse engaged, 1: parking assistant on */
-    /* a picture of this session first: the stream still holds the previous session's last one */
-    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) &&
-               !debug_interaction(now) && camera != 2;
-    if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
-        if (!g_win.stale_said)
-            decoder_say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
-        g_win.stale_said = 1;
-        show = 0;
-    }
-    if (show)
-        g_win.hide_from = 0;
-    else {
-        if (!g_win.hide_from)
-            g_win.hide_from = now + 400;
-        if (g_win.shown == 1 && now < g_win.hide_from && !camera)
-            show = 1;   /* not yet */
-    }
-    if (!g_car.ready || (show == g_win.shown && now < g_win.refresh_at)) {
-        panel_policy();
-        return;
-    }
-    if (show != g_win.shown)
-        decoder_say("window: %s%s", show ? "shown" : "hidden",
-            show || !camera ? "" : camera == 2 ? " at once (reverse)" : " at once (parking assistant)");
-    window_set(show);
-    g_win.shown = show;
-    g_win.refresh_at = now + 2000;
-    panel_policy();
-}
+#include "apps/decoder/window_policy.inc"

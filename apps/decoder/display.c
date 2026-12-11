@@ -50,68 +50,6 @@ void display_resume(void)
     pthread_mutex_unlock(&g_box.lock);
 }
 
-/* up to repeat_ms for a new picture; 1 when the last one is due again. Holds g_box.lock on entry and return (the wait
- * releases it); on g_box.posted's clock (main()), as the car sets its calendar clock while it runs */
-static int display_wait_repeat(void)
-{
-    struct timespec until;
-    clock_gettime(g_wait_clock, &until);
-    until.tv_nsec += g_opt.repeat_ms % 1000 * 1000000;
-    until.tv_sec += g_opt.repeat_ms / 1000 + until.tv_nsec / 1000000000;
-    until.tv_nsec %= 1000000000;
-    return pthread_cond_timedwait(&g_box.posted, &g_box.lock, &until) == ETIMEDOUT && !g_box.fresh &&
-           !g_box.pause_req;
-}
-
-static void* display_thread(void* arg)
-{
-    (void)arg;
-    int have = 0;
-    for (;;) {
-        pthread_mutex_lock(&g_box.lock);
-        int repeat = 0;
-        for (;;) {
-            if (g_quit) {
-                pthread_cond_broadcast(&g_box.state);
-                pthread_mutex_unlock(&g_box.lock);
-                return 0;
-            }
-            if (g_box.clear_have) {
-                have = 0;
-                g_box.clear_have = 0;
-            }
-            if (g_box.pause_req) {
-                g_box.paused = 1;
-                pthread_cond_broadcast(&g_box.state);
-                pthread_cond_wait(&g_box.posted, &g_box.lock);
-                continue;
-            }
-            g_box.paused = 0;
-            if (g_box.fresh || repeat)
-                break;
-            if (!have || g_win.shown != 1 || g_opt.repeat_ms <= 0) {
-                pthread_cond_wait(&g_box.posted, &g_box.lock);
-                continue;
-            }
-            if (display_wait_repeat())
-                repeat = 1;
-        }
-        if (!repeat) {
-            const int take = g_box.newest;
-            g_box.newest = g_box.showing;
-            g_box.showing = take;
-            g_box.fresh = 0;
-            have = 1;
-            if (g_win.shown != 1)
-                ++g_stat.hidden;
-        }
-        const int show = g_box.showing;
-        pthread_mutex_unlock(&g_box.lock);
-        if (g_win.shown == 1)
-            car_present(&g_box.pic[show], repeat);
-    }
-}
-
 void post_picture(int w, int h)
 {
     static int started;

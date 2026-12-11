@@ -12,7 +12,7 @@ void panel_open(void)
     g_panel.ok = 0;
     g_panel.shown = 0;
     g_sub_live = g_sub_failed = 0;
-    g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.live = g_sub.upload = 0;
+    g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.notice_in = g_sub.live = g_sub.upload = 0;
     g_fps.on = 0;
     g_fps.at = 0;
     g_fps.value = -1;
@@ -52,16 +52,8 @@ void panel_open(void)
         decoder_say("panel: out of memory");
         return;
     }
-    /* palette: see g_vol_rgb */
-    const unsigned luma = (299 * g_bg_r + 587 * g_bg_g + 114 * g_bg_b) / 1000;
-    const double fg = luma > 128 ? 0 : 255, n = SUB_BOX_STEPS - 1;
     uint8_t palette[48];
-    sub_ycrcb(0, 0, 0, palette);
-    for (int k = 0; k < SUB_BOX_STEPS; ++k)
-        sub_ycrcb(g_bg_r + (fg - g_bg_r) * k / n, g_bg_g + (fg - g_bg_g) * k / n, g_bg_b + (fg - g_bg_b) * k / n,
-                  palette + 3 * (SUB_BOX_FIRST + k));
-    for (int k = 0; k < 6; ++k)
-        sub_ycrcb(g_vol_rgb[k][0], g_vol_rgb[k][1], g_vol_rgb[k][2], palette + 3 * (VOL_DARK + k));
+    sub_palette_make(palette);
     void* nv = g_car.nv;
     const uint32_t conf[2] = {(uint32_t)g_sub.fw, (uint32_t)g_sub.fh};
     const int r1 = ((nv_sub_configure_fn)nv_method(nv, NV_SUB_CONFIGURE))(nv, g_car.stream, conf);

@@ -10,8 +10,8 @@ void panel_policy(void)
     if (!g_panel.ok)
         return;
     if (g_sub_failed) {   /* the picture first: nothing more in it for the rest of this program */
-        decoder_say("panel: VideoRenderFrame failed with the subpicture in the picture, box and volume off");
-        g_sub.box_in = g_sub.vol_in = g_sub.fps_in = 0;
+        decoder_say("panel: VideoRenderFrame failed with the subpicture in the picture, box, volume and notice off");
+        g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.notice_in = 0;
         g_sub.upload = 1;
         sub_commit();
         g_panel.ok = 0;
@@ -33,11 +33,17 @@ void panel_policy(void)
         panel_compose();
         g_sub.dirty = 1;
     }
-    if (!want)
-        box_take();
-    else if (g_win.shown == 1 && g_panel.have && g_sub.dirty) {
+    if (!want) {
+        if (g_sub.box_in) {
+            box_take();
+            if (g_notice_started)
+                notice_on_top();
+        }
+    } else if (g_win.shown == 1 && g_panel.have && g_sub.dirty) {
         g_sub.dirty = 0;
         box_put();
+        if (g_notice_started)
+            notice_on_top();
     }
     vol_policy(now);
     sub_commit();

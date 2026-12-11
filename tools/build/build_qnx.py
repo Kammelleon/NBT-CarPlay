@@ -350,15 +350,16 @@ DECODER = (
     "nbt_decoder", "base", "options", "car_open", "car_stream", "car_present", "display", "window", "hw",
     "hw_stream", "decode", "picture", "feed", "panel_values", "subpicture", "mixer",
 )
-# the parts nbt_decoder.c includes into its one translation unit, in include order, without .inc
+# the included decoder parts, without .inc
 DECODER_PARTS = (
-    "panel_text", "panel_compose", "panel_shape", "panel_palette", "panel_open", "vol_shape", "vol_policy", "fps_box",
-    "layout_settings", "panel_policy", "read_loop",
+    "panel_text", "panel_compose", "panel_shape", "notice_font", "notice_text", "notice_draw", "notice_file",
+    "notice_ui", "panel_palette", "panel_open", "vol_shape", "notice_overlay", "vol_policy", "fps_box",
+    "layout_settings", "panel_policy", "notice_window", "notice_display", "notice_thread", "read_loop", "boot_picture", "window_policy",
 )
 # the local headers the split decoder includes
 DECODER_HEADERS = (
-    "base.h", "car.h", "decode.h", "display.h", "hw.h", "hw_bsp.h", "nbt_hwdec.h", "nbt_panel_font.h", "options.h",
-    "overlay.h", "panel.h", "window.h",
+    "base.h", "car.h", "decode.h", "display.h", "hw.h", "hw_bsp.h", "nbt_boot_picture.h", "nbt_hwdec.h",
+    "nbt_notice.h", "nbt_panel_font.h", "notice_ui.h", "options.h", "overlay.h", "panel.h", "window.h",
 )
 
 # the iDrive plugin's sources (apps/hmi-plugin), compiled and linked in one qcc command

@@ -50,11 +50,12 @@ static void fps_draw(int value, int w, int h)
             }
         x += panel_glyphs[g].advance;
     }
+    const int corner = g_notice_colour ? VOL_TRACK : 0;
     for (int row = 0; row < FPS_H; ++row)
         for (int col = 0; col < FPS_W; ++col) {
             const int cover = round_cover(col, row, FPS_W, FPS_H, FPS_RADIUS, 0);
             const int inner = round_cover(col, row, FPS_W, FPS_H, FPS_RADIUS, 1);
-            int index = cover > inner ? VOL_LIGHT : 0, alpha = 15;   /* opaque black (palette 0), the light outline */
+            int index = cover > inner ? VOL_LIGHT : corner, alpha = 15;
             const unsigned tc = cov[row * FPS_W + col];
             if (tc >= 40) {
                 index = tc < 110 ? VOL_LIGHT : tc < 190 ? VOL_EDGE : VOL_PALE;

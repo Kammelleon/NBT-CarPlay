@@ -22,6 +22,7 @@
 #include "apps/decoder/decode.h"
 #include "apps/decoder/panel.h"
 #include "apps/decoder/overlay.h"
+#include "apps/decoder/notice_ui.h"
 
 volatile sig_atomic_t g_quit;
 
@@ -36,13 +37,28 @@ static void on_signal(int sig)
 #include "apps/decoder/panel_text.inc"
 #include "apps/decoder/panel_compose.inc"
 #include "apps/decoder/panel_shape.inc"
+#define NOTICE_BG VOL_DARK
+#define NOTICE_EDGE VOL_LIGHT
+#define NOTICE_CORNER VOL_TRACK
+#define say decoder_say
+#define now_ms decoder_now_ms
+#include "apps/decoder/nbt_notice.h"
+#undef now_ms
+#undef say
+static int g_notice_colour;
+
+#include "apps/decoder/notice_ui.inc"
 #include "apps/decoder/panel_palette.inc"
 #include "apps/decoder/panel_open.inc"
 #include "apps/decoder/vol_shape.inc"
+#include "apps/decoder/notice_overlay.inc"
 #include "apps/decoder/vol_policy.inc"
 #include "apps/decoder/fps_box.inc"
 #include "apps/decoder/layout_settings.inc"
 #include "apps/decoder/panel_policy.inc"
+#include "apps/decoder/notice_window.inc"
+#include "apps/decoder/notice_display.inc"
+#include "apps/decoder/notice_thread.inc"
 #include "apps/decoder/read_loop.inc"
 
 static int kd_main(int argc, const char* const* argv)

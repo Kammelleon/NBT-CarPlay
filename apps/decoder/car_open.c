@@ -7,6 +7,7 @@
 #include "apps/decoder/base.h"
 #include "apps/decoder/options.h"
 #include "apps/decoder/car.h"
+#include "apps/decoder/notice_ui.h"
 
 struct car_video g_car;
 
@@ -34,6 +35,16 @@ int car_open(void)
         g_car.place = (wal_place_fn)dlsym(wal, "_ZN3wal15WalHmiInterface24setWindowPositionAndSizeEmmmmm");
         g_car.order = (wal_order_fn)dlsym(wal, "_ZN3wal15WalHmiInterface9setZOrderEPKNS0_12OrderTypeDefEm");
         g_car.visible = (wal_visible_fn)dlsym(wal, "_ZN3wal15WalHmiInterface10setVisibleEmb");
+        if (notice_check()) {
+            g_car.viewport = (wal_viewport_fn)dlsym(wal, "_ZN3wal15WalHmiInterface11setViewportEmmmmm");
+            g_car.unview = (wal_unview_fn)dlsym(wal, "_ZN3wal15WalHmiInterface13resetViewportEm");
+            if (!g_car.viewport || !g_car.unview) {
+                g_car.viewport = 0;
+                decoder_say(
+                    "window: no setViewport / resetViewport in libwal_nvidia.so: the notice only over the phone's "
+                    "picture");
+            }
+        }
         if (g_car.place && g_car.order && g_car.visible)
             g_car.wal = create();
     }

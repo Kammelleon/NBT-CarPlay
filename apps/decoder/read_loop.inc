@@ -49,10 +49,28 @@ static int read_session(int fd)
     return -1;
 }
 
+static void session_close(void)
+{
+    const int ui = ui_lock();
+    g_win.shown = 0;
+    g_win.last_picture = 0;
+    g_win.stale_said = 0;
+    if (g_notice_started) {
+        notice_apply(decoder_now_ms());
+        if (g_car.ready && !g_notice.on)
+            window_set(0);
+    } else if (g_car.ready)
+        window_set(0);
+    ui_unlock(ui);
+    decoder_reset();
+}
+
 static int run(void)
 {
+    notice_prepare();
     if (!g_opt.bench && car_open() != 0)
         return 2;
+    notice_start();
 
     for (;;) {
         if (g_opt.ready)
@@ -83,12 +101,7 @@ static int run(void)
         if (end < 0)
             break;
         decoder_say("input: writer closed, %lu pictures so far; window hidden until the next session", g_stat.total);
-        if (g_car.ready)
-            window_set(0);
-        g_win.shown = 0;
-        g_win.last_picture = 0;
-        g_win.stale_said = 0;
-        decoder_reset();
+        session_close();
     }
     decoder_say("stopping: window hidden, stream closed");
     car_close();

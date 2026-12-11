@@ -26,6 +26,7 @@ struct decoder_stats {
 
 extern struct window_state g_win;
 extern struct decoder_stats g_stat;
+int camera_coming(long long now);
 void window_policy(void);
 
 #endif

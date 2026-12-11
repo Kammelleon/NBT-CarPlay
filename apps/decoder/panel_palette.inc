@@ -3,8 +3,7 @@
 
 /* part of nbt_decoder.c's single translation unit: the palette, the box's pixels and its size and place */
 
-/* a palette entry as OnSubPicturePalette reads it: Y, Cr, Cb (BT.601 video range), each colour channel truncated and
- * stored as a byte without clamping (outside 0-255 it wraps): the nearest entry that stays inside */
+/* OnSubPicturePalette truncates without clamping; the search keeps each channel in range */
 static void sub_ycrcb(double r, double g, double b, uint8_t out[3])
 {
     const double k = 1 + 0.391 / 2.018 + 0.813 / 1.596;
@@ -31,6 +30,23 @@ static void sub_ycrcb(double r, double g, double b, uint8_t out[3])
                     out[2] = (uint8_t)u;
                 }
             }
+}
+
+static void sub_palette_make(uint8_t palette[48])
+{
+    const unsigned luma = (299 * g_bg_r + 587 * g_bg_g + 114 * g_bg_b) / 1000;
+    const double fg = luma > 128 ? 0 : 255, n = SUB_BOX_STEPS - 1;
+    sub_ycrcb(0, 0, 0, palette);
+    for (int k = 0; k < SUB_BOX_STEPS; ++k)
+        sub_ycrcb(g_bg_r + (fg - g_bg_r) * k / n, g_bg_g + (fg - g_bg_g) * k / n, g_bg_b + (fg - g_bg_b) * k / n,
+                  palette + 3 * (SUB_BOX_FIRST + k));
+    for (int k = 0; k < 6; ++k)
+        sub_ycrcb(g_vol_rgb[k][0], g_vol_rgb[k][1], g_vol_rgb[k][2], palette + 3 * (VOL_DARK + k));
+    if (g_notice_colour) {
+        /* the indexed surface reads the palette with red and blue reversed */
+        const unsigned char* const text = g_notice_rgb[g_notice_colour];
+        sub_ycrcb(text[2], text[1], text[0], palette + 3 * NOTICE_TEXT);
+    }
 }
 
 /* the drawn box as palette index and alpha: background, outline, text, then rounded corners (see README.md, Info

@@ -5,6 +5,7 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <string.h>
+#include <unistd.h>
 #include <libavcodec/avcodec.h>
 #include <libavcodec/vdpau.h>
 #include <libavutil/cpu.h>
@@ -16,6 +17,7 @@
 #include "apps/decoder/window.h"
 #include "apps/decoder/hw.h"
 #include "apps/decoder/decode.h"
+#include "core/contract/ram3_package.h"
 
 static AVCodecContext* g_dec;
 static AVFrame* g_frame;
@@ -124,3 +126,5 @@ void decode_access_unit(uint8_t* data, size_t size)
     if (g_dec->refcounted_frames)
         av_frame_unref(g_frame);
 }
+
+#include "apps/decoder/boot_picture.inc"

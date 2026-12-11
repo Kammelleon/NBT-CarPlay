@@ -7,6 +7,7 @@
 #include "apps/decoder/base.h"
 #include "apps/decoder/options.h"
 #include "apps/decoder/car.h"
+#include "apps/decoder/notice_ui.h"
 #include "apps/decoder/display.h"
 #include "apps/decoder/overlay.h"
 
@@ -72,8 +73,10 @@ int car_stream_with(int w, int h, uint32_t decoder, uint32_t surfaces, const str
     const struct rect all = {0, 0, (uint32_t)w, (uint32_t)h};
     ((nv_rect_fn)nv_method(nv, NV_SOURCE))(nv, g_car.stream, source ? source : &all);
     ((nv_rect_fn)nv_method(nv, NV_DEST))(nv, g_car.stream, destination ? destination : &all);
+    const int ui = ui_lock();
     car_stream_ready(w, h, decoder, out_h);
     panel_open();
+    ui_unlock(ui);
     return 0;
 }
 
@@ -101,13 +104,16 @@ static void car_release(int streamed)
     decoder_say("video: stream closed (stream 0x%08x, buffers 0x%08x, close 0x%08x)", r1, r2, r3);
 }
 
-/* before the program ends: the display thread stopped, the window hidden, the stream closed */
+/* before the program ends: the notice and display threads stopped, the window hidden, the stream closed */
 void car_close(void)
 {
     g_quit = 1;
+    const int notice = notice_join();
     display_stop();
     if (!g_car.ready)
         return;
+    if (notice && g_car.wal && g_car.unview)
+        g_car.unview(g_car.wal, g_car.window);
     window_set(0);
     car_release(1);
 }

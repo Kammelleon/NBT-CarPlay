@@ -7,6 +7,7 @@
 #include <libavcodec/avcodec.h>
 #include "apps/decoder/base.h"
 #include "apps/decoder/decode.h"
+#include "apps/decoder/nbt_boot_picture.h"
 
 uint8_t g_input[INPUT_SIZE];
 static uint8_t g_au[AU_SIZE + AV_INPUT_BUFFER_PADDING_SIZE];
@@ -82,4 +83,10 @@ void feed_end(size_t fill, long start)
         nal_unit(g_input + start, fill - (size_t)start);
     if (g_au_slices)
         decode_access_unit(g_au, g_au_len);
+}
+
+void feed_boot_picture(void)
+{
+    memcpy(g_au, g_boot_picture, sizeof(g_boot_picture));
+    decode_access_unit(g_au, sizeof(g_boot_picture));
 }

@@ -39,6 +39,9 @@ typedef void (*wal_place_fn)(void*, unsigned long, unsigned long, unsigned long,
 typedef void (*wal_order_fn)(void*, const void*, unsigned long);
 typedef void (*wal_visible_fn)(void*, unsigned long, int);
 
+typedef void (*wal_viewport_fn)(void*, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long);
+typedef void (*wal_unview_fn)(void*, unsigned long);
+
 enum { NV_INIT = 0, NV_OPEN = 2, NV_CLOSE = 3, NV_CONFIGURE = 4, NV_FRAME = 5, NV_DECODE = 6, NV_SOURCE = 12,
        NV_DEST = 13, NV_BUFFER = 14, NV_BUFFER_DESTROY = 15, NV_RENDER = 16, NV_STREAM = 17, NV_STREAM_DESTROY = 20 };
 enum { FORMAT_NV12 = 1, PICTURE_FRAME = 3, BUFFERS = 3, SURFACES = 4 };
@@ -56,6 +59,8 @@ struct car_video {
     wal_place_fn place;
     wal_order_fn order;
     wal_visible_fn visible;
+    wal_viewport_fn viewport;
+    wal_unview_fn unview;
     unsigned long window;
 };
 
