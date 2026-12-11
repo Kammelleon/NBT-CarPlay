@@ -26,11 +26,15 @@ bool slotHas(char slot,const char* name) {
     return access(p,F_OK)==0;
 }
 bool slotBlocked(char slot) {
-    if (slotHas(slot, SLOT_MARK) || slotHas(slot, SLOT_INSTALLING)) return true;
+    if (slotHas(slot, SLOT_INSTALLING)) return true;
     char path[160], text[SLOT_TEXT_SIZE + 1];
     SlotRecord state;
+    snprintf(path, sizeof(path), "%sslot-%c/" SLOT_MARK, kPkgDir, slot);
+    const int mark = readSmall(path, text, sizeof(text));
+    if (mark <= 0 && exists(path)) return true;
     snprintf(path, sizeof(path), "%sslot-%c/" SLOT_STATE, kPkgDir, slot);
     if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state)) return exists(path);
+    slotOlderProof(&state, mark > 0);
     snprintf(path, sizeof(path), "%sslot-%c/" SLOT_KEYOFF, kPkgDir, slot);
     slotForgiveKeyoff(&state, text, readSmall(path, text, sizeof(text)));
     return !slotHasRoom(&state);
