@@ -650,7 +650,7 @@ def install(nbt, log, root='', force=False, slot=None):
     moved = sorted({e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {'VERSION'})
     nbt.run("cd '%s' && rm -f %s" % (root + RT_DIR, ' '.join("'%s'" % n for n in moved)), check=False)
     # the running slot: this install and the reboot after it are no crash (as nbt_reset does before its reset)
-    if not root:
+    if not root and running:
         nbt.run("rm -f '%s/%s'" % (SLOT_LINK, SLOT_MARK), check=False)
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
