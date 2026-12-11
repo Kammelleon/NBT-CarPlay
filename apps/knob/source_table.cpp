@@ -9,7 +9,7 @@
 #include "apps/knob/prompt.hpp"
 #include "core/knob/session.hpp"
 #include "core/knob/source.hpp"
-#include "apps/knob/tel.hpp"
+#include "plugins/carplay/knob/tel.hpp"
 #include "apps/knob/voice.hpp"
 #include "core/base/clock.h"
 #define printf stamped

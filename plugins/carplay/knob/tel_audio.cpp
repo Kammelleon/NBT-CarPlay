@@ -3,11 +3,11 @@
 // nbt_knob: the CarPlay-only call mode: the audio manager and the ring and call focus requests
 
 #include "core/knob/knob.hpp"
-#include "apps/knob/tel.hpp"
+#include "plugins/carplay/knob/tel.hpp"
 #define printf stamped
 
 namespace knob {
-// the CarPlay-only call mode, the car's own ring and call connections: see README.md, CarPlay-only call mode
+// the CarPlay-only call mode, the car's own ring and call connections: see apps/knob/README.md, CarPlay-only call mode
 const char* const kTelWant = RAM3_CP_TEL_WANT;
 const char* const kTelHave = RAM3_CP_TEL_HAVE;
 pthread_mutex_t g_amMx = PTHREAD_MUTEX_INITIALIZER;
@@ -20,7 +20,7 @@ static uint32_t le32(const uint8_t* p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-// safety rules (held focus, foreign guard, kill switch): see README.md, CarPlay-only call mode
+// safety rules (held focus, foreign guard, kill switch): see apps/knob/README.md, CarPlay-only call mode
 const char* const kTelHeld = RAM3_CP_TEL_HELD;
 const char* const kTelForeign = RAM3_CP_TEL_FOREIGN;
 volatile unsigned g_telForeign = 0;     // MOST thread: the first foreign telephone connection in the table (0 none)

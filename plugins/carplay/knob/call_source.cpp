@@ -7,14 +7,14 @@
 #include "core/knob/call.hpp"
 #include "core/knob/session.hpp"
 #include "core/knob/source.hpp"
-#include "apps/knob/tel.hpp"
+#include "plugins/carplay/knob/tel.hpp"
 #include "core/knob/wheel.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 
 namespace knob {
-// a call only over CarPlay: the source goes to CarPlay's for it and back afterwards, see README.md, A call only over
-// CarPlay
+// a call only over CarPlay: the source goes to CarPlay's for it and back afterwards,
+// see apps/knob/README.md, A call only over CarPlay
 static bool g_callSwitched = false;            // we switched to CarPlay's source for the call
 static int g_sourceBeforeCall = -1;            // the source then (-2 none)
 static bool g_phoneSeen = false;               // kPhoneCall seen at the last check

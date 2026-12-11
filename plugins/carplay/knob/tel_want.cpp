@@ -4,7 +4,7 @@
 
 #include "core/knob/knob.hpp"
 #include "core/knob/handsfree.hpp"
-#include "apps/knob/tel.hpp"
+#include "plugins/carplay/knob/tel.hpp"
 #include "core/base/clock.h"
 #define printf stamped
 

@@ -14,7 +14,7 @@
 #include "apps/knob/prompt.hpp"
 #include "apps/knob/redirect.hpp"
 #include "core/knob/source.hpp"
-#include "apps/knob/tel.hpp"
+#include "plugins/carplay/knob/tel.hpp"
 #include "apps/knob/trace.hpp"
 #include "apps/knob/trip.hpp"
 #include "apps/knob/voice.hpp"

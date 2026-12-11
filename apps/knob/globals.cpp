@@ -6,7 +6,7 @@
 #include "core/knob/bluetooth.hpp"
 #include "apps/knob/cluster.hpp"
 #include "core/knob/handsfree.hpp"
-#include "apps/knob/tel.hpp"
+#include "plugins/carplay/knob/tel.hpp"
 
 namespace knob {
 std::vector<uint8_t> g_btList;        // under g_btMx: 204C's last device list (C10)
