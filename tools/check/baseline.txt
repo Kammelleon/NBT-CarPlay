@@ -1,4 +1,4 @@
-   51 apps/cluster/nbt_cluster.cpp
+    3 apps/cluster/nbt_cluster.cpp
     3 apps/decoder/nbt_panel_font.h
     2 apps/decoder/panel_compose.inc
     1 apps/decoder/panel_open.inc
@@ -7,7 +7,6 @@
     2 apps/hmi-plugin/oe_hooks_state.cpp
     3 apps/hmi-plugin/oe_plugin_ids.cpp
    17 apps/hmi-plugin/oe_takeover.cpp
-   67 apps/knob/nbt_knob.cpp
     2 apps/legacy-video/accessory_window.c
     2 apps/legacy-video/h264_sps_timing.hpp
     2 apps/legacy-video/nbt_decode_runner.c
@@ -16,13 +15,9 @@
     7 apps/legacy-video/test_decoder_deadline.c
     4 apps/legacy-video/test_fifo_http.c
     2 apps/reset/hsfz.h
-    1 apps/supervisor/nbt_journal.h
-    5 apps/supervisor/nbt_native_service.c
     8 apps/supervisor/test_native_guard_host.c
    15 apps/supervisor/test_native_journal_host.c
-    1 core/knob/kombi_list.hpp
-    7 core/knob/test_kombi_list_host.cpp
-    4 core/knob/test_log_stamp_host.cpp
+    6 core/knob/test_kombi_list_host.cpp
     7 plugins/android-auto/aa_cryptor_mbedtls.cpp
     8 plugins/android-auto/aa_media_out.cpp
     5 plugins/android-auto/aa_mic.cpp
@@ -36,62 +31,57 @@
     6 plugins/android-auto/test_video_capture.cpp
     2 plugins/android-auto/tls_usb_probe.cpp
     1 plugins/carplay/airplay/bplist/bplist.c
-    2 plugins/carplay/airplay/bplist/decode.c
-    2 plugins/carplay/airplay/bplist/encode.c
-    3 plugins/carplay/airplay/crypto/srp.c
-    2 plugins/carplay/airplay/events.c
-    2 plugins/carplay/airplay/handle.c
-    2 plugins/carplay/airplay/icon.c
-    3 plugins/carplay/airplay/info.c
-    3 plugins/carplay/airplay/pairing.c
-    2 plugins/carplay/airplay/session.c
-    2 plugins/carplay/airplay/setup.c
+    1 plugins/carplay/airplay/bplist/decode.c
+    1 plugins/carplay/airplay/bplist/encode.c
+    1 plugins/carplay/airplay/crypto/srp.c
+    1 plugins/carplay/airplay/events.c
+    1 plugins/carplay/airplay/handle.c
+    1 plugins/carplay/airplay/icon.c
+    1 plugins/carplay/airplay/info.c
+    1 plugins/carplay/airplay/pairing.c
+    1 plugins/carplay/airplay/session.c
+    1 plugins/carplay/airplay/setup.c
     1 plugins/carplay/airplay/tunnel.c
     1 plugins/carplay/audio/codec.c
-    2 plugins/carplay/audio/gain.c
+    1 plugins/carplay/audio/gain.c
     1 plugins/carplay/audio/media.c
-    1 plugins/carplay/audio/mic_packet.c
-    3 plugins/carplay/audio/mic_thread.c
     1 plugins/carplay/audio/mixer.c
-    3 plugins/carplay/audio/output_threads.c
-    3 plugins/carplay/audio/stream_in.c
-    2 plugins/carplay/audio/stream_session.c
-   11 plugins/carplay/audio/test_audio_rate_host.c
-    2 plugins/carplay/calls/a2i/api.c
+    1 plugins/carplay/audio/stream_in.c
+    9 plugins/carplay/audio/test_audio_rate_host.c
+    1 plugins/carplay/calls/a2i/api.c
     1 plugins/carplay/calls/a2i/buffers.c
     1 plugins/carplay/calls/a2i/real.c
-    5 plugins/carplay/calls/call_audio.c
+    4 plugins/carplay/calls/call_audio.c
     1 plugins/carplay/calls/call_jitter.c
     1 plugins/carplay/calls/callplan/callplan.c
     1 plugins/carplay/calls/callplan/test_callplan_host.c
     4 plugins/carplay/calls/calls.c
     1 plugins/carplay/calls/calls.h
     1 plugins/carplay/calls/callshm/callshm.h
-    2 plugins/carplay/calls/ring.c
-    3 plugins/carplay/calls/worker.c
+    1 plugins/carplay/calls/ring.c
     2 plugins/carplay/carplay.h
-    2 plugins/carplay/input/input.c
+    1 plugins/carplay/input/input.c
     1 plugins/carplay/link/acp/acp.c
-    3 plugins/carplay/link/iap2/iap2.c
+    1 plugins/carplay/link/iap2/iap2.c
     1 plugins/carplay/link/iap2/messages.c
     4 plugins/carplay/link/iap2/navigation.c
-    3 plugins/carplay/link/iap2/start.c
+    2 plugins/carplay/link/iap2/start.c
     1 plugins/carplay/link/lockdown/lockdown.c
-    3 plugins/carplay/link/lockdown/multiplexor.c
-    2 plugins/carplay/link/lockdown/pairing.c
+    1 plugins/carplay/link/lockdown/multiplexor.c
+    1 plugins/carplay/link/lockdown/pairing.c
     1 plugins/carplay/link/lockdown/stream.c
-    8 plugins/carplay/main.c
+    5 plugins/carplay/main.c
     1 plugins/carplay/net/lwip.c
     1 plugins/carplay/net/lwip_port/arch/cc.h
     3 plugins/carplay/net/lwip_port/sys_arch.c
     1 plugins/carplay/net/ncm.c
     1 plugins/carplay/net/posix.c
-    3 plugins/carplay/net/test_ncm_host.c
-    2 plugins/carplay/relay.c
-    3 plugins/carplay/screen/stream.c
-    9 plugins/carplay/screen/test_annexb_host.c
+    2 plugins/carplay/net/test_ncm_host.c
+    1 plugins/carplay/relay.c
+    2 plugins/carplay/screen/stream.c
+    7 plugins/carplay/screen/test_annexb_host.c
     3 plugins/carplay/usb/config.c
     2 plugins/carplay/usb/ncm.c
     1 plugins/carplay/usb/stack.c
-    3 plugins/carplay/usb/usb.c
-    4 plugins/carplay/util/test_util_host.c
+    1 plugins/carplay/usb/usb.c
+    1 plugins/carplay/util/test_util_host.c
