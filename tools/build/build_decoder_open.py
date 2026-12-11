@@ -14,10 +14,9 @@ processor qcc builds for, "-Wc,X" becomes "X", and -I / -L for what the open sys
 build_carplay_open.py: its 64 bit types' alignment above all).
 --source takes apps/decoder from another tree (the release's commit, to compare what the toolchain makes of
 the same source with the release's binary: tools/build/compare_with_release.py).
---layout: split compiles this repository's build_qnx.DECODER, which with DECODER_PARTS and DECODER_HEADERS must all
-be in the tree's decoder folder; single compiles its nbt_decoder.c alone (every release so far). Without
---layout, the folder decides: split if it has a .inc file of build_qnx.DECODER_PARTS, else single. The sources are
-checked before anything is staged.
+--layout: single compiles nbt_decoder.c alone. Split compiles build_qnx.DECODER and requires its parts and headers.
+By default, the layout follows nbt_decoder.c's includes: split if it includes any build_qnx.DECODER_PARTS entry,
+otherwise single. The sources are checked before anything is staged.
 --yasm: a yasm 1.3.0 already on this computer instead of the official yasm-1.3.0-win64.exe ffmpeg_qnx.py downloads.
 --release: the release's nbt_decoder; the build fails if ours imports a name that one does not (a name the head unit's
 libraries are not known to have).
@@ -192,7 +191,7 @@ def main():
     parser.add_argument("--source", type=Path, help="the tree whose apps/decoder is built (default: this one)")
     parser.add_argument("--layout", choices=("single", "split"),
                         help="single: nbt_decoder.c alone; split: build_qnx.DECODER "
-                             "(default: split if any build_qnx.DECODER_PARTS .inc file exists, otherwise single)")
+                             "(default follows nbt_decoder.c's includes of build_qnx.DECODER_PARTS)")
     parser.add_argument("--yasm", help="a yasm 1.3.0 on this computer")
     parser.add_argument("--cpu", default=CPU)
     parser.add_argument("--release", type=Path, help="the release's nbt_decoder: no import beyond its ones")
@@ -207,10 +206,14 @@ def main():
         source = tree / "src" / "android_auto" / "decoder"
     if not source.is_dir():
         raise SystemExit("%s: no decoder folder (apps/decoder or src/android_auto/decoder)" % tree)
-    names = {item.name for item in source.iterdir() if item.is_file()}
+    files = sorted(item for item in source.iterdir() if item.is_file())
+    names = {item.name for item in files}
     layout = args.layout
-    if layout is None:
-        layout = "split" if any("%s.inc" % name in names for name in build_qnx.DECODER_PARTS) else "single"
+    if layout is None and "nbt_decoder.c" in names:
+        lines = (source / "nbt_decoder.c").read_text(encoding="utf-8", errors="replace").splitlines()
+        if any('#include "apps/decoder/%s.inc"' % name in lines for name in build_qnx.DECODER_PARTS):
+            layout = "split"
+    layout = layout or "single"
     sources = decoder_sources(layout, names)
     if args.yasm:
         version = subprocess.run([args.yasm, "--version"], stdout=subprocess.PIPE).stdout.decode(errors="replace")
@@ -219,8 +222,8 @@ def main():
         ffmpeg_qnx.yasm = lambda: args.yasm
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
-    for item in sorted(source.iterdir()):
-        if item.is_file() and item.suffix in (".c", ".h", ".inc"):
+    for item in files:
+        if item.suffix in (".c", ".h", ".inc"):
             stage.add("apps/decoder/" + item.name, text(item))
     contract = tree / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
