@@ -30,8 +30,8 @@ Per version: [CHANGELOG.md](CHANGELOG.md).
 ## Testers welcome
 
 The fix has been tested on one car so far. Reports from other cars, NBT software levels and phones are very welcome,
-whether it works or not: open an [issue](../../issues/new/choose) or write to **kamilbugla22@icloud.com**. Pull
-requests are welcome too ([CONTRIBUTING.md](CONTRIBUTING.md)).
+whether it works or not: post a [compatibility report](../../discussions/new?category=compatibility-reports) or
+write to **kamilbugla22@icloud.com**. Pull requests are welcome too ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Features
 
@@ -69,12 +69,21 @@ From upstream, unchanged in this fork:
 
 ## Requirements
 
-- BMW with the **original NBT**, coded with **REMOTE_HMI** and **TERMINALUI** active: the iDrive page is a plugin of
-  iDrive's own remote HMI, of its TerminalUI page type. Without them iDrive does not load it (nothing shows up).
-- **SSH root access** to the NBT. The stock NBT does not allow it; it has to be unlocked once, for example with
-  FeatureInstaller, or yourself through the debug serial port ([docs/SSH-ACCESS-SERIAL.md](docs/SSH-ACCESS-SERIAL.md)).
-- A laptop connected with an **ENET cable** (the NBT usually answers at `169.254.199.99`).
-- A USB cable for the phone.
+- **BMW with the original NBT.** CIC, NBT Evo and EntryNav are not supported.
+- **REMOTE_HMI and TERMINALUI turned on in the HU_NBT coding.** The CarPlay / Android Auto page runs as a TerminalUI
+  page inside iDrive's remote HMI, so without these two iDrive does not load it and nothing shows up. You can code
+  them with E-Sys or any other coding tool.
+- **A laptop.** On Windows the installer is an `.exe`; other systems can use the Python version.
+- **An ENET cable** from the laptop to the OBD port, with the ignition on.
+  - The NBT is normally at `169.254.199.99`.
+  - Sometimes it is not there, for example after the head unit restarted and the gateway did not answer. Then the NBT
+    picks another `169.254.x.x` address for itself.
+- **SSH root access to the NBT.** The stock unit does not allow it, so it has to be unlocked once, for example with
+  FeatureInstaller and a feature code (FC), not an FSC, or through the debug serial port
+  ([docs/SSH-ACCESS-SERIAL.md](docs/SSH-ACCESS-SERIAL.md)).
+- **A good quality USB cable that carries data**, plugged into the NBT's own USB port.
+- **For wireless (optional):** a wired-to-wireless adapter for Android Auto ([docs/WIRELESS.md](docs/WIRELESS.md)), or
+  the bridge board for CarPlay ([docs/WIRELESS-BRIDGE.md](docs/WIRELESS-BRIDGE.md)).
 
 ## Install
 
@@ -87,22 +96,45 @@ From upstream, unchanged in this fork:
 Installers of this fork will be published under [Releases](../../releases). Until then, build it from source
 ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#building-everything)) or ask at the address above.
 
-1. Connect the ENET cable, ignition on, start the installer, enter the IP address and root password, click
-   **Install / Update**.
-2. Restart the head unit: click **Reboot head unit**, or hold the power button for about 30 s.
-3. Plug in the phone. CarPlay / Android Auto comes up by itself at the first connection after the car starts; later
-   **hold BACK** on any iDrive screen to bring it up (MENU goes back to iDrive).
+1. **Get the installer**: on Windows the `.exe`, on other systems the Python version
+   ([how to run it](installer/README.md#without-the-app-windows-macos-linux)).
+2. **Connect the laptop** with the ENET cable and turn the ignition on.
+3. **Run the installer**, enter the NBT's IP address and the root password, and click **Install / Update**. Every file
+   shows up as `write` (copied and checked) or `same` (already on the head unit). If it ends with **Slot A is
+   complete** (or B) and **Done**, everything went fine.
 
-The installer writes only its own two folders, checks every file it copies, never stores the password and can remove
-everything again ([installer/README.md](installer/README.md)). It keeps two versions, slot A and slot B: a new one goes
-next to the running one, iDrive's Settings > About switches between them, and a version whose start crashes is not
-started again. A file on a USB stick can switch everything off
-([installer/README.md](installer/README.md#slots-and-the-usb-stick)).
+   A line starting with **Error:** means the install stopped there. Your current version keeps running, and the
+   half-copied one is never started.
+   - **Failed while copying** (`Read-back mismatch`, `Command failed`, `Timeout`): click **Install / Update** again. It
+     continues where it stopped and skips the files that are already fine.
+   - **Failed before copying** (`No connection`, `Login failed`, `Unsupported head unit`): check the cable, the
+     ignition, the IP address and the password, then try again.
+   - **Payload damaged**: the download is broken, so get the installer again.
+   - **Still not working:** click **Save diagnostic logs** and attach the zip to a
+     [bug report](../../discussions/new?category=bug-reports).
+4. **Restart the head unit** with **Reboot head unit** in the installer. You can also hold the power button for 30-60
+   seconds, but that does not work on every unit.
+5. **Plug in your phone.** CarPlay / Android Auto opens by itself the first time a phone connects after the car starts.
+   After that, **hold BACK** on any iDrive screen to open it again; MENU takes you back to iDrive.
+
+**Updating:** run the installer of the new version the same way. Your settings stay.
+
+**Removing:** click **Uninstall** in the installer, then restart the head unit.
+
+The installer only writes to its own two folders, checks every file it copies and never saves your password
+([installer/README.md](installer/README.md)). It keeps two versions side by side, slot A and slot B, so a new version
+never overwrites the one you are running. You can switch between them on the About page (OPTION on the CarPlay /
+Android Auto page, then Settings > About); the other version starts after a reboot. If a new version crashes before
+it has run for 2 minutes once, it is skipped from then on and the other one starts instead; after those first 2
+minutes it is trusted. If iDrive does not come up properly, a USB stick with a `disable_aacp.txt` file on it switches
+the whole thing off ([details](installer/README.md#slots-and-the-usb-stick)).
 
 ## Reporting problems
 
 Click **Save diagnostic logs** in the installer and attach the zip to a
-[bug report](../../issues/new?template=bug_report.md), with car model, build year, NBT software level and phone model.
+[bug report](../../discussions/new?category=bug-reports) in Discussions; the form asks for the car, the NBT version and
+the phone. How a release works on your car as a whole goes to
+[Compatibility Reports](../../discussions/new?category=compatibility-reports).
 The logs contain the car's VIN and the phone's name: remove them if you do not want them public.
 
 ## Documentation
