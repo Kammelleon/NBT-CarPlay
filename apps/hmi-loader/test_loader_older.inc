@@ -100,6 +100,15 @@ static void interruptedCharge(void)
     checkState('a', 1, 1, 0);
 }
 
+static void lockedAtLoad(void)
+{
+    lockAtLink = 1;
+    failedBoot(0);
+    lockAtLink = 0;
+    char text[48];
+    assert(matches(text, readSmall(RAM3_SLOT_INFO, text, sizeof(text)), "running=none\nselected=a\n"));
+}
+
 static void olderSameBoot(void)
 {
     char id[SLOT_ID_SIZE], marked[SLOT_ID_SIZE];

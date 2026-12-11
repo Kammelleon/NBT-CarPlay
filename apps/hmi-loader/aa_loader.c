@@ -70,6 +70,8 @@ static void *create(void *dispatcher, const char *name, const void *parameters, 
     if (pathmgr_symlink(path, RAM3_SLOT) != 0 || !startAttempt(run, &state)) { info(0, sel); return 0; }
 
     info(run, sel);
+    slotPath(path, run, SLOT_INSTALLING);
+    if (exists(path)) { info(0, sel); return 0; }
     slotPath(path, run, MAIN);
     library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (library) g_real = (const struct PluginAppInfo *)dlsym(library, "pluginAppInfo");

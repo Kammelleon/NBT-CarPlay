@@ -2,7 +2,7 @@
 // host fixtures for loading slots in separate iDrive processes
 
 static int links, unlinks, opens, creates;
-static char linked;
+static char linked, lockAtLink;
 static int appMarker;
 
 static int pathmgr_symlink(const char *target, const char *path)
@@ -10,6 +10,7 @@ static int pathmgr_symlink(const char *target, const char *path)
     assert(strcmp(path, RAM3_SLOT) == 0);
     assert(strcmp(target, RT "slot-a") == 0 || strcmp(target, RT "slot-b") == 0);
     linked = target[strlen(target) - 1];
+    if (lockAtLink) assert(writeSmall(linked == 'a' ? RT "slot-a/installing" : RT "slot-b/installing", "", 0));
     ++links;
     return 0;
 }
