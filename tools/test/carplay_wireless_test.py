@@ -197,7 +197,7 @@ def bluetooth():
         seen.append(mid)
         link.msgs = link.msgs[n:]
     check("Bluetooth: control after authentication, no PowerSourceUpdate %s" % ["%04x" % x for x in seen],
-          seen == [0x5000, 0x5200, 0xae00, 0x4157, 0x4154, 0x6800])
+          seen == [0x5000, 0x5200, 0xae00, 0x4157, 0x4154, 0x4170, 0x6800])
     send(0x5702)
     _, w = link.message(0x5703, track)
     check("Bluetooth: 5703 SSID, passphrase, security 2, channel 36",
