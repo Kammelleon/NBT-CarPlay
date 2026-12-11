@@ -276,3 +276,21 @@ not optimise across files.
    to this fork.
 2. Whether the old video path (`decode_runner`, `fifo_http`, `accessory_window`, `nbt_hwvideo`) stays.
 3. Who can test Android Auto in a car if its code is ever split.
+4. Whether every file gets an SPDX line matching `NOTICE.md`, so the licence of each file shows in the file itself.
+5. Whether shared state between files (`g_box` in the decoder, the knob's Bluetooth state, the supervisor's
+   `g_side_env`, `g_dpi_env` and `g_logs`) goes behind functions. That changes code that is byte-identical today.
+
+## 6. Where the refactor stands
+
+Stages 0 to 6 are done. Against `main`, 17 of the 24 built files are byte-identical; `nbt_carplay`,
+`libnbt_a2i_shim.so`, `native_service`, `nbt_knob`, `nbt_decoder` and `libNbtAndroidAutoMain.so` differ because they
+were split (each step proven on its own), `nbt_carplay_probe` differs in bytes only, and `NbtAndroidAuto.xml` and
+`boot.sh` differ in comments only. The installer payload has the same 26 files with the same targets and modes.
+
+Not done:
+- a drive with each changed program, one program per drive;
+- the wireless test's audio part, which needs ffmpeg in the test image (the Bluetooth, pairing and tunnel parts pass);
+- the iDrive plugin's CarPlay screens stay in `apps/hmi-plugin/`;
+- Android Auto and `apps/legacy-video/` are not split (see decision 3);
+- low review points on `tools/check/` (header-only plugin interfaces, folder-boundary match for private headers,
+  `launch` as a reserved app name, fixture licence lines) and on the open decoder builder.
