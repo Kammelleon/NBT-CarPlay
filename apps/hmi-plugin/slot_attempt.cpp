@@ -39,7 +39,10 @@ bool proveAttempt() {
         state.proven = 1;
         state.strikes = state.spent = 0;
         slotRecordText(text, &state);
-        return writeFile(path, text, 1);
+        if (!writeFile(path, text, 1)) return false;
+        slotPath(SLOT_MARK, path, sizeof(path));
+        unlink(path);
+        return true;
     }
     slotPath(SLOT_MARK, path, sizeof(path));
     if (!slotLegacyMark(path) || unlink(path) != 0) return false;

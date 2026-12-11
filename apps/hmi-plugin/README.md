@@ -317,8 +317,8 @@ from 1 to 0, a detached worker commits the current attempt ID to the slot's `key
 the worker to remove it and commit the removal. The loader can use a matching key-off to forgive one strike
 between proofs. After two minutes, the plugin durably marks the slot proven, clears its strikes, restores the
 allowance and removes `keyoff`. Proof requires a matching attempt ID and no install in progress. It retains
-the attempt ID so an iDrive restart in the same boot can charge the run. The loader's `unproven` with the attempt
-ID stays. Under an older loader the plugin clears that loader's empty `unproven` at proof.
+the attempt ID so an iDrive restart in the same boot can charge the run. After the record the plugin removes the
+loader's `unproven`, so an installer's touch of that name leaves an empty veto again. Under an older loader the plugin clears that loader's empty `unproven` at proof.
 
 ## Graphical context
 
