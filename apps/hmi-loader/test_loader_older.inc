@@ -71,12 +71,12 @@ static void interruptedForgiveness(void)
 
 static void olderPlugin(void)
 {
+    char id[SLOT_ID_SIZE];
     boot('a', 0);
+    assert(loadedId(id) == 'a');
     olderProof('a');
-    readOnlySlots = 1;
     cold('a');
-    checkState('a', 0, 1, 0);
-    assert(!has('a', SLOT_MARK));
+    assert(!slotIdEqual(checkState('a', 0, 1, 0).id, id) && has('a', SLOT_MARK));
 }
 
 static void lockedAtLoad(void)
@@ -98,6 +98,7 @@ static void olderSameBoot(void)
     readOnlySlots = 1;
     boot(0, 0);
     boot(0, 0);
+    readOnlySlots = 0;
     cold('a');
-    assert(slotIdEqual(checkState('a', 0, 1, 0).id, id) && !has('a', SLOT_MARK));
+    assert(!slotIdEqual(checkState('a', 0, 1, 0).id, id) && has('a', SLOT_MARK));
 }

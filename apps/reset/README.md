@@ -32,7 +32,8 @@ Right before the reset, nbt_reset reads the running slot from `/fs/ram3/nbt-aa-s
 `/fs/ram3/nbt-aa-loaded`. If the running slot is unproven and its `state` holds that ID and a strike, nbt_reset
 durably subtracts one strike and sets the attempt ID to `-`. If the head unit does not confirm the reset,
 nbt_reset restores the original record. It also clears an older loader's empty `unproven` in the running slot.
-Slots with proof in `state`, a `proven` file, or proof from an older plugin need no flash writes.
+A slot with proof in `state` or a `proven` file needs no flash write, and neither does an attempt whose charge an
+older plugin already cleared.
 
 Exit code: 0 reset accepted, 1 diagnostic server not reachable, 2 reset refused, 3 no answer. Log:
 `/fs/ram3/nbt-reboot.log` (nbt_reset's output), the plugin's decisions in `/fs/ram3/nbt-aa-plugin.log`.

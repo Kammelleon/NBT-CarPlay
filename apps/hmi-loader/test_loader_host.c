@@ -111,8 +111,8 @@ int main(void)
         {"20. an already-forgiven strike stays forgiven if writing the mark fails", interruptedForgiveness},
         {"21. every attempt is marked before its charge", attemptMark},
         {"22. a mark of another attempt neither vetoes nor proves", staleMark},
-        {"23. older plugin proves by removing the mark", olderPlugin},
-        {"24. same-boot restart after an older plugin's proof", olderSameBoot},
+        {"23. an older plugin's removed mark clears the charge, the slot is checked again", olderPlugin},
+        {"24. same-boot restart after an older plugin's removed mark", olderSameBoot},
         {"25. an install lock taken during the load stops it", lockedAtLoad},
     };
     int failed = 0;

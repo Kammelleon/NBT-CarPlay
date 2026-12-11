@@ -18,7 +18,8 @@ the real plugin `libNbtAndroidAutoMain.so`, its XML and texts, `boot.sh` and the
    must have no `installing` lock and no empty `unproven` file. Its `state` file holds the attempt ID, proof flag,
    strike count and whether the key-off allowance is spent, as `<attempt ID> <0|1> <0..2> <0|1>` and a newline.
    An unreadable or malformed record blocks that slot. A slot is proven if the proof flag is set, the `proven`
-   file exists, or an older plugin removed a charged attempt's `unproven` mark.
+   file exists. An older plugin that removed a charged attempt's `unproven` mark clears the charge, but the slot is
+   checked again at its next start.
 4. An unproven slot can load with zero strikes. A matching `keyoff` can forgive one strike per install or About
    selection. If neither slot can load, BMW runs alone. A proven slot can load regardless of its strike count.
 5. The loader links `/fs/ram3/nbt-aa-slot` to the chosen slot for the manifest's XML, texts and images. Before
