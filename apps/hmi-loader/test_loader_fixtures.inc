@@ -113,6 +113,8 @@ static void prove(char slot)
     state.proven = 1;
     state.strikes = state.spent = 0;
     assert(writeState(path, &state));
+    slotPath(path, slot, SLOT_MARK);
+    assert(unlink(path) == 0);
     slotPath(path, slot, SLOT_KEYOFF);
     unlink(path);
 }

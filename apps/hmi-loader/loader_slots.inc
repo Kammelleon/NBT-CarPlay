@@ -90,9 +90,18 @@ static void chargeRestart(void)
     if (pending) syncName(path);
 }
 
+static int sameRecord(const struct SlotRecord *a, const struct SlotRecord *b)
+{
+    return a->proven == b->proven && a->strikes == b->strikes && a->spent == b->spent;
+}
+
 static int startAttempt(char slot, struct SlotRecord *state)
 {
     char path[128], record[SLOT_LOADED_SIZE], *p;
+    struct SlotRecord disk;
+    /* a proof or forgiveness that eligible() found stays even if a later write fails */
+    slotPath(path, slot, SLOT_STATE);
+    if (readState(path, &disk) && !sameRecord(&disk, state) && !writeState(path, state)) return 0;
     p = decimal(state->id, (unsigned long)time(0));
     *p++ = '-';
     p = decimal(p, (unsigned long)getpid());

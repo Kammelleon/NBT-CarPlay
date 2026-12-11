@@ -26,12 +26,14 @@ the real plugin `libNbtAndroidAutoMain.so`, its XML and texts, `boot.sh` and the
    failing before proof, two proven slots get four bad boots, or six with key-off. With one proven and one
    unproven slot the limits are three and five. The next boot runs BMW alone.
 5. The loader links `/fs/ram3/nbt-aa-slot` to the chosen slot for the manifest's XML, texts and images. Before
-   loading the plugin it durably writes the new attempt ID to `unproven`, then replaces `state` with that ID, the
-   charged strike and the allowance. If either write fails, BMW runs alone. It then removes the old `keyoff` and publishes the slot and ID in `/fs/ram3/nbt-aa-loaded`.
+   loading the plugin it first commits what it read differently from `state` (an older plugin's proof, a forgiven
+   strike), then durably writes the new attempt ID to `unproven`, then replaces `state` with that ID, the
+   charged strike and the allowance. If either write fails, BMW runs alone. It then removes the old `keyoff` and
+   publishes the slot and ID in `/fs/ram3/nbt-aa-loaded`.
 6. The loader records `running=` and `selected=` in `/fs/ram3/nbt-aa-slot-info`. Fallback keeps the selection.
    The loader passes create and destroy calls to the plugin when it loads.
-7. After two minutes the plugin keeps its attempt ID, marks the slot proven, clears the strikes and restores the
-   allowance. An install or a successful About selection makes that slot fresh and unproven. A planned reboot can
+7. After two minutes the plugin keeps its attempt ID, marks the slot proven, clears the strikes, restores the
+   allowance and then removes `unproven`. An install or a successful About selection makes that slot fresh and unproven. A planned reboot can
    refund only the current running attempt's own strike.
 
 ## The USB stick

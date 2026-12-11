@@ -16,6 +16,20 @@ static void olderProof(char slot)
     assert(unlink(path) == 0);
 }
 
+static void failedBoot(const char *failing)
+{
+    fresh();
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        failOpen = failing;
+        assert(pluginAppInfo.create(&appMarker, "test", 0, 0) == 0 && opens == 0 && creates == 0);
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 static void emptyMark(void)
 {
     writeSlot('a', SLOT_MARK, "");
@@ -35,15 +49,26 @@ static void staleMark(void)
 static void attemptMark(void)
 {
     char id[SLOT_ID_SIZE], marked[SLOT_ID_SIZE];
+    writeSlot('a', SLOT_STATE, "- 1 0 0\n");
     boot('a', 0);
     markId('a', marked);
     assert(loadedId(id) == 'a' && slotIdEqual(id, marked));
-    failOpen = RT "slot-a/" SLOT_MARK ".tmp";
-    cold(0);
-    failOpen = 0;
+    failedBoot(RT "slot-a/" SLOT_MARK ".tmp");
     markId('a', id);
     assert(slotIdEqual(id, marked));
+    checkState('a', 1, 1, 0);
+}
+
+static void interruptedProof(void)
+{
+    boot('a', 0);
+    olderProof('a');
+    failedBoot(RT "slot-a/" SLOT_STATE ".tmp");
     checkState('a', 0, 1, 0);
+    failedBoot(RT "slot-a/" SLOT_MARK ".tmp");
+    checkState('a', 1, 0, 0);
+    cold('a');
+    checkState('a', 1, 1, 0);
 }
 
 static void olderPlugin(void)
