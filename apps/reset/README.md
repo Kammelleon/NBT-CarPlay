@@ -33,7 +33,7 @@ Right before the reset, nbt_reset reads the running slot from `/fs/ram3/nbt-aa-s
 strike, nbt_reset durably subtracts one strike and sets the attempt ID to `-`. That consumes the refund and prevents
 a matching key-off from forgiving an earlier strike. A running attempt whose
 `unproven` is already gone was proven by an older plugin: nbt_reset commits that proof and refunds nothing. If the
-head unit refuses the reset, the record is written back as it was. An older loader's empty `unproven` in
+head unit does not confirm the reset, the record is written back as it was. An older loader's empty `unproven` in
 the running slot is removed as well, since it would block the slot after this planned restart.
 
 Exit code: 0 reset accepted, 1 diagnostic server not reachable, 2 reset refused, 3 no answer. Log:

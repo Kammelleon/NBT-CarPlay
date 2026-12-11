@@ -40,7 +40,7 @@ static int refundRunningSlot(void)
     return 0;
 }
 
-/* a refused reset leaves the attempt running: its charge and its proof are its own again */
+/* a reset not confirmed may leave the attempt running: its charge and its proof are its own again */
 static void restoreRefund(void)
 {
     if (g_refunded[0] && !writeFile(RAM3_SLOT "/" SLOT_STATE, g_refunded, 1))
@@ -66,11 +66,8 @@ int main(int argc, char **argv)
 
     r = hsfz_request(s, req, sizeof(req), resp, sizeof(resp), 5000, stdout);
     if (r >= 2 && resp[0] == 0x51 && resp[1] == 0x01) { printf("reset accepted (51 01), rebooting\n"); return 0; }
-    if (r >= 3 && resp[0] == 0x7F) {
-        restoreRefund();
-        printf("reset refused: 7F 11 %02X\n", resp[2]);
-        return 2;
-    }
+    restoreRefund();
+    if (r >= 3 && resp[0] == 0x7F) { printf("reset refused: 7F 11 %02X\n", resp[2]); return 2; }
     if (r > 0) { printf("unexpected answer, %d bytes\n", r); return 3; }
     printf("no answer: %s\n", hsfz_error(r));
     return 3;
