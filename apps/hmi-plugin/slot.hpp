@@ -16,6 +16,7 @@ extern AA_HIDDEN char g_slot;
 AA_HIDDEN void slotFind();
 AA_HIDDEN void slotAttemptFind();
 AA_HIDDEN void slotProve();
+AA_HIDDEN bool slotLegacyMark(const char* path);
 AA_HIDDEN void slotAccessory(int accessory);
 AA_HIDDEN void slotKeyPosition(const char* text);
 AA_HIDDEN void slotPath(const char* name,char* out,size_t size);

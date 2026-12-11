@@ -61,4 +61,13 @@ void slotVersion(char slot,char* out,size_t size) {
     out[n>0?n:0]=0;
     for(char* c=out;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
 }
+// an empty mark from an older loader, still in place after an interrupted update
+bool slotLegacyMark(const char* path) {
+    const int fd=open(path,O_RDONLY);
+    if(fd<0)return false;
+    char c;
+    const bool empty=read(fd,&c,1)==0;
+    close(fd);
+    return empty;
+}
 }

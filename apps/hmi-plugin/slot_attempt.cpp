@@ -125,7 +125,7 @@ void slotProve() {
     char path[160], current[kAttemptSize];
     slotPath(kSlotMark, path, sizeof(path));
     readAttempt(path, current);
-    const bool removed = g_attempt[0] && strcmp(current, g_attempt) == 0 && unlink(path) == 0;
+    const bool removed = strcmp(current, g_attempt) == 0 && (g_attempt[0] || slotLegacyMark(path)) && unlink(path) == 0;
     if (removed) {
         pthread_mutex_lock(&g_stateLock);
         g_attempt[0] = 0;
