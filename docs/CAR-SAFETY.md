@@ -17,13 +17,13 @@ All of them name fixed files or folders in our places, except the four that work
 
 | Who | What |
 |---|---|
-| installer: install | the slot's `.tmp` files after a failed read-back; `plugin.new` / `plugin.old` (its staging, in the package folder) and the plugin folder swapped by two renames; **files in the slot that the package does not have (from a listing: since patch 77 without `.` and `..`)**; the slot's mark; in the package folder the old layout's program files by their names from the package, `disabled`, `gateway`; the running slot's mark (`/fs/ram3/nbt-aa-slot/unproven`) |
+| installer: install | the slot's `.tmp` files after a failed read-back; `plugin.new` / `plugin.old` (its staging, in the package folder) and the plugin folder swapped by two renames; **files in the slot that the package does not have (from a listing: since patch 77 without `.` and `..`)**; the target slot's state, proof, key-off and legacy marks; in the package folder the old layout's program files by their names from the package, `disabled`, `gateway`; the running slot's mark (`/fs/ram3/nbt-aa-slot/unproven`) |
 | installer: uninstall | the loader's RAM link and info (`/fs/ram3/nbt-aa-slot`, `nbt-aa-slot-info`), then **the two folders** (by design: Uninstall removes what it installed, settings and pairing included) |
 | boot.sh | flag and mode files in the runtime folder and the package folder (`a2i-shim.trying`); `logs.prev`, then `logs` renamed to `logs.prev`; `/fs/ram3/nbt-aa-logging` |
 | restart.sh | the picture mode files in the package folder (after `cd` into it, the script stops if that fails); **snapshots beyond the newest 5 (from the glob `snapshots/restart-*.txt`)**; `service.lock` |
 | native_service | its runtime files and FIFOs (relative names, its folder is `/fs/ram3/nbt-aa-native`), `/fs/ram3/nbt-aa-*` state files; **with persistent logging, the oldest session logs over 20 MB (from a listing of `logs` and `logs.prev`: regular files named `carplay-`, `nbt_decoder-`, `capture-`, `decoder-`, `hwvideo-`...`.log` only)** |
-| plugin (in HmiMain3D) | settings files (fixed names) on a tick or "Reset values"; the slot file and a slot's mark; `/fs/ram3/nbt-aa-*` request and state files |
-| nbt_knob, nbt_decoder, nbt_carplay, oneplus_native, decode_runner, nbt_reset | `/fs/ram3/nbt-*` files by name; nbt_knob also `panel-at-start`, `decoder.panelsize`, `decoder.panelpage2`, `decoder.altoverlay` in the package folder (the cluster's overlay menu); nbt_reset the running slot's mark |
+| plugin (in HmiMain3D) | settings files (fixed names) on a tick or "Reset values"; the slot selection and its proof and attempt records; `/fs/ram3/nbt-aa-*` request and state files |
+| nbt_knob, nbt_decoder, nbt_carplay, oneplus_native, decode_runner, nbt_reset | `/fs/ram3/nbt-*` files by name; nbt_knob also `panel-at-start`, `decoder.panelsize`, `decoder.panelpage2`, `decoder.altoverlay` in the package folder (the cluster's overlay menu); nbt_reset the running unproven slot's legacy mark |
 | accessory_window `--selftest` | its own fixture folder in `/tmp` (only that test mode) |
 
 The installer itself refuses, before sending, any command that changes files outside our places, has `.` or `..`
@@ -31,6 +31,11 @@ in a path, a wildcard or a variable, a relative path without a `cd` into our pla
 (`refused()` in `installer/nbt_aa_installer.py`; `installer/test_installer_guard.py`, also in CI). `--dry-run`
 (`build_all.py --install --dry-run`, `nbt_aa_installer.py --cli install --dry-run`) sends only commands that read
 and prints the others.
+
+The loader writes a strike before starting an unproven slot. A matching key-off can forgive one strike until the
+slot is proven. After two minutes of running, proof stays until an install or About selection clears it.
+Starting a proven slot uses RAM only for the attempt record. If iDrive restarts in the same boot, BMW runs
+alone and only an unproven attempt's key-off can be cleared.
 
 ## Processes stopped
 

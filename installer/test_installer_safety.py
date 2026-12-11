@@ -18,6 +18,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nbt_aa_installer as inst  # noqa: E402
@@ -252,10 +254,42 @@ def main():
     try:
         test_summary()
         test_privacy(os.path.join(base, 'p'))
+        test_install_clears_proof(Path(base) / 'install')
     finally:
         shutil.rmtree(base, ignore_errors=True)
     print('ALL OK' if not bad else 'FAILED')
     sys.exit(bad)
+
+
+def test_install_clears_proof(base):
+    root = base.as_posix()
+    target = Path(root + inst.RT_DIR) / 'slot-a'
+    other = target.with_name('slot-b')
+    records = ('state', 'keyoff', 'retry', 'unproven', 'proven')
+    for slot in (target, other):
+        slot.mkdir(parents=True)
+        for name in records:
+            (slot / name).write_bytes(b'old\n')
+
+    def before_command(command):
+        if command == "cat > '%s/version.tmp'" % target.as_posix():
+            check('install keeps the proof marker under lock until the new version is written',
+                  (target / 'installing').exists() and (target / 'proven').exists())
+        if command == "rm -f '%s/installing'" % target.as_posix():
+            check('install clears the slot records before releasing its lock',
+                  (target / 'installing').exists() and all(not (target / name).exists() for name in records))
+
+    world = SimpleNamespace(bin=base, posix=lambda path: path.as_posix(), before_command=before_command,
+                            watch_command=None, writes_fail=False, after=None)
+    nbt = LocalNbt(world)
+    nbt.dry_run = False
+    manifest = {'layout': 'slots', 'version': 'test', 'files': []}
+    with patch.object(inst, 'load_manifest', return_value=manifest), patch.object(inst, 'preflight'):
+        inst.install(nbt, lambda _: None, root=root, slot='a')
+    check('install selects a fresh slot and preserves fallback proof',
+          Path(root + inst.SLOT_FILE).read_bytes() == b'a\n'
+          and all(not (target / name).exists() for name in (*records, 'installing'))
+          and all((other / name).read_bytes() == b'old\n' for name in records))
 
 
 if __name__ == '__main__':

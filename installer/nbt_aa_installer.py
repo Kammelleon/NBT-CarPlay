@@ -12,8 +12,9 @@ What it changes on the head unit (and nothing else):
                                                 loader, which loads the plugin of a slot (apps/hmi-loader/aa_loader.c)
 An install goes into one slot, by default the one not running, so the running version stays as the fallback.
 The --slot a|b option or the window's Slot field can choose another slot. The installer sets "installing" and
-the legacy "unproven" veto before writing. It removes "state", "keyoff", "retry" and "unproven" before releasing
-"installing" and selecting the completed slot. The reboot through nbt_reset refunds the running slot's attempt.
+the legacy "unproven" veto before writing. It removes "state", "keyoff", "retry", "unproven" and "proven"
+before releasing "installing" and selecting the completed slot. The new version must run for two minutes to
+prove itself. The reboot through nbt_reset can refund a strike on the running slot's unproven attempt.
 Every file is written as
 <name>.tmp, read back and compared byte by byte, and only then renamed into place. The loader and the manifest change
 together: written into NbtAndroidAutoRT/plugin.new and swapped in with two renames. Uninstall removes exactly these
@@ -62,7 +63,7 @@ SLOT_LINK = '/fs/ram3/nbt-aa-slot'              # the loader's link to the runni
 SLOT_LOADED = '/fs/ram3/nbt-aa-loaded'
 SLOT_MARK = 'unproven'
 SLOT_LOCK = 'installing'
-SLOT_RECORDS = ('state', 'keyoff', 'retry', SLOT_MARK)
+SLOT_RECORDS = ('state', 'keyoff', 'retry', SLOT_MARK, 'proven')
 
 # --------------------------------------------------------------------------------------------------------------------
 # The safety net (user 2026-12-07, after the slot cleanup ran rm -rf on <slot>/. and <slot>/..): every command is
