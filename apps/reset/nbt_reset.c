@@ -20,7 +20,9 @@ static int refundRunningSlot(void)
     /* an older loader's empty mark would veto the slot after this planned restart */
     if (readSmall(mark, text, sizeof(text)) == 0 && unlink(mark) == 0) syncName(RAM3_SLOT "/version");
     if (slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), id) != running) return 0;
-    if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state) || !slotRefund(&state, id)) return 0;
+    if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state)) return 0;
+    slotOlderProof(&state, exists(mark));
+    if (!slotRefund(&state, id)) return 0;
     slotRecordText(text, &state);
     if (!writeFile(path, text, 1)) return -1;
     puts("the running slot's attempt refunded");
@@ -34,7 +36,6 @@ int main(int argc, char **argv)
     char err[96];
     int s, r, test = argc > 1 && strcmp(argv[1], "-n") == 0;
 
-    if (argc > 1 && strcmp(argv[1], "--refund-slot") == 0) return refundRunningSlot() != 0;
     s = hsfz_connect(HSFZ_HOST, HSFZ_PORT, 2000, err, sizeof(err));
     if (s < 0) {
         printf("diagnostic server %s:%d: %s\n", HSFZ_HOST, HSFZ_PORT, err);
