@@ -34,9 +34,9 @@ void readAttempt(const char* path, char (&attempt)[kAttemptSize]) {
 }
 
 // fsync of any file on the power-safe file system commits a snapshot: renames and unlinks before it are kept
-bool commitNames() {
+bool commitNames(const char* name = kSlotMark) {
     char path[160];
-    slotPath(kSlotMark, path, sizeof(path));
+    slotPath(name, path, sizeof(path));
     const int fd = open(path, O_WRONLY);
     if (fd < 0) return false;
     const bool synced = fsync(fd) == 0;
@@ -125,7 +125,7 @@ void slotProve() {
     char path[160], current[kAttemptSize];
     slotPath(kSlotMark, path, sizeof(path));
     readAttempt(path, current);
-    const bool removed = strcmp(current, g_attempt) == 0 && (g_attempt[0] || slotLegacyMark(path)) && unlink(path) == 0;
+    bool removed = strcmp(current, g_attempt) == 0 && (g_attempt[0] || slotLegacyMark(path)) && unlink(path) == 0;
     if (removed) {
         pthread_mutex_lock(&g_stateLock);
         g_attempt[0] = 0;
@@ -135,6 +135,7 @@ void slotProve() {
         unlink(path);
         slotPath(kSlotRetry, path, sizeof(path));
         unlink(path);
+        removed = commitNames("version");
     }
     pthread_mutex_unlock(&g_fileLock);
     plog("slot ran 2 minutes, its mark removed", removed);
