@@ -70,9 +70,8 @@ static void *create(void *dispatcher, const char *name, const void *parameters, 
     info(run, sel);
     slotPath(path, run, MAIN);
     library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-    if (!library) return 0;
-    g_real = (const struct PluginAppInfo *)dlsym(library, "pluginAppInfo");
-    if (!g_real || !g_real->create) { g_real = 0; return 0; }
+    if (library) g_real = (const struct PluginAppInfo *)dlsym(library, "pluginAppInfo");
+    if (!g_real || !g_real->create) { g_real = 0; info(0, sel); return 0; }
     return g_real->create(dispatcher, name, parameters, configuration);
 }
 
