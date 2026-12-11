@@ -16,9 +16,17 @@
 /* The phone's route guidance; written by the phone sessions, read by cluster. */
 #define RAM3_NAV_STATE "/fs/ram3/nbt-aa-native/nav.state"
 /* Link to the slot folder (a or b) of this start. Made by the loader. */
+#ifndef RAM3_SLOT
 #define RAM3_SLOT "/fs/ram3/nbt-aa-slot"
+#endif
 /* running= and selected= lines from the loader, for the plugin. */
+#ifndef RAM3_SLOT_INFO
 #define RAM3_SLOT_INFO "/fs/ram3/nbt-aa-slot-info"
+#endif
+/* Slot and attempt id of the loader's latest load in this boot. Written by the loader, read by it. */
+#ifndef RAM3_LOADED
+#define RAM3_LOADED "/fs/ram3/nbt-aa-loaded"
+#endif
 /* The stability notice while a new slot proves itself: "checking <end>" or "validated <end>", monotonic seconds.
  * Written by the plugin, read by nbt_decoder and the supervisor. */
 #define RAM3_NOTICE "/fs/ram3/nbt-aa-notice"

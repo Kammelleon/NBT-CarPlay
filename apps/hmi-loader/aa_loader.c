@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// the iDrive loader for the real plugin in either slot
+
 // Copyright (C) 2026 Valentin Radu
 
-/* libNbtAndroidAuto.so: loader that iDrive loads and that passes on to the real plugin in a slot, see README.md */
 #include <stdio.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <dlfcn.h>
+#include <time.h>
+#ifdef __QNXNTO__
 #include <sys/pathmgr.h>
+#endif
 #include "core/contract/ram3_package.h"
 
+#ifndef RT
 #define RT "/var/opt/hmi/data/rw/NbtAndroidAutoRT/"
-#define LINK RAM3_SLOT
-#define INFO RAM3_SLOT_INFO
-#define MAIN "libNbtAndroidAutoMain.so"
-#define MARK "unproven"
-#define STICK "disable_aacp.txt"
+#endif
+#ifndef USB0_DISABLE
+#define USB0_DISABLE "/fs/usb0/disable_aacp.txt"
+#endif
+#ifndef USB1_DISABLE
+#define USB1_DISABLE "/fs/usb1/disable_aacp.txt"
+#endif
 
-/* as aa_entry_plugin.cpp's PluginAppInfo (20 bytes): the symbol iDrive looks up */
 struct PluginAppInfo {
     unsigned short major, minor;
     const char *name, *vendor;
@@ -26,58 +32,8 @@ struct PluginAppInfo {
 
 static const struct PluginAppInfo *g_real;
 
-static int length(const char *s) { int n = 0; while (s[n]) ++n; return n; }
-static char *put(char *d, const char *s) { while (*s) *d++ = *s++; *d = 0; return d; }
-/* RT "slot-x/" name */
-static void slotPath(char *out, char slot, const char *name)
-{
-    char *p = put(out, RT "slot-");
-    *p++ = slot; *p++ = '/';
-    put(p, name);
-}
-static int exists(const char *path) { return access(path, F_OK) == 0; }
-static void touch(const char *path) { int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (fd >= 0) close(fd); }
-static int readSmall(const char *path, char *buf, int size)
-{
-    int fd = open(path, O_RDONLY), n;
-    if (fd < 0) return -1;
-    n = read(fd, buf, size - 1);
-    close(fd);
-    if (n < 0) return -1;
-    buf[n] = 0;
-    return n;
-}
-/* replaced in one step: path.tmp, then rename */
-static void writeFile(const char *path, const char *data)
-{
-    char tmp[128];
-    int fd, n = length(data), ok;
-    put(put(tmp, path), ".tmp");
-    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd < 0) return;
-    ok = write(fd, data, n) == n;
-    close(fd);
-    if (ok) rename(tmp, path); else unlink(tmp);
-}
-static char other(char slot) { return slot == 'a' ? 'b' : 'a'; }
-static char selected(void)
-{
-    char buf[16];
-    int i, n = readSmall(RT "slot", buf, sizeof(buf));
-    for (i = 0; i < n; ++i) {
-        if (buf[i] == 'b' || buf[i] == 'B') return 'b';
-        if (buf[i] == 'a' || buf[i] == 'A') return 'a';
-    }
-    return 'a';
-}
-static int valid(char slot)
-{
-    char p[128];
-    slotPath(p, slot, MAIN);
-    if (!exists(p)) return 0;
-    slotPath(p, slot, MARK);
-    return !exists(p);
-}
+#include "apps/hmi-loader/loader_io.inc"
+#include "apps/hmi-loader/loader_slots.inc"
 
 static void info(char running, char sel)
 {
@@ -86,27 +42,35 @@ static void info(char running, char sel)
     p = put(p, "\nselected=");
     if (sel) { *p++ = sel; *p = 0; } else p = put(p, "none");
     put(p, "\n");
-    writeFile(INFO, text);
+    writeFile(RAM3_SLOT_INFO, text, 0);
 }
 
 static void *create(void *dispatcher, const char *name, const void *parameters, const void *configuration)
 {
     char path[128], sel, run;
     void *library;
-    if (exists("/fs/usb0/" STICK) || exists("/fs/usb1/" STICK) || exists(RT "disabled")) { info(0, 0); return 0; }
+    if (exists(USB0_DISABLE) || exists(USB1_DISABLE) || exists(RT "disabled")) { info(0, 0); return 0; }
+    if (g_real) return g_real->create(dispatcher, name, parameters, configuration);
+
     sel = selected();
-    run = valid(sel) ? sel : valid(other(sel)) ? other(sel) : 0;
-    info(run, sel);
-    if (!run) return 0;
+    if (exists(RAM3_LOADED)) {
+        restoreMark();
+        info(0, sel);
+        return 0;
+    }
+    run = eligible(sel) ? sel : eligible(other(sel)) ? other(sel) : 0;
+    if (!run) { info(0, sel); return 0; }
+
     slotPath(path, run, "");
-    path[length(path) - 1] = 0; /* the folder, without its slash */
-    pathmgr_unlink(LINK);
-    if (pathmgr_symlink(path, LINK) != 0) return 0;
-    slotPath(path, run, MARK);
-    touch(path); /* removed by the real plugin after 2 min */
+    path[length(path) - 1] = 0;
+    pathmgr_unlink(RAM3_SLOT);
+    if (pathmgr_symlink(path, RAM3_SLOT) != 0) return 0;
+    if (!startAttempt(run)) { info(0, sel); return 0; }
+
+    info(run, sel);
     slotPath(path, run, MAIN);
     library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-    if (!library) return 0; /* the mark stays: the other slot next time */
+    if (!library) return 0;
     g_real = (const struct PluginAppInfo *)dlsym(library, "pluginAppInfo");
     if (!g_real || !g_real->create) { g_real = 0; return 0; }
     return g_real->create(dispatcher, name, parameters, configuration);
