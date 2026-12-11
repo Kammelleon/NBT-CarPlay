@@ -48,7 +48,7 @@ static void info(char running, char sel)
 static void *create(void *dispatcher, const char *name, const void *parameters, const void *configuration)
 {
     char path[128], sel, run;
-    void *library;
+    void *library, *app;
     if (exists(USB0_DISABLE) || exists(USB1_DISABLE) || exists(RT "disabled")) { info(0, 0); return 0; }
     if (g_real) return g_real->create(dispatcher, name, parameters, configuration);
 
@@ -72,7 +72,9 @@ static void *create(void *dispatcher, const char *name, const void *parameters, 
     library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (library) g_real = (const struct PluginAppInfo *)dlsym(library, "pluginAppInfo");
     if (!g_real || !g_real->create) { g_real = 0; info(0, sel); return 0; }
-    return g_real->create(dispatcher, name, parameters, configuration);
+    app = g_real->create(dispatcher, name, parameters, configuration);
+    if (!app) info(0, sel);
+    return app;
 }
 
 static void destroy(void *app)
