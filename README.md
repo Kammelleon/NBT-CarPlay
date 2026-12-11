@@ -122,8 +122,8 @@ Installers of this fork will be published under [Releases](../../releases). Unti
 **Removing:** click **Uninstall** in the installer, then restart the head unit.
 
 The installer only writes to its own two folders, checks every file it copies and never saves your password
-([installer/README.md](installer/README.md)). It keeps two versions side by side, slot A and slot B, so a new version
-never overwrites the one you are running. You can switch between them on the About page (OPTION on the CarPlay /
+([installer/README.md](installer/README.md)). It keeps two versions side by side, slot A and slot B: by default a new version goes
+into the slot that is not running, so the one you are running stays. You can switch between them on the About page (OPTION on the CarPlay /
 Android Auto page, then Settings > About); the other version starts after a reboot. If a new version crashes before
 it has run for 2 minutes once, it is skipped from then on and the other one starts instead; after those first 2
 minutes it is trusted. If iDrive does not come up properly, a USB stick with a `disable_aacp.txt` file on it switches
