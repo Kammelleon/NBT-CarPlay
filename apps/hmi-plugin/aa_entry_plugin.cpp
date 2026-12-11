@@ -1,20 +1,7 @@
 // libNbtAndroidAutoMain.so: the CarPlay / Android Auto app, an iDrive plugin; see README.md
 #include "apps/hmi-plugin/nbt_image_abi.hpp"
-#include <fcntl.h>
-#include <errno.h>
 #include <unistd.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <time.h>
-#include <sys/stat.h>
-#include <sys/statvfs.h>
-#include <sys/mman.h>
-#include <sys/procfs.h>
-#include <dirent.h>
-#include <spawn.h>
-#include <signal.h>
-#include <setjmp.h>
 #include <pthread.h>
 #include <new>
 #include "core/contract/ram3_audio.h"
