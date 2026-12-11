@@ -46,7 +46,7 @@ long long g_pdcReturnUntil=0;  // after the parking assistant's off: iDrive's re
 bool g_pdcActive=false;       // parking assistant on: never hold, picture hidden
 // display coming on: any change of CDS driving.keyPosition or hmi.display opens a 12 s window (README.md, Display
 // coming on)
-long long g_powerChangeMs=0,g_lastWantMs=0,g_powerShowMs=0;
+long long g_powerChangeMs=0;
 int g_powerShows=0;
 bool onKeyPosition(void*,const bmw::BasicString<unsigned short>& v){
     static char last[160]="";powerValue("driving.keyPosition",RAM3_KEYPOSITION,v,last,sizeof(last));return true;}

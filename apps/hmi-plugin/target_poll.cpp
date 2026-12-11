@@ -12,6 +12,7 @@
 #include <unistd.h>
 namespace hmi_plugin {
 namespace {
+long long g_lastWantMs=0,g_powerShowMs=0;
 // poll.app and poll.e are read where the poll read them before it was split
 void tpTitle(TargetPoll& poll) {
     const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;

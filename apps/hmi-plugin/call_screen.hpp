@@ -23,7 +23,7 @@ struct AA_HIDDEN CallScreen {
 };
 extern AA_HIDDEN CallScreen g_cs;
 extern AA_HIDDEN long long g_backKeyAtMs,g_ownBackMs;
-extern AA_HIDDEN long long g_callStartMs,g_callEndMs,g_callShowMs,g_driverLeftMs,g_callShowAtMs,g_lostSinceMs;
+extern AA_HIDDEN long long g_callStartMs,g_driverLeftMs;
 extern AA_HIDDEN bool g_callUp,g_callOverAa;
 class Entry;
 AA_HIDDEN void callScreenStep(Entry* e,long long now,bool running);

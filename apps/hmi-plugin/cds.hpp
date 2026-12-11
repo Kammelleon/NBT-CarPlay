@@ -12,7 +12,7 @@ extern AA_HIDDEN bool g_pdcFromAa;
 extern AA_HIDDEN volatile bool g_pdcBack;
 extern AA_HIDDEN long long g_pdcReturnUntil;
 extern AA_HIDDEN bool g_pdcActive;
-extern AA_HIDDEN long long g_powerChangeMs,g_lastWantMs,g_powerShowMs;
+extern AA_HIDDEN long long g_powerChangeMs;
 extern AA_HIDDEN int g_powerShows;
 AA_HIDDEN bool onKeyPosition(void*,const bmw::BasicString<unsigned short>& v);
 AA_HIDDEN bool onHmiDisplay(void*,const bmw::BasicString<unsigned short>& v);

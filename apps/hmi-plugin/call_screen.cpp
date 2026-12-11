@@ -20,7 +20,7 @@ bool telModeOff() {   // /fs/ram3/nbt-cp-bt-mode "off" (boot.sh): the CarPlay-on
     return n>=3&&!strncmp(b,"off",3);
 }
 }
-long long g_callStartMs=0,g_callEndMs=0,g_callShowMs=-100000,g_driverLeftMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
+long long g_callStartMs=0,g_driverLeftMs=-100000;
 bool g_callUp=false,g_callOverAa=false;
 namespace {
 // see CallScreen

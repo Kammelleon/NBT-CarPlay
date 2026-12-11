@@ -9,6 +9,7 @@
 #include <unistd.h>
 namespace hmi_plugin {
 namespace {
+long long g_callEndMs=0,g_callShowMs=-100000,g_callShowAtMs=0,g_lostSinceMs=0;
 long long g_phoneBackAtMs=0;
 long long g_phoneJumpFromMs=0,g_phoneJumpVerifyAtMs=0;
 bool g_phoneJumpDone=false;
