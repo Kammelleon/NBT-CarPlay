@@ -29,12 +29,17 @@ CLEAN = {
                                "namespace {\nint f()\n{\n    return 1;\n}\n}  // namespace\n",
     "apps/reset/system.c": "#include <time.h>\n#include <mbedtls/ssl.h>  // TLS\n#include <stdio.h> /* io */\n",
     "apps/reset/hidden.c": '/* old: \n#include "core/base/clock.h" */\nint x;\n',
+    "plugins/carplay/launch/x.c": '#include "core/supervisor/child.h"\n',
+    "plugins/carplay/launch/y.c": '#include "core/base/clock.h"\n',
+    "apps/supervisor/x.c": '#include "plugins/carplay/launch/carplay_session.h"\n',
+    "apps/supervisor/y.c": '#include "core/supervisor/status.h"\n',
 }
 
 BROKEN = {
     "core/base/x.c": ('#include "base.h"\n', "include without the full path"),
     "platform/wal/x.c": ('#include "core/base/base.h"\n', "include goes up a layer"),
-    "plugins/carplay/x.c": ('#include "plugins/android-auto/usb/usb.h"\n', "a plugin includes another plugin"),
+    "plugins/carplay/cross_plugin.c": ('#include "plugins/android-auto/usb/usb.h"\n',
+                                      "a plugin includes another plugin"),
     "plugins/dashboard/x.c": ('#include "core/video/window/rect.h"\n', "private header of another module"),
     "core/audio/source/x.c": ('#include "core/video/window/window.h"\n', "core module includes another"),
     "core/a/long.c": ("int x;\n" * 151, "file of 151 lines"),
@@ -53,6 +58,8 @@ BROKEN = {
     "core/a/ram3.c": ('int x = open("/fs/ram3/nbt-aa-hidden", 0);\n', "/fs/ram3 path outside core/contract"),
     "core/a/retell.c": ("/* this function opens the pipe */\nint x;\n", "comment retells the code"),
     "apps/reset/x.c": ('#include "core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
+    "apps/reset/y.c": ('#include "core/supervisor/child.h"\n', "GPL program includes PolyForm core/supervisor"),
+    "plugins/carplay/x.c": ('#include "core/supervisor/child.h"\n', "GPL program includes PolyForm core/supervisor"),
     "apps/reset/angle.c": ("#include <core/base/clock.h>\n", "GPL program includes PolyForm core/base"),
     "apps/reset/nospace.c": ('#include"core/base/clock.h"\n', "write includes as"),
     "apps/reset/dots.c": ('#include "core/contract/../base/clock.h"\n', "GPL program includes PolyForm core/base"),

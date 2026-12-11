@@ -8,8 +8,11 @@ from pathlib import Path
 
 LAYERS = ["apps", "plugins", "core", "platform"]
 FOREIGN = ["platform/most-dsi/", "plugins/android-auto/session/", "third_party/"]
-SHARED_CORE = ["core/base", "core/contract"]
-# GPL-3.0-only programs; core/base/ is PolyForm-Noncommercial-1.0.0 (core/base/README.md)
+SHARED_CORE = ["core/base", "core/contract", "core/supervisor"]
+# GPL-3.0-only programs; core/base/ and core/supervisor/ are PolyForm-Noncommercial-1.0.0 (their README.md),
+# and so is plugins/carplay/launch/, the supervisor's part inside the GPL plugin folder
+POLYFORM_CORE = ["core/base/", "core/supervisor/"]
+POLYFORM_IN_GPL = ["plugins/carplay/launch/"]
 GPL_PROGRAMS = ["apps/decoder/", "plugins/carplay/", "apps/reset/", "apps/hmi-loader/", "apps/cluster/"]
 INCLUDE = re.compile(r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)')
 DIRECTIVE = re.compile(r"^\s*#\s*include\b")
@@ -86,14 +89,17 @@ def check_include(rel, target, report):
         return None if target.startswith("third_party/") else report("include outside the layers: %s" % target)
     if LAYERS.index(other) < LAYERS.index(own):
         report("include goes up a layer: %s" % target)
-    if target.startswith("core/base/") and any(rel.startswith(g) for g in GPL_PROGRAMS):
-        report("GPL program includes PolyForm core/base: %s" % target)
+    if any(rel.startswith(g) for g in GPL_PROGRAMS) and not any(rel.startswith(p) for p in POLYFORM_IN_GPL):
+        for prefix in POLYFORM_CORE:
+            if target.startswith(prefix):
+                report("GPL program includes PolyForm %s: %s" % (prefix.rstrip("/"), target))
     if own == other == "plugins" and rel.split("/")[1] != target.split("/")[1]:
         report("a plugin includes another plugin: %s" % target)
     folder = module_of(target)
     outside = not module_of(rel).startswith(folder)
     shared = any(folder.startswith(s) for s in SHARED_CORE) or any(target.startswith(f) for f in FOREIGN)
-    if outside and not shared and Path(target).stem != folder.split("/")[-1]:
+    launch_interface = own == "apps" and other == "plugins" and folder.split("/")[2:] == ["launch"]
+    if outside and not shared and not launch_interface and Path(target).stem != folder.split("/")[-1]:
         report("private header of another module: %s" % target)
     if own == other == "core" and outside and not shared:
         if folder.split("/")[1] != rel.split("/")[1]:
