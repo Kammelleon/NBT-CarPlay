@@ -655,6 +655,9 @@ def install(nbt, log, root='', force=False, slot=None):
     #    itself: gone now that the loader is in place (settings and logs stay)
     moved = sorted({e['path'].split('/')[-1] for e in rest if e['path'].startswith(slot_dir + '/')} | {'VERSION'})
     nbt.run("cd '%s' && rm -f %s" % (root + RT_DIR, ' '.join("'%s'" % n for n in moved)), check=False)
+    # an older loader's empty mark on the running slot: this install and the reboot after it are no crash
+    if not root and slot_state(nbt, root)[0]:
+        nbt.run("test -s '%s/%s' || rm -f '%s/%s'" % (SLOT_LINK, SLOT_MARK, SLOT_LINK, SLOT_MARK), check=False)
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
     nbt.run("rm -f '%s/disabled'" % (root + RT_DIR))
