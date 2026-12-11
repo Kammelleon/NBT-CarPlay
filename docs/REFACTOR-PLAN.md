@@ -46,9 +46,9 @@ From the programs that can be checked best on a PC to those only the car can che
 | Order | Program | Checked before the car with |
 |---|---|---|
 | 1 | `nbt_carplay` | done; host tests, AirPlay end-to-end test, same exported symbols, Codex rounds clean |
-| 2 | `nbt_decoder` | `--bench` on QNX in QEMU and stand-ins for the car's libraries |
+| 2 | `nbt_decoder` | done; split into 16 files plus `.inc` parts of the one translation unit with the x87 functions, floating-point code and NVIDIA/WAL/KD call order unchanged, Codex rounds clean |
 | 3 | `native_service` | done; journal and guard tests, a 31-scenario trace equal to the old program |
-| 4 | HMI plugin | the NBT emulator |
+| 4 | HMI plugin | done; 30 files, same exported symbols, a 160-seed host harness trace equal to the old plugin, stack growth measured, Codex rounds clean |
 | 5 | `nbt_cluster` | done; one translation unit written as thin `.inc` parts in the old order, program byte-identical to the old one, Codex rounds clean |
 | 6 | `nbt_knob` | done; 18 host tests and a 300-seed trace of the whole program equal to the old one |
 
