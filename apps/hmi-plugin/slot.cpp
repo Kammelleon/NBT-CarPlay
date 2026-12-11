@@ -1,5 +1,6 @@
 // the slot the plugin runs from (slot-a / slot-b) and the slot chosen for the next start
 #include "apps/hmi-plugin/slot.hpp"
+#include "platform/small-file/small-file.h"
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,6 +25,16 @@ bool slotHas(char slot,const char* name) {
     char p[160];snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,name);
     return access(p,F_OK)==0;
 }
+bool slotBlocked(char slot) {
+    if (slotHas(slot, SLOT_MARK) || slotHas(slot, SLOT_INSTALLING)) return true;
+    char path[160], text[SLOT_TEXT_SIZE + 1];
+    SlotRecord state;
+    snprintf(path, sizeof(path), "%sslot-%c/" SLOT_STATE, kPkgDir, slot);
+    if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state)) return exists(path);
+    snprintf(path, sizeof(path), "%sslot-%c/" SLOT_KEYOFF, kPkgDir, slot);
+    slotForgiveKeyoff(&state, text, readSmall(path, text, sizeof(text)));
+    return !slotHasRoom(&state);
+}
 // the slot file: a or b as aa_loader.c reads it, a when missing or unreadable
 char slotSelected() {
     char p[160];snprintf(p,sizeof(p),"%sslot",kPkgDir);
@@ -34,22 +45,18 @@ char slotSelected() {
     for(int i=0;i<n;++i){if(b[i]=='b'||b[i]=='B')return 'b';if(b[i]=='a'||b[i]=='A')return 'a';}
     return 'a';
 }
-// "Reboot and use slot A / B": the slot file (replaced in one step) and that slot's mark cleared (another try)
 void slotChoose(char slot) {
-    char p[160],t[168];
-    snprintf(p,sizeof(p),"%sslot",kPkgDir);snprintf(t,sizeof(t),"%s.tmp",p);
-    const int fd=open(t,O_WRONLY|O_CREAT|O_TRUNC,0644);
-    if(fd>=0){
-        const char b[2]={slot,'\n'};
-        const bool ok=write(fd,b,2)==2;
-        close(fd);
-        if(ok)rename(t,p); else unlink(t);
+    char path[160];
+    const char selection[] = {slot, '\n', 0};
+    snprintf(path, sizeof(path), "%sslot", kPkgDir);
+    if (!writeFile(path, selection, 1)) return;
+    const char* const files[] = {SLOT_STATE, SLOT_KEYOFF, SLOT_RETRY, SLOT_MARK};
+    for (unsigned i = 0; i < sizeof(files) / sizeof(files[0]); ++i) {
+        char record[160];
+        snprintf(record, sizeof(record), "%sslot-%c/%s", kPkgDir, slot, files[i]);
+        unlink(record);
     }
-    const char* const marks[]={kSlotMark,kSlotKeyoff,kSlotRetry};
-    for(unsigned i=0;i<sizeof(marks)/sizeof(marks[0]);++i){
-        snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,marks[i]);
-        unlink(p);
-    }
+    syncName(path);
 }
 // first line of the slot's version file (written by the installer)
 void slotVersion(char slot,char* out,size_t size) {
@@ -67,7 +74,6 @@ bool slotLegacyMark(const char* path) {
     if(fd<0)return false;
     char c;
     const bool empty=read(fd,&c,1)==0;
-    close(fd);
-    return empty;
+    return close(fd)==0 && empty;
 }
 }

@@ -4,14 +4,12 @@
 #include "apps/hmi-plugin/hidden.hpp"
 #include <stddef.h>
 #include "core/contract/ram3_package.h"
+#include "core/contract/slot_record.h"
 namespace hmi_plugin {
 const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
 // the loader writes the running slot here ("running=a"); programs are in its folder, settings stay in kPkgDir
 const char* const kSlotInfo=RAM3_SLOT_INFO;
 const char* const kSlotMain="libNbtAndroidAutoMain.so";
-const char* const kSlotMark="unproven";
-const char* const kSlotKeyoff="keyoff";
-const char* const kSlotRetry="retry";
 extern AA_HIDDEN char g_slot;
 AA_HIDDEN void slotFind();
 AA_HIDDEN void slotAttemptFind();
@@ -21,6 +19,7 @@ AA_HIDDEN void slotAccessory(int accessory);
 AA_HIDDEN void slotKeyPosition(const char* text);
 AA_HIDDEN void slotPath(const char* name,char* out,size_t size);
 AA_HIDDEN bool slotHas(char slot,const char* name);
+AA_HIDDEN bool slotBlocked(char slot);
 AA_HIDDEN char slotSelected();
 AA_HIDDEN void slotChoose(char slot);
 AA_HIDDEN void slotVersion(char slot,char* out,size_t size);

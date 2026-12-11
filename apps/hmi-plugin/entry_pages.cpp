@@ -63,7 +63,7 @@ void Entry::aboutModels() {
         char v[64];slotVersion(s,v,sizeof(v));
         if(!slotHas(s,kSlotMain))snprintf(line,sizeof(line),"Slot %c: empty",'A'+i);
         else snprintf(line,sizeof(line),"Slot %c: %s%s",'A'+i,v[0]?v:"no version file",
-                      s==g_slot?" (in use)":slotHas(s,kSlotMark)?" (broken)":"");
+                      s==g_slot?" (in use)":slotBlocked(s)?" (broken)":"");
         app->updateModel(kAboutSlotModel[i],line);
     }
     g_aboutSlot=g_slot=='a'?'b':g_slot=='b'?'a':slotSelected();

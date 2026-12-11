@@ -85,7 +85,7 @@ bool sysGoFocus(void*,const bmw::Parcel& p) {
     g_sysLastRun=t;
     if(g_pendingSlot){   // "Reboot and use slot B / A": from this reboot on
         slotChoose(g_pendingSlot);
-        plog("reboot: slot chosen, its mark cleared",g_pendingSlot);
+        plog("reboot: requested slot",g_pendingSlot);
         g_pendingSlot=0;
     }
     plog("system restart requested, running nbt_reset",0);

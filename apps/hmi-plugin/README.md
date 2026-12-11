@@ -2,7 +2,7 @@
 
 The "CarPlay / Android Auto" app: an iDrive plugin (its place in iDrive is the XML's `applicationType`). It lives in a
 slot, `NbtAndroidAutoRT/slot-a` or `slot-b`, and is loaded by the loader `libNbtAndroidAuto.so` (`apps/hmi-loader`:
-which slot, the "unproven" mark, the USB stick).
+slot selection, strike accounting and the USB stick).
 
 The picture is not drawn by this page: nbt_decoder shows the car's video window in front of the HMI.
 
@@ -140,8 +140,9 @@ pages they open repeat the row's question in grey. A grey note ("* = after a reb
 
 About, page 52: in grey the name, the copyright, the link and the licence, then each slot's version with the one in use
 marked (raDataModels, `aboutModels`), then one button, "Reboot and use slot B" (A when B is in use). Page 53 asks, Yes
-leads to page 34 as Reboot does; the slot file is written and that slot's mark cleared only when the reboot starts
-(`sysGoFocus`). The button is greyed out while that slot is empty.
+leads to page 34 as Reboot does. When the reboot starts (`sysGoFocus`), a successful selection write clears the
+chosen slot's `state`, `keyoff` and legacy marks so it starts fresh and unproven. The button is greyed out while
+that slot is empty.
 
 ## Slot and settings folder
 
@@ -312,9 +313,12 @@ goes to the plugin log ("CDS driving.keyPosition = ..."), and any change of eith
 (`TargetPoll::run`). Not confirmed on the car.
 
 A valid `driving.keyPosition` sample gives 0 or 1 for running, starting and accessory. When accessory changes
-from 1 to 0, a detached worker records the current attempt ID in the slot's `keyoff` file. Accessory 1 tells
-the worker to remove it. A matching record allows one retry after a short ignition-off start. A two-minute
-run clears the attempt's marks.
+from 1 to 0, a detached worker commits the current attempt ID to the slot's `keyoff` file. Accessory 1 tells
+the worker to remove it and commit the removal. The loader can use a matching key-off to forgive one strike
+between proofs. After two minutes, the plugin durably marks the slot proven, clears its strikes, restores the
+allowance and removes `keyoff`. Proof requires a matching attempt ID and no install in progress. It retains
+the attempt ID so an iDrive restart in the same boot can charge the run. The plugin also clears an empty
+legacy `unproven` mark at proof.
 
 ## Graphical context
 

@@ -2,7 +2,7 @@
 // the running slot's proof and ignition-off record
 #include "apps/hmi-plugin/slot.hpp"
 #include "apps/hmi-plugin/log.hpp"
-#include <fcntl.h>
+#include "platform/small-file/small-file.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,8 +10,7 @@
 
 namespace hmi_plugin {
 namespace {
-const size_t kAttemptSize = 48;
-char g_attempt[kAttemptSize];
+char g_attempt[SLOT_ID_SIZE];
 int g_accessory = -1;
 int g_pending = -1;
 bool g_workerStarted = false;
@@ -19,41 +18,34 @@ pthread_mutex_t g_stateLock = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t g_fileLock = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t g_request = PTHREAD_COND_INITIALIZER;
 
-void readAttempt(const char* path, char (&attempt)[kAttemptSize]) {
-    attempt[0] = 0;
-    const int fd = open(path, O_RDONLY);
-    if (fd < 0) return;
-    const ssize_t n = read(fd, attempt, sizeof(attempt) - 1);
-    const bool closed = close(fd) == 0;
-    if (closed && n > 1 && n < (ssize_t)sizeof(attempt) - 1 && attempt[n - 1] == '\n' &&
-        !memchr(attempt, '\0', n) && !memchr(attempt, '\n', n - 1) && !memchr(attempt, '\r', n)) {
-        attempt[n] = 0;
-    } else {
-        attempt[0] = 0;
-    }
-}
-
-// fsync of any file on the power-safe file system commits a snapshot: renames and unlinks before it are kept
-bool commitNames(const char* name = kSlotMark) {
+bool commitSlotNames() {
     char path[160];
-    slotPath(name, path, sizeof(path));
-    const int fd = open(path, O_WRONLY);
-    if (fd < 0) return false;
-    const bool synced = fsync(fd) == 0;
-    return close(fd) == 0 && synced;
+    slotPath("version", path, sizeof(path));
+    return syncName(path);
 }
 
 bool writeKeyoff(const char* path) {
-    char tmp[168];
-    slotPath("keyoff.tmp", tmp, sizeof(tmp));
-    const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd < 0) return false;
-    const ssize_t size = strlen(g_attempt);
-    const bool written = write(fd, g_attempt, size) == size && fsync(fd) == 0;
-    const bool closed = close(fd) == 0;
-    if (written && closed && rename(tmp, path) == 0) return commitNames();
-    unlink(tmp);
-    return false;
+    char text[SLOT_ID_SIZE + 1];
+    snprintf(text, sizeof(text), "%s\n", g_attempt);
+    return writeFile(path, text, 1);
+}
+
+bool proveAttempt() {
+    char path[160], text[SLOT_TEXT_SIZE + 1];
+    SlotRecord state;
+    slotPath(SLOT_STATE, path, sizeof(path));
+    if (g_attempt[0] && slotRecordParse(text, readSmall(path, text, sizeof(text)), &state) &&
+        slotIdEqual(state.id, g_attempt)) {
+        state.proven = 1;
+        state.strikes = state.spent = 0;
+        slotRecordText(text, &state);
+        return writeFile(path, text, 1);
+    }
+    slotPath(SLOT_MARK, path, sizeof(path));
+    if (!slotLegacyMark(path) || unlink(path) != 0) return false;
+    slotPath(SLOT_RETRY, path, sizeof(path));
+    unlink(path);
+    return true;
 }
 
 void* keyoffWorker(void*) {
@@ -69,11 +61,11 @@ void* keyoffWorker(void*) {
         pthread_mutex_unlock(&g_stateLock);
         if (present >= 0) {
             char path[160];
-            slotPath(kSlotKeyoff, path, sizeof(path));
+            slotPath(SLOT_KEYOFF, path, sizeof(path));
             if (present) {
                 plog("key off seen: keyoff written", writeKeyoff(path));
             } else {
-                plog("key on again: keyoff removed", unlink(path) == 0 && commitNames());
+                plog("key on again: keyoff removed", unlink(path) == 0 && commitSlotNames());
             }
         }
         pthread_mutex_unlock(&g_fileLock);
@@ -95,11 +87,9 @@ bool startWorker() {
 void slotAttemptFind() {
     pthread_mutex_lock(&g_fileLock);
     slotFind();
-    char path[160], attempt[kAttemptSize] = "";
-    if (g_slot) {
-        slotPath(kSlotMark, path, sizeof(path));
-        readAttempt(path, attempt);
-    }
+    char text[SLOT_LOADED_SIZE], attempt[SLOT_ID_SIZE] = "";
+    if (!g_slot || slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), attempt) != g_slot)
+        attempt[0] = 0;
     pthread_mutex_lock(&g_stateLock);
     strcpy(g_attempt, attempt);
     g_accessory = g_pending = -1;
@@ -122,24 +112,18 @@ void slotAccessory(int accessory) {
 
 void slotProve() {
     pthread_mutex_lock(&g_fileLock);
-    char path[160], current[kAttemptSize];
-    slotPath(kSlotMark, path, sizeof(path));
-    readAttempt(path, current);
-    // an install into this slot clears the marks itself, and an older loader honours only the mark meanwhile
-    bool removed = !slotHas(g_slot, "installing") && strcmp(current, g_attempt) == 0 &&
-                   (g_attempt[0] || slotLegacyMark(path)) && unlink(path) == 0;
-    if (removed) {
+    bool proved = g_slot && !slotHas(g_slot, SLOT_INSTALLING) && proveAttempt();
+    if (proved) {
         pthread_mutex_lock(&g_stateLock);
         g_attempt[0] = 0;
         g_pending = -1;
         pthread_mutex_unlock(&g_stateLock);
-        slotPath(kSlotKeyoff, path, sizeof(path));
+        char path[160];
+        slotPath(SLOT_KEYOFF, path, sizeof(path));
         unlink(path);
-        slotPath(kSlotRetry, path, sizeof(path));
-        unlink(path);
-        removed = commitNames("version");
+        proved = commitSlotNames();
     }
     pthread_mutex_unlock(&g_fileLock);
-    plog("slot ran 2 minutes, its mark removed", removed);
+    plog("slot ran 2 minutes, proof committed", proved);
 }
 }

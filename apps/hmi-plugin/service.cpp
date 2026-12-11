@@ -1,4 +1,4 @@
-// the start of boot.sh, and the slot's mark removed after 2 minutes
+// the start of boot.sh and the running slot's two-minute proof
 #include "apps/hmi-plugin/service.hpp"
 #include "apps/hmi-plugin/log.hpp"
 #include "apps/hmi-plugin/slot.hpp"
