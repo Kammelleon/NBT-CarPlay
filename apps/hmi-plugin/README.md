@@ -316,7 +316,8 @@ A proven slot skips the proof thread and key-off recording at startup. For an un
 changes from 1 to 0, a detached worker commits the attempt ID to `keyoff`. Accessory 1 clears it. The loader can
 forgive one strike per install or About selection using a matching `keyoff`. After two minutes the plugin records
 proof for the matching attempt ID, clears the strike and resets the allowance. It removes `unproven` and `keyoff`.
-Proof requires no install in progress. Under an older loader, the plugin clears the empty `unproven` at proof.
+Proof requires no install in progress. Under an older loader, the plugin clears the empty `unproven` at proof and writes `proven`, which that loader
+looks for.
 
 ## Graphical context
 

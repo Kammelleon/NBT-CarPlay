@@ -13,7 +13,7 @@ const char* const kSlotMain="libNbtAndroidAutoMain.so";
 extern AA_HIDDEN char g_slot;
 AA_HIDDEN void slotFind();
 AA_HIDDEN bool slotAttemptFind();
-AA_HIDDEN bool slotProvenBefore();
+AA_HIDDEN bool slotProvenBefore(const char* attempt);
 AA_HIDDEN void slotProve();
 AA_HIDDEN bool slotLegacyMark(const char* path);
 AA_HIDDEN void slotAccessory(int accessory);

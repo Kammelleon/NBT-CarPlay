@@ -48,7 +48,9 @@ bool proveAttempt() {
     if (!slotLegacyMark(path) || unlink(path) != 0) return false;
     slotPath(SLOT_RETRY, path, sizeof(path));
     unlink(path);
-    return true;
+    // an older loader sets its mark again at every start unless it finds the proven file
+    slotPath(SLOT_PROVEN, path, sizeof(path));
+    return writeFile(path, "", 1);
 }
 
 void* keyoffWorker(void*) {
@@ -90,10 +92,11 @@ bool startWorker() {
 bool slotAttemptFind() {
     pthread_mutex_lock(&g_fileLock);
     slotFind();
-    const bool proven = slotProvenBefore();
     char text[SLOT_LOADED_SIZE], attempt[SLOT_ID_SIZE] = "";
-    if (proven || !g_slot || slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), attempt) != g_slot)
+    if (!g_slot || slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), attempt) != g_slot)
         attempt[0] = 0;
+    const bool proven = slotProvenBefore(attempt);
+    if (proven) attempt[0] = 0;
     pthread_mutex_lock(&g_stateLock);
     strcpy(g_attempt, attempt);
     g_accessory = g_pending = -1;

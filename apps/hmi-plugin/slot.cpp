@@ -40,9 +40,11 @@ static bool readSlot(char slot, SlotRecord& state) {
     if (slotHas(slot, SLOT_PROVEN)) state.proven = 1;
     return true;
 }
-bool slotProvenBefore() {
+bool slotProvenBefore(const char* attempt) {
     SlotRecord state;
-    return g_slot && readSlot(g_slot, state) && state.proven;
+    if (!g_slot || !readSlot(g_slot, state) || !state.proven) return false;
+    // an older loader charges proven slots too: its charge for this run still needs the proof
+    return !(state.strikes && attempt[0] && slotIdEqual(state.id, attempt));
 }
 bool slotBlocked(char slot) {
     SlotRecord state;
