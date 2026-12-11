@@ -40,18 +40,22 @@ static int writeState(const char *path, const struct SlotRecord *state)
 static int eligible(char slot, struct SlotRecord *state)
 {
     char path[128], keyoff[SLOT_ID_SIZE + 2];
+    int mark;
     slotPath(path, slot, SLOT_INSTALLING);
-    if (exists(path)) return 0;
-    slotPath(path, slot, SLOT_MARK);
     if (exists(path)) return 0;
     slotPath(path, slot, MAIN);
     if (!exists(path)) return 0;
+    /* an empty mark is the veto of an installer or an older loader, one with an id is this loader's */
+    slotPath(path, slot, SLOT_MARK);
+    mark = readSmall(path, keyoff, sizeof(keyoff));
+    if (mark <= 0 && exists(path)) return 0;
     slotPath(path, slot, SLOT_STATE);
     if (!readState(path, state)) {
         if (exists(path)) return 0;
         put(state->id, "-");
         state->proven = state->strikes = state->spent = 0;
     }
+    slotOlderProof(state, mark > 0);
     if (state->strikes && !state->spent) {
         slotPath(path, slot, SLOT_KEYOFF);
         slotForgiveKeyoff(state, keyoff, readSmall(path, keyoff, sizeof(keyoff)));
@@ -59,21 +63,31 @@ static int eligible(char slot, struct SlotRecord *state)
     return slotHasRoom(state);
 }
 
+static int writeMark(char slot, const char *id)
+{
+    char path[128], text[SLOT_ID_SIZE + 1];
+    put(put(text, id), "\n");
+    slotPath(path, slot, SLOT_MARK);
+    return writeFile(path, text, 1);
+}
+
+/* iDrive started again in this boot: a certain crash, charged once even after the attempt's proof */
 static void chargeRestart(void)
 {
-    char path[128], record[SLOT_LOADED_SIZE], id[SLOT_ID_SIZE];
+    char path[128], mark[128], record[SLOT_LOADED_SIZE], id[SLOT_ID_SIZE];
     struct SlotRecord state;
     char slot = slotLoadedParse(record, readSmall(RAM3_LOADED, record, sizeof(record)), id);
     if (!slot) return;
     slotPath(path, slot, SLOT_KEYOFF);
-    int removed = unlink(path) == 0;
+    int pending = unlink(path) == 0;
     slotPath(path, slot, SLOT_STATE);
-    if (readState(path, &state) && slotIdEqual(state.id, id) && state.strikes == 0) {
-        state.strikes = 1;
-        writeState(path, &state);
-    } else if (removed) {
-        syncName(path);
+    slotPath(mark, slot, SLOT_MARK);
+    if (readState(path, &state) && slotIdEqual(state.id, id) && (state.strikes == 0 || !exists(mark))) {
+        state.proven = state.strikes = 1;
+        state.spent = 0;
+        if (writeMark(slot, id) && writeState(path, &state)) pending = 0;
     }
+    if (pending) syncName(path);
 }
 
 static int startAttempt(char slot, struct SlotRecord *state)
@@ -85,7 +99,7 @@ static int startAttempt(char slot, struct SlotRecord *state)
     *p = 0;
     ++state->strikes;
     slotPath(path, slot, SLOT_STATE);
-    if (!writeState(path, state)) return 0;
+    if (!writeMark(slot, state->id) || !writeState(path, state)) return 0;
     slotPath(path, slot, SLOT_KEYOFF);
     if (unlink(path) != 0 && exists(path)) return 0;
     record[0] = slot;

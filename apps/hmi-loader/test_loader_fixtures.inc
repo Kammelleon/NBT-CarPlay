@@ -52,7 +52,8 @@ static void fresh(void)
 
 static void reset(void)
 {
-    const char *const files[] = {MAIN, SLOT_STATE, SLOT_MARK, SLOT_KEYOFF, SLOT_INSTALLING, SLOT_STATE ".tmp"};
+    const char *const files[] = {MAIN, SLOT_STATE, SLOT_MARK, SLOT_KEYOFF, SLOT_INSTALLING,
+                                 SLOT_STATE ".tmp", SLOT_MARK ".tmp"};
     char path[128];
     fresh();
     unlink(USB0_DISABLE);
@@ -142,9 +143,4 @@ static void boot(char slot, int repeat)
     }
     int status;
     assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-}
-static void cold(char slot)
-{
-    fresh();
-    boot(slot, 0);
 }

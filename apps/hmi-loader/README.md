@@ -12,19 +12,22 @@ the real plugin `libNbtAndroidAutoMain.so`, its XML and texts, `boot.sh` and the
 
 1. A USB stick with `disable_aacp.txt` or the file `NbtAndroidAutoRT/disabled` disables the plugin.
 2. If a new iDrive process starts after a load in this boot, BMW runs alone for the rest of the boot. The loader
-   removes that attempt's `keyoff` and restores one strike if proof had cleared its charge. Repeated starts add
-   no further strikes. A repeated create call in the original process goes to the plugin already loaded there.
+   removes that attempt's `keyoff` and restores one strike and the mark if proof had cleared its charge. Repeated
+   starts add no further strikes. A repeated create call in the original process goes to the plugin already loaded there.
 3. On a fresh boot the loader tries the selected slot, then the other slot. A slot needs its plugin library and
-   must have no `installing` lock or legacy `unproven` veto. Its `state` file holds the attempt ID, proof flag,
+   must have no `installing` lock and no empty `unproven` file, the veto of an installer or an older loader. Its
+   `state` file holds the attempt ID, proof flag,
    strike count and whether the key-off allowance is spent, as `<attempt ID> <0|1> <0..2> <0|1>` followed by a
-   newline. A missing file starts fresh. An unreadable or malformed record blocks that slot.
+   newline. A missing file starts fresh. An unreadable or malformed record blocks that slot. A plugin older than
+   the record writes no proof and removes `unproven` after two minutes, so a charged attempt whose `unproven` is
+   gone counts as proven. An `unproven` with the ID of another attempt changes nothing.
 4. A matching `keyoff` file can forgive one strike per slot between proofs. With that allowance applied, a slot
    can load with fewer than one strike before its first proof, or fewer than two after proof. If both slots keep
    failing before proof, two proven slots get four bad boots, or six with key-off. With one proven and one
    unproven slot the limits are three and five. The next boot runs BMW alone.
 5. The loader links `/fs/ram3/nbt-aa-slot` to the chosen slot for the manifest's XML, texts and images. Before
-   loading the plugin it durably replaces `state` with the new attempt ID, charged strike and allowance, then
-   removes the old `keyoff` and publishes the slot and ID in `/fs/ram3/nbt-aa-loaded`.
+   loading the plugin it durably writes the new attempt ID to `unproven`, then replaces `state` with that ID, the
+   charged strike and the allowance. If either write fails, BMW runs alone. It then removes the old `keyoff` and publishes the slot and ID in `/fs/ram3/nbt-aa-loaded`.
 6. The loader records `running=` and `selected=` in `/fs/ram3/nbt-aa-slot-info`. Fallback keeps the selection.
    The loader passes create and destroy calls to the plugin when it loads.
 7. After two minutes the plugin keeps its attempt ID, marks the slot proven, clears the strikes and restores the

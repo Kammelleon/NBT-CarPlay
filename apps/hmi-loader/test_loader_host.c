@@ -47,6 +47,7 @@ static void *fakeDlsym(void *, const char *);
 #include "apps/hmi-loader/test_loader_fixtures.inc"
 #include "apps/hmi-loader/test_loader_cases.inc"
 #include "apps/hmi-loader/test_loader_limits.inc"
+#include "apps/hmi-loader/test_loader_older.inc"
 
 static int runCase(const char *name, void (*scenario)(void))
 {
@@ -86,7 +87,7 @@ int main(void)
         {"8. same-boot restart charges once and removes key-off", sameBoot},
         {"9. create repeats in one process", repeatCreate},
         {"10. install in progress", installing},
-        {"11. legacy veto", legacy},
+        {"11. empty mark is a veto", emptyMark},
         {"12. corrupt state", corrupt},
         {"13. unreadable state", unreadable},
         {"14. unwritable state", unwritable},
@@ -96,6 +97,10 @@ int main(void)
         {"18. both proven with key-off: 6 bad boots", bothProvenKeyoff},
         {"19. proven and unproven: 3 bad boots", mixed},
         {"20. proven and unproven with key-off: 5 bad boots", mixedKeyoff},
+        {"21. every attempt is marked before its charge", attemptMark},
+        {"22. a mark of another attempt neither vetoes nor proves", staleMark},
+        {"23. older plugin proves by removing the mark", olderPlugin},
+        {"24. same-boot restart after an older plugin's proof", olderSameBoot},
     };
     int failed = 0;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)

@@ -111,6 +111,15 @@ static inline void slotForgiveKeyoff(struct SlotRecord *state, const char *text,
     }
 }
 
+/* A plugin older than the record removes the loader's mark after two minutes and writes no proof. */
+static inline void slotOlderProof(struct SlotRecord *state, int marked)
+{
+    if (state->strikes && state->id[0] != '-' && !marked) {
+        state->proven = 1;
+        state->strikes = state->spent = 0;
+    }
+}
+
 static inline int slotHasRoom(const struct SlotRecord *state)
 {
     return state->strikes < (state->proven ? 2 : 1);

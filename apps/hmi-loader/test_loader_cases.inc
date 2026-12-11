@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // slot safety scenarios across head-unit and iDrive starts
 
+static void cold(char slot)
+{
+    fresh();
+    boot(slot, 0);
+}
+
 static void clean(void)
 {
     writeSlot('a', SLOT_KEYOFF, "old\n");
@@ -117,16 +123,6 @@ static void installing(void)
     writeSlot('b', MAIN, "");
     boot('b', 0);
     assert(has('a', SLOT_INSTALLING) && !has('a', SLOT_STATE));
-}
-
-static void legacy(void)
-{
-    writeSlot('a', SLOT_MARK, "");
-    boot(0, 0);
-    writeSlot('a', SLOT_MARK, "123-456\n");
-    writeSlot('a', SLOT_KEYOFF, "123-456\n");
-    cold(0);
-    assert(!has('a', SLOT_STATE));
 }
 
 static void corrupt(void)
