@@ -13,7 +13,8 @@ FOREIGN = ["platform/most-dsi/", "plugins/android-auto/session/", "third_party/"
 SHARED_CORE = ["core/base", "core/contract", "core/knob", "core/supervisor"]
 POLYFORM_CORE = ["core/base/", "core/knob/", "core/supervisor/"]
 POLYFORM_IN_GPL = ["plugins/carplay/knob/", "plugins/carplay/launch/"]
-GPL_PROGRAMS = ["apps/decoder/", "plugins/carplay/", "apps/reset/", "apps/hmi-loader/", "apps/cluster/"]
+GPL_PROGRAMS = ["apps/decoder/", "plugins/carplay/", "apps/reset/", "apps/hmi-loader/", "apps/cluster/",
+                "plugins/boost-and-torque/reader/"]
 INCLUDE = re.compile(r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)')
 DIRECTIVE = re.compile(r"^\s*#\s*include\b")
 
