@@ -215,7 +215,8 @@ def main():
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
     for item in sorted(source.iterdir()):
-        if item.is_file() and (item.suffix in (".c", ".h") if wanted is None else item.name in wanted):
+        if item.is_file() and (item.suffix in (".c", ".h") if wanted is None
+                               else item.name in wanted or item.suffix == ".h"):
             stage.add("apps/decoder/" + item.name, text(item))
     contract = tree / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
