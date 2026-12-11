@@ -76,7 +76,7 @@ void drive_side(void)
 }
 
 /* the density of the phone's interface in the service discovery, decided before every Android Auto session (see
- * README.md, Android Auto DPI) */
+ * apps/supervisor/README.md, Android Auto DPI) */
 #define DPI_PKG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/interface-dpi"
 char g_dpi_env[16];   /* NBT_VID_DPI as native_service was started with it (read once: we set it after) */
 

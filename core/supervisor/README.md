@@ -7,5 +7,6 @@ log limits, the phone on USB, the decoder handshake and the car's configuration.
 
 ## Licence
 
-These modules use PolyForm-Noncommercial-1.0.0 and link only into `native_service`.
-GPL programs must not include them. `tools/check/includes.py` enforces this rule.
+These modules use PolyForm-Noncommercial-1.0.0. Among shipped programs, only `native_service` links them.
+The GPL host test `apps/supervisor/test_native_guard_host.c` directly compiles `journal.c` and `log_guard.c`.
+`tools/check/includes.py` rejects includes from these modules in shipped GPL programs.

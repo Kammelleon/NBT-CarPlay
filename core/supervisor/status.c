@@ -12,8 +12,8 @@
 
 #define HMI_STEP_FILE RAM3_STEP
 
-/* status.txt (private) and a world-readable copy /fs/ram3/nbt-aa-state for the HMI plugin, rewritten at least every
- * 2 s while the service runs, so a stale file means the service is down (states: see README.md, Status) */
+/* status.txt (private) and a world-readable copy /fs/ram3/nbt-aa-state for the HMI plugin, rewritten at least every 2 s
+ * while the service runs. A stale file means the service is down (states: see apps/supervisor/README.md, Status) */
 int g_phone_present;
 int g_phone_kind; /* the found phone: 0 none / several, 1 Android, 2 iPhone (or the CarPlay bridge board) */
 int g_reboot; /* reboot.required: the picture comes back only after a reboot (decoder_ready) */

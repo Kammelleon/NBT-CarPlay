@@ -15,8 +15,8 @@
 #include "core/supervisor/status.h"
 #include "core/supervisor/stop.h"
 
-/* nbt_decoder outlives the service: its car stream can be set up once per boot only, so the next service run takes
- * it over when its arguments are the same (decoder.pid, decoder.argv; see README.md, Decoder kept across runs) */
+/* nbt_decoder outlives the service: its car stream can be set up once per boot, so the next service run takes it over
+ * if its arguments match (decoder.pid, decoder.argv, see apps/supervisor/README.md, Decoder kept across runs) */
 static void argv_text(char* const* argv, const char* skip, char* out, size_t size)
 {
     size_t n = 0;
