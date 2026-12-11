@@ -66,6 +66,8 @@ static void restoreMark(void)
     if (!attemptValid(record + 2, size - 2)) return;
     slotPath(path, record[0], MARK);
     writeFile(path, record + 2, 1);
+    slotPath(path, record[0], "keyoff");
+    unlink(path);
 }
 
 static int startAttempt(char slot)

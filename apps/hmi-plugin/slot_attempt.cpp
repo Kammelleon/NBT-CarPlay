@@ -117,6 +117,10 @@ void slotProve() {
     readAttempt(path, current);
     const bool removed = g_attempt[0] && strcmp(current, g_attempt) == 0 && unlink(path) == 0;
     if (removed) {
+        pthread_mutex_lock(&g_stateLock);
+        g_attempt[0] = 0;
+        g_pending = -1;
+        pthread_mutex_unlock(&g_stateLock);
         slotPath(kSlotKeyoff, path, sizeof(path));
         unlink(path);
         slotPath(kSlotRetry, path, sizeof(path));
