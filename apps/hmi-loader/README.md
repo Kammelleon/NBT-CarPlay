@@ -31,6 +31,7 @@ the real plugin `libNbtAndroidAutoMain.so`, its XML and texts, `boot.sh` and the
    charged strike and the allowance. If either write fails, BMW runs alone. It then removes the old `keyoff` and
    publishes the slot and ID in `/fs/ram3/nbt-aa-loaded`.
 6. The loader records `running=` and `selected=` in `/fs/ram3/nbt-aa-slot-info`. Fallback keeps the selection.
+   If an install took the slot's `installing` lock meanwhile, it reports no running slot and loads nothing.
    The loader passes create and destroy calls to the plugin when it loads.
 7. After two minutes the plugin keeps its attempt ID, marks the slot proven, clears the strikes, restores the
    allowance and then removes `unproven`. An install or a successful About selection makes that slot fresh and unproven. A planned reboot can
