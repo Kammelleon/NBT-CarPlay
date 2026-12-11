@@ -83,9 +83,13 @@ static void chargeRestart(void)
     slotPath(path, slot, SLOT_STATE);
     slotPath(mark, slot, SLOT_MARK);
     if (readState(path, &state) && slotIdEqual(state.id, id) && (state.strikes == 0 || !exists(mark))) {
-        state.proven = state.strikes = 1;
-        state.spent = 0;
-        if (writeMark(slot, id) && writeState(path, &state)) pending = 0;
+        int older = state.strikes != 0;
+        state.proven = 1;
+        state.strikes = state.spent = 0;
+        if ((!older || writeState(path, &state)) && writeMark(slot, id)) {
+            state.strikes = 1;
+            if (writeState(path, &state)) pending = 0;
+        }
     }
     if (pending) syncName(path);
 }

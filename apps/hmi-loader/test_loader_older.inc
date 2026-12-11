@@ -88,6 +88,18 @@ static void olderPlugin(void)
     checkState('a', 1, 1, 0);
 }
 
+static void interruptedCharge(void)
+{
+    boot('a', 0);
+    olderProof('a');
+    failOpen = RT "slot-a/" SLOT_MARK ".tmp";
+    boot(0, 0);
+    failOpen = 0;
+    checkState('a', 1, 0, 0);
+    cold('a');
+    checkState('a', 1, 1, 0);
+}
+
 static void olderSameBoot(void)
 {
     char id[SLOT_ID_SIZE], marked[SLOT_ID_SIZE];

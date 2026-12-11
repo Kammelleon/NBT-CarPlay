@@ -102,6 +102,7 @@ int main(void)
         {"23. older plugin proves by removing the mark", olderPlugin},
         {"24. same-boot restart after an older plugin's proof", olderSameBoot},
         {"25. a proof read from an older plugin survives failed writes", interruptedProof},
+        {"26. an older plugin's proof survives a failed same-boot charge", interruptedCharge},
     };
     int failed = 0;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
