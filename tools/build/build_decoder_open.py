@@ -200,6 +200,11 @@ def main():
     work = args.work.resolve()
     if work.exists() and any(work.iterdir()):
         raise SystemExit("%s is not empty" % work)
+    if args.yasm:
+        version = subprocess.run([args.yasm, "--version"], stdout=subprocess.PIPE).stdout.decode(errors="replace")
+        if not version.startswith("yasm 1.3.0"):
+            raise SystemExit("%s is not yasm 1.3.0" % args.yasm)
+        ffmpeg_qnx.yasm = lambda: args.yasm
     tree = (args.source or ROOT).resolve()
     source = tree / "apps" / "decoder"
     if not source.is_dir():   # a tree from before the new layout
@@ -215,11 +220,6 @@ def main():
             layout = "split"
     layout = layout or "single"
     sources = decoder_sources(layout, names)
-    if args.yasm:
-        version = subprocess.run([args.yasm, "--version"], stdout=subprocess.PIPE).stdout.decode(errors="replace")
-        if not version.startswith("yasm 1.3.0"):
-            raise SystemExit("%s is not yasm 1.3.0" % args.yasm)
-        ffmpeg_qnx.yasm = lambda: args.yasm
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
     suffixes = (".c", ".h", ".inc") if layout == "split" else (".c", ".h")
