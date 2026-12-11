@@ -15,7 +15,7 @@ build_carplay_open.py: its 64 bit types' alignment above all).
 --source takes apps/decoder from another tree (the release's commit, to compare what the toolchain makes of
 the same source with the release's binary: tools/build/compare_with_release.py).
 --layout: single compiles nbt_decoder.c alone. Split compiles build_qnx.DECODER and requires its parts and headers.
-Split is the default for this tree, and single is the default for another --source.
+Split is the default when --source is not given. With --source, the default is single.
 Split sources are checked before staging.
 --yasm: a yasm 1.3.0 already on this computer instead of the official yasm-1.3.0-win64.exe ffmpeg_qnx.py downloads.
 --release: the release's nbt_decoder; the build fails if ours imports a name that one does not (a name the head unit's
@@ -191,7 +191,7 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT, help="the tree whose apps/decoder is built")
     parser.add_argument("--layout", choices=("single", "split"),
                         help="single: nbt_decoder.c alone; split: build_qnx.DECODER "
-                             "(default: split for this repository's tree, single for another --source)")
+                             "(default: split without --source, single with --source)")
     parser.add_argument("--yasm", help="a yasm 1.3.0 on this computer")
     parser.add_argument("--cpu", default=CPU)
     parser.add_argument("--release", type=Path, help="the release's nbt_decoder: no import beyond its ones")
@@ -205,7 +205,7 @@ def main():
         if not version.startswith("yasm 1.3.0"):
             raise SystemExit("%s is not yasm 1.3.0" % args.yasm)
         ffmpeg_qnx.yasm = lambda: args.yasm
-    layout = args.layout or ("split" if args.source.resolve() == ROOT.resolve() else "single")
+    layout = args.layout or ("split" if args.source is ROOT else "single")
     if layout == "split":
         source = args.source.resolve() / "apps" / "decoder"
         if not source.is_dir():
