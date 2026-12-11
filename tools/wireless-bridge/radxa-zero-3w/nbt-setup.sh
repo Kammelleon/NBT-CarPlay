@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Valentin Radu
 #
-# Sets up the bridge board for wireless CarPlay (docs/WIRELESS-BRIDGE.md), from the folder this script is in (for
-# example /home/rock/nbt): checks the tools, installs the scripts and services, makes Bluetooth a car (car audio
-# class, always discoverable and pairable; its name stays the host name), the USB gadget, the bridge and access point
-# (nbt-net.sh), and starts everything. Safe to run again.
+# Sets up the Radxa ZERO 3W as the bridge board for wireless CarPlay (docs/WIRELESS-BRIDGE.md), from this folder and
+# ../common (for example /home/rock/nbt/radxa-zero-3w and /home/rock/nbt/common): checks the tools, installs the
+# scripts and services, makes Bluetooth a car (car audio class, always discoverable and pairable; its name stays the
+# host name), the USB gadget, the bridge and access point (nbt-net.sh), and starts everything. Safe to run again.
 #   sudo sh nbt-setup.sh [SSID [PASSPHRASE]]
 set -e
 D=$(cd "$(dirname "$0")" && pwd)
+C=$(cd "$D/../common" && pwd)
 [ "$(id -u)" = 0 ] || { echo "nbt-setup: run it with sudo"; exit 1; }
 
 missing=""
@@ -21,8 +22,8 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
-install -m 755 "$D/nbt-gadget.sh" "$D/nbt-net.sh" "$D/nbt-bridge.py" "$D/nbt-bt-up.sh" /usr/local/sbin/
-install -m 644 "$D/nbt-gadget.service" "$D/nbt-bridge.service" /etc/systemd/system/
+install -m 755 "$D/nbt-gadget.sh" "$D/nbt-net.sh" "$C/nbt-bridge.py" "$D/nbt-bt-up.sh" /usr/local/sbin/
+install -m 644 "$C/nbt-gadget.service" "$C/nbt-bridge.service" /etc/systemd/system/
 systemctl daemon-reload
 
 # Bluetooth: name, car audio class (so the iPhone lists it), never stops being discoverable / pairable

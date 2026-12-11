@@ -5,7 +5,7 @@ This repository consists of parts under different licenses. [NOTICE.md](NOTICE.m
 | Part | License |
 |---|---|
 | Everything that is not listed otherwise: the tree of Valentin Radu's fork (service, sound, controller and cluster lists, iDrive pages, build scripts, documentation), with the NBT-AAD parts by nanaisu and the files based on them | [PolyForm Noncommercial License 1.0.0](LICENSE-PolyForm-Noncommercial-1.0.0.md) |
-| Valentin Radu's GPL parts: `nbt_decoder`, everything in `plugins/carplay/`, `nbt_reset`, the bridge board in `tools/wireless-bridge/` and the other files listed in NOTICE.md | [GNU General Public License version 3](LICENSE-GPL-3.0.txt) (`GPL-3.0-only`), with his additional permissions in NOTICE.md |
+| Valentin Radu's GPL parts: `nbt_decoder`, everything in `plugins/carplay/`, `nbt_reset`, the bridge board's relay and Radxa setup in `tools/wireless-bridge/` and the other files listed in NOTICE.md | [GNU General Public License version 3](LICENSE-GPL-3.0.txt) (`GPL-3.0-only`), with his additional permissions in NOTICE.md |
 | JayJay3071's files from his nbt-android-auto: the installer, `nbt_cluster`, the earlier sound path kept in source | GNU General Public License version 3 (`GPL-3.0-only`), with the additional permission in NOTICE.md |
 
 **Binary releases** of this fork (installer and payload): each program under the license of the files it is built

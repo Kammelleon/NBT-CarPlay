@@ -105,7 +105,8 @@ They contain no code from NBT-AAD:
   PolyForm-Noncommercial-1.0.0), including `nbt_carplay`, its parts and host tests, `lwip_port/` and the probe,
   `docs/CARPLAY.md`, `tools/build/mbedtls_empty_name.py`, `tools/build/carplay_deps.py`, `tools/test/carplay_test.py`,
   `tools/test/carplay_wireless_test.py`
-- the wireless CarPlay bridge board: everything in `tools/wireless-bridge/`, `docs/WIRELESS-BRIDGE.md`
+- the wireless CarPlay bridge board: `tools/wireless-bridge/common/` and `tools/wireless-bridge/radxa-zero-3w/`,
+  `docs/WIRELESS-BRIDGE.md`
 - `docs/DECODER.md`, `docs/FORK-CHANGES.md`, `docs/WORKFLOW.md`, `docs/SSH-ACCESS-SERIAL.md`, `docs/WIRELESS.md`
 - `core/knob/kombi_list.hpp` with its host test `core/knob/test_kombi_list_host.cpp` (the instrument cluster's list
   messages), `tools/car/nbt_hmi_peek.c`, `apps/boot/nbt-a2i-shim.sh`, and every other file that carries

@@ -19,7 +19,7 @@ Old experiments and unused sources are on the `attic` branch.
 | `tools/emulator/` | runs the package in the NBT emulator |
 | `tools/car/` | diagnostic programs and scripts for the car |
 | `tools/setup/` | sets up a laptop for the car |
-| `tools/wireless-bridge/` | the Radxa board for wireless CarPlay |
+| `tools/wireless-bridge/` | the bridge board for wireless CarPlay: `common/` (the relay), `radxa-zero-3w/`, `raspberry-pi-3a-plus/` |
 
 ## The processes on the NBT
 

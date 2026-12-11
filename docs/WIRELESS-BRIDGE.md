@@ -52,9 +52,9 @@ Tested with the stock image `radxa-zero3_bookworm_kde_b1.output_512.img.xz` (Rad
 the same version as the image's `libavahi-client3`).
 
 1. `sudo dpkg -i avahi-utils_0.8-10+deb12u1_arm64.deb`
-2. Put the files of [tools/wireless-bridge/](../tools/wireless-bridge/) into `/home/rock/nbt` (for example from the SD card's FAT partition; with LF
-   line ends).
-3. `sudo sh /home/rock/nbt/nbt-setup.sh` (optional: `... nbt-setup.sh NAME PASSPHRASE` for the access point; default
+2. Put the folders `common/` and `radxa-zero-3w/` of [tools/wireless-bridge/](../tools/wireless-bridge/) into `/home/rock/nbt`
+   (for example from the SD card's FAT partition; with LF line ends).
+3. `sudo sh /home/rock/nbt/radxa-zero-3w/nbt-setup.sh` (optional: `... nbt-setup.sh NAME PASSPHRASE` for the access point; default
    `NBT-CarPlay` and a random passphrase, kept in `/etc/nbt-bridge.conf` and reused when run again)
 4. `sudo reboot`
 5. On the iPhone: Settings → Bluetooth → the board's name → Pair. The board accepts and trusts it by itself
