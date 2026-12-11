@@ -54,8 +54,8 @@ bool Entry::aboutFocus(void* self,const bmw::Parcel& p) {
     if((e->menuMask&16)&&!e->stopping&&e->app)e->aboutModels();
     return true;
 }
-// "Slot A: <version> (in use)", "Slot B: <version>", "Slot B: empty" or "(broken)" (a mark on the slot not in use:
-// its last start did not run 2 minutes); English only. The button and page 53 offer the slot not in use.
+// "Slot A: <version> (in use)", "Slot B: <version>", "Slot B: empty" or "(broken)": the loader would not start the
+// slot not in use (its first start did not run 2 minutes). The button and page 53 offer the slot not in use.
 void Entry::aboutModels() {
     char line[96];
     for(int i=0;i<2;++i){

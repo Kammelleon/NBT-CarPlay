@@ -87,17 +87,20 @@ bool startWorker() {
 }
 }
 
-void slotAttemptFind() {
+bool slotAttemptFind() {
     pthread_mutex_lock(&g_fileLock);
     slotFind();
+    const bool proven = slotProvenBefore();
     char text[SLOT_LOADED_SIZE], attempt[SLOT_ID_SIZE] = "";
-    if (!g_slot || slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), attempt) != g_slot)
+    if (proven || !g_slot || slotLoadedParse(text, readSmall(RAM3_LOADED, text, sizeof(text)), attempt) != g_slot)
         attempt[0] = 0;
     pthread_mutex_lock(&g_stateLock);
     strcpy(g_attempt, attempt);
     g_accessory = g_pending = -1;
     pthread_mutex_unlock(&g_stateLock);
     pthread_mutex_unlock(&g_fileLock);
+    if (proven) plog("slot proven before, not checked", 0);
+    return g_slot && !proven;
 }
 
 void slotAccessory(int accessory) {

@@ -109,15 +109,15 @@ void addHoldHandlers(bmw::PluginApp* app) {
     }
 }
 // boot.sh's start and the slot's mark (service.cpp), detached
-void startThreads() {
+void startThreads(bool checkSlot) {
     pthread_attr_t at; pthread_t th;
     pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
     pthread_create(&th,&at,autostartThread,0);
     plog("loaded from slot",g_slot);
-    if(g_slot)pthread_create(&th,&at,provenThread,0);
+    if(checkSlot)pthread_create(&th,&at,provenThread,0);
     pthread_attr_destroy(&at);
 }
-bmw::IPluginApp* startEntry(bmw::PluginApp* app) {
+bmw::IPluginApp* startEntry(bmw::PluginApp* app, bool checkSlot) {
     created=true;
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kShowRequest);                       // a request left from before this HMI start
@@ -126,7 +126,7 @@ bmw::IPluginApp* startEntry(bmw::PluginApp* app) {
     entry.target.active=true;app->post(&entry.target,5000);   // show requests (Start at boot) before the page is opened
     startTorque(app);
     g_cds.registered=false;g_cds.app=app;app->post(&g_cds,3000);
-    startThreads();
+    startThreads(checkSlot);
     return reinterpret_cast<bmw::IPluginApp*>(app);
 }
 // addHandler takes the delegates by reference: they live until create returns
@@ -134,7 +134,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     if(created)return 0;
     g_stopping=0;
     unlink(kHmiDown);
-    slotAttemptFind();
+    const bool checkSlot = slotAttemptFind();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     createEntry(app);
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
@@ -177,7 +177,7 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     app->addHandler(kSysGoState,kFocus,onSysGo);
     bmw::ActionDelegate onSlotAsk={&g_sysHandlerObject,&slotAskFocus};
     app->addHandler(kSlotAskState,kFocus,onSlotAsk);
-    return startEntry(app);
+    return startEntry(app, checkSlot);
 }
 void destroy(bmw::IPluginApp* p) {
     if(!created)return;

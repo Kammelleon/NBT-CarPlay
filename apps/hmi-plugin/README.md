@@ -141,7 +141,7 @@ pages they open repeat the row's question in grey. A grey note ("* = after a reb
 About, page 52: in grey the name, the copyright, the link and the licence, then each slot's version with the one in use
 marked (raDataModels, `aboutModels`), then one button, "Reboot and use slot B" (A when B is in use). Page 53 asks, Yes
 leads to page 34 as Reboot does. When the reboot starts (`sysGoFocus`), a successful selection write clears the
-chosen slot's `state`, `keyoff` and legacy marks so it starts fresh and unproven. The button is greyed out while
+chosen slot's `state`, `proven`, `keyoff` and legacy marks so it starts fresh and unproven. The button is greyed out while
 that slot is empty.
 
 ## Slot and settings folder
@@ -312,13 +312,11 @@ goes to the plugin log ("CDS driving.keyPosition = ..."), and any change of eith
 (shown or focused after their last iDrive key), the show request brings it back, at most 3 times, 2 s apart
 (`TargetPoll::run`). Not confirmed on the car.
 
-A valid `driving.keyPosition` sample gives 0 or 1 for running, starting and accessory. When accessory changes
-from 1 to 0, a detached worker commits the current attempt ID to the slot's `keyoff` file. Accessory 1 tells
-the worker to remove it and commit the removal. The loader can use a matching key-off to forgive one strike
-between proofs. After two minutes, the plugin durably marks the slot proven, clears its strikes, restores the
-allowance and removes `keyoff`. Proof requires a matching attempt ID and no install in progress. It retains
-the attempt ID so an iDrive restart in the same boot can charge the run. After the record the plugin removes the
-loader's `unproven`, so an installer's touch of that name leaves an empty veto again. Under an older loader the plugin clears that loader's empty `unproven` at proof.
+A proven slot skips the proof thread and key-off recording at startup. For an unproven attempt, when accessory
+changes from 1 to 0, a detached worker commits the attempt ID to `keyoff`. Accessory 1 clears it. The loader can
+forgive one strike per install or About selection using a matching `keyoff`. After two minutes the plugin records
+proof for the matching attempt ID, clears the strike and resets the allowance. It removes `unproven` and `keyoff`.
+Proof requires no install in progress. Under an older loader, the plugin clears the empty `unproven` at proof.
 
 ## Graphical context
 

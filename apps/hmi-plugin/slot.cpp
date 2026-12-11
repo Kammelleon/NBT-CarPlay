@@ -25,16 +25,30 @@ bool slotHas(char slot,const char* name) {
     char p[160];snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,name);
     return access(p,F_OK)==0;
 }
-bool slotBlocked(char slot) {
-    if (slotHas(slot, SLOT_INSTALLING)) return true;
+static bool readSlot(char slot, SlotRecord& state) {
+    if (slotHas(slot, SLOT_INSTALLING) || !slotHas(slot, kSlotMain)) return false;
     char path[160], text[SLOT_TEXT_SIZE + 1];
-    SlotRecord state;
     snprintf(path, sizeof(path), "%sslot-%c/" SLOT_MARK, kPkgDir, slot);
     const int mark = readSmall(path, text, sizeof(text));
-    if (mark <= 0 && exists(path)) return true;
+    if (mark <= 0 && exists(path)) return false;
     snprintf(path, sizeof(path), "%sslot-%c/" SLOT_STATE, kPkgDir, slot);
-    if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state)) return exists(path);
+    if (!slotRecordParse(text, readSmall(path, text, sizeof(text)), &state)) {
+        if (exists(path)) return false;
+        state = SlotRecord();
+    }
     slotOlderProof(&state, mark > 0);
+    if (slotHas(slot, SLOT_PROVEN)) state.proven = 1;
+    return true;
+}
+bool slotProvenBefore() {
+    SlotRecord state;
+    return g_slot && readSlot(g_slot, state) && state.proven;
+}
+bool slotBlocked(char slot) {
+    SlotRecord state;
+    if (!readSlot(slot, state)) return true;
+    if (state.proven) return false;
+    char path[160], text[SLOT_TEXT_SIZE + 1];
     snprintf(path, sizeof(path), "%sslot-%c/" SLOT_KEYOFF, kPkgDir, slot);
     slotForgiveKeyoff(&state, text, readSmall(path, text, sizeof(text)));
     return !slotHasRoom(&state);
@@ -54,7 +68,7 @@ void slotChoose(char slot) {
     const char selection[] = {slot, '\n', 0};
     snprintf(path, sizeof(path), "%sslot", kPkgDir);
     if (!writeFile(path, selection, 1)) return;
-    const char* const files[] = {SLOT_STATE, SLOT_KEYOFF, SLOT_RETRY, SLOT_MARK};
+    const char* const files[] = {SLOT_STATE, SLOT_KEYOFF, SLOT_RETRY, SLOT_MARK, SLOT_PROVEN};
     for (unsigned i = 0; i < sizeof(files) / sizeof(files[0]); ++i) {
         char record[160];
         snprintf(record, sizeof(record), "%sslot-%c/%s", kPkgDir, slot, files[i]);
