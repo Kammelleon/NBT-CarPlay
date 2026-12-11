@@ -8,11 +8,11 @@ from pathlib import Path
 
 LAYERS = ["apps", "plugins", "core", "platform"]
 FOREIGN = ["platform/most-dsi/", "plugins/android-auto/session/", "third_party/"]
-SHARED_CORE = ["core/base", "core/contract", "core/supervisor"]
-# GPL-3.0-only programs; core/base/ and core/supervisor/ are PolyForm-Noncommercial-1.0.0 (their README.md),
-# and so is plugins/carplay/launch/, the supervisor's part inside the GPL plugin folder
-POLYFORM_CORE = ["core/base/", "core/supervisor/"]
-POLYFORM_IN_GPL = ["plugins/carplay/launch/"]
+# GPL-3.0-only programs may not include core's PolyForm-Noncommercial-1.0.0 folders (see their README.md);
+# plugins/carplay/launch/ and plugins/carplay/knob/ are PolyForm parts inside the GPL plugin folder
+SHARED_CORE = ["core/base", "core/contract", "core/knob", "core/supervisor"]
+POLYFORM_CORE = ["core/base/", "core/knob/", "core/supervisor/"]
+POLYFORM_IN_GPL = ["plugins/carplay/knob/", "plugins/carplay/launch/"]
 GPL_PROGRAMS = ["apps/decoder/", "plugins/carplay/", "apps/reset/", "apps/hmi-loader/", "apps/cluster/"]
 INCLUDE = re.compile(r'^\s*#\s*include\s+(?:"([^"]+)"|<([^>]+)>)')
 DIRECTIVE = re.compile(r"^\s*#\s*include\b")
@@ -98,8 +98,11 @@ def check_include(rel, target, report):
     folder = module_of(target)
     outside = not module_of(rel).startswith(folder)
     shared = any(folder.startswith(s) for s in SHARED_CORE) or any(target.startswith(f) for f in FOREIGN)
-    launch_interface = own == "apps" and other == "plugins" and folder.split("/")[2:] == ["launch"]
-    if outside and not shared and not launch_interface and Path(target).stem != folder.split("/")[-1]:
+    app_parts = module_of(rel).split("/")
+    plugin_part = folder.split("/")[2:]
+    app_interface = (own == "apps" and other == "plugins"
+                     and (plugin_part == ["launch"] or (len(app_parts) > 1 and plugin_part == [app_parts[1]])))
+    if outside and not shared and not app_interface and Path(target).stem != folder.split("/")[-1]:
         report("private header of another module: %s" % target)
     if own == other == "core" and outside and not shared:
         if folder.split("/")[1] != rel.split("/")[1]:

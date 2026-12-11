@@ -33,6 +33,9 @@ CLEAN = {
     "plugins/carplay/launch/y.c": '#include "core/base/clock.h"\n',
     "apps/supervisor/x.c": '#include "plugins/carplay/launch/carplay_session.h"\n',
     "apps/supervisor/y.c": '#include "core/supervisor/status.h"\n',
+    "apps/knob/x.cpp": '#include "plugins/carplay/knob/tel.hpp"\n',
+    "plugins/carplay/knob/x.cpp": '#include "core/knob/knob.hpp"\n',
+    "apps/knob/y.cpp": '#include "core/knob/bluetooth.hpp"\n',
 }
 
 BROKEN = {
@@ -59,6 +62,8 @@ BROKEN = {
     "core/a/retell.c": ("/* this function opens the pipe */\nint x;\n", "comment retells the code"),
     "apps/reset/x.c": ('#include "core/base/clock.h"\n', "GPL program includes PolyForm core/base"),
     "apps/reset/y.c": ('#include "core/supervisor/child.h"\n', "GPL program includes PolyForm core/supervisor"),
+    "apps/reset/z.c": ('#include "core/knob/knob.hpp"\n', "GPL program includes PolyForm core/knob"),
+    "apps/cluster/x.cpp": ('#include "plugins/carplay/knob/tel.hpp"\n', "private header of another module"),
     "plugins/carplay/x.c": ('#include "core/supervisor/child.h"\n', "GPL program includes PolyForm core/supervisor"),
     "apps/reset/angle.c": ("#include <core/base/clock.h>\n", "GPL program includes PolyForm core/base"),
     "apps/reset/nospace.c": ('#include"core/base/clock.h"\n', "write includes as"),
