@@ -43,7 +43,7 @@ BROKEN = {
     "platform/wal/x.c": ('#include "core/base/base.h"\n', "include goes up a layer"),
     "plugins/carplay/cross_plugin.c": ('#include "plugins/android-auto/usb/usb.h"\n',
                                       "a plugin includes another plugin"),
-    "plugins/dashboard/x.c": ('#include "core/video/window/rect.h"\n', "private header of another module"),
+    "plugins/boost-and-torque/x.c": ('#include "core/video/window/rect.h"\n', "private header of another module"),
     "core/audio/source/x.c": ('#include "core/video/window/window.h"\n', "core module includes another"),
     "core/a/long.c": ("int x;\n" * 151, "file of 151 lines"),
     "core/a/wide.c": ("int " + "x" * 120 + ";\n", "line of 125 columns"),

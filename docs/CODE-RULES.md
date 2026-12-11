@@ -8,7 +8,7 @@ Everything in the repository is written in English: code, comments, documentatio
 
 ```
 apps/        one folder per program in the package: main and wiring only
-plugins/     android-auto, carplay, dashboard
+plugins/     android-auto, carplay, boost-and-torque
 core/        services every plugin shares
 platform/    thin wrappers over the car's libraries and QNX
 ```
