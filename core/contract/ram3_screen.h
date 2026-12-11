@@ -37,6 +37,8 @@
 #define RAM3_PANEL_OFF "/fs/ram3/nbt-aa-panel-off"
 /* The trip overlay box shows its second page. */
 #define RAM3_PANEL_PAGE2 "/fs/ram3/nbt-aa-panel-page2"
+/* the emulator's overlay bitmap, read by its guest GL bridge */
+#define RAM3_OVERLAY "/fs/ram3/nbt-overlay.bin"
 /* Copy of CDS hmi.display, written by the plugin; nothing reads it. */
 #define RAM3_HMIDISPLAY "/fs/ram3/nbt-aa-hmidisplay"
 /* Copy of CDS driving.keyPosition, written by the plugin; nothing reads it. */

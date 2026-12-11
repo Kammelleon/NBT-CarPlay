@@ -48,8 +48,10 @@ The emulator plays the car's parts our programs talk to (user 2026-12-06: emulat
 Emulator 2026-12-06: nbt_knob's start at boot brings the page up about 1 s after the session appears: MENU first to
 get to the main menu.
 
+See tools/emulator/README.md for the stability notice overlay.
+
 Standalone, with the plugin files already in installer/payload (plugin/ and slot/):
-  python tools/emulator/emulator.py <emulator folder> [--phone carplay|android|none]
+  python tools/emulator/emulator.py <emulator folder> [--phone carplay|android|none] [--no-overlay]
 (--phone: the session it plays, CarPlay by default; none = native_service running without a phone)
 """
 import json
@@ -59,6 +61,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+from overlay_build import build_overlay
 
 NATIVE_IFS = "work/bridge-v2/ifs/walthread_keyboard_dma_v2_native.ifs"
 RUNNER = "work/graphics-port/hmi-runner"
@@ -73,12 +77,20 @@ PLUGIN_DIR = "/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto"
 RT_DIR = "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 ANCHOR = b"echo HMI_ORIGINAL_RUN_TEST;"   # in the startup-script record that starts HmiMain3D
 ROOT = Path(__file__).resolve().parents[2]
+GUEST_LIB = "boot/lib/libnbtgl.so"
+OVERLAY_FILE = next(
+    line.split('"')[1] for line in (ROOT / "core/contract/ram3_screen.h").read_text(encoding="utf-8").splitlines()
+    if line.startswith("#define RAM3_OVERLAY ")
+)
+NOTICE_FONT = ("apps/decoder/nbt_notice.font", "/boot/aa/nbt_notice.font")
 # the emulator's own guest programs and ours it runs (QNX toolchain, tools/build/build_qnx.py's flags): name -> source,
 # path in the image. nbt_reset (apps/reset) is copied into slot a as the installer puts it.
 GUEST = {"nbt_hmi_start": ("tools/emulator/hmi_start.c", "/boot/aa/nbt_hmi_start", []),
          "fake_diag": ("tools/emulator/fake_diag.c", "/boot/aa/fake_diag", ["-lsocket"]),
          "nbt_reset": ("apps/reset/nbt_reset.c", "/boot/aa/nbt_reset", ["-lsocket"]),
-         "sh_wrapper": ("tools/emulator/sh_wrapper.c", "/boot/aa/sh_wrapper", ["-static"])}
+         "sh_wrapper": ("tools/emulator/sh_wrapper.c", "/boot/aa/sh_wrapper", ["-static"]),
+         "nbt_notice": ("tools/emulator/notice_emu.c", "/boot/aa/nbt_notice",
+                        ["-I" + str(ROOT)])}
 KNOB = "/boot/aa/nbt_knob"
 EMULATED_PHONE = "carplay"                # the session nbt-aa-state says runs: carplay, android or none
 # the session's stages as the programs write them (apps/supervisor/nbt_native_service.c, plugins/carplay/*.c,
@@ -128,23 +140,16 @@ def check(emulator):
         raise SystemExit("emulator: %s is only a Git LFS pointer: git lfs pull in %s" % (image, emulator))
 
 
-def install_commands(services=False, guest=(), version="emulator build"):
+def install_commands(services=False, guest=(), version="emulator build", overlay=False):
     slot = RT_DIR + "/slot-a"
     extra = ""
     if services:
-        # the phone session, as native_service writes it, and nbt_knob from the package's folder on the emulator's DSI
-        # library, its output into the serial log. At priority 13, as the emulator starts mtp2most: HmiMain3D runs at
-        # 12 (-p1=12) and keeps the CPU busy, so at the default 10 a program got no CPU after its first 0.2 s
-        # (emulator 2026-12-06)
-        # native_service rewrites it every 2 s while it runs; the plugin takes an older one (8 s) as "service down"
-        # and then ignores show requests ("Android Auto not running", emulator 2026-12-06): rewritten as often here,
-        # at priority 13 too (at 10 the loop stopped once HmiMain3D was busy, emulator 2026-12-06). The shells that
-        # wait to start them too: at 10 they woke only after about 94 s (emulator 2026-12-07)
         state = ("/boot/bin/on -p 13 /boot/bin/sh -c 'while :; do { %s} > /fs/ram3/nbt-aa-state.tmp; "
                  "/boot/bin/mv -f /fs/ram3/nbt-aa-state.tmp /fs/ram3/nbt-aa-state; /boot/bin/sleep 2; done' & " %
                  "".join("echo %s; " % line for line in
                          (("state=running", "phone=1", "session=1") if EMULATED_PHONE != "none" else
-                          ("state=waiting_for_phone", "phone=0", "session=0")) + ("reboot=0", "kind=%s" % EMULATED_PHONE)))
+                          ("state=waiting_for_phone", "phone=0", "session=0"))
+                         + ("reboot=0", "kind=%s" % EMULATED_PHONE)))
         extra = ("/boot/bin/rm -f /fs/ram3/nbt-aa-state; %s"
                  "/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 30; cd %s; "
                  "NBT_DSI_LIB=%s NBT_PTT_ASSISTANT=1 %s' & "
@@ -152,30 +157,29 @@ def install_commands(services=False, guest=(), version="emulator build"):
                  "/boot/bin/cat /dev/shmem/nbt_otf_agent.bin; echo; echo NBT_OTF_DUMP3_END' & "
                  % (state, RT_DIR, DSI_LIB, KNOB))
         if emulated_steps():
-            # the stages, one every STEP_PACE s (a "ready" in the middle of "all" holds 4 times as long)
             extra += ("/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 36; while read s; do echo \"$s\" > "
                       "/fs/ram3/nbt-aa-step.tmp; /boot/bin/mv -f /fs/ram3/nbt-aa-step.tmp /fs/ram3/nbt-aa-step; "
                       "echo NBT_STEP $s; if [ \"$s\" = ready ]; then /boot/bin/sleep %d; else /boot/bin/sleep %d; fi; "
                       "done < %s' & " % (4 * STEP_PACE, STEP_PACE, STEPS_FILE))
+    if overlay and "nbt_notice" in guest:
+        # hmi threads at priority 12 can starve the notice at the default priority
+        look = "picture" if os.environ.get("NBT_EMULATOR_NOTICE_LOOK", "").strip() == "picture" else "idrive"
+        extra += ("/boot/bin/on -p 13 /boot/bin/sh -c '%s --look %s --to %s --font %s > /dev/ser1 2>&1' & "
+                  % (GUEST["nbt_notice"][1], look, OVERLAY_FILE, NOTICE_FONT[1]))
     if "fake_diag" in guest:
-        # the head unit's diagnostic server for nbt_reset; at 13, as the programs above
         extra = "/boot/bin/on -p 13 %s & %s" % (GUEST["fake_diag"][1], extra)
     if "nbt_reset" in guest:
         extra = "/boot/bin/cp %s %s/; %s" % (GUEST["nbt_reset"][1], slot, extra)
     if "nbt_hmi_start" in guest:
-        # above HmiMain3D's threads, so that it sees the thread in time; it sleeps between its looks
         extra = "/boot/bin/on -p 30 %s & %s" % (GUEST["nbt_hmi_start"][1], extra)
-    # the car's /bin/sh, through which the plugin starts nbt_reset
-    extra = "/boot/bin/ln -sP %s /bin/sh; %s" % (GUEST["sh_wrapper"][1] if "sh_wrapper" in guest else "/boot/bin/sh", extra)
+    extra = "/boot/bin/ln -sP %s /bin/sh; %s" % (
+        GUEST["sh_wrapper"][1] if "sh_wrapper" in guest else "/boot/bin/sh", extra)
     return ("echo NBT_AA_PLUGIN_INSTALL; /boot/bin/mkdir -p %s %s /fs/sda1/ram3; "
-            # the plugin's log straight to the serial log, line by line
             "/boot/bin/ln -sP /fs/sda1/ram3 /fs/ram3; /boot/bin/ln -sP /dev/ser1 /fs/ram3/nbt-aa-plugin.log; "
-            # the output of the programs the plugin starts (nbt_reset's log), alike
             "/boot/bin/ln -sP /dev/ser1 /fs/ram3/nbt-reboot.log; "
             "/boot/bin/cp %s %s/; "
             "echo '%s' > %s/version; echo a > %s/slot; /boot/bin/cp %s %s/; %s"
             "/boot/bin/ls -l %s %s; "
-            # the HMI's warnings only reach BMWOTFagent's trace file: into the serial log once the HMI is up
             "/boot/bin/on -p 13 /boot/bin/sh -c '/boot/bin/sleep 45; echo NBT_AA_PLUGIN_LOG_BEGIN; "
             "/boot/bin/ls -l /fs/ram3; "
             "/boot/bin/cat /fs/ram3/nbt-aa-slot-info; echo NBT_AA_PLUGIN_LOG_END; "
@@ -187,7 +191,7 @@ def install_commands(services=False, guest=(), version="emulator build"):
                PLUGIN_DIR, slot, extra)).encode("ascii")
 
 
-def patch_startup(data, services=False, guest=(), version="emulator build"):
+def patch_startup(data, services=False, guest=(), version="emulator build", overlay=False):
     """Insert the plugin copy into the single startup-script record that starts HmiMain3D."""
     result, offset, patched = bytearray(), 0, 0
     while offset + 4 <= len(data):
@@ -201,7 +205,7 @@ def patch_startup(data, services=False, guest=(), version="emulator build"):
         if ANCHOR in record:
             if record.count(ANCHOR) != 1 or b"NBT_AA_PLUGIN_INSTALL" in record:
                 raise SystemExit("emulator: unexpected HMI start record (image already has the plugin?)")
-            record = record.replace(ANCHOR, install_commands(services, guest, version) + ANCHOR)
+            record = record.replace(ANCHOR, install_commands(services, guest, version, overlay) + ANCHOR)
             if services:
                 if record.count(HMI_TRACE[0]) != 1:
                     raise SystemExit("emulator: HmiMain3D's preload list not as expected (%s)" % HMI_TRACE[0])
@@ -263,9 +267,8 @@ def payload_version(payload):
         return "emulator build"
 
 
-def build_image(emulator, payload, folder, knob=None, extra=None, guest=None):
-    """A copy of the emulator's native image with the plugin (and nbt_knob, the GUEST programs, guest = {name: path},
-    and the extra files, {image path: file}), in folder/; returns its path."""
+def build_image(emulator, payload, folder, knob=None, extra=None, guest=None, lib=None):
+    """Repack the plugin, guest programs, extra files and optional overlay library into the native image."""
     missing = ["%s/%s" % f for f in FILES if not (payload / f[0] / f[1]).is_file()]
     if missing:
         raise SystemExit("emulator: missing in %s: %s" % (payload, ", ".join(missing)))
@@ -278,20 +281,26 @@ def build_image(emulator, payload, folder, knob=None, extra=None, guest=None):
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "startupscript.bin"
     script.write_bytes(patch_startup(data[entry["absolute_offset"]:entry["absolute_offset"] + entry["size"]],
-                                     knob is not None, tuple(guest or ()), payload_version(payload)))
+                                     knob is not None, tuple(guest or ()), payload_version(payload),
+                                     lib is not None))
     output = folder / "native_aa.ifs"
     output.unlink(missing_ok=True)
     add = {"%s/%s" % (IMAGE_DIR.lstrip("/"), name): payload / where / name for where, name in FILES}
+    replace = {"proc/boot/.startupscript": script}
+    if lib:
+        replace[GUEST_LIB] = lib
     if knob:
         add[KNOB.lstrip("/")] = knob
     for name, path in (guest or {}).items():
         add[GUEST[name][1].lstrip("/")] = path
+    if "nbt_notice" in (guest or {}):
+        add[NOTICE_FONT[1].lstrip("/")] = ROOT / NOTICE_FONT[0]
     if knob and emulated_steps():
         steps = folder / "emulated-steps.txt"
         steps.write_text("".join(s + "\n" for s in emulated_steps()), encoding="ascii", newline="\n")
         add[STEPS_FILE.lstrip("/")] = steps
     add.update(extra or {})
-    repack(source, output, {"proc/boot/.startupscript": script}, add, add_mode=0o755)
+    repack(source, output, replace, add, add_mode=0o755)
     return output
 
 
@@ -300,12 +309,14 @@ def build_image(emulator, payload, folder, knob=None, extra=None, guest=None):
 VIEWER = """
 import sys
 from pathlib import Path
-runner, image, ours = sys.argv[1:4]
+runner, image, renderer, ours = sys.argv[1:5]
 sys.path[0:0] = [runner, str(Path(runner).parent / "native-controls"), ours]
 import viewer
 import ccs_controller
 ccs_controller.install()
 viewer.NATIVE_IFS = Path(image)
+if renderer:
+    viewer.DEFAULT_RENDERER = Path(renderer)
 sys.argv = [viewer.__file__, "--native"]
 viewer.main()
 """
@@ -317,8 +328,8 @@ def running(emulator):
     return bool(current()[0])
 
 
-def start(emulator, image):
-    """Start the emulator's viewer on image (in the background: build_all.py ends, the window stays)."""
+def start(emulator, image, renderer=None):
+    """Start the viewer in the background with the repacked image and optional overlay renderer."""
     runner = emulator / RUNNER
     sys.path.insert(0, str(runner))
     from webui import viewer_python
@@ -326,7 +337,7 @@ def start(emulator, image):
     pythonw = python.with_name("pythonw.exe")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     subprocess.Popen([str(pythonw if pythonw.is_file() else python), "-c", VIEWER, str(runner), str(image),
-                      str(ROOT / "tools/emulator")],
+                      str(renderer) if renderer else "", str(ROOT / "tools/emulator")],
                      cwd=str(emulator), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, creationflags=flags)
     print("emulator started with", image)
@@ -338,10 +349,10 @@ def start(emulator, image):
 PHONES = ("carplay", "android", "none")
 
 
-def deploy(emulator, payload, folder, phone=None):
+def deploy(emulator, payload, folder, phone=None, overlay=True):
     """Build the image with the plugin from the payload (installer/payload) into folder/ and start the emulator on it;
     with nbt_knob and the emulated session when nbt_knob builds; phone: the session it plays (PHONES, default
-    EMULATED_PHONE)."""
+    EMULATED_PHONE); overlay enables the stability notice over iDrive."""
     global EMULATED_PHONE
     if phone:
         EMULATED_PHONE = phone
@@ -367,17 +378,28 @@ def deploy(emulator, payload, folder, phone=None):
     except SystemExit as error:   # no toolchain
         guest = {}
         print("emulator: no guest programs (%s): the plugin comes about 2 minutes after the start" % error)
-    image = build_image(emulator, payload, folder, knob, extra, guest)
+    lib = renderer = None
+    if overlay and "nbt_notice" in guest:
+        try:
+            lib, renderer = build_overlay(emulator, folder / "bridge")
+            print("emulator overlay: %s, %s" % (lib, renderer))
+        except (OSError, ValueError, subprocess.CalledProcessError, SystemExit) as error:
+            lib = renderer = None
+            print("emulator: no overlay (%s): no stability notice on screen" % error)
+    elif overlay:
+        print("emulator: nbt_notice did not build: no stability notice on screen")
+    image = build_image(emulator, payload, folder, knob, extra, guest, lib)
     print("emulator image with the plugin: %s (%d s)" % (image, time.monotonic() - started))
-    start(emulator, image)
+    start(emulator, image, renderer)
 
 
 if __name__ == "__main__":
-    arguments = sys.argv[1:]
+    arguments = [a for a in sys.argv[1:] if a != "--no-overlay"]
     phone = None
     if len(arguments) == 3 and arguments[1] == "--phone" and arguments[2] in PHONES:
         phone = arguments[2]   # the session the emulator plays (none: no phone connected)
         del arguments[1:]
     if len(arguments) != 1:
-        raise SystemExit("usage: python tools/emulator/emulator.py <emulator folder> [--phone carplay|android|none]")
-    deploy(arguments[0], ROOT / "installer/payload", ROOT / "local/emulator", phone)
+        raise SystemExit("usage: python tools/emulator/emulator.py <emulator folder> [--phone carplay|android|none] "
+                         "[--no-overlay]")
+    deploy(arguments[0], ROOT / "installer/payload", ROOT / "local/emulator", phone, "--no-overlay" not in sys.argv)

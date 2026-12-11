@@ -215,6 +215,13 @@ Or set the folder once (`set NBT_EMULATOR=D:\BMW-NBT-Emulator`) and pass `--emul
   window. RADIO does nothing there (it is not on the controller). To drive it from a script, append
   `{"action": "press:back"}`, `"release:back"`, `"tilt_left"`, `"menu"`, ... lines to the run's
   `controller-actions.jsonl`. `"stop"` ends the run (the viewer's window stays: close it).
+- The stability notice (`docs/DECODER.md`) appears over iDrive through an overlay in a copy of the emulator's GL
+  bridge (`tools/emulator/overlay_*.c`). The emulator's Zig toolchain builds it into `local\emulator\bridge\`.
+  Pass `--no-overlay` to `tools\emulator\emulator.py` to disable it. The guest program `nbt_notice`
+  (`tools/emulator/notice_emu.c`) uses the decoder's drawing code and keeps nbt_decoder and FFmpeg out of the image.
+  Each emulator start uses a fresh slot. To skip the notice, set
+  `NBT_EMULATOR_SETUP=echo x > /var/opt/hmi/data/rw/NbtAndroidAutoRT/slot-a/proven;`.
+  `NBT_EMULATOR_NOTICE_LOOK=picture` draws the notice as it appears over the phone picture.
 - In the emulator, HmiMain3D's threads run at priority 12 and keep the CPU busy: a program started at the default 10
   gets no CPU after a moment. nbt_knob, the session loop and the shells that wait to start them or to copy the logs
   are started with `on -p 13` (at 10 those shells woke only after about 94 s).
