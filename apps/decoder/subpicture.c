@@ -54,11 +54,11 @@ void sub_commit(void)
         }
         return;
     }
-    const long long t0 = now_ms();
+    const long long t0 = decoder_now_ms();
     /* shown from time 0 to the end of time: VideoRenderFrame blends it while start <= now <= end */
     const int r = ((nv_sub_frame_fn)nv_method(g_car.nv, NV_SUB_FRAME))(g_car.nv, g_car.stream, 0, g_sub.frame, 0,
                                                                        UINT64_MAX, 0);
-    const long long dt = now_ms() - t0;
+    const long long dt = decoder_now_ms() - t0;
     if (r < 0 || dt > 200)
         decoder_say("panel: SubPictureFrame 0x%08x after %lld ms", r, dt);
     if (r < 0)

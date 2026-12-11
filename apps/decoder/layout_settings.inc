@@ -34,8 +34,8 @@ static void layout_poll(void)
         carplay = 0;
     const int side = side_of(RAM3_DRIVE_SIDE);
     const int right = side == 1;
-    const long wanted = carplay ? read_number(RT_DIR "/decoder.cpbar", CP_NAVBAR_W)
-                                : read_number(RT_DIR "/decoder.aabar", AA_NAVBAR_W);
+    const long wanted = carplay ? decoder_read_number(RT_DIR "/decoder.cpbar", CP_NAVBAR_W)
+                                : decoder_read_number(RT_DIR "/decoder.aabar", AA_NAVBAR_W);
     const int bar = wanted < 0 ? 0 : wanted > g_sub.fw / 2 ? g_sub.fw / 2 : (int)wanted;
     const int left = access(RT_DIR "/decoder.altoverlay", F_OK) == 0;
     if (right == g_lay.right && bar == g_lay.bar && left == g_lay.left)

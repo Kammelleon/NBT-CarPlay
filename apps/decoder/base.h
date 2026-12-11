@@ -12,10 +12,10 @@
 #define RT_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 
 extern volatile sig_atomic_t g_quit;
-long long now_us(void);
-long long now_ms(void);
+long long decoder_now_us(void);
+long long decoder_now_ms(void);
 void decoder_say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-long read_number(const char* path, long fallback);
+long decoder_read_number(const char* path, long fallback);
 void truncate_or_create_marker(const char* path);
 
 #endif

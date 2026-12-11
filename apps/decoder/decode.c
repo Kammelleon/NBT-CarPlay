@@ -106,9 +106,9 @@ void decode_access_unit(uint8_t* data, size_t size)
     pkt.size = (int)size;
     int got = 0;
     ++g_stat.received;
-    const long long t0 = now_us();
+    const long long t0 = decoder_now_us();
     const int r = avcodec_decode_video2(g_dec, g_frame, &got, &pkt);
-    const long long dt = now_us() - t0;
+    const long long dt = decoder_now_us() - t0;
     g_stat.decode_us += dt;
     if (dt > g_stat.decode_max)
         g_stat.decode_max = dt;

@@ -31,7 +31,7 @@ static void panel_compose(void)
             static long long last;
             char mark[32];
             if (panel_read(RAM3_AVGSPEED, mark, sizeof(mark))) {
-                const long long now = now_ms();
+                const long long now = decoder_now_ms();
                 double speed;
                 if (strcmp(mark, started)) {   /* a new start */
                     snprintf(started, sizeof(started), "%s", mark);
@@ -145,7 +145,7 @@ static void panel_compose(void)
         static int n;
         static long scale = -1;
         if (scale < 0)
-            scale = read_number(RT_DIR "/decoder.fuelscale", 1000);
+            scale = decoder_read_number(RT_DIR "/decoder.fuelscale", 1000);
         strcpy(c, I_DROP "-- L/h");
         if (cds_value(cds, "engine.consumption", "consumption", &x)) {
             if (n == SAMPLES) {
@@ -153,7 +153,7 @@ static void panel_compose(void)
                 memmove(count, count + 1, sizeof(count[0]) * (SAMPLES - 1));
                 --n;
             }
-            when[n] = now_ms();
+            when[n] = decoder_now_ms();
             count[n] = (long)x;
             ++n;
             long counts = 0;

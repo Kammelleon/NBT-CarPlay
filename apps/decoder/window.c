@@ -114,7 +114,7 @@ static int camera_coming(long long now)
 
 void window_policy(void)
 {
-    const long long now = now_ms();
+    const long long now = decoder_now_ms();
     const int camera = camera_coming(now);   /* 2: reverse engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
     int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) &&

@@ -77,20 +77,20 @@ static int posted_cond_init(void)
 
 int main(int argc, char** argv)
 {
-    const int bad = parse_options(argc, argv);
+    const int bad = decoder_parse_options(argc, argv);
     if (bad)
         return bad;
     if (!g_opt.input)
         return options_usage();
     if (posted_cond_init() != 0)
         return 2;
-    g_opt.stale_ms = read_number("decoder.stale", 5000);
-    g_opt.repeat_ms = read_number(RT_DIR "/decoder.repeat", 50);
+    g_opt.stale_ms = decoder_read_number("decoder.stale", 5000);
+    g_opt.repeat_ms = decoder_read_number(RT_DIR "/decoder.repeat", 50);
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
     signal(SIGPIPE, SIG_IGN);
     char timeout[16];
-    snprintf(timeout, sizeof(timeout), "%ld", read_number(RT_DIR "/decoder.timeout", 3000));
+    snprintf(timeout, sizeof(timeout), "%ld", decoder_read_number(RT_DIR "/decoder.timeout", 3000));
     setenv("NV_NMSDK_TASK_TIMEOUT_MS", timeout, 0);
     decoder_say("nbt_decoder: %s %s, window %dx%d, %d fps, stale %ld ms, repeat after %ld ms%s%s",
         g_opt.bench ? "bench" : "input", g_opt.input, g_opt.width, g_opt.height, g_opt.fps, g_opt.stale_ms,

@@ -44,10 +44,10 @@ static void car_present_surface(const struct picture* p, int repeat)
     params[0] = PICTURE_FRAME;
     memcpy(params + 0xc, &p->surface, sizeof(p->surface));   /* the surface to show (0 = the one VideoFrame filled) */
     params[0x14] = 1;
-    const long long t0 = now_us();
+    const long long t0 = decoder_now_us();
     const int r = ((nv_render_fn)nv_method(g_car.nv, NV_RENDER))(g_car.nv, g_car.buffers[g_turn++ % BUFFERS],
                                                                 g_car.stream, params);
-    const long long dt = now_us() - t0;
+    const long long dt = decoder_now_us() - t0;
     if (r < 0)
         decoder_say("video: VideoRenderFrame failed 0x%08x (picture %lu, surface %p)", r, p->number, p->surface);
     present_count(r, repeat, dt);
@@ -64,10 +64,10 @@ void car_present(const struct picture* p, int repeat)
     const uint8_t* planes[3] = {p->y, p->uv, 0};
     const uint32_t pitches[3] = {(uint32_t)g_car.w, (uint32_t)g_car.w, 0};
     const int64_t pts = (int64_t)++presented * 1000000 / g_opt.fps;   /* every hand-over, repeats too */
-    const long long t0 = now_us();
+    const long long t0 = decoder_now_us();
     int r = ((nv_frame_fn)nv_method(g_car.nv, NV_FRAME))(g_car.nv, g_car.stream, FORMAT_NV12, planes, pitches, pts,
                                                          PICTURE_FRAME, 0);
-    const long long dt = now_us() - t0;
+    const long long dt = decoder_now_us() - t0;
     if (r < 0) {
         decoder_say("video: VideoFrame failed 0x%08x after %lld ms (picture %lu)", r, dt / 1000, p->number);
         pthread_mutex_lock(&g_box.lock);

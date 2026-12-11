@@ -17,7 +17,7 @@ void panel_policy(void)
         g_panel.ok = 0;
         return;
     }
-    const long long now = now_ms();
+    const long long now = decoder_now_ms();
     const int want = access(PANEL_OFF_FILE, F_OK) != 0;
     if (g_panel.pages == 2) {   /* another page (page 2 file): drawn and uploaded at once */
         const int page = access(PANEL_PAGE2_FILE, F_OK) == 0 ? 2 : 1;
@@ -45,7 +45,7 @@ void panel_policy(void)
 
 static void stats_maybe(void)
 {
-    const long long now = now_ms();
+    const long long now = decoder_now_ms();
     if (!g_stat.since)
         g_stat.since = now;
     if (now - g_stat.since < 5000)

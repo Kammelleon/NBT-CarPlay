@@ -94,10 +94,10 @@ VdpStatus hw_render(VdpDecoder decoder, VdpVideoSurface target, VdpPictureInfo c
     hw_table_fill();
     void* surface = g_hw.surf[target] ? g_hw.surf[target] : (void*)-1;
     g_hw.pts += 1000000 / g_opt.fps;
-    const long long t0 = now_us();
+    const long long t0 = decoder_now_us();
     const int r = ((nv_decode_fn)nv_method(g_car.nv, NV_DECODE))(g_car.nv, g_car.stream, list, count, g_hw.pts, 0,
                                                                 g_hw.bsp, g_hw.table, HW_HANDLES + 1, &surface);
-    const long long dt = now_us() - t0;
+    const long long dt = decoder_now_us() - t0;
     if (r < 0 || !surface || surface == (void*)-1) {
         if (g_hw.in_a_row < 3 || g_hw.in_a_row % 50 == 0)
             decoder_say("hw: VideoDecode failed 0x%08x after %lld ms (picture %lu, handle %u, %u buffers, %d slices)",

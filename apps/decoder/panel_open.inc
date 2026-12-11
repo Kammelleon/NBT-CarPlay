@@ -30,7 +30,7 @@ void panel_open(void)
     if (!g_sub_mixer)
         return;
     panel_geometry();
-    g_sub.flip = (int)read_number(RT_DIR "/decoder.panelflip", 0);
+    g_sub.flip = (int)decoder_read_number(RT_DIR "/decoder.panelflip", 0);
     {
         FILE* f = fopen(RT_DIR "/decoder.panelbg", "r");
         unsigned v;

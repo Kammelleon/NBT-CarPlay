@@ -90,8 +90,8 @@ static void panel_geometry(void)
             x = g_lay.left ? in : fw - in - g_panel.w;
             y = PANEL_Y + ALT_TRIP_DROP;
         }
-        g_sub.x = (int)read_number(RT_DIR "/decoder.panelx", x);
-        g_sub.y = (int)read_number(RT_DIR "/decoder.panely", y);
+        g_sub.x = (int)decoder_read_number(RT_DIR "/decoder.panelx", x);
+        g_sub.y = (int)decoder_read_number(RT_DIR "/decoder.panely", y);
     }
     corner_mask();
 }

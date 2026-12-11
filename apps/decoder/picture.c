@@ -35,7 +35,7 @@ static void to_nv12(const AVFrame* f, struct picture* p)
 /* a picture of this session came: the window may show it again */
 static void picture_arrived(void)
 {
-    const long long now = now_ms();
+    const long long now = decoder_now_ms();
     if (g_win.last_picture && now - g_win.last_picture >= 1000)
         decoder_say("decoder: %lld ms without a picture%s", now - g_win.last_picture,
             g_win.stale_said ? ", shown again" : "");

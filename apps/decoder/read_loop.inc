@@ -71,11 +71,11 @@ static int run(void)
          * (panel-at-start in the package); ticking it also shows or hides it at once */
         if (!g_opt.bench)
             panel_files_at_start();
-        const long long t0 = now_ms();
+        const long long t0 = decoder_now_ms();
         const int end = read_session(fd);
         close(fd);
         if (g_opt.bench) {
-            const double secs = (now_ms() - t0) / 1000.0;
+            const double secs = (decoder_now_ms() - t0) / 1000.0;
             decoder_say("bench: %lu pictures in %.2f s, %.1f pictures/s, %lu errors", g_stat.total, secs,
                 secs > 0 ? g_stat.total / secs : 0.0, g_stat.errors);
             return 0;

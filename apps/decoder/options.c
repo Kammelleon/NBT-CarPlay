@@ -21,7 +21,7 @@ int options_usage(void)
 }
 
 /* the options into g_opt; options_usage()'s result for a wrong one, else 0 */
-int parse_options(int argc, char** argv)
+int decoder_parse_options(int argc, char** argv)
 {
     for (int i = 1; i < argc; ++i) {
         const char* a = argv[i];
