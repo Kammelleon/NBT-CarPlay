@@ -19,6 +19,9 @@
 #define RAM3_SLOT "/fs/ram3/nbt-aa-slot"
 /* running= and selected= lines from the loader, for the plugin. */
 #define RAM3_SLOT_INFO "/fs/ram3/nbt-aa-slot-info"
+/* The stability notice while a new slot proves itself: "checking <end>" or "validated <end>", monotonic seconds.
+ * Written by the plugin, read by nbt_decoder and the supervisor. */
+#define RAM3_NOTICE "/fs/ram3/nbt-aa-notice"
 /* boot.sh saw this start; began inside says when. */
 #define RAM3_START "/fs/ram3/nbt-aa-start"
 /* Restart guard result of boot.sh: ok or blocked. */
