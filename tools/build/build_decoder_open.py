@@ -171,19 +171,19 @@ class Builder:
 
 
 def decoder_sources(layout, names):
-    """(the .c files to compile, the names to stage or None for every .c and .h) of a decoder folder holding names:
-    nbt_decoder.c (single), or build_qnx.DECODER, DECODER_PARTS and DECODER_HEADERS (split); all of them required."""
+    """the .c files to compile of a decoder folder holding names: nbt_decoder.c (single), or build_qnx.DECODER,
+    DECODER_PARTS and DECODER_HEADERS (split); all of them required."""
     if layout == "single":
         if "nbt_decoder.c" not in names:
             raise SystemExit("the decoder folder lacks nbt_decoder.c")
-        return ["nbt_decoder.c"], None
+        return ["nbt_decoder.c"]
     listed = ["%s.c" % name for name in build_qnx.DECODER]
     wanted = listed + ["%s.inc" % name for name in build_qnx.DECODER_PARTS] + list(build_qnx.DECODER_HEADERS)
     missing = [name for name in wanted if name not in names]
     if missing:
         raise SystemExit("the decoder folder lacks %s of build_qnx.DECODER / DECODER_PARTS / DECODER_HEADERS (a tree "
                          "from before the split needs --layout single)" % ", ".join(missing))
-    return listed, set(wanted)
+    return listed
 
 
 def main():
@@ -211,7 +211,7 @@ def main():
     layout = args.layout
     if layout is None:
         layout = "split" if any("%s.inc" % name in names for name in build_qnx.DECODER_PARTS) else "single"
-    sources, wanted = decoder_sources(layout, names)
+    sources = decoder_sources(layout, names)
     if args.yasm:
         version = subprocess.run([args.yasm, "--version"], stdout=subprocess.PIPE).stdout.decode(errors="replace")
         if not version.startswith("yasm 1.3.0"):
@@ -220,8 +220,7 @@ def main():
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
     for item in sorted(source.iterdir()):
-        if item.is_file() and (item.suffix in (".c", ".h") if wanted is None
-                               else item.name in wanted or item.suffix == ".h"):
+        if item.is_file() and item.suffix in (".c", ".h", ".inc"):
             stage.add("apps/decoder/" + item.name, text(item))
     contract = tree / "core" / "contract"
     for item in sorted(contract.glob("*.h")) if contract.is_dir() else []:
