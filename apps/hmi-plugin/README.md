@@ -305,11 +305,16 @@ the session: headlights on means night.
 
 With the car unlocked, the NBT starts with its display off. CarPlay / Android Auto connects and is shown; when the
 driver presses START the display comes on, the picture shows for a second, then iDrive puts its own pages in front.
-CDS `driving.keyPosition` (the key / terminal state) and `hmi.display` (the display's state) are watched. Their values
-are not known, so every value goes to the plugin log ("CDS driving.keyPosition = ...") and any change of either opens a
+CDS `driving.keyPosition` (the key / terminal state) and `hmi.display` (the display's state) are watched. Every value
+goes to the plugin log ("CDS driving.keyPosition = ..."), and any change of either opens a
 12 s window (`g_powerChangeMs`). In it, if our page lost the focus while the picture was the last thing the driver had
 (shown or focused after their last iDrive key), the show request brings it back, at most 3 times, 2 s apart
 (`TargetPoll::run`). Not confirmed on the car.
+
+A valid `driving.keyPosition` sample gives 0 or 1 for running, starting and accessory. When accessory changes
+from 1 to 0, a detached worker records the current attempt ID in the slot's `keyoff` file. Accessory 1 tells
+the worker to remove it. A matching record allows one retry after a short ignition-off start. A two-minute
+run clears the attempt's marks.
 
 ## Graphical context
 

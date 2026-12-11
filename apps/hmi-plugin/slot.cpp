@@ -45,8 +45,11 @@ void slotChoose(char slot) {
         close(fd);
         if(ok)rename(t,p); else unlink(t);
     }
-    snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,kSlotMark);
-    unlink(p);
+    const char* const marks[]={kSlotMark,kSlotKeyoff,kSlotRetry};
+    for(unsigned i=0;i<sizeof(marks)/sizeof(marks[0]);++i){
+        snprintf(p,sizeof(p),"%sslot-%c/%s",kPkgDir,slot,marks[i]);
+        unlink(p);
+    }
 }
 // first line of the slot's version file (written by the installer)
 void slotVersion(char slot,char* out,size_t size) {

@@ -364,7 +364,8 @@ DECODER_HEADERS = (
 
 # the iDrive plugin's sources (apps/hmi-plugin), compiled and linked in one qcc command
 PLUGIN = ["aa_entry_plugin.cpp", "log.cpp", "slot.cpp", "settings.cpp", "status.cpp",
-          "service.cpp", "cds_values.cpp", "cds_trip.cpp", "call_screen.cpp", "sys_restart.cpp",
+          "service.cpp", "slot_attempt.cpp", "key_position.cpp", "cds_values.cpp", "cds_trip.cpp",
+          "call_screen.cpp", "sys_restart.cpp",
           "entry_hold.cpp", "entry_status.cpp", "entry_pages.cpp", "entry_actions.cpp", "entry_buttons.cpp",
           "oe_state.cpp", "oe_scan.cpp", "oe_rtti.cpp", "oe_code.cpp", "oe_read.cpp",
           "oe_label.cpp", "oe_hooks_conn.cpp", "oe_hooks_state.cpp", "oe_deferred.cpp", "runnables.cpp",

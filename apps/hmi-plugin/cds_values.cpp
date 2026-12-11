@@ -2,6 +2,7 @@
 #include "apps/hmi-plugin/cds.hpp"
 #include "apps/hmi-plugin/ids.hpp"
 #include "apps/hmi-plugin/log.hpp"
+#include "apps/hmi-plugin/slot.hpp"
 #include "core/contract/ram3_car.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -49,7 +50,11 @@ bool g_pdcActive=false;       // parking assistant on: never hold, picture hidde
 long long g_powerChangeMs=0;
 int g_powerShows=0;
 bool onKeyPosition(void*,const bmw::BasicString<unsigned short>& v){
-    static char last[160]="";powerValue("driving.keyPosition",RAM3_KEYPOSITION,v,last,sizeof(last));return true;}
+    static char last[160]="";
+    powerValue("driving.keyPosition",RAM3_KEYPOSITION,v,last,sizeof(last));
+    slotKeyPosition(last);
+    return true;
+}
 bool onHmiDisplay(void*,const bmw::BasicString<unsigned short>& v){
     static char last[160]="";powerValue("hmi.display",RAM3_HMIDISPLAY,v,last,sizeof(last));return true;}
 // log only: iDrive's current screen, at most 5 entries a second, nothing is decided from it (README.md, Graphical

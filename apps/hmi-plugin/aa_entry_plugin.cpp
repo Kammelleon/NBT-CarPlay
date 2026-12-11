@@ -1,7 +1,6 @@
 // libNbtAndroidAutoMain.so: the CarPlay / Android Auto app, an iDrive plugin; see README.md
 #include "apps/hmi-plugin/nbt_image_abi.hpp"
 #include <unistd.h>
-#include <time.h>
 #include <pthread.h>
 #include <new>
 #include "core/contract/ram3_audio.h"
@@ -124,9 +123,8 @@ bmw::IPluginApp* startEntry(bmw::PluginApp* app) {
 bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& p,const bmw::Bundle& c) {
     if(created)return 0;
     g_stopping=0;
-    g_startTime=time(0);
     unlink(kHmiDown);
-    slotFind();
+    slotAttemptFind();
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     createEntry(app);
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};

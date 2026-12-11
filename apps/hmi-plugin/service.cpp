@@ -6,7 +6,6 @@
 #include <spawn.h>
 #include <string.h>
 #include <unistd.h>
-#include <sys/stat.h>
 namespace hmi_plugin {
 namespace {
 long g_lastLaunch=0;
@@ -35,8 +34,6 @@ void launchService() {
 }
 // started once from create(): factory-time posts do not run on this HMI, so a detached thread starts boot.sh
 void* autostartThread(void*) { launchService(); return 0; }
-// removes the slot's "unproven" mark after 2 minutes (aa_loader.c); a mark newer than this start is the installer's
-time_t g_startTime=0;
 volatile sig_atomic_t g_stopping=0;
 void* provenThread(void*) {
     for(int i=0;i<120;++i){
@@ -44,11 +41,7 @@ void* provenThread(void*) {
         sleep(1);
     }
     if(g_stopping)return 0;
-    char mark[160];slotPath(kSlotMark,mark,sizeof(mark));
-    struct stat st;
-    if(stat(mark,&st)==0&&st.st_mtime>g_startTime+5){
-        plog("slot ran 2 minutes, its mark is newer (an install): kept",0);return 0;}
-    plog("slot ran 2 minutes, its mark removed",unlink(mark)==0?1:0);
+    slotProve();
     return 0;
 }
 }
