@@ -15,8 +15,8 @@ build_carplay_open.py: its 64 bit types' alignment above all).
 --source takes apps/decoder from another tree (the release's commit, to compare what the toolchain makes of
 the same source with the release's binary: tools/build/compare_with_release.py).
 --layout: single compiles nbt_decoder.c alone. Split compiles build_qnx.DECODER and requires its parts and headers.
-Split is the default when --source is not given. With --source, the default is single.
-Split sources are checked before staging.
+Without --layout, use split when --source is this repository (the default source) and single for another tree.
+An explicit --layout split checks its files before staging.
 --yasm: a yasm 1.3.0 already on this computer instead of the official yasm-1.3.0-win64.exe ffmpeg_qnx.py downloads.
 --release: the release's nbt_decoder; the build fails if ours imports a name that one does not (a name the head unit's
 libraries are not known to have).
@@ -186,7 +186,8 @@ def main():
     parser.add_argument("--source", type=Path, default=ROOT, help="the tree whose apps/decoder is built")
     parser.add_argument("--layout", choices=("single", "split"),
                         help="single: nbt_decoder.c alone; split: build_qnx.DECODER "
-                             "(default: split without --source, single with --source)")
+                             "(default: split when --source is this repository, the default source, "
+                             "and single for another tree). An explicit split checks its files before staging.")
     parser.add_argument("--yasm", help="a yasm 1.3.0 on this computer")
     parser.add_argument("--cpu", default=CPU)
     parser.add_argument("--release", type=Path, help="the release's nbt_decoder: no import beyond its ones")
@@ -200,25 +201,30 @@ def main():
         if not version.startswith("yasm 1.3.0"):
             raise SystemExit("%s is not yasm 1.3.0" % args.yasm)
         ffmpeg_qnx.yasm = lambda: args.yasm
-    layout = args.layout or ("split" if args.source is ROOT else "single")
+    layout = args.layout
     if layout == "split":
         source = args.source.resolve() / "apps" / "decoder"
         if not source.is_dir():
             source = args.source.resolve() / "src" / "android_auto" / "decoder"
         split_files = [item for item in sorted(source.iterdir()) if item.is_file()]
         sources = decoder_sources({item.name for item in split_files})
-    else:
-        sources = ["nbt_decoder.c"]
     stage = Stage(work)
     ffmpeg_qnx.add_ffmpeg(stage)
+    if layout != "split":
+        source = args.source.resolve() / "apps" / "decoder"
+        if not source.is_dir():   # a tree from before the new layout
+            source = args.source.resolve() / "src" / "android_auto" / "decoder"
+        if layout is None:
+            layout = "split" if args.source.resolve() == ROOT.resolve() else "single"
+            if layout == "split":
+                split_files = [item for item in sorted(source.iterdir()) if item.is_file()]
+                sources = decoder_sources({item.name for item in split_files})
     if layout == "split":
         for item in split_files:
             if item.suffix in (".c", ".h", ".inc"):
                 stage.add("apps/decoder/" + item.name, text(item))
     else:
-        source = args.source.resolve() / "apps" / "decoder"
-        if not source.is_dir():   # a tree from before the new layout
-            source = args.source.resolve() / "src" / "android_auto" / "decoder"
+        sources = ["nbt_decoder.c"]
         for item in sorted(source.iterdir()):
             if item.is_file() and item.suffix in (".c", ".h"):
                 stage.add("apps/decoder/" + item.name, text(item))
